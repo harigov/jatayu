@@ -54,7 +54,7 @@ By default an episode is transcribed the first time you play it. The transcript 
 
 Right-click a source for its menu. **Unsubscribe…** asks a newsletter’s sender to remove you; messages you have stay in Mail. **Unfollow…** removes a source and its stories from the Feed, saved ones included. Downloaded episodes stay in your files.
 
-A read story is removed after 30 days and an unread one after 90. Saved stories stay. Newsletter messages stay in Mail unless you turn on moving them to Trash in that source’s settings.
+A read story is removed after 30 days and an unread one after 90. Saved stories stay. When you follow something you get what its feed lists, however old; after that, an item already dated further back than unread stories are kept is left out. Newsletter messages stay in Mail unless you turn on moving them to Trash in that source’s settings.
 
 ## What Jatayu does here
 

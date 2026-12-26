@@ -19,7 +19,9 @@
 //!
 //! `Authorization: Bearer <token>` on the TLS transport, and nothing on the
 //! socket -- the operating system already said who is on the other end.
-//! `X-Jatayu-Protocol` always; a mismatch is refused rather than attempted.
+//! `X-Jatayu-Protocol` always, with `X-Jatayu-Min-Protocol` from a client that
+//! says the oldest it speaks with; two copies too far apart are refused rather
+//! than attempted (`wire::speaks`).
 //! `X-Jatayu-Request` on a write, which is what makes a retry safe.
 //! `X-Jatayu-Window` from a paired desktop, naming the window of its own the
 //! call came from, so that the change is stamped `{device}#{window}` and the
@@ -42,7 +44,7 @@ use jatayu_core::id::{FileId, MailMessageId, StoryId};
 use jatayu_service::command::Secret;
 use jatayu_service::ctx::{Caller, Ctx, Scope};
 use jatayu_service::error::CommandError;
-use jatayu_service::{PROTOCOL, Service};
+use jatayu_service::{MIN_PROTOCOL, PROTOCOL, Service};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;

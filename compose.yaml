@@ -9,6 +9,12 @@ services:
     # build: .
     ports: ["7397:7397"]
     volumes: ["jatayu:/srv/jatayu"]
+    # Somewhere for backups to go. A folder on the same volume, or the same
+    # disk, protects nothing when it fails: mount another disk. Use this line
+    # instead of the one above, make ./backups and let the server write it
+    # (`sudo chown 10001:10001 backups`), then choose it with
+    # `docker compose exec -it jatayu jatayu admin backup set --to /backups`.
+    # volumes: ["jatayu:/srv/jatayu", "./backups:/backups"]
     # Scratch and the administrator's socket, in memory.
     tmpfs:
       - /run/jatayu:mode=0700,uid=10001,gid=10001

@@ -239,6 +239,12 @@ fn render_task(
     if let Some(repeat) = &task.repeat {
         let _ = write!(hidden, "; repeat:{}", json_field(repeat));
     }
+    if let Some(series) = task.series {
+        let _ = write!(hidden, "; series:{series}");
+    }
+    if let Some(start) = task.series_start {
+        let _ = write!(hidden, "; seriesStart:{start}");
+    }
     if let Some(session) = &task.session {
         let _ = write!(hidden, "; session:{}", json_field(session));
     }
@@ -345,6 +351,8 @@ struct Parsed {
     reminded: Option<jiff::Timestamp>,
     with: Vec<TaskPerson>,
     repeat: Option<Repeat>,
+    series: Option<TaskId>,
+    series_start: Option<Date>,
     session: Option<Session>,
     starts: Option<TaskStarts>,
     origin: TaskOrigin,
@@ -438,6 +446,8 @@ fn read_project(
         task.reminded_at = parsed.reminded;
         task.raise_with = parsed.with;
         task.repeat = parsed.repeat;
+        task.series = parsed.series;
+        task.series_start = parsed.series_start;
         task.session = parsed.session;
         task.starts = parsed.starts;
         task.origin = parsed.origin;
@@ -552,6 +562,8 @@ fn parse_task_line(depth: usize, done: bool, rest: &str) -> Parsed {
         reminded: None,
         with: Vec::new(),
         repeat: None,
+        series: None,
+        series_start: None,
         session: None,
         starts: None,
         origin: TaskOrigin::User,
@@ -578,6 +590,8 @@ fn parse_task_line(depth: usize, done: bool, rest: &str) -> Parsed {
             "reminded" => parsed.reminded = value.parse().ok(),
             "with" => parsed.with = serde_json::from_str(value).unwrap_or_default(),
             "repeat" => parsed.repeat = from_json_field(value),
+            "series" => parsed.series = TaskId::parse(value).ok(),
+            "seriesStart" => parsed.series_start = value.parse().ok(),
             "session" => parsed.session = from_json_field(value),
             "starts" => parsed.starts = from_json_field(value),
             "origin" => parsed.origin = from_json_field(value).unwrap_or_default(),

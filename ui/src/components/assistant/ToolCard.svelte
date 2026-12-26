@@ -122,6 +122,11 @@
       yes: 'Change',
       icon: 'wallet',
     },
+    mail: {
+      ask: 'Jatayu read someone else’s text here. Check before it moves or hides mail.',
+      yes: 'Allow',
+      icon: 'mail',
+    },
     desktop: {
       ask: 'This types into your last window. Check the text.',
       yes: 'Type',

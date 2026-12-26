@@ -5,11 +5,11 @@ use super::*;
 use jatayu_core::error::Result;
 use jatayu_core::files::{FileOrigin, ImportOptions};
 use jatayu_core::health::{
-    Activity, BodyCheckin, BodyRegion, CheckinPhoto, CheckinSource, Dose, DoseOrigin, DoseStatus,
-    EntryKind, ExerciseLog, HealthEntry, LabFlag, LabOrigin, LabResult, MAX_BODY_FAT_PCT,
-    MIN_BODY_FAT_PCT, ManualReading, Meal, MealItem, MealSlot, Metric, Nutrients, OwnExercise,
-    PhotoView, SetKind, Side, SizeGroup, WorkSet, Workout, carry_forward, estimate, nutrition,
-    schedule, training, units,
+    Activity, BodyCheckin, BodyFatFrom, BodyRegion, CheckinPhoto, CheckinSource, Dose, DoseOrigin,
+    DoseStatus, EntryKind, ExerciseLog, HealthEntry, LabFlag, LabOrigin, LabResult,
+    MAX_BODY_FAT_PCT, MIN_BODY_FAT_PCT, ManualReading, Meal, MealItem, MealSlot, Metric, Nutrients,
+    OwnExercise, PhotoView, SetKind, Side, SizeGroup, WorkSet, Workout, carry_forward, estimate,
+    nutrition, schedule, training, units,
 };
 use jatayu_core::id::{
     BodyCheckinId, DoseId, FileId, HealthEntryId, LabResultId, MealId, WorkoutId,
@@ -354,15 +354,7 @@ fn keep_pictures(ctx: &ToolContext<'_>, now: Timestamp) -> (Vec<CheckinPhoto>, V
             return (photos, problems);
         }
     };
-    let since = now.checked_sub(SignedDuration::from_mins(30)).unwrap_or(Timestamp::MIN);
-    let message = messages
-        .iter()
-        .filter(|m| {
-            m.role == jatayu_core::MessageRole::User && m.created_at >= since && m.created_at <= now
-        })
-        .filter(|m| m.attachments.iter().any(|a| a.kind == MediaKind::Image))
-        .max_by_key(|m| m.created_at);
-    let Some(message) = message else {
+    let Some(message) = picture_message(&messages, now) else {
         problems.push("no picture was sent in the last 30 minutes".to_string());
         return (photos, problems);
     };
@@ -393,6 +385,21 @@ fn keep_pictures(ctx: &ToolContext<'_>, now: Timestamp) -> (Vec<CheckinPhoto>, V
         }
     }
     (photos, problems)
+}
+
+/// The newest message of the last half hour in which the person sent a picture.
+fn picture_message(
+    messages: &[jatayu_core::Message],
+    now: Timestamp,
+) -> Option<&jatayu_core::Message> {
+    let since = now.checked_sub(SignedDuration::from_mins(30)).unwrap_or(Timestamp::MIN);
+    messages
+        .iter()
+        .filter(|m| {
+            m.role == jatayu_core::MessageRole::User && m.created_at >= since && m.created_at <= now
+        })
+        .filter(|m| m.attachments.iter().any(|a| a.kind == MediaKind::Image))
+        .max_by_key(|m| m.created_at)
 }
 
 fn compact_name(text: &str) -> String {
@@ -999,9 +1006,19 @@ pub(super) fn run_check_in_body(ctx: &ToolContext<'_>, args: &Args<'_>) -> Resul
     // A group the photos did not show keeps its last size, and the body fat
     // carries on, rather than either falling back to average.
     let mut body_fat_pct = body_fat_pct;
+    // A number given where there were photos to look at is the model's own
+    // judgement; with none it is what the person said.
+    let looked = args.bool_or("pictures", false)
+        || ctx
+            .conversation
+            .and_then(|conversation| ctx.vault.messages(conversation).ok())
+            .is_some_and(|messages| picture_message(&messages, now).is_some());
+    let mut body_fat_from = body_fat_pct.map(|_| {
+        if looked { BodyFatFrom::Model { name: String::new() } } else { BodyFatFrom::Typed }
+    });
     let carried =
         match ctx.vault.list_body_checkins(None, Some(now))?.into_iter().max_by_key(|c| c.at) {
-            Some(last) => carry_forward(&mut sizes, &mut body_fat_pct, &last),
+            Some(last) => carry_forward(&mut sizes, &mut body_fat_pct, &mut body_fat_from, &last),
             None => Vec::new(),
         };
 
@@ -1018,6 +1035,7 @@ pub(super) fn run_check_in_body(ctx: &ToolContext<'_>, args: &Args<'_>) -> Resul
         source,
         photos,
         body_fat_pct,
+        body_fat_from,
         sizes,
         summary,
         note,
@@ -1355,6 +1373,7 @@ pub(super) fn run_log_dose(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Val
         medication_id: medication.id,
         scheduled_at,
         at,
+        offset_min: Some(schedule::offset_at(scheduled_at.unwrap_or(at), &zone)),
         status,
         amount,
         origin: DoseOrigin::Assistant,

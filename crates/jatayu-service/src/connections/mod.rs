@@ -1001,10 +1001,13 @@ pub fn endpoint_for(
                 "Starting a tool server as a program",
             )
             .map_err(|e| HubError::coded(codes::UNSUPPORTED, e.message))?;
-            let env = env
+            let named = env
                 .iter()
                 .map(|e| value_of(&secret.env, e).map(|v| (e.clone(), v)))
                 .collect::<Result<Vec<_>, _>>()?;
+            // What the connection names comes last, so the person's value wins.
+            let mut env = jatayu_core::connection::env_for_args(args);
+            env.extend(named);
             Ok(Endpoint::Stdio {
                 command: command.clone(),
                 args: args.clone(),

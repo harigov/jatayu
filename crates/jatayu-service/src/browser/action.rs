@@ -21,14 +21,14 @@
 //!   payment cards, file uploads. The assistant has no business holding any
 //!   of them, and a page asking for one is the shape phishing takes. The
 //!   person is told to do it themselves.
-//! - **Clicking, choosing and pressing keys go ahead**, unless mail (or
-//!   anything else that is a stranger's writing *and* private) has been
-//!   read this turn: then which button the model picks could be a choice the
-//!   mail made, and each one asks, as a page open does. A click carries
-//!   nothing the model wrote -- where a link goes, the page decided.
+//! - **Clicking, choosing and pressing keys go ahead**, unless mail or
+//!   anything else of the person's has been read in the conversation: then
+//!   which button the model picks can send some of it, or be a choice a mail
+//!   made, and each one asks, as a page open does.
 //! - **Opening an address** is not judged here: it is `read_web_page`'s
 //!   rule, from [`crate::webpage::Provenance`], and the gate applies it.
 
+use jatayu_core::hidden::reveal_hidden;
 use serde_json::Value;
 
 /// What a click or a field is aimed at.
@@ -417,13 +417,18 @@ pub enum Verdict {
 }
 
 /// Whether `action` may go ahead on the page `facts` describe -- see the
-/// module doc for the rules. `mail_read` is the gate's own taint: a
-/// stranger's private writing has been read this turn. `confirm_web` is
+/// module doc for the rules. `private_read` is the gate's: mail, or anything
+/// else of the person's, has been read. `confirm_web` is
 /// the person's "ask before a search or a page open", which governs the
 /// click question as it does a page open; it never governs typing.
 ///
 /// `Open` is not decided here (see the module doc) and comes back `Run`.
-pub fn judge(action: &BrowserAction, facts: &Facts, mail_read: bool, confirm_web: bool) -> Verdict {
+pub fn judge(
+    action: &BrowserAction,
+    facts: &Facts,
+    private_read: bool,
+    confirm_web: bool,
+) -> Verdict {
     if action.needs_page() && !facts.page_open {
         return Verdict::Refuse("No page is open. Use browser_open first.".into());
     }
@@ -442,7 +447,7 @@ pub fn judge(action: &BrowserAction, facts: &Facts, mail_read: bool, confirm_web
         None => None,
     };
     match action {
-        BrowserAction::Type { text, .. } => {
+        BrowserAction::Type { text, submit, .. } => {
             let element = element.expect("typing is always aimed at something");
             if let Some(secret) = element.secret() {
                 return Verdict::Refuse(format!(
@@ -457,14 +462,7 @@ pub fn judge(action: &BrowserAction, facts: &Facts, mail_read: bool, confirm_web
                     capitalise(&element.describe())
                 ));
             }
-            Verdict::Ask {
-                kind: "type",
-                subject: format!(
-                    "\u{201c}{}\u{201d} into {} on {site}",
-                    flat(text, 300),
-                    element.describe()
-                ),
-            }
+            Verdict::Ask { kind: "type", subject: typing_subject(text, *submit, element, site) }
         }
         BrowserAction::Click { .. } | BrowserAction::Select { .. }
             if element.is_some_and(|e| e.secret() == Some("a file upload")) =>
@@ -475,11 +473,13 @@ pub fn judge(action: &BrowserAction, facts: &Facts, mail_read: bool, confirm_web
                     .into(),
             )
         }
-        BrowserAction::Click { .. } | BrowserAction::Select { .. } if mail_read && confirm_web => {
+        BrowserAction::Click { .. } | BrowserAction::Select { .. }
+            if private_read && confirm_web =>
+        {
             let what = element.map(Element::describe).unwrap_or_else(|| "the page".into());
             Verdict::Ask { kind: "click", subject: format!("{what} on {site}") }
         }
-        BrowserAction::Press { key } if mail_read && confirm_web => Verdict::Ask {
+        BrowserAction::Press { key } if private_read && confirm_web => Verdict::Ask {
             kind: "click",
             subject: format!(
                 "the {} key on {site}",
@@ -488,6 +488,31 @@ pub fn judge(action: &BrowserAction, facts: &Facts, mail_read: bool, confirm_web
         },
         _ => Verdict::Run,
     }
+}
+
+/// How much of the text a typing question's first line shows.
+const TYPED_LINE_CHARS: usize = 300;
+
+/// What a typing question is about: what goes where on its first line, then
+/// -- when that line does not show all of it -- the whole text, line breaks
+/// kept and any character nobody could see written out, and then whether
+/// Enter follows. A yes is to all of it, so none of it is left out.
+fn typing_subject(text: &str, submit: bool, element: &Element, site: &str) -> String {
+    let mut subject = format!(
+        "\u{201c}{}\u{201d} into {} on {site}",
+        flat(text, TYPED_LINE_CHARS),
+        element.describe()
+    );
+    let whole = reveal_hidden(text);
+    let cut = flat(text, usize::MAX).chars().count() > TYPED_LINE_CHARS;
+    if cut || whole != text || text.contains(['\n', '\r']) {
+        subject.push('\n');
+        subject.push_str(&whole);
+    }
+    if submit {
+        subject.push_str("\nThen Enter is pressed.");
+    }
+    subject
 }
 
 fn capitalise(s: &str) -> String {
@@ -523,10 +548,31 @@ mod tests {
     }
 
     #[test]
+    fn a_typing_question_shows_the_whole_text_and_says_when_enter_follows() {
+        let asked = |text: &str, submit: bool| {
+            let action =
+                BrowserAction::Type { target: Target::Ref("e1".into()), text: text.into(), submit };
+            match judge(&action, &on(field("Search")), false, false) {
+                Verdict::Ask { subject, .. } => subject,
+                other => panic!("{other:?}"),
+            }
+        };
+        let long = format!("{} and the very end", "word ".repeat(100));
+        let shown = asked(&long, false);
+        let (line, rest) = shown.split_once('\n').unwrap();
+        assert!(line.contains('\u{2026}'), "{line}");
+        assert_eq!(rest, long);
+        let shown = asked("first\n\nsecond\u{200B}", true);
+        assert!(shown.ends_with("\nfirst\n\nsecond[U+200B]\nThen Enter is pressed."), "{shown}");
+        let shown = asked("running shoes", true);
+        assert!(shown.ends_with("on shop.example\nThen Enter is pressed."), "{shown}");
+    }
+
+    #[test]
     fn typing_always_asks_and_shows_the_text_the_field_and_the_real_site() {
-        for (mail_read, confirm_web) in [(false, false), (false, true), (true, true)] {
+        for (private_read, confirm_web) in [(false, false), (false, true), (true, true)] {
             let verdict =
-                judge(&typing("running shoes"), &on(field("Search")), mail_read, confirm_web);
+                judge(&typing("running shoes"), &on(field("Search")), private_read, confirm_web);
             assert_eq!(
                 verdict,
                 Verdict::Ask {
@@ -574,7 +620,7 @@ mod tests {
     }
 
     #[test]
-    fn a_click_asks_only_once_mail_has_been_read_and_the_person_wants_asking() {
+    fn a_click_asks_only_once_something_of_theirs_is_read_and_the_person_wants_asking() {
         let link = Element {
             tag: "a".into(),
             href: "https://shop.example/x".into(),

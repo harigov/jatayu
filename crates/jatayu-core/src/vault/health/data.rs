@@ -214,7 +214,7 @@ impl Vault {
             tally.first = first;
             tally.last = last;
             if !doses.is_empty() {
-                let (added, unmatched) = file_source_doses(health, &key, &doses)?;
+                let (added, unmatched) = file_source_doses(health, &key, &self.zone(), &doses)?;
                 tally.doses_added = added;
                 tally.doses_unmatched = unmatched;
             }

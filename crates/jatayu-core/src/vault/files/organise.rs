@@ -10,8 +10,8 @@ use super::{ENCRYPTED_DIR, HEAD_LEN, MAX_BATCH, PROP_WAS_AT, placing};
 use crate::error::{Error, Result};
 use crate::files::disk;
 use crate::files::{
-    FileEntry, FileFilter, FileStatus, FileStorage, FileUpdate, FolderState, PropValue,
-    StatusFilter,
+    FileEntry, FileFilter, FileOrigin, FileStatus, FileStorage, FileUpdate, FolderState, PropValue,
+    StatusFilter, StorageKind,
 };
 use crate::id::FileId;
 use crate::record::RecordKind;
@@ -35,6 +35,26 @@ impl Vault {
         }
         folder.ensure_dir(&path)?;
         Ok(path)
+    }
+
+    /// Have the records of files a restore put back under another name, this
+    /// computer not taking the one they had, say the name they have now. Each
+    /// pair is the old path and the new; one with no record, or whose new path
+    /// is another record's, is left as it is.
+    pub fn follow_restored_names(&self, renamed: &[(String, String)]) -> Result<()> {
+        self.writable()?;
+        let _place = placing();
+        for (from, to) in renamed {
+            let Some(mut entry) = self.with_files(|s| s.file_by_path(from))? else { continue };
+            if self.with_files(|s| s.file_by_path(to))?.is_some_and(|other| other.id != entry.id) {
+                continue;
+            }
+            set_plain_path(&mut entry, to.clone());
+            entry.updated_at = Timestamp::now();
+            self.with_files(|s| s.put_file(&entry))?;
+            self.wrote(RecordKind::File, entry.id);
+        }
+        Ok(())
     }
 
     /// Rename a file in place. A sealed file's name is only its record's.
@@ -522,6 +542,18 @@ impl Vault {
         Ok(count)
     }
 
+    /// The files of `origin` that are ordinary files in the folder and are of
+    /// `status`, hidden ones among them.
+    pub fn plain_files_of(&self, origin: FileOrigin, status: StatusFilter) -> Result<Vec<FileId>> {
+        let found = self.with_files(|s| s.query_files(&plain_of(origin, status)))?;
+        Ok(found.into_iter().map(|f| f.id).collect())
+    }
+
+    /// How many [`Vault::plain_files_of`] would answer.
+    pub fn count_plain_files_of(&self, origin: FileOrigin, status: StatusFilter) -> Result<u64> {
+        self.with_files(|s| s.count_files(&plain_of(origin, status)))
+    }
+
     /// Seal a plain file into the vault (and delete it from the folder), or
     /// write a sealed one out to the folder (into `Encrypted/` unless it
     /// remembers a path) and drop the blob reference.
@@ -679,5 +711,15 @@ impl Vault {
             swept += self.remove_plaintext_scratch();
         }
         Ok(swept + disk::sweep_scratch_everywhere(self.path(), older_than)?)
+    }
+}
+
+fn plain_of(origin: FileOrigin, status: StatusFilter) -> FileFilter {
+    FileFilter {
+        origin: Some(origin),
+        storage: Some(StorageKind::Plain),
+        status,
+        include_hidden: true,
+        ..Default::default()
     }
 }

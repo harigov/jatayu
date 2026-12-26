@@ -55,6 +55,12 @@ export interface RenderOptions {
    * into an editor that has checklists.
    */
   taskLists?: boolean
+  /**
+   * Say where a link goes, `label (example.com)`, when its label does not say
+   * so itself. On for words a model wrote, which can name a link anything; off
+   * for notes, mail and the help pages.
+   */
+  linkHosts?: boolean
 }
 
 /** Turn Markdown into HTML that is safe to put in the document. */
@@ -242,7 +248,7 @@ function blockList(lines: string[], options: RenderOptions, starts?: number[]): 
     const heading = HEADING.exec(line)
     if (heading) {
       const level = heading[1]!.length
-      out.push(`<h${level}>${inline(heading[2]!)}</h${level}>`)
+      out.push(`<h${level}>${inline(heading[2]!, options)}</h${level}>`)
       i++
       continue
     }
@@ -286,7 +292,7 @@ function blockList(lines: string[], options: RenderOptions, starts?: number[]): 
     }
 
     if (isTableStart(lines, i)) {
-      const [html, next] = tableBlock(lines, i)
+      const [html, next] = tableBlock(lines, i, options)
       out.push(html)
       i = next
       continue
@@ -299,7 +305,7 @@ function blockList(lines: string[], options: RenderOptions, starts?: number[]): 
       body.push(lines[i]!.trim())
       i++
     }
-    out.push(`<p>${inline(body.join('\n'))}</p>`)
+    out.push(`<p>${inline(body.join('\n'), options)}</p>`)
   }
 
   return out
@@ -423,7 +429,7 @@ function leadingSpaces(line: string): number {
 }
 
 /** A pipe table: a header row, an alignment rule, and the body. */
-function tableBlock(lines: string[], start: number): [string, number] {
+function tableBlock(lines: string[], start: number, options: RenderOptions): [string, number] {
   // Left is drawn as it would be anyway, but said all the same: the editor
   // keeps a column's alignment, and copies it back out as the `:---` it was.
   const alignments = tableCells(lines[start + 1]!).map((spec) =>
@@ -436,7 +442,7 @@ function tableBlock(lines: string[], start: number): [string, number] {
           : '',
   )
   const head = tableCells(lines[start]!)
-    .map((cell, n) => `<th${alignments[n] ?? ''}>${inline(cell)}</th>`)
+    .map((cell, n) => `<th${alignments[n] ?? ''}>${inline(cell, options)}</th>`)
     .join('')
 
   const body: string[] = []
@@ -450,7 +456,7 @@ function tableBlock(lines: string[], start: number): [string, number] {
     !startsBlock(lines, i)
   ) {
     const row = tableCells(lines[i]!)
-      .map((cell, n) => `<td${alignments[n] ?? ''}>${inline(cell)}</td>`)
+      .map((cell, n) => `<td${alignments[n] ?? ''}>${inline(cell, options)}</td>`)
       .join('')
     body.push(`<tr>${row}</tr>`)
     i++
@@ -501,7 +507,7 @@ const SAFE_SCHEME = /^(https?:\/\/|mailto:)/i
  * inside it still renders. A bare URL goes into one slot whole, because
  * there is no Markdown inside a URL and plenty of underscores.
  */
-function inline(text: string): string {
+function inline(text: string, options: RenderOptions): string {
   const slots: string[] = []
   /** Park a fragment of finished HTML where no later pattern can see it. */
   const park = (html: string) => {
@@ -517,7 +523,8 @@ function inline(text: string): string {
   // editor's copy writes one. Escaped by now, so its brackets are entities.
   out = out.replace(/&lt;((?:https?:\/\/|mailto:)(?:(?!&lt;|&gt;)\S)+)&gt;/g, (all, href) => {
     const url = decodeEntities(String(href))
-    return SAFE_SCHEME.test(url) ? park(`${anchor(url)}${escapeHtml(url)}</a>`) : all
+    if (!SAFE_SCHEME.test(url)) return all
+    return park(`${anchor(url)}${escapeHtml(url)}</a>${hostNote(url, url, options)}`)
   })
 
   out = out.replace(/\[([^\]]*)\]\(([^\s)]+)(?:\s+&quot;[^)]*&quot;)?\)/g, (all, label, href) => {
@@ -531,7 +538,8 @@ function inline(text: string): string {
       return `${park(entryChip(entry))}${String(label) || 'Page'}${park('</button>')}`
     }
     if (!SAFE_SCHEME.test(url)) return all
-    return `${park(anchor(url))}${String(label)}${park('</a>')}`
+    const note = hostNote(url, decodeEntities(String(label)), options)
+    return `${park(anchor(url))}${String(label)}${park(`</a>${note}`)}`
   })
 
   // A bare URL. Anything already inside an anchor is parked and therefore
@@ -553,7 +561,8 @@ function inline(text: string): string {
       // Trailing punctuation belongs to the sentence, not to the address.
       const trimmed = address.replace(/[.,;:!?]+$/, '')
       const tail = address.slice(trimmed.length)
-      const link = `${anchor(trimmed)}${escapeHtml(trimmed)}</a>`
+      const note = hostNote(trimmed, trimmed, options)
+      const link = `${anchor(trimmed)}${escapeHtml(trimmed)}</a>${note}`
       return `${before}${park(link)}${escapeHtml(tail)}`
     },
   )
@@ -582,6 +591,34 @@ function inline(text: string): string {
 /** The opening tag of a link. External by definition -- see `SAFE_SCHEME`. */
 function anchor(url: string): string {
   return `<a href="${escapeHtml(url)}" target="_blank" rel="noreferrer noopener">`
+}
+
+/** What follows a link under [`RenderOptions.linkHosts`]: the host it goes
+ *  to, unless what is written for it already names that host. */
+function hostNote(url: string, label: string, options: RenderOptions): string {
+  if (!options.linkHosts) return ''
+  const host = hostOf(url)
+  // A whole name: "bank.co" is not named by "bank.com" or "my-bank.co".
+  const named = label
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}.-]+/u)
+    .some((word) => word.replace(/^\.+|\.+$/g, '').replace(/^www\./, '') === host)
+  return !host || named ? '' : ` <span class="link-host">(${escapeHtml(host)})</span>`
+}
+
+/** The host of a web address, or the domain of a mail one, without `www.`.
+ *  A name in another script comes back in the form it is looked up by. */
+function hostOf(url: string): string {
+  try {
+    const parsed = new URL(url)
+    const host =
+      parsed.protocol === 'mailto:'
+        ? parsed.pathname.slice(parsed.pathname.lastIndexOf('@') + 1)
+        : parsed.host
+    return host.toLowerCase().replace(/^www\./, '')
+  } catch {
+    return ''
+  }
 }
 
 /** The opening tag of a link to a file; see `fileLink` in `documents.ts`. The

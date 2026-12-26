@@ -58,6 +58,7 @@ use crate::serve::bring_up;
 use crate::users::{
     apply, apply_ledger, control_socket, ensure_layout, server_layout, text, tls_fingerprint,
 };
+use jatayu_core::backup::{BackupSettings, S3Keys};
 use jatayu_core::crypto::KdfParams;
 use jatayu_core::host::{HostMode, set_host_mode};
 use jatayu_core::id::UserId;
@@ -66,7 +67,7 @@ use jatayu_core::server_backup::ServerBackupKey;
 use jatayu_core::usage::UsageSink;
 use jatayu_core::{Error, Journal, Result, Vault, VaultConfig};
 use jatayu_server::Registry;
-use jatayu_server::admin::wire::{BackupKeyInfo, ServerSettings, ServerSettingsView};
+use jatayu_server::admin::wire::{BackupChoice, BackupKeyInfo, ServerSettings, ServerSettingsView};
 use jatayu_server::admin::wire::{UsageLine, UsageReport};
 use jatayu_server::admin::{Invited, Person, PersonDetail, PersonState, UserAdmin};
 use jatayu_server::host::{Host, UserBackend, UserEntry, UserRuntime};
@@ -75,7 +76,9 @@ use jatayu_service::Service;
 use jatayu_service::backup::keyless::person_prefix;
 use jatayu_service::backup::restore::{RestoreUserOptions, restore_user};
 use jatayu_service::backup::server::{BackupPeople, BackupPerson, Coordinator, CoordinatorHandle};
-use jatayu_service::backup::{BackupSlot, ServerBackup, target::Target, under_prefix};
+use jatayu_service::backup::{
+    BackupSlot, LocationOptions, ServerBackup, server_destination, target::Target, under_prefix,
+};
 use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::startup::Background;
 use jatayu_vault::layout::ServerLayout;
@@ -909,6 +912,8 @@ mod tests {
         assert!(status.get("destination").is_none() && status.get("systemVault").is_none());
         assert!(inner.backups_run(None).unwrap_err().contains("system vault"));
         assert!(inner.backup_key_set("JBK1-x", "XXXXXXXX").unwrap_err().contains("system vault"));
+        let choice = BackupChoice { to: "/mnt/backups".into(), ..BackupChoice::default() };
+        assert!(inner.backup_destination_set(choice).unwrap_err().contains("system vault"));
     }
 
     #[test]

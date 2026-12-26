@@ -72,6 +72,7 @@ export interface PhoneDose {
   nickname?: string
   codes?: Code[]
   at: string
+  offsetMin?: number | null
   scheduledAt?: string | null
   status: string
   amount?: number | null

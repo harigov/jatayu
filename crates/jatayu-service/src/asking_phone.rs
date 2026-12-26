@@ -16,6 +16,9 @@
 //!   ([`crate::asking::DeskOrPhone`]) the same question is not shown twice on
 //!   this computer. The router's own choice would put it on the panel, or say
 //!   it aloud in a voice session, where nothing could take the answer.
+//! - **A yes is to all of it.** A card longer than a notice's detail can hold
+//!   ([`MAX_DETAIL_CHARS`]) says how much is not shown, and offers no yes: it
+//!   is read whole in Jatayu, on the desk's card or as a suggestion.
 //! - **Silence is later where that is offered**, no otherwise, and nothing
 //!   for a question in words: after [`DESK_WAIT`] the notice is withdrawn.
 //! - **A phone that did not take it leaves it to the desk.** The notice did
@@ -33,8 +36,8 @@ use std::sync::{Arc, Mutex};
 
 use futures::future::BoxFuture;
 use jatayu_core::notice::{
-    Channel, Notice, NoticeAnswer, NoticeState, Reply, Urgency, ask_title, clip, plain,
-    question_title,
+    Channel, MAX_DETAIL_CHARS, Notice, NoticeAnswer, NoticeState, Reply, Urgency, ask_title, clip,
+    clip_saying_how_much, plain, question_title,
 };
 use tokio::sync::{oneshot, watch};
 
@@ -279,13 +282,6 @@ impl PhoneAsker {
         can_park: bool,
         site: Option<&str>,
     ) -> BoxFuture<'static, Option<ConfirmAnswer>> {
-        let mut answers = vec![NoticeAnswer::new("Yes", YES), NoticeAnswer::new("No", NO)];
-        if can_park {
-            answers.push(NoticeAnswer::new("Later", LATER));
-        }
-        if let Some(site) = site {
-            answers.push(NoticeAnswer::new(format!("Always allow {site}"), ALWAYS));
-        }
         let whole = match subject.trim() {
             "" => kind.replace('_', " "),
             // The notice is all of the question there is on a lock screen, and
@@ -295,6 +291,22 @@ impl PhoneAsker {
             }
             subject => subject.to_string(),
         };
+        let cut = clip_saying_how_much(&whole, MAX_DETAIL_CHARS);
+        let mut answers = Vec::new();
+        if cut.is_none() {
+            answers.push(NoticeAnswer::new("Yes", YES));
+        }
+        answers.push(NoticeAnswer::new("No", NO));
+        if can_park {
+            answers.push(NoticeAnswer::new("Later", LATER));
+        }
+        // "Always allow" is a yes as well.
+        if let Some(site) = site
+            && cut.is_none()
+        {
+            answers.push(NoticeAnswer::new(format!("Always allow {site}"), ALWAYS));
+        }
+        let whole = cut.unwrap_or(whole);
         let put = self.put(ask_title(kind), &summary(&whole), &whole, answers, false);
         Box::pin(async move {
             match put.wait().await {
@@ -499,6 +511,25 @@ mod tests {
         assert_eq!(notice.text, "A memory, read at the start of every chat: I like window seats");
         assert_eq!(notice.detail, subject);
         waiting.abort();
+    }
+
+    #[tokio::test]
+    async fn a_card_too_long_for_the_notice_takes_no_yes() {
+        let (svc, asker) = asker();
+        let subject = format!("A memory\n{}", "x".repeat(MAX_DETAIL_CHARS));
+        let waiting = tokio::spawn(asker.confirm("keep", &subject, true, Some("shop.example")));
+        let notice = the_question(&svc).await;
+        let labels: Vec<&str> = notice.answers.iter().map(|a| a.label.as_str()).collect();
+        assert_eq!(labels, ["No", "Later"]);
+        assert!(
+            notice.detail.ends_with("characters are not shown here. Open Jatayu to read it all."),
+            "{}",
+            notice.detail
+        );
+        assert!(notice.detail.chars().count() <= MAX_DETAIL_CHARS);
+        assert!(svc.answer_notice(notice.id, "Yes", Channel::Push).await.is_err());
+        svc.answer_notice(notice.id, "No", Channel::Push).await.unwrap();
+        assert_eq!(waiting.await.unwrap(), ConfirmAnswer::Decline);
     }
 
     #[tokio::test]

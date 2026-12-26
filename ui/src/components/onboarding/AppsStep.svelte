@@ -10,6 +10,7 @@
   import { errorMessage } from '../../lib/errors'
   import { OFFERED } from '../../lib/onboarding/first-run'
   import { onboarding, type StepProps } from '../../lib/onboarding/onboarding.svelte'
+  import { screentime } from '../../lib/screentime/screentime.svelte'
   import Icon from '../ui/Icon.svelte'
   import Symbol from '../ui/Symbol.svelte'
   import Stage from './Stage.svelte'
@@ -24,6 +25,11 @@
   )
   let error = $state<string | null>(null)
 
+  // Whether this is a computer that can record screen time: ticking the app is
+  // the yes to it, so the screen says what that keeps.
+  if (offered.some((o) => o.section === 'screentime')) void screentime.refreshStatus()
+  const records = $derived(!!screentime.status && picked.includes('screentime'))
+
   function toggle(section: Section) {
     picked = picked.includes(section) ? picked.filter((s) => s !== section) : [...picked, section]
   }
@@ -32,12 +38,20 @@
     error = null
     try {
       const mine = offered.map((o) => o.section as string)
+      // Screen time newly among their apps. One they had already is left as
+      // this computer has it.
+      const adds = picked.includes('screentime') && (!again || onboarding.isAppOff('screentime'))
       await onboarding.save((p) => ({
         appsOff: [
           ...p.appsOff.filter((s) => !mine.includes(s)),
           ...mine.filter((s) => !picked.includes(s as Section)),
         ],
       }))
+      if (adds) {
+        // A phone or a browser has no answer here, and nothing to turn on.
+        await screentime.refreshStatus()
+        if (screentime.status) await screentime.setTracking(true)
+      }
       await done()
     } catch (e) {
       error = errorMessage(e)
@@ -81,7 +95,13 @@
       </button>
     {/each}
   </div>
-  {#snippet under()}Home, your journal and the Assistant are always there.{/snippet}
+  {#snippet under()}
+    {#if records}
+      Screen time keeps which apps you use on this computer, and their window titles, in your
+      vault.<br />
+    {/if}
+    Home, your journal and the Assistant are always there.
+  {/snippet}
 </Stage>
 
 <style>

@@ -21,6 +21,7 @@ use jatayu_core::id::UserId;
 use jatayu_core::usage::Caps;
 use jatayu_core::{Error, Result};
 use jatayu_server::Registry;
+use jatayu_service::backup::restore::LiveDatabase;
 use jatayu_vault::layout::ServerLayout;
 use jatayu_vault::system::SystemVault;
 use jatayu_vault::usage::UsageLedger;
@@ -751,18 +752,33 @@ pub(crate) fn passphrase(cli: &Cli, prompt: &str, confirm: bool) -> Result<Strin
 pub(crate) fn admin(cli: &Cli, cmd: &AdminCmd) -> Result<()> {
     // The one verb that names its own root: it makes the state directory it
     // restores into, so there is none to look for yet.
-    if let AdminCmd::RestoreServer { from, into, backup_code, location } = cmd {
+    if let AdminCmd::RestoreServer {
+        from,
+        into,
+        backup_code,
+        replace_database,
+        keep_database,
+        location,
+    } = cmd
+    {
+        let live = match (replace_database, keep_database) {
+            (true, _) => LiveDatabase::Replace,
+            (_, true) => LiveDatabase::Keep,
+            _ => LiveDatabase::Refuse,
+        };
         return crate::admin_backups::restore_server(
             cli,
             from,
             into,
             backup_code.as_deref(),
+            live,
             location,
         );
     }
     let layout = server_layout(cli.root.as_deref(), cli.runtime.as_deref())?;
     match cmd {
         AdminCmd::BackupKey(cmd) => crate::admin_backups::backup_key(cli, &layout, cmd),
+        AdminCmd::Backup(cmd) => crate::admin_backups::backup(cli, &layout, cmd),
         AdminCmd::Backups(cmd) => crate::admin_backups::backups(cli, &layout, cmd),
         AdminCmd::RestoreUser {
             handle,

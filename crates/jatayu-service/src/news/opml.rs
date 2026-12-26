@@ -3,6 +3,7 @@
 //! core does not have.
 
 use jatayu_core::news::opml::Outline;
+use jatayu_core::xml::{MAX_DEPTH, fit_to_parse};
 use roxmltree::{Document, Node, ParsingOptions};
 
 /// Every subscription in an OPML document, nested outlines flattened, each
@@ -12,10 +13,17 @@ pub fn read(xml: &str) -> Result<Vec<Outline>, String> {
     // Some exporters put a byte-order mark in front of the declaration,
     // which XML does not allow a parser to take for text.
     let xml = xml.trim_start_matches('\u{feff}');
-    // A DTD is allowed because old exporters write one; `roxmltree` fetches
-    // no external entity and guards against entities that expand into
-    // themselves. The node limit is what keeps a hostile file's memory in
-    // check, for a list of subscriptions is a few thousand nodes at most.
+    // A document type that only names itself is let through, since old
+    // exporters write one; `roxmltree` fetches nothing for it. One that
+    // declares entities of its own is not, nor is a list nested past any real
+    // one, since `roxmltree` takes a stack frame for each level.
+    if !fit_to_parse(xml, MAX_DEPTH) {
+        return Err("The OPML file is malformed: it declares entities of its own, or its \
+                    folders nest too deep."
+            .into());
+    }
+    // The node limit is what keeps a hostile file's memory in check, for a
+    // list of subscriptions is a few thousand nodes at most.
     let options =
         ParsingOptions { allow_dtd: true, nodes_limit: 1_000_000, ..ParsingOptions::default() };
     let doc = Document::parse_with_options(xml, options)
@@ -148,12 +156,27 @@ mod tests {
     #[test]
     fn a_byte_order_mark_and_a_doctype_are_tolerated() {
         let xml = "\u{feff}<?xml version=\"1.0\"?>\n\
-            <!DOCTYPE opml [ <!ENTITY pub \"The Press\"> ]>\n\
+            <!DOCTYPE opml PUBLIC \"-//Press//DTD OPML//EN\" \"https://press.example/opml.dtd\">\n\
             <opml version=\"2.0\"><body>\
-            <outline text=\"&pub;\" xmlUrl=\"https://press.example/feed\"/>\
+            <outline text=\"The Press\" xmlUrl=\"https://press.example/feed\"/>\
             </body></opml>";
         let outlines = read(xml).unwrap();
         assert_eq!(outlines, [outline("The Press", "https://press.example/feed", "", "")]);
+    }
+
+    #[test]
+    fn a_list_that_declares_entities_or_nests_without_end_is_refused_in_words() {
+        let declares = "<!DOCTYPE opml [ <!ENTITY pub \"The Press\"> ]>\
+            <opml version=\"2.0\"><body><outline text=\"&pub;\" xmlUrl=\"x\"/></body></opml>";
+        let deep = format!(
+            "<opml version=\"2.0\"><body>{}{}</body></opml>",
+            "<outline>".repeat(100_000),
+            "</outline>".repeat(100_000)
+        );
+        for hostile in [declares, deep.as_str()] {
+            let error = read(hostile).unwrap_err();
+            assert!(error.starts_with("The OPML file is malformed: "), "{error}");
+        }
     }
 
     #[test]

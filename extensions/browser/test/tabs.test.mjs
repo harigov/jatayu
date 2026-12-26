@@ -1194,3 +1194,44 @@ test("a tab the person opens themselves is not followed", async () => {
     assert.deepEqual(movedTo, follows ? [5] : [], JSON.stringify(at));
   }
 });
+
+// ----- After something of theirs was read ----------------------------------
+
+test("each site then needs a yes, once a conversation", async () => {
+  const b = browser();
+  const { d, asked, granted } = driver(b);
+  await d.run("tab_look", {}, undefined, true);
+  assert.deepEqual(asked, [], "looking is never asked about");
+  await d.run("tab_click", { element: "e1" }, undefined, true);
+  await d.run("tab_click", { element: "e1" }, undefined, true);
+  assert.deepEqual(
+    asked.map((c) => [c.kind, c.site]),
+    [["private", "shop.example"]],
+  );
+  assert.equal(acts(b).length, 2);
+  const next = driver(b, { granted });
+  await next.d.run("tab_click", { element: "e1" }, undefined, true);
+  assert.deepEqual(next.asked, []);
+});
+
+test("a no to it stops the call, and nothing is asked otherwise", async () => {
+  const b = browser();
+  const { d } = driver(b, { ask: async () => false });
+  assert.equal((await d.run("tab_click", { element: "e1" })).ok, true);
+  const no = await d.run("tab_click", { element: "e1" }, undefined, true);
+  assert.match(no.error, /^The person said no\./);
+  assert.equal(acts(b).length, 1);
+});
+
+test("a site a link or an address goes to is asked about too", async () => {
+  const b = browser();
+  b.element.href = "https://other.example/offer";
+  const { d, asked } = driver(b);
+  await d.run("tab_click", { element: "e1" }, undefined, true);
+  assert.deepEqual(
+    asked.map((c) => c.site),
+    ["shop.example", "other.example"],
+  );
+  await d.run("tab_open", { url: "https://third.example/" }, undefined, true);
+  assert.equal(asked.at(-1).site, "third.example");
+});

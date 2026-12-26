@@ -108,6 +108,26 @@ impl AgentHook for ConfirmGate {
             return self.relay_call(call_id, name, arguments).await;
         }
 
+        // Cards of a page's own links open them as reading would, and are
+        // held to the same count -- see `one_link_too_many`.
+        if name == SHOW_LINKS
+            && let Some(address) = self.one_link_too_many(&arguments)
+        {
+            (self.channel)(AgentEvent::ToolFinished {
+                call_id,
+                name,
+                ok: false,
+                summary: "too many of a page\u{2019}s links".into(),
+                mail_link: None,
+                files: Vec::new(),
+                links: Vec::new(),
+            });
+            return ToolCallAction::Skip(format!(
+                "Nothing was shown: {address} is one more of a page's own links than can be \
+                 opened without asking them. Show fewer from that site."
+            ));
+        }
+
         // A card fetches its page, so an address the model put together is
         // refused where reading one would stop to ask -- see `made_up_link`.
         if name == SHOW_LINKS
@@ -161,6 +181,7 @@ impl AgentHook for ConfirmGate {
         }
         let kind = self.confirmation(&name, &arguments);
         let Some(kind) = kind else {
+            self.count_page_links(&name, &arguments);
             (self.channel)(AgentEvent::ToolStarted { call_id, name, arguments });
             return ToolCallAction::Run;
         };
@@ -263,7 +284,9 @@ impl ConfirmGate {
                 continue;
             }
             let arguments = &call.function.arguments;
-            if let Some(kind @ ("destructive" | "outward")) = self.confirmation(name, arguments) {
+            if let Some(kind @ ("destructive" | "outward" | "mail")) =
+                self.confirmation(name, arguments)
+            {
                 kinds.push(kind);
                 asked.push((name.to_string(), arguments.clone(), self.describe(name, arguments)));
             }
@@ -272,7 +295,11 @@ impl ConfirmGate {
         if asked.len() < ASK_TOGETHER_FROM || (self.unattended && desk_only) {
             return;
         }
-        let kind = if kinds.contains(&"outward") { "outward" } else { "destructive" };
+        // Outward says the most, then mail, whose card says what was read.
+        let kind = ["outward", "mail"]
+            .into_iter()
+            .find(|kind| kinds.contains(kind))
+            .unwrap_or("destructive");
         let subject = together_subject(kind, &asked);
         let call_id = format!("together-{}", MessageId::new());
         // Recorded as one open question while it waits, as a call asked alone
@@ -362,6 +389,7 @@ impl ConfirmGate {
                 )
             }
             ConfirmAnswer::Confirm | ConfirmAnswer::TrustSite => {
+                self.count_page_links(&name, &arguments);
                 (self.channel)(AgentEvent::ToolStarted { call_id, name, arguments });
                 ToolCallAction::Run
             }
@@ -413,7 +441,8 @@ impl ConfirmGate {
         // A keep is held to the same: what the person agreed to save is the
         // text on the card, and an accepted proposal that was changed while
         // the card was open is not that.
-        let shown = matches!(kind, "outward" | "destructive" | "keep").then(|| subject.clone());
+        let shown =
+            matches!(kind, "outward" | "destructive" | "keep" | "mail").then(|| subject.clone());
 
         // `search`, `fetch`, the browser's questions and a connection's have
         // no proposal form -- see `park`'s own doc -- so none is ever
@@ -503,6 +532,7 @@ impl ConfirmGate {
                 )
             }
             Some(ConfirmAnswer::Confirm | ConfirmAnswer::TrustSite) => {
+                self.count_page_links(&name, &arguments);
                 (self.channel)(AgentEvent::ToolStarted { call_id, name, arguments });
                 ToolCallAction::Run
             }
@@ -567,7 +597,8 @@ impl ConfirmGate {
             (self.channel)(AgentEvent::ToolStarted { call_id, name, arguments });
             return ToolCallAction::Run;
         };
-        let mail_read = self.mail_read_this_turn.load(Ordering::Acquire);
+        let private_read = self.mail_read_this_turn.load(Ordering::Acquire)
+            || self.private_read.load(Ordering::Acquire);
         if let BrowserAction::Open { url } = &action {
             self.vet(&name, url).await;
         }
@@ -581,7 +612,8 @@ impl ConfirmGate {
             }
             _ => {
                 let facts = self.browser.facts(self.conversation, &action).await;
-                let verdict = browser::action::judge(&action, &facts, mail_read, self.confirm_web);
+                let verdict =
+                    browser::action::judge(&action, &facts, private_read, self.confirm_web);
                 (verdict, Approval::of(&facts))
             }
         };
@@ -611,6 +643,7 @@ impl ConfirmGate {
             }
         };
         if matches!(approved, ToolCallAction::Run) {
+            self.count_page_links(&name, &arguments);
             self.browser.approve(self.conversation, &name, &arguments, approval);
         }
         approved
@@ -1003,6 +1036,9 @@ impl ConfirmGate {
             {
                 self.mail_read_this_turn.store(true, Ordering::Release);
             }
+            if reads_private(event.tool_name) {
+                self.private_read.store(true, Ordering::Release);
+            }
             mail_link = mail_link_of(event.tool_name, event.raw_result.output());
             if let Some(json) = event.raw_result.output().as_json() {
                 files = crate::images::tools::files_of(event.tool_name, json);
@@ -1216,6 +1252,66 @@ impl ConfirmGate {
             .map(|address| address.trim().chars().take(200).collect())
     }
 
+    /// The site and the address `address` is counted by in [`PageLinks`], when
+    /// it is counted at all: written only by a page, after something of the
+    /// person's was read, and not on a safe website (`safe_site`).
+    fn page_link(&self, address: &str, safe_site: bool) -> Option<(String, String)> {
+        let address = address.trim();
+        if safe_site
+            || !self.private_read.load(Ordering::Acquire)
+            || self.provenance.lock().unwrap().check(address) != Trust::OnPage
+        {
+            return None;
+        }
+        let link = webpage::same_address(address)?;
+        let site = sites::site_of(address).unwrap_or_else(|| link.clone());
+        Some((site, link))
+    }
+
+    /// Count the page links a call that is going ahead opens. Where a call is
+    /// decided, so that asking about one twice counts nothing and calls made
+    /// in one step are each counted. Counting one call twice counts it once.
+    pub(super) fn count_page_links(&self, name: &str, arguments: &Value) {
+        let addresses: Vec<&str> = match name {
+            SHOW_LINKS => crate::links::addresses(arguments)
+                .into_iter()
+                .filter(|address| !crate::links::is_video(address))
+                .collect(),
+            crate::browser::action::OPEN => {
+                arguments.get("url").and_then(Value::as_str).into_iter().collect()
+            }
+            _ => fetched_address(name, arguments).into_iter().collect(),
+        };
+        for address in addresses {
+            let safe_site = self.on_safe_site(address.trim());
+            if let Some((site, link)) = self.page_link(address, safe_site) {
+                self.page_links.lock().unwrap().let_through(site, link);
+            }
+        }
+    }
+
+    /// The first address a `show_links` call names that is one more of a
+    /// page's own links than opens unasked, counting the ones before it in
+    /// the same call.
+    pub(super) fn one_link_too_many(&self, arguments: &Value) -> Option<String> {
+        if !self.confirm_web {
+            return None;
+        }
+        let mut counted = self.page_links.lock().unwrap().clone();
+        for address in crate::links::addresses(arguments) {
+            let safe_site = self.on_safe_site(address.trim());
+            if crate::links::is_video(address) {
+                continue;
+            }
+            let Some((site, link)) = self.page_link(address, safe_site) else { continue };
+            if counted.past(&site, &link) {
+                return Some(address.trim().chars().take(200).collect());
+            }
+            counted.let_through(site, link);
+        }
+        None
+    }
+
     /// The fetch question for `address`, as this turn stands: where it came
     /// from, what is in it, and whether anything a stranger wrote -- mail
     /// read, or a search or page come back -- is in the turn yet.
@@ -1228,12 +1324,16 @@ impl ConfirmGate {
     /// safe list (`safe_site`) or off it -- what [`Self::vet`] weighs.
     fn fetch_question_as(&self, address: &str, safe_site: bool) -> Option<&'static str> {
         let address = address.trim();
+        let past_links = self
+            .page_link(address, safe_site)
+            .is_some_and(|(site, link)| self.page_links.lock().unwrap().past(&site, &link));
         let (open, heard) = {
             let seen = self.provenance.lock().unwrap();
             let open = Opening {
                 trust: seen.check(address),
                 carries_data: carries_data(address),
                 safe_site,
+                past_links,
             };
             (open, seen.heard_strangers())
         };
@@ -1525,6 +1625,14 @@ impl ConfirmGate {
         } else if let Some(address) = fetched {
             // Followed, or a cover: held to the write's own check as well.
             self.fetch_question(address).or_else(own)
+        } else if let Some(change) = tools::mail_change(name, arguments)
+            && self.strangers_heard()
+            && !self.asked_to_clear_mail(change)
+        {
+            // Mail taken out of sight, or a sender's mail sent somewhere else,
+            // after a stranger's words and with nothing of the person's asking
+            // for it: the mail that wants a warning gone can ask for that.
+            Some("mail")
         } else if rewrites_money(name, arguments) && self.strangers_heard() {
             // Money's writes are ordinary writes -- recoverable by hand, so
             // never asked about -- until a stranger's words are in the turn.
@@ -1631,7 +1739,9 @@ impl ConfirmGate {
     ///   covered: those still wait.
     ///
     /// A `keep` is never approved by words: that question only exists once a
-    /// stranger has been heard.
+    /// stranger has been heard. A change to mail ([`tools::mail_change`]) is
+    /// not stopped at all where their words ask for it: see
+    /// [`Self::asked_to_clear_mail`].
     ///
     /// **One exception, and only one, lives elsewhere:** the heard-right
     /// rule for `tell_helper` and `answer_notice` ([`ConfirmGate::relay_call`]),
@@ -1648,6 +1758,16 @@ impl ConfirmGate {
         }
         if self.strangers_heard() {
             return false;
+        }
+        // Filing a sender where mail is hidden asks as a delete does, and
+        // their own words for it are the yes while nothing a stranger wrote
+        // is here.
+        let filed = tools::MailChange::Filed;
+        if kind == "destructive"
+            && tools::mail_change(name, arguments) == Some(filed)
+            && self.asked_to_clear_mail(filed)
+        {
+            return true;
         }
         if self.spoken_request.is_some()
             && !self.woken
@@ -1672,6 +1792,34 @@ impl ConfirmGate {
             "outward" => asks("outward") && only_moves(name, arguments),
             _ => false,
         }
+    }
+
+    /// Whether the person's own words ask for this change to their mail: what
+    /// they typed or said this turn, or their yes to what the assistant had
+    /// just offered; and with nobody there, the routine's own instructions.
+    fn asked_to_clear_mail(&self, change: tools::MailChange) -> bool {
+        use crate::voice::confirm::{WhoAsked, agrees, asks_to_clear_mail, asks_to_let_through};
+        let asks = |text: &str, who: WhoAsked| {
+            asks_to_clear_mail(text, who)
+                || (change == tools::MailChange::LetThrough && asks_to_let_through(text, who))
+        };
+        if let Some(run) = self.run_id {
+            // Read from the vault: a run's prompt may carry more than the
+            // person wrote, such as the meeting it is about.
+            return self
+                .vault
+                .run(run)
+                .and_then(|run| self.vault.routine(run.routine_id))
+                .is_ok_and(|routine| asks(&routine.instructions, WhoAsked::Assistant));
+        }
+        // Words heard after the wake word may not be theirs.
+        let spoken = self.spoken_request.iter().filter(|_| !self.woken);
+        let offered = [&self.earlier_reply, &self.move_reply];
+        self.chat_request.iter().chain(&self.move_request).chain(spoken).any(|said| {
+            asks(said, WhoAsked::Person)
+                || (agrees(said)
+                    && offered.into_iter().flatten().any(|reply| asks(reply, WhoAsked::Assistant)))
+        })
     }
 
     /// Whether the person asked, this turn, for the event an `update_event`

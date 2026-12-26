@@ -17,7 +17,9 @@ An app counts while its window is in front, you have used the keyboard or mouse 
 
 ## Setting up your computer
 
-Open [Settings → Screen time](settings:screentime) and find **Record this computer’s screen time**. It is on by default.
+A computer records only once you say so. Choose **Screen time** among your apps in setup, or press **Record this computer’s screen time** on the Screen time page or in [Settings → Screen time](settings:screentime). Jatayu keeps the apps you use, their window titles and for how long, in your vault. Each computer is turned on by itself, and one that was already recording carries on.
+
+Nothing is recorded while Screen time is switched off in [Settings → General](settings:general).
 
 On GNOME, choose **Install the GNOME extension**, then log out and back in. If it says it’s turned off, press **Turn it on**.
 

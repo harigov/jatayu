@@ -68,7 +68,7 @@ async fn list_proposals(
     _ctx: Ctx,
     args: Proposals,
 ) -> CommandResult<Vec<Proposal>> {
-    svc.on_vault(move |vault| vault.proposals(&args.query)).await
+    svc.on_vault_listing(move |vault| vault.proposals(&args.query)).await
 }
 
 async fn get_proposal(svc: Arc<Service>, _ctx: Ctx, args: ProposalRef) -> CommandResult<Proposal> {

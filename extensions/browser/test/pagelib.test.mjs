@@ -349,7 +349,9 @@ test("askBody lends the tab only along with a page", () => {
   assert.deepEqual(P.askBody({ prompt: "go", act: true }).body, {
     prompt: "go",
     act: true,
+    asksPrivate: true,
   });
+  assert.equal("asksPrivate" in P.askBody({ prompt: "go", page }).body, false);
   assert.equal(
     "act" in P.askBody({ prompt: "go", page, act: "yes" }).body,
     false,

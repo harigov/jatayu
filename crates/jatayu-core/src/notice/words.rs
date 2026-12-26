@@ -276,6 +276,27 @@ pub fn clip(s: &str, max: usize) -> String {
     out
 }
 
+/// `s` cut so that it is at most `max` characters with a last line saying how
+/// many of them are not there and where to read them, or `None` when all of
+/// `s` fits. For what somebody is asked to agree to: an ellipsis alone does
+/// not say that there was more, or how much.
+pub fn clip_saying_how_much(s: &str, max: usize) -> Option<String> {
+    let total = s.chars().count();
+    if total <= max {
+        return None;
+    }
+    let line = |unshown: usize| {
+        format!(
+            "\u{2026}\n\n{unshown} more characters are not shown here. Open Jatayu to read it all."
+        )
+    };
+    // Room for the line at its longest: a count of everything.
+    let kept = max.saturating_sub(line(total).chars().count());
+    let mut out: String = s.chars().take(kept).collect();
+    out.push_str(&line(total - kept));
+    Some(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::tests::mins;
@@ -459,6 +480,22 @@ mod tests {
         );
         assert_eq!(plain("an [unclosed bracket"), "an unclosed bracket");
         assert_eq!(plain("[label] (not a link)"), "label (not a link)");
+    }
+
+    #[test]
+    fn a_text_cut_to_fit_says_how_much_is_not_there() {
+        assert_eq!(clip_saying_how_much("short", 200), None);
+        let long = "\u{e9}".repeat(500);
+        let cut = clip_saying_how_much(&long, 200).unwrap();
+        assert!(cut.chars().count() <= 200, "{}", cut.chars().count());
+        let kept = cut.chars().take_while(|c| *c == '\u{e9}').count();
+        assert!(
+            cut.ends_with(&format!(
+                "{} more characters are not shown here. Open Jatayu to read it all.",
+                500 - kept
+            )),
+            "{cut}"
+        );
     }
 
     #[test]

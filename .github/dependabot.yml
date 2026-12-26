@@ -1,0 +1,56 @@
+# Weekly updates of what the app is built from. Minor and patch versions come
+# together in one pull request for each ecosystem; a major version comes on its
+# own, to be read.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+        # Each moves with something kept by hand here (the patched crates in
+        # vendor/, the archives the scripts pin), so each comes by itself.
+        exclude-patterns: ["tauri*", "tao", "wry", "sherpa-onnx*"]
+
+  - package-ecosystem: npm
+    directory: /ui
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+        # The CLI is pinned with scripts/appimage-tools.sh's table, and the API
+        # package follows the `tauri` crate.
+        exclude-patterns: ["@tauri-apps/*"]
+
+  # The launch film and the lessons, which are not part of the app.
+  - package-ecosystem: npm
+    directory: /launch/video
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 3
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]

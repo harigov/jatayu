@@ -480,5 +480,26 @@ renders('if a <u and b> c', '<p>if a &lt;u and b&gt; c</p>', 'nor is an angle br
   assert.deepEqual(stream.render('back'), ['<p>back</p>'])
 }
 
+// ── Where a link goes ─────────────────────────────────────────────────
+//
+// A model's words can name a link anything, so with `linkHosts` the host is
+// written after a link whose label does not say it.
+{
+  const hosts = (source) => renderMarkdown(source, { linkHosts: true })
+  const noted = (source, host) =>
+    assert.ok(hosts(source).includes(`<span class="link-host">(${host})</span>`), source)
+  const plain = (source) => assert.ok(!hosts(source).includes('link-host'), source)
+
+  noted('[your bank](https://example.com/login)', 'example.com')
+  noted('[bank.com](https://bank.co/x)', 'bank.co')
+  noted('[https://bank.com](https://bank.com@evil.example/)', 'evil.example')
+  noted('[Write to us](mailto:help@example.com)', 'example.com')
+  plain('[example.com](https://www.example.com/a)')
+  plain('[the page on example.com](https://example.com/a)')
+  plain('https://example.com/a?b=1')
+  plain('<mailto:help@example.com>')
+  assert.ok(!renderMarkdown('[your bank](https://example.com)').includes('link-host'))
+}
+
 await close()
 console.log('markdown: all checks passed')

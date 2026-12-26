@@ -60,6 +60,10 @@ export const moneyApi = {
   /** Run the rules -- or one -- over everything still open; answers how many changed. */
   applyMoneyRules: (ruleId: MoneyRuleId | null = null) => call('applyMoneyRules', { ruleId }),
 
+  /** The currency kept for the vault; `null` while the accounts decide it. */
+  moneyCurrency: () => call('moneyCurrency', {}),
+  /** Count in this from now on. Budgets already set are not converted. */
+  setMoneyCurrency: (currency: string) => call('setMoneyCurrency', { currency }),
   /** One month (`YYYY-MM`) against its budgets, in the main currency. */
   moneyMonth: (month: string) => call('moneyMonth', { month }),
   /** Income and spending for `months` months ending with `end`'s, oldest first. */

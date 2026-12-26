@@ -9,15 +9,19 @@
 //! [`super::tokens::Resource::Graph`] and its own `TokenCache` key exist --
 //! see that module's doc.
 //!
-//! The primary calendar's events come from `calendarView/delta`, which
-//! hands back a `deltaLink` to resume from and marks a deleted occurrence
-//! with `"@removed": {"reason": "deleted"}` rather than simply omitting it
-//! -- the shape [`sync`]'s paging loop watches for. Every other calendar is
-//! polled with a plain, windowed `calendarView` and diffed against what was
-//! there before, the same width as [`super::sync_window`]: Graph's delta
-//! query is not guaranteed available on a calendar that is not the
-//! account's default, and the plan settles for the simpler, always-correct
-//! path there rather than probing for delta support per calendar.
+//! Every calendar is read the same way: a plain `calendarView` over
+//! [`super::sync_window`], compared with what was there before. The
+//! account's default calendar is read at `me/calendarView`, any other at
+//! `me/calendars/{id}/calendarView`.
+//!
+//! # Occurrences, never a series
+//!
+//! An event here is a time on the calendar: a one-off, or one occurrence or
+//! exception of a series, each with its own id. A series master holds a
+//! series' pattern, so none is stored as an event, and a row held for one is
+//! removed wherever it is dated (see [`cached_masters`]). `graph_write.rs`
+//! relies on this: deleting or changing one event by its id touches that
+//! event alone.
 //!
 //! `Prefer: outlook.timezone="UTC"` on every request is what makes
 //! `start.dateTime`/`end.dateTime` parse as plain UTC instants without this
@@ -28,18 +32,13 @@
 //! `jatayu-core`'s own feed parser uses to turn `"Pacific Standard Time"`
 //! into `"America/Los_Angeles"`.
 //!
-//! # A full delta has to compute its own deletions too
+//! # Deletions are computed here
 //!
-//! `@removed` only ever describes what changed *since the token Graph was
-//! given*. A delta started fresh -- `since: None`, on a first sync or after
-//! the 410 [`sync`] falls back to on an expired `deltaLink` -- has no such
-//! token and so reports no `@removed` at all, even for an event deleted
-//! while this vault's old link was going stale. [`sync`] treats that case
-//! (and a non-primary calendar's windowed poll, which has no delta of its
-//! own at all) the same way `google.rs` treats its own 410: after the list
-//! comes back, [`super::missing_from_full_resync`] finds whatever this vault
-//! already had in the synced window that the fresh list did not re-mention,
-//! and removes it.
+//! A list of what is there says nothing about what has gone, so after each
+//! read [`super::missing_from_full_resync`] finds whatever this vault
+//! already had in the synced window that the list did not name, and removes
+//! it. Only the events that differ from what is held are written, so a sync
+//! that found nothing new reports nothing.
 //!
 //! # 403 is not a bad credential; 429 and 503 are retried
 //!
@@ -54,6 +53,7 @@
 //! with `google.rs`'s own (`rest.rs`'s `waiting_out_limits`).
 
 use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use jatayu_core::Vault;
@@ -62,7 +62,8 @@ use jatayu_core::calendar::{
     AccountCalendarSource, AccountSyncCursor, Attendee, Calendar, CalendarOrigin, Event,
     EventStatus, SyncReport,
 };
-use jatayu_core::id::CalendarId;
+use jatayu_core::id::{CalendarId, EventId};
+use jatayu_core::store::calendars::EventQuery;
 use serde::Deserialize;
 
 use super::rest::{RestApi, Step, waiting_out_limits};
@@ -98,9 +99,8 @@ pub(super) const GRAPH: RestApi = RestApi {
         format!("Microsoft Graph answered {status} too many times in a row; try again in a minute")
     },
 };
-/// Graph's own alias for the account's default calendar, used as
-/// `remote_id` so [`sync`] can tell "read this one with delta" from "read
-/// this one with a windowed poll" without a second field on the record.
+/// Graph's own alias for the account's default calendar, used as its
+/// `remote_id`: it is addressed as `me/calendar` rather than by an id.
 const PRIMARY: &str = "primary";
 
 #[derive(Deserialize)]
@@ -166,69 +166,68 @@ async fn sync(
     let base: &str = &api.base;
     let token = api.bearer(svc, vault, account).await?;
 
-    // `full_resync_window` is `Some` exactly when this sync's list cannot be
-    // trusted to have mentioned a deletion on its own -- a primary
-    // calendar's delta with no earlier token to resume from (a first sync,
-    // or the 410 fallback), and a non-primary calendar's windowed poll,
-    // which never has a delta at all. See the module doc.
-    let (upsert_raw, removed_raw, next_link, full_resync_window) = if remote_id == PRIMARY {
-        let since = calendar.account_sync.token.as_deref();
-        match delta_sync(base, &token, since).await {
-            Ok(page) => {
-                let window = if since.is_none() { Some(sync_window()) } else { None };
-                (page.0, page.1, page.2, window)
-            }
-            // Graph's 410: the delta link is too old to resume from. Start
-            // a fresh delta over the sync window, the same fallback
-            // `google.rs` takes on its own 410.
-            Err(e) if e.code == codes::CONFLICT => {
-                let window = sync_window();
-                let page = delta_sync(base, &token, None).await?;
-                (page.0, page.1, page.2, Some(window))
-            }
-            Err(e) => return Err(e),
-        }
-    } else {
-        let window = sync_window();
-        let page = windowed_sync(base, &token, remote_id).await?;
-        (page.0, page.1, page.2, Some(window))
-    };
+    let window = sync_window();
+    let items = windowed_sync(base, &token, remote_id).await?;
 
     let mut upsert = Vec::new();
-    let mut remove_ids: Vec<jatayu_core::id::EventId> =
-        removed_raw.iter().map(|raw_id| deterministic_event_id(calendar.id, raw_id)).collect();
-    for item in &upsert_raw {
-        if let Some(event) = to_event(calendar.id, item, svc.now()) {
-            upsert.push(event);
-        } else {
-            remove_ids.push(deterministic_event_id(calendar.id, &item.id));
+    // Listed, and not to be kept: cancelled, without a start, or a master.
+    let mut gone: HashSet<EventId> = HashSet::new();
+    for item in &items {
+        match to_event(calendar.id, item, svc.now()) {
+            Some(event) => upsert.push(event),
+            None => {
+                gone.insert(deterministic_event_id(calendar.id, &item.id));
+            }
         }
     }
+    let held = held_events(vault, calendar.id).await?;
+    gone.extend(cached_masters(&held, &items));
 
-    // A full list -- a fresh delta with nothing to resume from, or a
-    // non-primary calendar's plain windowed poll -- never speaks for a
-    // deletion on its own; see the module doc.
-    if let Some(window) = full_resync_window {
-        let kept: std::collections::HashSet<_> =
-            upsert.iter().map(|e| e.id).chain(remove_ids.iter().copied()).collect();
-        let stale = super::missing_from_full_resync(vault, calendar.id, window, &kept).await?;
-        remove_ids.extend(stale);
-    }
+    let kept: HashSet<EventId> = upsert.iter().map(|e| e.id).chain(gone.iter().copied()).collect();
+    gone.extend(super::missing_from_full_resync(vault, calendar.id, window, &kept).await?);
+    let remove_ids: Vec<EventId> = gone.into_iter().collect();
+    let held: HashMap<EventId, &Event> = held.iter().map(|e| (e.id, e)).collect();
+    upsert.retain(|new| held.get(&new.id).is_none_or(|old| !unchanged(old, new)));
 
-    let cursor = AccountSyncCursor { token: next_link, ..Default::default() };
+    // No cursor: each read is the whole window. A delta link left in the
+    // record is neither followed nor kept.
+    let cursor = AccountSyncCursor::default();
     let vault = vault.clone();
     let id = calendar.id;
     blocking(move || Ok(vault.sync_account_calendar(id, &upsert, &remove_ids, cursor)?)).await
 }
 
+/// Every event this vault holds for one calendar, on any day.
+async fn held_events(vault: &Arc<Vault>, calendar_id: CalendarId) -> CommandResult<Vec<Event>> {
+    let vault = vault.clone();
+    blocking(move || {
+        Ok(vault.events(&EventQuery { calendar_id: Some(calendar_id), ..Default::default() })?)
+    })
+    .await
+}
+
+/// The `held` rows that are a series master. One is known by another event,
+/// held or just `listed`, naming its id as the series it belongs to.
+fn cached_masters(held: &[Event], listed: &[GraphEvent]) -> Vec<EventId> {
+    let masters: HashSet<&str> = held
+        .iter()
+        .filter_map(|e| e.series.as_deref())
+        .chain(listed.iter().filter_map(|item| item.series_master_id.as_deref()))
+        .collect();
+    held.iter().filter(|e| masters.contains(e.uid.as_str())).map(|e| e.id).collect()
+}
+
+/// Whether `new` says what `old` already does, whenever each was read.
+fn unchanged(old: &Event, new: &Event) -> bool {
+    Event { updated_at: old.updated_at, ..new.clone() } == *old
+}
+
 #[derive(Debug, Deserialize)]
-struct DeltaPage {
+struct EventPage {
     #[serde(default)]
     value: Vec<GraphEvent>,
     #[serde(rename = "@odata.nextLink")]
     next_link: Option<String>,
-    #[serde(rename = "@odata.deltaLink")]
-    delta_link: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -254,6 +253,9 @@ struct GraphEvent {
     web_link: String,
     #[serde(rename = "@removed")]
     removed: Option<serde_json::Value>,
+    /// `singleInstance`, `occurrence`, `exception` or `seriesMaster`.
+    #[serde(rename = "type")]
+    kind: Option<String>,
     /// Set on every instance of a recurring event, to the id of the series
     /// master they all expand from -- stable across occurrences, unlike
     /// `id` itself. Absent on a one-off event. See [`Event::series`]
@@ -340,117 +342,52 @@ impl GraphAttendeeWrap {
     }
 }
 
-/// `calendarView/delta` on the primary calendar: page through `@odata.nextLink`
-/// until Graph hands back `@odata.deltaLink` instead, which is the token to
-/// present next time. `since` is `None` on a first sync, which starts a
-/// fresh delta over [`super::sync_window`]; `Some(link)` on every later one,
-/// which resumes from exactly where the last sync left off and needs no
-/// window at all -- delta already knows what it has told this vault before.
+/// Everything on one calendar inside [`super::sync_window`], page by page.
+/// [`sync`] compares the result with what this vault already had inside that
+/// window, through [`super::missing_from_full_resync`], the same way a
+/// feed's whole-calendar replace does.
 ///
 /// `base` is [`GRAPH`]'s in production and a mock server's own address under
-/// test -- see this module's tests -- so `since: None`'s own request, the
-/// paging loop and the `@removed` handling can all be checked without
-/// reaching Graph at all. Ignored when `since` already names a full
-/// `@odata.nextLink`/`deltaLink`, which is already an absolute URL.
-async fn delta_sync(
-    base: &str,
-    token: &str,
-    since: Option<&str>,
-) -> CommandResult<(Vec<GraphEvent>, Vec<String>, Option<String>)> {
-    let mut url = match since {
-        Some(link) => {
-            // The stored delta link comes out of the vault, but it came from
-            // a response body in the first place, and is about to carry the
-            // access token. One that is not Graph's own is as good as an
-            // expired one: starting a fresh delta is what the caller does
-            // on this code, and costs nothing but a longer sync.
-            if require_same_origin(link, base, "Microsoft Graph").is_err() {
-                return Err(CommandError::new(
-                    codes::CONFLICT,
-                    "Microsoft Graph’s delta link has expired",
-                ));
-            }
-            link.to_string()
-        }
-        None => {
-            let (from, to) = sync_window();
-            format!(
-                "{base}/me/calendarView/delta?startDateTime={}&endDateTime={}",
-                rfc3339_start(from),
-                rfc3339_start(to)
-            )
-        }
-    };
-    let mut items = Vec::new();
-    // Graph's own event ids for everything `"@removed"` marked -- turned
-    // into this vault's deterministic ids by `sync`, which is the one place
-    // that knows the calendar these belong to; this function stays
-    // calendar-agnostic, which is what lets it be tested (see the unit
-    // tests below) without a `CalendarId` in the fixture.
-    let mut removed = Vec::new();
-    let delta_link;
-    loop {
-        let page: DeltaPage = get_json_full_url(&url, token).await?;
-        for item in page.value {
-            if item.removed.is_some() {
-                removed.push(item.id);
-            } else {
-                items.push(item);
-            }
-        }
-        if let Some(next) = page.next_link {
-            require_same_origin(&next, base, "Microsoft Graph")?;
-            url = next;
-            continue;
-        }
-        // Checked before it is kept, not only when it is next followed: it
-        // is stored in the vault and presented again at the next sync, and a
-        // link refused now fails this sync with a sentence instead of
-        // failing every later one.
-        if let Some(link) = &page.delta_link {
-            require_same_origin(link, base, "Microsoft Graph")?;
-        }
-        delta_link = page.delta_link;
-        break;
-    }
-    Ok((items, removed, delta_link))
-}
-
-/// A plain, windowed `calendarView` for a calendar that is not the primary
-/// one. No delta and nothing to page beyond what a single bounded window
-/// returns; [`sync`] diffs the result against what this vault already had
-/// inside that window, through [`super::missing_from_full_resync`], the same
-/// way a feed's whole-calendar replace does.
+/// test.
 async fn windowed_sync(
     base: &str,
     token: &str,
     calendar_remote_id: &str,
-) -> CommandResult<(Vec<GraphEvent>, Vec<String>, Option<String>)> {
+) -> CommandResult<Vec<GraphEvent>> {
     let (from, to) = sync_window();
+    // `primary` is an alias of this module's, not an id Graph would take.
+    let view = if calendar_remote_id == PRIMARY {
+        "me/calendarView".to_string()
+    } else {
+        format!("me/calendars/{calendar_remote_id}/calendarView")
+    };
+    // Graph's own page is ten events, which for three years of a busy
+    // calendar is hundreds of requests.
     let url = format!(
-        "{base}/me/calendars/{calendar_remote_id}/calendarView?startDateTime={}&endDateTime={}",
+        "{base}/{view}?startDateTime={}&endDateTime={}&$top=100",
         rfc3339_start(from),
         rfc3339_start(to)
     );
     let mut items = Vec::new();
     let mut next = Some(url);
     while let Some(url) = next.take() {
-        let page: DeltaPage = get_json_full_url(&url, token).await?;
+        let page: EventPage = get_json_full_url(&url, token).await?;
         items.extend(page.value.into_iter().filter(|e| e.removed.is_none()));
+        // It is about to carry the access token, so it has to be Graph's own.
         if let Some(link) = &page.next_link {
             require_same_origin(link, base, "Microsoft Graph")?;
         }
         next = page.next_link;
     }
-    Ok((items, Vec::new(), None))
+    Ok(items)
 }
 
-/// One Graph event, mapped into this vault's shape. `None` when the event
-/// is missing the one thing every occurrence needs -- a start -- which
-/// `sync` reads as "this id is no longer a usable event" and removes rather
-/// than drops silently.
+/// One Graph event, mapped into this vault's shape. `None` when it is
+/// cancelled, is a series master, or is missing the one thing every
+/// occurrence needs -- a start. `sync` reads that as "this id is not an event
+/// on the calendar" and removes rather than drops it silently.
 fn to_event(calendar_id: CalendarId, item: &GraphEvent, now: jiff::Timestamp) -> Option<Event> {
-    if item.is_cancelled {
+    if item.is_cancelled || item.kind.as_deref() == Some("seriesMaster") {
         return None;
     }
     let start = item.start.as_ref()?;
@@ -583,17 +520,6 @@ async fn get_json_full_url<T: serde::de::DeserializeOwned>(
             );
             return Ok(Step::Wait { after: retry_after_delay(response.headers()), gave_up });
         }
-        if status == 410 {
-            // Graph's own token-expiry signal for a delta link, same idea as
-            // Google's: the caller has to start over. Surfaced as `CONFLICT`
-            // for the same reason `google.rs` uses it, though today only a
-            // primary-calendar delta sync can produce this -- a windowed poll
-            // never presents a token Graph could reject.
-            return Err(CommandError::new(
-                codes::CONFLICT,
-                "Microsoft Graph’s delta link has expired",
-            ));
-        }
         if !response.status().is_success() {
             return Err(CommandError::new(
                 codes::NETWORK,
@@ -722,93 +648,52 @@ mod tests {
         assert_eq!(parsed, utc);
     }
 
-    /// A two-page mock of `calendarView/delta`: page one has one live event
-    /// and one `"@removed"` one, page two (reached only through
-    /// `@odata.nextLink`) has one more live event and ends the page with
-    /// `@odata.deltaLink` -- the token [`delta_sync`] hands back to resume
-    /// from next time. Exercises paging and `@removed` handling together,
-    /// which is the shape a real incremental sync actually produces: a
-    /// deletion rarely lands alone on its own page.
-    async fn mock_delta_pages() -> String {
+    /// A two-page mock of the default calendar's view: page two is reached
+    /// only through `@odata.nextLink`.
+    async fn mock_view_pages() -> String {
         use axum::Json;
-        use axum::extract::State;
         use axum::routing::get;
 
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let base = format!("http://127.0.0.1:{port}");
-        let next_link = format!("{base}/delta2");
+        let next_link = format!("{base}/page2");
 
         let app = axum::Router::new()
             .route(
-                "/delta1",
+                "/me/calendarView",
                 get(move || {
                     let next_link = next_link.clone();
                     async move {
                         Json(serde_json::json!({
-                            "value": [
-                                {
-                                    "id": "evt-1",
-                                    "subject": "Kept",
-                                    "start": {"dateTime": "2026-09-14T09:00:00.0000000", "timeZone": "UTC"},
-                                    "end": {"dateTime": "2026-09-14T09:30:00.0000000", "timeZone": "UTC"},
-                                    "isAllDay": false,
-                                    "showAs": "busy",
-                                },
-                                {
-                                    "id": "evt-2-gone",
-                                    "@removed": {"reason": "deleted"},
-                                },
-                            ],
+                            "value": [{"id": "evt-1", "subject": "First"}],
                             "@odata.nextLink": next_link,
                         }))
                     }
                 }),
             )
             .route(
-                "/delta2",
-                get(move |State(base): State<String>| async move {
+                "/page2",
+                get(|| async {
                     Json(serde_json::json!({
-                        "value": [
-                            {
-                                "id": "evt-3",
-                                "subject": "Also kept",
-                                "start": {"dateTime": "2026-09-15T09:00:00.0000000", "timeZone": "UTC"},
-                                "end": {"dateTime": "2026-09-15T09:30:00.0000000", "timeZone": "UTC"},
-                                "isAllDay": false,
-                                "showAs": "busy",
-                            },
-                        ],
-                        "@odata.deltaLink": format!("{base}/delta-resume-token"),
+                        "value": [{"id": "evt-2", "subject": "Second"}],
                     }))
                 }),
-            )
-            .with_state(base.clone());
+            );
         tokio::spawn(async move {
             axum::serve(listener, app).await.ok();
         });
-        format!("{base}/delta1")
+        base
     }
 
     #[tokio::test]
-    async fn delta_paging_collects_every_page_and_treats_removed_as_deletions() {
-        let first_page = mock_delta_pages().await;
-        // `since` already names a full `@odata.nextLink`, so `base` is only
-        // consulted for its origin: the links must point back at it.
-        let base = first_page.trim_end_matches("/delta1").to_string();
-        let (items, removed, delta_link) =
-            delta_sync(&base, "token-does-not-matter-here", Some(&first_page))
-                .await
-                .expect("the mock server answers both pages");
-
-        assert_eq!(items.len(), 2, "one live event from each page");
-        assert_eq!(items[0].id, "evt-1");
-        assert_eq!(items[1].id, "evt-3");
-        assert_eq!(removed, vec!["evt-2-gone".to_string()]);
-        assert!(
-            delta_link.as_deref().is_some_and(|link| link.ends_with("/delta-resume-token")),
-            "the final page's deltaLink is what a later sync resumes from: {delta_link:?}"
-        );
+    async fn the_default_calendar_is_read_page_by_page_from_its_own_view() {
+        let base = mock_view_pages().await;
+        let items = windowed_sync(&base, "token-does-not-matter-here", PRIMARY)
+            .await
+            .expect("the mock server answers both pages");
+        let ids: Vec<&str> = items.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, vec!["evt-1", "evt-2"]);
     }
 
     // ---- a link that names another server is never followed ---------------
@@ -856,11 +741,10 @@ mod tests {
         // the same host, but not the same origin, which is what a check on
         // the host name alone would have let through.
         let (elsewhere, elsewhere_seen) =
-            mock_page_naming("/delta1", "@odata.nextLink", "http://127.0.0.1:1/x".into()).await;
+            mock_page_naming("/x", "@odata.nextLink", "http://127.0.0.1:1/x".into()).await;
         let (base, seen) =
-            mock_page_naming("/delta1", "@odata.nextLink", format!("{elsewhere}/delta1")).await;
-        let err =
-            delta_sync(&base, "secret-token", Some(&format!("{base}/delta1"))).await.unwrap_err();
+            mock_page_naming("/me/calendarView", "@odata.nextLink", format!("{elsewhere}/x")).await;
+        let err = windowed_sync(&base, "secret-token", PRIMARY).await.unwrap_err();
         assert!(err.message.contains("some other server"), "{}", err.message);
         assert!(!err.message.contains("127.0.0.1"), "{}", err.message);
         assert_eq!(seen.lock().unwrap().len(), 1, "only the first page was asked for");
@@ -868,7 +752,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_windowed_poll_refuses_a_next_link_to_another_server_too() {
+    async fn another_calendars_next_link_to_another_server_is_refused_too() {
         let (elsewhere, elsewhere_seen) =
             mock_page_naming("/x", "@odata.nextLink", "http://127.0.0.1:1/x".into()).await;
         let (base, _seen) = mock_page_naming(
@@ -880,29 +764,6 @@ mod tests {
         let err = windowed_sync(&base, "secret-token", "cal1").await.unwrap_err();
         assert!(err.message.contains("some other server"), "{}", err.message);
         assert!(elsewhere_seen.lock().unwrap().is_empty(), "the token was sent nowhere else");
-    }
-
-    #[tokio::test]
-    async fn a_delta_link_to_another_server_is_refused_before_it_is_kept() {
-        let (base, _seen) =
-            mock_page_naming("/delta1", "@odata.deltaLink", "https://evil.example/resume".into())
-                .await;
-        let err =
-            delta_sync(&base, "secret-token", Some(&format!("{base}/delta1"))).await.unwrap_err();
-        assert!(err.message.contains("some other server"), "{}", err.message);
-    }
-
-    #[tokio::test]
-    async fn a_stored_delta_link_on_another_server_reads_as_expired_and_is_never_asked() {
-        let err = delta_sync(
-            "https://graph.microsoft.com/v1.0",
-            "secret-token",
-            Some("https://evil.example/resume"),
-        )
-        .await
-        .unwrap_err();
-        // The code `sync` answers with a fresh full delta; nothing is sent.
-        assert_eq!(err.code, codes::CONFLICT);
     }
 
     // ---- finding 2: 403 is not a bad credential; 429 and 503 are retried --
@@ -951,7 +812,7 @@ mod tests {
     async fn a_429_is_retried_honouring_retry_after_and_then_succeeds() {
         let (url, calls) =
             mock_status_then_ok(axum::http::StatusCode::TOO_MANY_REQUESTS, Some("0")).await;
-        let page: DeltaPage =
+        let page: EventPage =
             get_json_full_url(&url, "tok").await.expect("retried, then succeeded");
         assert!(page.value.is_empty());
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2, "one retry, then success");
@@ -961,7 +822,7 @@ mod tests {
     async fn a_503_is_also_retried_the_same_way() {
         let (url, calls) =
             mock_status_then_ok(axum::http::StatusCode::SERVICE_UNAVAILABLE, Some("0")).await;
-        let _: DeltaPage = get_json_full_url(&url, "tok").await.expect("retried, then succeeded");
+        let _: EventPage = get_json_full_url(&url, "tok").await.expect("retried, then succeeded");
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
     }
 
@@ -987,7 +848,7 @@ mod tests {
             axum::serve(listener, app).await.ok();
         });
 
-        let err = get_json_full_url::<DeltaPage>(&url, "tok").await.unwrap_err();
+        let err = get_json_full_url::<EventPage>(&url, "tok").await.unwrap_err();
         assert_ne!(
             err.code,
             codes::FORBIDDEN,
@@ -1010,12 +871,11 @@ mod tests {
             axum::serve(listener, app).await.ok();
         });
 
-        let err = get_json_full_url::<DeltaPage>(&url, "tok").await.unwrap_err();
+        let err = get_json_full_url::<EventPage>(&url, "tok").await.unwrap_err();
         assert_eq!(err.code, codes::FORBIDDEN);
     }
 
-    // ---- finding 1: a full delta after a 410 must compute its own
-    // deletions, for the primary calendar too --------------------------
+    // ---- the default calendar's whole sync ----------------------------------
 
     /// `pub(super)` so the writing half's own tests (`graph_write.rs`) build
     /// on the same one -- see `google.rs`'s `test_vault` for why it is not
@@ -1037,138 +897,174 @@ mod tests {
         (svc, vault, dir)
     }
 
-    #[tokio::test]
-    async fn a_full_delta_after_a_410_removes_an_event_the_fresh_list_no_longer_names() {
-        use axum::Json;
-        use axum::extract::Query;
-        use axum::response::IntoResponse;
-        use axum::routing::get;
-        use jatayu_core::account::{Account, AccountSecret, AuthMethod, Provider};
-        use jatayu_core::store::calendars::EventQuery;
-        use std::sync::atomic::{AtomicU32, Ordering};
+    /// The default calendar of a signed-in account against a mock whose view
+    /// answers `pages` in turn, the last one again once they run out.
+    struct Primary {
+        api: RestApi,
+        svc: Arc<Service>,
+        vault: Arc<Vault>,
+        account: jatayu_core::account::Account,
+        calendar: Calendar,
+        _dir: tempfile::TempDir,
+    }
 
-        let windowed_calls = std::sync::Arc::new(AtomicU32::new(0));
-        let calls_for_route = windowed_calls.clone();
-        let start = "2026-09-15T09:00:00.0000000".to_string();
-        let end = "2026-09-15T09:30:00.0000000".to_string();
+    impl Primary {
+        async fn answering(pages: Vec<serde_json::Value>) -> Self {
+            use axum::Json;
+            use axum::routing::get;
+            use jatayu_core::account::{Account, AccountSecret, AuthMethod, Provider};
+            use std::sync::atomic::{AtomicUsize, Ordering};
 
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let port = listener.local_addr().unwrap().port();
-        let base = format!("http://127.0.0.1:{port}");
-        let base_for_route = base.clone();
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let base = format!("http://127.0.0.1:{port}");
+            let calls = std::sync::Arc::new(AtomicUsize::new(0));
+            let app = axum::Router::new()
+                .route(
+                    "/token",
+                    axum::routing::post(|| async {
+                        Json(serde_json::json!({
+                            "access_token": "access-1",
+                            "token_type": "Bearer",
+                            "expires_in": 3600,
+                        }))
+                    }),
+                )
+                .route(
+                    "/me/calendarView",
+                    get(move || {
+                        let call = calls.fetch_add(1, Ordering::SeqCst);
+                        let page = pages[call.min(pages.len() - 1)].clone();
+                        async move { Json(serde_json::json!({ "value": page })) }
+                    }),
+                );
+            tokio::spawn(async move {
+                axum::serve(listener, app).await.ok();
+            });
 
-        let app = axum::Router::new()
-            .route(
-                "/token",
-                axum::routing::post(|| async {
-                    Json(serde_json::json!({
-                        "access_token": "access-1",
-                        "token_type": "Bearer",
-                        "expires_in": 3600,
-                    }))
-                }),
-            )
-            .route(
-                "/me/calendarView/delta",
-                get(move |Query(_params): Query<std::collections::HashMap<String, String>>| {
-                    let calls_for_route = calls_for_route.clone();
-                    let start = start.clone();
-                    let end = end.clone();
-                    let base_for_route = base_for_route.clone();
-                    async move {
-                        let call = calls_for_route.fetch_add(1, Ordering::SeqCst);
-                        if call == 0 {
-                            // The first, genuine full delta: both events
-                            // exist, and its own deltaLink becomes "stale".
-                            let delta_link = format!("{base_for_route}/stale-delta");
-                            Json(serde_json::json!({
-                                "value": [
-                                    {"id": "evt-a", "subject": "Keeps",
-                                     "start": {"dateTime": start, "timeZone": "UTC"},
-                                     "end": {"dateTime": end, "timeZone": "UTC"},
-                                     "isAllDay": false, "showAs": "busy"},
-                                    {"id": "evt-b", "subject": "Deleted while stale",
-                                     "start": {"dateTime": start, "timeZone": "UTC"},
-                                     "end": {"dateTime": end, "timeZone": "UTC"},
-                                     "isAllDay": false, "showAs": "busy"},
-                                ],
-                                "@odata.deltaLink": delta_link,
-                            }))
-                            .into_response()
-                        } else {
-                            // The 410 fallback's own fresh, windowed delta:
-                            // evt-b is simply absent.
-                            Json(serde_json::json!({
-                                "value": [
-                                    {"id": "evt-a", "subject": "Keeps",
-                                     "start": {"dateTime": start, "timeZone": "UTC"},
-                                     "end": {"dateTime": end, "timeZone": "UTC"},
-                                     "isAllDay": false, "showAs": "busy"},
-                                ],
-                                "@odata.deltaLink": format!("{base_for_route}/fresh-delta"),
-                            }))
-                            .into_response()
-                        }
-                    }
-                }),
-            )
-            .route("/stale-delta", get(|| async { axum::http::StatusCode::GONE.into_response() }));
-        tokio::spawn(async move {
-            axum::serve(listener, app).await.ok();
-        });
-
-        let (svc, vault, _dir) = test_vault();
-        let mut account = Account::new(Provider::Microsoft, "person@example.com");
-        account.services.calendar = true;
-        account.auth = AuthMethod::OAuth {
-            client_id: "test-client".into(),
-            auth_url: "https://example.test/auth".into(),
-            token_url: format!("{base}/token"),
-            scopes: vec!["Calendars.Read".into()],
-        };
-        vault.save_account(&account).unwrap();
-        vault
-            .save_account_secret(
+            let (svc, vault, dir) = test_vault();
+            let mut account = Account::new(Provider::Microsoft, "person@example.com");
+            account.services.calendar = true;
+            account.auth = AuthMethod::OAuth {
+                client_id: "test-client".into(),
+                auth_url: "https://example.test/auth".into(),
+                token_url: format!("{base}/token"),
+                scopes: vec!["Calendars.Read".into()],
+            };
+            vault.save_account(&account).unwrap();
+            vault
+                .save_account_secret(
+                    account.id,
+                    &AccountSecret {
+                        refresh_token: Some("refresh-1".into()),
+                        ..Default::default()
+                    },
+                )
+                .unwrap();
+            let calendar = Calendar::from_account(
                 account.id,
-                &AccountSecret { refresh_token: Some("refresh-1".into()), ..Default::default() },
-            )
-            .unwrap();
+                account.provider,
+                AccountCalendarSource::Graph,
+                PRIMARY,
+                "Calendar",
+            );
+            vault.save_calendar(&calendar).unwrap();
+            Self { api: GRAPH.at(&base), svc, vault, account, calendar, _dir: dir }
+        }
 
-        let calendar = Calendar::from_account(
-            account.id,
-            account.provider,
-            AccountCalendarSource::Graph,
-            PRIMARY,
-            "Calendar",
-        );
-        vault.save_calendar(&calendar).unwrap();
+        async fn sync(&self) -> SyncReport {
+            let calendar = self.vault.calendar(self.calendar.id).unwrap();
+            sync(&self.api, &self.svc, &self.vault, &self.account, &calendar).await.expect("synced")
+        }
 
-        sync(&GRAPH.at(&base), &svc, &vault, &account, &calendar).await.expect("first sync");
-        let after_first = vault
-            .events(&EventQuery { calendar_id: Some(calendar.id), ..Default::default() })
-            .unwrap();
-        assert_eq!(after_first.len(), 2, "both events land on a genuine first sync");
+        fn uids(&self) -> Vec<String> {
+            let mut uids: Vec<String> = self
+                .vault
+                .events(&EventQuery { calendar_id: Some(self.calendar.id), ..Default::default() })
+                .unwrap()
+                .into_iter()
+                .map(|e| e.uid)
+                .collect();
+            uids.sort();
+            uids
+        }
 
-        let calendar = vault.calendar(calendar.id).unwrap();
-        assert!(
-            calendar.account_sync.token.as_deref().is_some_and(|t| t.ends_with("/stale-delta")),
-            "the first sync's own deltaLink is what the second sync tries to resume from: {:?}",
-            calendar.account_sync.token
-        );
+        /// Put a row in the vault for `uid`, dated `days` from today, with
+        /// the cursor an earlier sync left.
+        fn holding(&self, uid: &str, series: &str, days: i64) {
+            let day = jatayu_core::model::today_local()
+                .checked_add(jiff::Span::new().days(days))
+                .unwrap();
+            let when = format!("{day}T09:00:00");
+            let mut item = bare_graph_event(uid);
+            item.start = Some(GraphWhen { date_time: when.clone(), time_zone: "UTC".into() });
+            item.end = Some(GraphWhen { date_time: when, time_zone: "UTC".into() });
+            item.i_cal_u_id = Some(series.to_string());
+            let event = to_event(self.calendar.id, &item, jiff::Timestamp::now()).unwrap();
+            let cursor = AccountSyncCursor {
+                token: Some("https://graph.microsoft.com/v1.0/stored-delta".into()),
+                ..Default::default()
+            };
+            self.vault.sync_account_calendar(self.calendar.id, &[event], &[], cursor).unwrap();
+        }
+    }
 
-        sync(&GRAPH.at(&base), &svc, &vault, &account, &calendar)
-            .await
-            .expect("second sync, after the 410 fallback");
-        let after_second = vault
-            .events(&EventQuery { calendar_id: Some(calendar.id), ..Default::default() })
-            .unwrap();
-        assert_eq!(
-            after_second.len(),
-            1,
-            "evt-b must be gone once the fresh full delta stopped naming it, even though \
-             Graph reported no @removed at all"
-        );
-        assert_eq!(after_second[0].uid, "evt-a");
+    /// An event of the mock's, `days` from today so it is inside the window.
+    fn listed(id: &str, kind: &str, master: Option<&str>, days: i64) -> serde_json::Value {
+        let day =
+            jatayu_core::model::today_local().checked_add(jiff::Span::new().days(days)).unwrap();
+        serde_json::json!({
+            "id": id, "type": kind, "seriesMasterId": master, "subject": "Standup",
+            "start": {"dateTime": format!("{day}T09:00:00.0000000"), "timeZone": "UTC"},
+            "end": {"dateTime": format!("{day}T09:30:00.0000000"), "timeZone": "UTC"},
+        })
+    }
+
+    #[tokio::test]
+    async fn a_series_master_is_never_stored_and_one_already_held_is_removed() {
+        let s = Primary::answering(vec![serde_json::json!([
+            listed("master-1", "seriesMaster", None, 1),
+            listed("inst-1", "occurrence", Some("master-1"), 1),
+            listed("moved-1", "exception", Some("master-1"), 8),
+        ])])
+        .await;
+        // Dated before the window, where nothing else would reach it.
+        s.holding("master-1", "040000008200", -800);
+
+        s.sync().await;
+
+        assert_eq!(s.uids(), vec!["inst-1", "moved-1"]);
+        let calendar = s.vault.calendar(s.calendar.id).unwrap();
+        assert_eq!(calendar.account_sync.token, None, "the stored delta link is let go");
+    }
+
+    #[tokio::test]
+    async fn a_master_the_list_no_longer_speaks_of_is_known_by_the_events_naming_it() {
+        let s = Primary::answering(vec![serde_json::json!([])]).await;
+        s.holding("master-2", "040000008200", -800);
+        s.holding("inst-old", "master-2", -790);
+
+        s.sync().await;
+
+        assert_eq!(s.uids(), vec!["inst-old"], "the past occurrence stays, the master does not");
+    }
+
+    #[tokio::test]
+    async fn an_event_the_list_no_longer_names_is_removed_on_the_next_sync() {
+        let s = Primary::answering(vec![
+            serde_json::json!([
+                listed("evt-a", "singleInstance", None, 1),
+                listed("evt-b", "singleInstance", None, 2),
+            ]),
+            serde_json::json!([listed("evt-a", "singleInstance", None, 1)]),
+        ])
+        .await;
+        let first = s.sync().await;
+        assert_eq!((first.events, first.removed), (2, 0));
+        assert_eq!(s.uids(), vec!["evt-a", "evt-b"]);
+        let second = s.sync().await;
+        assert_eq!((second.events, second.removed), (0, 1), "what did not change is not written");
+        assert_eq!(s.uids(), vec!["evt-a"]);
     }
 
     // ---- Event::series mapping ----------------------------------------------
@@ -1194,6 +1090,7 @@ mod tests {
             attendees: Vec::new(),
             web_link: String::new(),
             removed: None,
+            kind: None,
             series_master_id: None,
             i_cal_u_id: None,
             is_organizer: None,

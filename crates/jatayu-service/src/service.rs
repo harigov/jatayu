@@ -37,6 +37,7 @@ use crate::weather_cache::WeatherCache;
 use jatayu_core::id::{AccountId, DraftId, MailMessageId, RecordingId, ThreadId};
 use jatayu_core::mail::Origin;
 use jatayu_core::mail::rate_limit::RateLimitRefusal;
+use jatayu_core::store::bad_rows;
 use jatayu_core::{BlobId, CalendarId, Vault};
 use jiff::Timestamp;
 use serde_json::Value;
@@ -49,13 +50,20 @@ pub use jatayu_service_base::blocking;
 
 /// The version of the command surface this build speaks.
 ///
-/// A client and a server are the same binary, so skew is a matter of time
-/// rather than of configuration. A mismatch is refused with both numbers
-/// named, the way a newer database schema is refused rather than written into.
+/// A client and a server are updated apart -- a phone's app comes from a
+/// store, a household's server when its administrator pulls it -- so copies of
+/// different ages have to work together. Each says this number and the oldest
+/// one it still speaks with ([`MIN_PROTOCOL`]), and two work together when
+/// each is at least as new as the other's oldest
+/// (`jatayu_server::wire::speaks`).
 ///
-/// Bump it when a command is removed, an argument is removed or narrowed, or a
-/// result changes shape. Adding a command, or an optional argument, does not:
-/// an older client simply does not call it.
+/// It rises when something is added that a client may rely on: a command, an
+/// optional argument, a field that must not be dropped. Rising alone turns
+/// nobody away.
+///
+/// The promise: a release keeps serving the clients of the last 90 days. So a
+/// removal first ships with the old way still answered, and [`MIN_PROTOCOL`]
+/// rises only once those 90 days have passed.
 ///
 /// 2: roles became areas -- `list_roles` and the rest of its commands are
 /// `list_areas` and so on, `roleId` is `areaId`, and a purpose naming one is
@@ -72,6 +80,11 @@ pub use jatayu_service_base::blocking;
 /// 5: `voice_learning`, `save_voice_learning` and `learn_from_replies` are gone:
 /// what writing help learned is one of the prompts `learned` lists.
 pub const PROTOCOL: u32 = 5;
+
+/// The oldest [`PROTOCOL`] this build still speaks with, as a server and as a
+/// client. It rises only when a command, an argument or a result is removed
+/// or changes meaning.
+pub const MIN_PROTOCOL: u32 = 5;
 
 /// How often a calendar that is failing is tried again. The refresher looks
 /// every minute, which is right for one that works -- it is how a reminder's
@@ -733,6 +746,11 @@ impl Service {
     /// the same tolerance [`crate::supervisor::Supervisor::ensure`] has for
     /// asking twice.
     pub(crate) fn open_mail(self: &Arc<Self>, vault: &Arc<jatayu_core::Vault>) {
+        // Before any account's task is registered: a restored vault's outbox
+        // is as old as the copy it came from.
+        if vault.is_writable() {
+            crate::backup::bring_back::settle_outbox(self, vault);
+        }
         // `wiring::open`'s return value is the handle of a one-time refill
         // it queues when the index started empty -- see that function's own
         // docs. Dropped here deliberately: it is meant to run detached, and
@@ -956,14 +974,7 @@ impl Service {
         // Recordings decrypted to be transcribed: the key is gone, and so
         // must the plaintext be, a crash or a long-running transcription
         // notwithstanding.
-        if let Some(vault) = self.get() {
-            let root = match vault.layout() {
-                Some(layout) => layout.scratch,
-                None => jatayu_core::files::disk::scratch_base(vault.path()),
-            };
-            crate::scratch::clear_decrypted(&root);
-            crate::extract::queue::clear_scratch(&root);
-        }
+        self.clear_working_copies();
         self.transfers.clear();
         self.sign_ins.clear();
         // A bank sign-in in flight holds a Plaid link token, a bearer
@@ -1276,6 +1287,9 @@ impl Service {
         if let Err(e) = vault.sweep_left_behind_plaintext(crate::files::task::STALE_PLAINTEXT) {
             tracing::debug!(error = %e, "files: could not clear plaintext left from an earlier run");
         }
+        // And the copies an earlier run decrypted to read or listen to, before
+        // anything here reads.
+        crate::scratch::clear_decrypted(&vault.scratch_dir());
         // An unencrypted vault -- and one an OS keychain unlocks moments
         // after this returns, see `jatayu-app`'s `bootstrap` -- is usable
         // the instant it is set, before anything calls `Service::unlocked`
@@ -1367,12 +1381,22 @@ impl Service {
                 }
                 tokio::time::sleep(std::time::Duration::from_millis(5)).await;
             }
+            crate::scratch::clear_decrypted(&vault.scratch_dir());
         }
         drop(previous);
     }
 
     pub fn get(&self) -> Option<Arc<Vault>> {
         self.vault.read().unwrap().clone()
+    }
+
+    /// Delete the copies decrypted to read or listen to the open vault's
+    /// files: at a lock, and by a process that ends without
+    /// [`Service::close`].
+    pub fn clear_working_copies(&self) {
+        if let Some(vault) = self.get() {
+            crate::scratch::clear_decrypted(&vault.scratch_dir());
+        }
     }
 
     /// The open vault, or a `no_vault` error a caller can route on.
@@ -1416,6 +1440,17 @@ impl Service {
     {
         let vault = self.require()?;
         blocking(move || Ok(f(&vault)?)).await
+    }
+
+    /// [`Service::on_vault`] for a list the interface shows: a record that
+    /// cannot be read is left out of it rather than failing the whole of it.
+    /// Only for a closure that reads; see [`bad_rows`].
+    pub async fn on_vault_listing<T, F>(&self, f: F) -> CommandResult<T>
+    where
+        F: FnOnce(&Vault) -> jatayu_core::Result<T> + Send + 'static,
+        T: Send + 'static,
+    {
+        self.on_vault(move |vault| bad_rows::skipping(move || f(vault)).0).await
     }
 
     /// The vault to open on startup: the one this session already touched, or

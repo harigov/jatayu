@@ -80,6 +80,14 @@ impl Vault {
         self.files_settings()
     }
 
+    /// Seal what arrives from `origins` from now on, every other choice left
+    /// as it was.
+    pub fn seal_new_files_of(&self, origins: &[FileOrigin]) -> Result<FilesSettings> {
+        let mut settings = self.files_settings()?;
+        settings.encrypted.extend_from_slice(origins);
+        self.save_files_settings(&settings)
+    }
+
     /// The files folder, when it has been set up.
     ///
     /// The folder is kept where the settings say, whatever it is called.

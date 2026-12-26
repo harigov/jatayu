@@ -12,8 +12,8 @@ use crate::pictures;
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::health::{
-    BodyEstimate, CheckinPhoto, Latest, MAX_BODY_FAT_PCT, MIN_BODY_FAT_PCT, Metric, PhotoView,
-    SCAN_SOURCE, SizeGroup, carry_forward, units,
+    BodyEstimate, BodyFatFrom, CheckinPhoto, Latest, MAX_BODY_FAT_PCT, MIN_BODY_FAT_PCT, Metric,
+    PhotoView, SCAN_SOURCE, SizeGroup, carry_forward, units,
 };
 use jatayu_core::llm::ModelTier;
 use jiff::Timestamp;
@@ -286,10 +286,19 @@ pub async fn estimate(
     let answer = ask_with_pictures(&access, SYSTEM, &text, &pictures, schema(), TIMEOUT).await?;
     let mut estimate = estimate_from(&answer)?;
     let model_gave_body_fat = estimate.body_fat_pct.is_some();
+    estimate.body_fat_from =
+        model_gave_body_fat.then(|| BodyFatFrom::Model { name: access.config.model.model.clone() });
     if let Some(prior) = &prior {
-        carry_forward(&mut estimate.sizes, &mut estimate.body_fat_pct, prior);
+        carry_forward(
+            &mut estimate.sizes,
+            &mut estimate.body_fat_pct,
+            &mut estimate.body_fat_from,
+            prior,
+        );
     }
-    apply_scan_body_fat(&mut estimate.body_fat_pct, model_gave_body_fat, anchor);
+    if apply_scan_body_fat(&mut estimate.body_fat_pct, model_gave_body_fat, anchor) {
+        estimate.body_fat_from = Some(BodyFatFrom::Scan);
+    }
     estimate.compared_with = prior.map(|c| c.id);
     Ok(estimate)
 }
@@ -308,15 +317,18 @@ fn scan_anchor(prior_at: Option<Timestamp>, scan: Option<&Latest>) -> Option<&La
 }
 
 /// When the model gave no body fat, the estimate takes the scan's: it is a
-/// measurement and the anchor the photos were asked to move from.
+/// measurement and the anchor the photos were asked to move from. Answers
+/// whether it did.
 fn apply_scan_body_fat(
     body_fat_pct: &mut Option<f64>,
     model_gave_body_fat: bool,
     scan: Option<&Latest>,
-) {
+) -> bool {
     if !model_gave_body_fat && let Some(scan) = scan {
         *body_fat_pct = Some(scan.value);
+        return true;
     }
+    false
 }
 
 /// The estimate in the model's answer, read tolerantly and clamped. An answer
@@ -350,7 +362,14 @@ fn estimate_from(answer: &Value) -> CommandResult<BodyEstimate> {
                 .collect()
         })
         .unwrap_or_default();
-    Ok(BodyEstimate { body_fat_pct, sizes, summary, problems, compared_with: None })
+    Ok(BodyEstimate {
+        body_fat_pct,
+        body_fat_from: None,
+        sizes,
+        summary,
+        problems,
+        compared_with: None,
+    })
 }
 
 fn number(value: &Value) -> Option<f64> {

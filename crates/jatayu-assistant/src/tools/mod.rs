@@ -178,7 +178,7 @@ pub use kits::{
     CORE_BUDGET_CHARS, Kit, KitSet, LOAD_TOOLS, SERVICE_TOOLS, from_screen as kits_from_screen,
     from_words as kits_from_words, index as kit_index, kit_of,
 };
-pub use mail::readable_thread;
+pub use mail::{MailChange, mail_change, readable_thread};
 
 /// What running a tool does to the vault.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

@@ -80,7 +80,9 @@
     let res;
     try {
       res = await bg().call(config, "POST", path, body);
-    } catch (_) {
+    } catch (e) {
+      // Something else at the app's address says so itself (proof.js).
+      if (e && e.impostor) throw e;
       throw new Error(P.unreachable(bg().where(config)));
     }
     if (!res.ok) {

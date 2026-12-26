@@ -132,7 +132,7 @@ async fn list_accounts(
     let vault = svc.require()?;
     blocking(move || {
         let mut out = Vec::new();
-        for account in vault.accounts()? {
+        for account in jatayu_core::store::bad_rows::skipping(|| vault.accounts()).0? {
             let secret = vault.account_secret(account.id)?;
             out.push(AccountView::new(account, secret.as_ref()));
         }

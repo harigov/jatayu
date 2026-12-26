@@ -356,7 +356,7 @@
 
   /** Markdown for one line: **bold** and the rest, without the paragraph. */
   function inline(md: string): string {
-    const html = renderMarkdown(md.trim())
+    const html = renderMarkdown(md.trim(), { linkHosts: true })
     const one = /^<p>([\s\S]*)<\/p>$/.exec(html)
     return one && !one[1]!.includes('<p>') ? one[1]! : html
   }
@@ -664,7 +664,7 @@
                 <!-- eslint-disable svelte/no-at-html-tags -->
                 <div class="prose text">
                   {#if listed}
-                    {#if listed.before}{@html renderMarkdown(listed.before)}{/if}
+                    {#if listed.before}{@html renderMarkdown(listed.before, { linkHosts: true })}{/if}
                     <svelte:element
                       this={listed.ordered ? 'ol' : 'ul'}
                       class="entries"
@@ -680,9 +680,9 @@
                         </li>
                       {/each}
                     </svelte:element>
-                    {#if listed.after}{@html renderMarkdown(listed.after)}{/if}
+                    {#if listed.after}{@html renderMarkdown(listed.after, { linkHosts: true })}{/if}
                   {:else}
-                    {@html renderMarkdown(part.body)}
+                    {@html renderMarkdown(part.body, { linkHosts: true })}
                   {/if}
                 </div>
                 <!-- eslint-enable svelte/no-at-html-tags -->

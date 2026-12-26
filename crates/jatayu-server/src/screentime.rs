@@ -38,6 +38,18 @@
 //! minted it was asked about. The same rule `crate::mcp` applies to Money
 //! and Screen time's own tools.
 //!
+//! # Saying who is answering, before a token is sent
+//!
+//! A loopback port is anybody's who takes it first, so an extension asks what
+//! answers there to show that it holds the connection before it sends the
+//! connection's token: `GET /v1/screentime/hello?id=&nonce=&at=` with no
+//! `Authorization`, answered `{"proof"}` (see `Challenge`). Only the kept
+//! hash of the token can make it, and the token never leaves the collector for
+//! it. It is given only for this door's own address: the loopback listener
+//! answers for its own loopback port, the sharing server for an address that
+//! is not on the collector's own computer. A vault that is locked or not open
+//! makes no difference to it.
+//!
 //! # What the answers are
 //!
 //! Every refusal is the `{"code", "message"}` every other route answers
@@ -74,10 +86,10 @@
 //! certificate, from its own origin, with a token.
 
 use std::net::SocketAddr;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 use axum::body::Body;
-use axum::extract::{Request, State};
+use axum::extract::{Query, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Method, StatusCode, Uri, header};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -142,6 +154,11 @@ pub struct CollectorHello {
     /// app from before these takes `["heartbeats"]`.
     #[serde(default)]
     pub can: Vec<String>,
+    /// Said when the vault behind this answer is not on the collector's own
+    /// computer: the sharing server's, or one the app's window is looking at.
+    /// An extension then asks the person itself before it opens a site.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub remote_vault: bool,
 }
 
 impl CollectorHello {
@@ -153,6 +170,7 @@ impl CollectorHello {
             version: env!("CARGO_PKG_VERSION").to_string(),
             limits: config.limits,
             can,
+            remote_vault: false,
         }
     }
 }
@@ -169,6 +187,10 @@ pub trait Forward: Send + Sync + 'static {
     /// Told after every accepted delivery, with the collector's name -- so
     /// the shell can say which extensions it has heard from.
     fn heard(&self, collector: &str);
+    /// Whether the vault this hands things to is on another computer.
+    fn remote_vault(&self) -> bool {
+        false
+    }
     /// Run one of the commands the extension's routes stand for
     /// (`clip_link`, `clip_page`) under the token's own `ctx`, through the
     /// vault the window is looking at.
@@ -197,17 +219,73 @@ pub struct Listener {
     pub registry: Arc<Registry>,
     /// What running turns are waiting for a browser tab to answer.
     pub(crate) tab_calls: Arc<crate::extension::TabCalls>,
+    /// The port [`start`] bound, the only one a proof is given for.
+    port: OnceLock<u16>,
 }
 
 impl Listener {
     /// A listener handing what it hears to `forward`, for the devices in
     /// `registry`.
     pub fn new(forward: Arc<dyn Forward>, registry: Arc<Registry>) -> Arc<Self> {
-        Arc::new(Self { forward, registry, tab_calls: Arc::default() })
+        Arc::new(Self { forward, registry, tab_calls: Arc::default(), port: OnceLock::new() })
     }
 }
 
 // ---- what both doors share ------------------------------------------------
+
+/// Keyed with a connection's kept hash, what names the connection in a
+/// [`Challenge`]. The extension's `proof.js` says the same two.
+const ID_LABEL: &[u8] = b"jatayu extension id v1";
+/// And what a proof begins with.
+const HELLO_LABEL: &[u8] = b"jatayu extension hello v1";
+
+/// The query of a hello that asks what is answering, before any token is sent.
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct Challenge {
+    /// [`ID_LABEL`] under blake3 keyed with blake3 of the token, in hex.
+    id: Option<String>,
+    /// 32 random bytes in hex.
+    nonce: Option<String>,
+    /// The `host:port` the token would be sent to, as the collector has it.
+    at: Option<String>,
+}
+
+impl Challenge {
+    /// Whether this request asks for a proof rather than saying hello: it has
+    /// a nonce and no token.
+    fn asks(&self, headers: &HeaderMap) -> bool {
+        self.nonce.is_some() && !headers.contains_key(header::AUTHORIZATION)
+    }
+}
+
+/// `{"proof"}` for `asked`: blake3, keyed with the hash `registry` keeps of
+/// the connection's token, over [`HELLO_LABEL`], the nonce and the address.
+/// `own` says whether that address is one this door answers for.
+fn show(
+    registry: &Registry,
+    asked: &Challenge,
+    own: impl Fn(&str) -> bool,
+) -> CommandResult<Value> {
+    let (Some(id), Some(nonce), Some(at)) = (&asked.id, &asked.nonce, &asked.at) else {
+        return Err(CommandError::new(
+            codes::INVALID,
+            "a proof needs an id, a nonce and an address",
+        ));
+    };
+    if nonce.len() != 64 || !nonce.bytes().all(|b| b.is_ascii_hexdigit()) || !own(at) {
+        return Err(CommandError::new(codes::INVALID, "no proof is given for that"));
+    }
+    for kept in registry.token_hashes() {
+        let Ok(key) = blake3::Hash::from_hex(&kept) else { continue };
+        if blake3::keyed_hash(key.as_bytes(), ID_LABEL).to_hex().as_str() != id.as_str() {
+            continue;
+        }
+        let mut mac = blake3::Hasher::new_keyed(key.as_bytes());
+        mac.update(HELLO_LABEL).update(nonce.as_bytes()).update(at.as_bytes());
+        return Ok(json!({ "proof": mac.finalize().to_hex().to_string() }));
+    }
+    Err(CommandError::new("unauthorized", "this device is not paired"))
+}
 
 /// A refusal, as either door answers it: the status the contract gives its
 /// code -- see the module doc's table -- and the `{code, message}` body.
@@ -318,11 +396,17 @@ pub(crate) async fn shared_caller(
 }
 
 /// `GET /v1/screentime/hello` on the sharing server: what the vault tells a
-/// collector, and no device -- this machine is not the collector's.
+/// collector, and no device -- this machine is not the collector's. A
+/// [`Challenge`] is answered for an address elsewhere only: one on the
+/// collector's own computer is the desktop app's to answer for.
 pub(crate) async fn shared_hello(
     State((server, transport)): Shared,
+    Query(asked): Query<Challenge>,
     headers: HeaderMap,
 ) -> Response {
+    if asked.asks(&headers) {
+        return answer(show(&server.host.registry(), &asked, |at| !is_loopback_host(at)));
+    }
     answer(shared_config(&server, transport, &headers).await)
 }
 
@@ -336,7 +420,7 @@ async fn shared_config(
     let can = crate::extension::can(&ctx);
     let value = rt.service.call(ctx, "screen_time_collector", json!({})).await?;
     let config: CollectorConfig = serde_json::from_value(value).map_err(internal)?;
-    Ok(CollectorHello::new(String::new(), config, can))
+    Ok(CollectorHello { remote_vault: true, ..CollectorHello::new(String::new(), config, can) })
 }
 
 /// `POST /v1/screentime/heartbeats` on the sharing server: the batch, as
@@ -399,9 +483,25 @@ fn router(listener: Arc<Listener>) -> Router {
 }
 
 /// `GET /v1/screentime/hello` on loopback: this machine's name and what the
-/// vault the window is looking at tells a collector.
-async fn loopback_hello(State(listener): State<Arc<Listener>>, headers: HeaderMap) -> Response {
+/// vault the window is looking at tells a collector. A [`Challenge`] is
+/// answered for this listener's own address.
+async fn loopback_hello(
+    State(listener): State<Arc<Listener>>,
+    Query(asked): Query<Challenge>,
+    headers: HeaderMap,
+) -> Response {
+    if asked.asks(&headers) {
+        let port = listener.port.get().copied();
+        return answer(show(&listener.registry, &asked, |at| {
+            is_loopback_host(at) && port.is_none_or(|port| port_of(at) == port)
+        }));
+    }
     answer(loopback_config(&listener, &headers).await)
+}
+
+/// The port of a `host:port`, which a browser leaves out when it is 80.
+fn port_of(at: &str) -> u16 {
+    at.rsplit_once(':').and_then(|(_, port)| port.parse().ok()).unwrap_or(80)
 }
 
 async fn loopback_config(
@@ -410,7 +510,10 @@ async fn loopback_config(
 ) -> CommandResult<CollectorHello> {
     let ctx = authenticate(&listener.registry, headers)?;
     let config = listener.forward.config().await?;
-    Ok(CollectorHello::new(listener.forward.device(), config, crate::extension::can(&ctx)))
+    Ok(CollectorHello {
+        remote_vault: listener.forward.remote_vault(),
+        ..CollectorHello::new(listener.forward.device(), config, crate::extension::can(&ctx))
+    })
 }
 
 /// `POST /v1/screentime/heartbeats` on loopback: the batch, with this
@@ -577,6 +680,10 @@ pub async fn start(
     let socket = tokio::net::TcpListener::bind(listen)
         .await
         .map_err(|e| CommandError::new(codes::IO, format!("could not listen on {listen}: {e}")))?;
+    if let Ok(bound) = socket.local_addr() {
+        // Set once: this state was made above.
+        let _ = state.port.set(bound.port());
+    }
     let running = crate::spawn_server(socket, router(state.clone()), None, state)?;
     tracing::info!(address = %running.address, "listening for screen-time heartbeats");
     Ok(running)
@@ -689,7 +796,12 @@ mod router_tests {
                 return Box::pin(async { Err(CommandError::new(codes::LOCKED, "locked")) });
             }
             Box::pin(async {
-                Ok(CollectorConfig { idle_minutes: 3, keep_titles: true, limits: Vec::new() })
+                Ok(CollectorConfig {
+                    idle_minutes: 3,
+                    keep_titles: true,
+                    limits: Vec::new(),
+                    off: false,
+                })
             })
         }
 
@@ -824,6 +936,52 @@ mod router_tests {
         assert_eq!(answer["keepTitles"], true);
         assert!(!answer["version"].as_str().unwrap().is_empty());
         assert!(rig.heard().is_empty(), "saying hello delivers nothing");
+    }
+
+    /// What the extension asks with `token` before it sends it, and what it
+    /// expects back.
+    fn challenge(token: &str, at: &str) -> (String, String) {
+        let key = blake3::hash(token.as_bytes());
+        let nonce = "a1".repeat(32);
+        let id = blake3::keyed_hash(key.as_bytes(), b"jatayu extension id v1").to_hex();
+        let message = format!("jatayu extension hello v1{nonce}{at}");
+        let proof = blake3::keyed_hash(key.as_bytes(), message.as_bytes()).to_hex().to_string();
+        (format!("{HELLO}?id={id}&nonce={nonce}&at={at}"), proof)
+    }
+
+    #[tokio::test]
+    async fn a_hello_with_no_token_shows_that_this_holds_the_connection() {
+        let rig = rig();
+        let token = rig.collector();
+        let (ask, proof) = challenge(&token, "127.0.0.1:7399");
+        // A locked vault shows it all the same.
+        rig.fake.locked.store(true, Ordering::SeqCst);
+        let (status, _, answer) =
+            rig.send(to_loopback("GET", &ask, None, &[], Body::empty())).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        assert_eq!(answer, json!({ "proof": proof }));
+
+        let (stranger, _) = challenge("somebody else's token", "127.0.0.1:7399");
+        let (status, _, answer) =
+            rig.send(to_loopback("GET", &stranger, None, &[], Body::empty())).await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{answer}");
+
+        // Once bound, only for its own port; never for another computer.
+        rig.listener.port.set(7399).unwrap();
+        for at in ["127.0.0.1:7400", "home.example:7399"] {
+            let (ask, _) = challenge(&token, at);
+            let (status, _, answer) =
+                rig.send(to_loopback("GET", &ask, None, &[], Body::empty())).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{at}: {answer}");
+        }
+
+        // With its token it is an ordinary hello.
+        rig.fake.locked.store(false, Ordering::SeqCst);
+        let (status, _, answer) =
+            rig.send(to_loopback("GET", &ask, Some(&token), &[], Body::empty())).await;
+        assert_eq!(status, StatusCode::OK, "{answer}");
+        assert_eq!(answer["device"], "laptop");
+        assert!(answer.get("proof").is_none() && answer.get("remoteVault").is_none(), "{answer}");
     }
 
     #[tokio::test]

@@ -2170,7 +2170,7 @@ export const ACTIONS: Row[] = [
     // its lock screen, and the assistant stops until somebody types the
     // password again. What the app bar's Lock does too.
     when: () => app.screen === 'main' && app.status?.encrypted === true,
-    run: () => void app.lock(),
+    run: () => void app.lock({ byHand: true }),
   },
 
   // ── Palette only ────────────────────────────────────────────────────

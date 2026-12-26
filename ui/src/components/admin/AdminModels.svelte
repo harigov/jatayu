@@ -5,10 +5,9 @@
   // The keys live in the server's own vault and are never shown: a card says
   // only that one is stored, and a key typed here is sent once and forgotten.
   // The three language tiers and Voice mode are edited; the decision, speech,
-  // voice and image slots are listed read-only and edited with `jatayu admin
-  // models` on the server. Editing never disturbs what was not touched: the
-  // draft is a copy of what the server holds with only those cards replaced, so an unedited
-  // slot goes back exactly as it came.
+  // voice and image slots are listed read-only. Editing never disturbs what
+  // was not touched: the draft is a copy of what the server holds with only
+  // those cards replaced, so an unedited slot goes back exactly as it came.
   //
   // Pointing a tier at another address changes where every person's prompts
   // go, so the shell asks about that natively before the server hears of it,
@@ -305,7 +304,7 @@
           </li>
         {/each}
       </ul>
-      <p class="hint">Change these with <code>jatayu admin models</code> on the server.</p>
+      <p class="hint">These can’t be changed from this page.</p>
     </section>
 
     {#if changesEndpoint}

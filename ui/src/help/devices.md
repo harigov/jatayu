@@ -77,6 +77,6 @@ On a phone you can also ask for your face or fingerprint before Jatayu opens, in
 
 **Why does my phone show nothing when the computer is off?** The phone holds no copy. Turn the computer on, or check that Jatayu is still running in the tray.
 
-**Why do both need updating?** Devices on different versions may refuse each other. Jatayu says which side is older.
+**Do both need updating together?** No. Devices on different versions work with each other unless one is much older than the other, and Jatayu then says which to update. Something new in the app may need the computer with your vault updated too.
 
 **Can my family use this?** Connected devices open your vault. To give each person their own, see [Sharing a server with your household](help:sharing).

@@ -73,11 +73,14 @@
     {#if remoteImages}
       <SwitchRow
         label="Show pictures from established companies"
-        hint="Jatayu asks your AI provider about each company once, sending only its domain."
-        info="Never the address, the subject or the message."
+        hint="Pictures from well-known companies load by themselves. The sender can tell that you opened the mail."
+        info="Your AI provider never gets the address, the subject or the message."
         checked={remoteImages.automatic}
         onchange={setAutomatic}
       />
+      <p class="set-pad">
+        Jatayu asks your AI provider about each company once, sending only its domain.
+      </p>
     {/if}
     {#if remoteImagesError}
       <p class="set-pad set-problem" role="alert">{remoteImagesError}</p>

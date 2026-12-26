@@ -298,6 +298,15 @@ pub fn admin_prompt(op: &AdminOp, before: Option<&ModelSettings>) -> Option<Prom
                    restored. Keep a copy somewhere safe."
                 .to_string(),
         }),
+        AdminOp::SaveBackups { choice } => Some(Prompt {
+            title: "Change where backups go?",
+            body: format!(
+                "Send this server’s backups to {}?\n\n\
+                 A copy of everybody’s vault goes there, sealed. Only allow this if you chose \
+                 the place yourself.",
+                plain(&choice.to, 200)
+            ),
+        }),
         AdminOp::SetRegistration { provider, .. } => Some(Prompt {
             title: "Set up sign-in for everyone?",
             body: format!(
@@ -560,6 +569,7 @@ mod tests {
                 }
             })),
             admin(json!({ "op": "setBackupKey", "code": "abc-secret", "tail": "1234" })),
+            admin(json!({ "op": "saveBackups", "choice": { "to": "/srv/backups" } })),
             admin(json!({ "op": "setRegistration", "provider": "google", "clientId": "id" })),
             admin(json!({ "op": "clearRegistration", "provider": "microsoft" })),
         ] {

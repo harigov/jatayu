@@ -7,7 +7,7 @@
 //   chrome.storage.session  `state`   the runs (see lib.js) and
 //                           `live`    what the last look found, for the popup
 //   chrome.storage.local    `config`  {endpoint, token, device, idleMinutes,
-//                                      keepTitles}, set by Connect
+//                                      keepTitles, proven}, set by Connect
 //                           `status`  {lastSent, lastError, revoked, ...}
 //
 // # Looking
@@ -33,6 +33,9 @@
 // to lib.js's cap) and is tried again, backing off while the app is shut
 // or locked. A 401 or 403 means the code was revoked or never fitted, so
 // sending stops until the person connects again.
+//
+// An app on this computer shows that it holds the connection before its token
+// is sent there (proof.js).
 
 "use strict";
 
@@ -44,6 +47,8 @@ if (
 ) {
   importScripts(
     "lib.js",
+    "blake3.js",
+    "proof.js",
     "limits.js",
     "pagelib.js",
     "enforce.js",
@@ -229,7 +234,14 @@ function where(config) {
     : config.endpoint;
 }
 
+// Every request that carries the token. Throws, sending nothing, when what
+// answers at the address is not the app that once showed who it is.
 async function call(config, method, path, body, timeoutMs) {
+  await globalThis.JatayuProof.check(config, FETCH_TIMEOUT_MS);
+  return send(config, method, path, body, timeoutMs);
+}
+
+async function send(config, method, path, body, timeoutMs) {
   const init = {
     method,
     headers: { Authorization: "Bearer " + config.token },
@@ -263,14 +275,30 @@ function explain(config, res) {
 }
 
 // `GET /v1/screentime/hello`: is the code good, and what does the app want?
-// Answers the hello, or throws an Error to show; `error.revoked` is set for
-// a 401 or 403.
+// An app on this computer is first asked to show that it holds the connection.
+// Answers the hello, with `proven` saying whether it ever has, or throws an
+// Error to show; `error.revoked` is set for a 401 or 403, `error.impostor`
+// when what answers is not the app that showed it before.
 async function hello(config) {
+  const unreachable = () =>
+    new Error("Could not reach " + where(config) + ". Is it running?");
+  let proven = config.proven === true;
+  if (L.isLoopback(config.endpoint)) {
+    const Proof = globalThis.JatayuProof;
+    let shown;
+    try {
+      shown = await Proof.shows(config, FETCH_TIMEOUT_MS);
+    } catch (_) {
+      throw unreachable();
+    }
+    if (!shown && proven) throw Proof.other();
+    proven = proven || shown;
+  }
   let res;
   try {
-    res = await call(config, "GET", "/v1/screentime/hello");
+    res = await send(config, "GET", "/v1/screentime/hello");
   } catch (_) {
-    throw new Error("Could not reach " + where(config) + ". Is it running?");
+    throw unreachable();
   }
   if (!res.ok) {
     const err = new Error(explain(config, res));
@@ -286,7 +314,19 @@ async function hello(config) {
   if (!answer || typeof answer !== "object") {
     throw new Error(where(config) + " did not answer like Jatayu.");
   }
-  return answer;
+  return { ...answer, proven };
+}
+
+// Whether `config` is this computer's own app, showing its own vault. Asked
+// afresh: the app's window may have moved to another computer's vault since
+// the last hello. What cannot be told is no.
+async function ownVault(config) {
+  if (!L.isLoopback(config.endpoint)) return false;
+  try {
+    return (await hello(config)).remoteVault !== true;
+  } catch (_) {
+    return false;
+  }
 }
 
 // Take what a hello said into the config.
@@ -309,6 +349,8 @@ function withHello(config, answer) {
     // screen time: "clip", "ask". An app from before either says neither.
     limits: Array.isArray(answer.limits) ? answer.limits : [],
     can: Array.isArray(answer.can) ? answer.can : ["heartbeats"],
+    // `hello`'s own, never the server's word.
+    proven: answer.proven === true,
   };
 }
 
@@ -361,14 +403,18 @@ async function refreshOnce() {
       helloAt: Date.now(),
       version: typeof answer.version === "string" ? answer.version : "",
     };
-    // A code the app accepts again (a vault restored, say) sends again.
-    if ((await getStatus()).revoked)
+    // A code the app accepts again (a vault restored, say) sends again, and
+    // the app answering again is no longer something else.
+    const before = await getStatus();
+    if (before.revoked)
       Object.assign(changes, { revoked: false, lastError: "" });
+    if (before.lastError === globalThis.JatayuProof.ELSE)
+      changes.lastError = "";
     await updateStatus(changes);
   } catch (e) {
-    if (e.revoked && (await stillConnectedAs(config)))
+    if ((e.revoked || e.impostor) && (await stillConnectedAs(config)))
       await updateStatus({
-        revoked: true,
+        ...(e.revoked ? { revoked: true } : {}),
         lastError: e.message,
         lastErrorAt: Date.now(),
       });
@@ -409,11 +455,13 @@ async function sendWaiting({ force }) {
     let res;
     try {
       res = await call(config, "POST", "/v1/screentime/heartbeats", body);
-    } catch (_) {
+    } catch (e) {
       await failed(
-        "Could not reach " +
-          where(config) +
-          ". What was seen is kept and sent later.",
+        e && e.impostor
+          ? e.message
+          : "Could not reach " +
+              where(config) +
+              ". What was seen is kept and sent later.",
       );
       return;
     }
@@ -543,6 +591,7 @@ globalThis.JatayuBackground = {
   getStatus,
   updateStatus,
   call,
+  ownVault,
   where,
   explain,
   record,
@@ -556,6 +605,8 @@ const handlers = {
   // The limits' and clipping's own (enforce.js, clip.js).
   ...globalThis.JatayuEnforce.handlers,
   ...globalThis.JatayuClip.handlers,
+  // The question about a site to be read (reader.js, ask.js).
+  ...globalThis.JatayuReader.handlers,
 
   // A fresh look, then everything there is to show. The popup and the
   // options page ask this when they open, so it is also where a limit
@@ -610,7 +661,7 @@ const handlers = {
   // Forget the connection and everything waiting to be sent.
   async disconnect() {
     await serial(async () => {
-      await localArea.remove(["config", "status"]);
+      await localArea.remove(["config", "status", "readerSites"]);
       await sessionArea.remove(["state", "live"]);
     });
     return describe();

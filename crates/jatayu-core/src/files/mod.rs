@@ -1104,6 +1104,15 @@ pub struct FileUse {
     pub parent: Option<String>,
 }
 
+/// Whether the folder holds a picture, and whether it holds a recording, that
+/// would be read were reading them on: what asking about it is for.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnreadMedia {
+    pub pictures: bool,
+    pub recordings: bool,
+}
+
 /// What the catalog holds, for the storage line and Settings.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

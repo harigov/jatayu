@@ -274,10 +274,10 @@ your computer's password on the way. A copy built from source is only told of
 the release. Turn the daily look off in the same place.
 
 To update an earlier version, or by hand, back up and install the new release
-over the old one. A 1.0 vault is format 2 with schema
-version 1, and a build refuses a vault it does not understand, so
-**downgrades are not supported**: an older build refuses a vault a newer one
-has touched. A server you built is updated by rebuilding it: see
+over the old one. A 1.0 vault is format 2, its database
+records which schema version wrote it, and a build refuses a vault it does not
+understand, so **downgrades are not supported**: an older build refuses a vault
+a newer one has touched. A server you built is updated by rebuilding it: see
 [Updating a server you built](#updating-a-server-you-built).
 
 1.0 cannot open vaults or restore backups made before 1.0. Point new backups
@@ -638,10 +638,10 @@ desktop has no keychain, connecting is refused rather than writing the token
 to a file. On Android, which has no keychain the library can reach, the token
 goes in `tokens.json` in the app's private storage. There is **no offline
 mode**: a client keeps no copy, and shows only the connect screen when the
-server is unreachable. Client and server must speak the same protocol version,
-so keep them on the same release. When they do not, the app says which of the
-two is older, and offers the update there and then if it is the one in front of
-you.
+server is unreachable. Client and server need not be on the same release: they
+work together unless one is older than the oldest the other still speaks with.
+The app then says which of the two to update, and offers the update there and
+then if it is the one in front of you.
 
 ### Browser access over Tailscale
 
@@ -760,8 +760,9 @@ npm --prefix ui ci && npm --prefix ui run build   # only if you serve --web
 sudo systemctl restart jatayu
 ```
 
-Update the desktop app and phones at the same time. A client on a different
-protocol is refused, and told which side to update, until both match.
+The desktop app and phones can be updated at different times. A release keeps
+serving the clients of the last 90 days; one older than that is refused and
+told which side to update.
 
 ## Configuring and operating
 
@@ -1105,16 +1106,18 @@ change what they describe, regenerate them and commit the result:
 | `crates/jatayu-service/surface.json` (the command surface) and `ui/src/lib/generated/` (`commands.ts`, `api.ts` and `positional.json`) | `make fix`, or `UPDATE_SURFACE=1 cargo test -p jatayu-service --test surface` then `npm --prefix ui run gen:api` | `make test`; `make lint` and CI fail if the client is stale |
 | `crates/jatayu-service/mcp.json`, `wire_names.json`, `change_events.json` | `UPDATE_SURFACE=1 cargo test -p jatayu-service` (every snapshot of that crate) | `make test` |
 | `crates/jatayu-service/tests/offered_tools.txt` (the tools each kind of turn is offered, in order) | `UPDATE_SURFACE=1 cargo test -p jatayu-service --lib offered` | `make test` |
-| `crates/jatayu-core/schema/record-schema.json` | `UPDATE_SCHEMA=1 cargo test -p jatayu-core --features schema --test schema` | by hand only; CI runs the UI side, `node ui/scripts/check-types-drift.mjs` |
+| `crates/jatayu-core/schema/record-schema.json` | `UPDATE_SCHEMA=1 cargo test -p jatayu-core --features schema --test schema` | CI, with the same command and `node ui/scripts/check-types-drift.mjs` |
+| `crates/jatayu-core/schema/shapes.json` (the shape of what is sealed, per schema version) | `UPDATE_SHAPES=1 cargo test -p jatayu-store-sql --test shapes`, after the row above | `make test` |
 | `tests/fixtures/schema-golden.json` in the SQLite and Postgres stores | `UPDATE_SCHEMA_GOLDEN=1` (Postgres needs `JATAYU_TEST_DATABASE_URL`) | `make test` |
-| `crates/jatayu-vault/tests/fixtures/frozen/` | only for a new record kind: see `tests/fixture_writer.rs` | `make test` |
+| `crates/jatayu-vault/tests/fixtures/frozen*/` | each generation is written once: see `tests/fixture_writer.rs` | `make test` |
 | `crates/jatayu-core/tests/pinned_strings.rs` | **never**: changing a seal label orphans existing data | `make test` |
 
 Every service command also needs a mock answer in `ui/src/lib/mock/mock*.ts`, or
-`ui/scripts/mock-coverage.test.mjs` fails. Bump `PROTOCOL` in
-`crates/jatayu-service/src/service.rs` when you remove or narrow a command or
-argument, or change a result's shape. Adding a command or an optional argument
-does not need a bump.
+`ui/scripts/mock-coverage.test.mjs` fails. In
+`crates/jatayu-service/src/service.rs`, raise `PROTOCOL` when you add something
+a client may rely on. Removing or narrowing a command or argument, or changing
+a result's shape, also raises `MIN_PROTOCOL`, and only after the old way has
+been answered for 90 days.
 
 ### Lint and format
 
@@ -1167,14 +1170,34 @@ than the highest build App Store Connect already has
 (`scripts/ios-next-build.mjs`); a `draft` run does not, so nothing reaches
 anybody until it is published.
 
-`draft` and `publish` also need these repository secrets, and fail at once
-without them:
+`draft`, `publish` and a TestFlight upload are made from `main` only; on any
+other branch the run stops at once. A build with `release` set to `none` and
+TestFlight not ticked works from any branch and reads no secret, so its Mac app
+is signed ad hoc and not notarised. The jobs that sign or publish run in the
+`release` environment, which a repository setting limits to `main`; the secrets
+can be kept there rather than on the repository.
+
+`draft` and `publish` also need these secrets, and fail at once without them:
 
 | Secret | What it is |
 |---|---|
-| `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | The key updates are signed with. `scripts/updater-key.sh` makes it once and writes the public half to `crates/jatayu-app/updater.pub`, to be committed. Losing it means no installed copy can be updated again. |
+| `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | The key updates are signed with. `scripts/updater-key.sh` makes it once and writes the public half to `crates/jatayu-app/updater.pub`, to be committed. |
 | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | A **Developer ID Application** certificate with its private key, exported as a `.p12` and base64-encoded, and the password of that export |
 | `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY` | An App Store Connect team key with the **Admin** role, for notarising and for TestFlight (an App Manager key is refused for the iPhone app's cloud signing) |
+
+Installed copies trust a second, spare key as well
+(`crates/jatayu-app/updater-spare.pub`). `scripts/updater-key.sh spare <file>`
+makes it; keep its private half offline and never in CI. A key is retired by
+shipping a build whose list leaves it out. Losing both keys means no installed
+copy can be updated again.
+
+When the first key is lost or has to be dropped: empty `updater.pub`, make a new
+key with `scripts/updater-key.sh`, commit it, and run **Release** as a `draft`.
+Then, where the spare is kept, describe, sign and seal that draft's installers
+with the spare (the commands at the top of `scripts/update-manifest.mjs`, with
+`--private-key-path` for the signer), upload that `latest.json` over the
+draft's, and publish. Copies already installed believe it because of the spare,
+and what they update to trusts the new key.
 
 Every release, alphas included, is published as the latest one, and installed
 copies offer it within a day. To try one first, choose `draft`: nobody is
@@ -1186,7 +1209,8 @@ one. An asset already on a release is never replaced. How updating works is in
 ## Contributing
 
 There is no CONTRIBUTING file or PR template yet. Open an issue or a pull
-request.
+request. For a security hole, do neither: [`SECURITY.md`](SECURITY.md) says
+how to report one privately.
 
 **Adding something?** [`docs/plans/adding-things.md`](docs/plans/adding-things.md)
 has the steps for each kind of thing -- a command, an assistant tool, a model
@@ -1269,7 +1293,7 @@ service uses it.
 | `scripts/` | Setup, dev and test runners; pinned downloads (`vulkan-sdk.sh`, `sherpa-archives.sh`, `appimage-tools.sh`); `desktop-entry.sh`, `android-env.sh`, `phone-test-vault.sh`; the wake-word training pipeline in `wakeword/` |
 | `data/` | Made-up data the app is tried and tuned on: [`personas/`](data/README.md), twelve people with a life, their mail and the answers |
 | `docs/` | [`design.md`](docs/design.md) (the design rationale), [`mobile.md`](docs/mobile.md) (Android and iOS builds) and [`plans/`](docs/plans/README.md), one design note per feature, listed by area |
-| `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers) and `wry` (new-window navigation and Android photo fields) |
+| `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `mail-parser` (a limit on mail inside mail), `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers) and `wry` (new-window navigation and Android photo fields) |
 | `site/` | The project website, published by `pages.yml` |
 | `launch/` | The launch film: a storyboard and a Remotion project made from real screens of the mock interface |
 

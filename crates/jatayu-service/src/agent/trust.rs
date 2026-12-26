@@ -1,11 +1,12 @@
 use super::*;
 
 /// Add the addresses a successful `web_search` or `read_web_page` returned
-/// to what this turn may read without asking: every result's address from a
-/// search, and from a page its own final address and every address in its
-/// text -- which is where `html_to_text` lists the page's links. Any other
-/// tool's result teaches it nothing; a vault record that happens to contain
-/// an address is the vault's data, not a page the person chose.
+/// to what this turn has come by: every result's address from a search, and
+/// from a page its own final address and, kept apart as what the page writes
+/// ([`Trust::OnPage`]), every address in its text -- which is where
+/// `html_to_text` lists the page's links. Any other tool's result teaches it
+/// nothing; a vault record that happens to contain an address is the vault's
+/// data, not a page the person chose.
 pub(super) fn learn_addresses(provenance: &mut Provenance, tool: &str, result: &Value) {
     match tool {
         WEB_SEARCH => {
@@ -16,19 +17,21 @@ pub(super) fn learn_addresses(provenance: &mut Provenance, tool: &str, result: &
             }
         }
         READ_WEB_PAGE => {
-            for field in ["url", "text"] {
-                if let Some(text) = result.get(field).and_then(Value::as_str) {
-                    provenance.found(text);
-                }
+            if let Some(url) = result.get("url").and_then(Value::as_str) {
+                provenance.found(url);
+            }
+            if let Some(text) = result.get("text").and_then(Value::as_str) {
+                provenance.found_on_page(text);
             }
         }
         // A page the browser is on: its own address, and every link on it,
         // which `page` lists in full.
         tool if crate::browser::is_tool(tool) => {
-            for field in ["url", "page"] {
-                if let Some(text) = result.get(field).and_then(Value::as_str) {
-                    provenance.found(text);
-                }
+            if let Some(url) = result.get("url").and_then(Value::as_str) {
+                provenance.found(url);
+            }
+            if let Some(page) = result.get("page").and_then(Value::as_str) {
+                provenance.found_on_page(page);
             }
         }
         // A catalogue's own pages and covers, a picture search's pictures
@@ -165,7 +168,7 @@ pub(super) fn extracted_page(address: &str, title: &str, answer: &ExtractAnswer)
 /// as the page gave it before the model was asked anything, so the ones that
 /// are really there pass.
 pub(super) fn keep_openable(links: &mut Vec<String>, provenance: &Provenance) {
-    links.retain(|link| provenance.check(link) == Trust::Seen);
+    links.retain(|link| matches!(provenance.check(link), Trust::Seen | Trust::OnPage));
 }
 
 /// A page cut to [`RESEARCH_PAGE_CHARS`], for a research job that could not
@@ -334,6 +337,9 @@ pub(super) fn names_strangers_words(name: &str) -> bool {
                 | READ_ALOUD
                 | READ_BRIEF
                 | MEETING_BRIEF
+                | LOOK_UP_ITEM
+                | SEARCH_IMAGES
+                | SEARCH_PLACES
         )
         || crate::browser::is_tool(name)
         || crate::tab::is_tool(name)
@@ -366,6 +372,83 @@ pub(super) fn notices_hear_strangers(name: &str) -> bool {
     matches!(name, NOTICES | HELPERS | ANSWER_NOTICE | TELL_HELPER)
 }
 
+/// The catalogue's reads that answer with nothing of the person's.
+pub(super) const HOLDS_NOTHING_OF_THEIRS: &[&str] = &["search_help", "calculate"];
+
+/// The service's own reads that answer from the world, or from the turn's own
+/// workings, and not from anything the person keeps.
+pub(super) const READS_OF_THE_WORLD: &[&str] = &[
+    WEB_SEARCH,
+    READ_WEB_PAGE,
+    GET_WEATHER,
+    LOOK_UP_ITEM,
+    SEARCH_IMAGES,
+    SEARCH_PLACES,
+    GET_DIRECTIONS,
+    SHOW_LINKS,
+    UPDATE_PLAN,
+    OFFER_CHOICES,
+    ASK_OWNER,
+    tools::LOAD_TOOLS,
+    crate::connections::tools::FIND,
+];
+
+/// Whether a successful call to `name` puts something the person keeps, or
+/// can see, in front of the model: every read of the catalogue's but the few
+/// in [`HOLDS_NOTHING_OF_THEIRS`], the service's own reads of the vault and
+/// of the screen, and whatever a connected service answers. A page, a search
+/// and the browsers read the world. What a new tool reads is private until it
+/// is listed here.
+pub(super) fn reads_private(name: &str) -> bool {
+    if let Some(tool) = tools::find(name) {
+        return tool.effect == Effect::Read && !HOLDS_NOTHING_OF_THEIRS.contains(&name);
+    }
+    if crate::browser::is_tool(name) || crate::tab::is_tool(name) {
+        return false;
+    }
+    if name == crate::connections::tools::USE || crate::desk::screen_tools::is_tool(name) {
+        return true;
+    }
+    super::service_tools::spec(name).is_some_and(|tool| tool.effect == Effect::Read)
+        && !READS_OF_THE_WORLD.contains(&name)
+}
+
+/// Whether an earlier turn of the thread read something of the person's
+/// ([`reads_private`]), so that a turn starts out knowing it. By name alone; a
+/// call that failed read nothing.
+pub(super) fn thread_read_private(thread: &[VaultMessage]) -> bool {
+    let failed: HashSet<&str> = thread
+        .iter()
+        .filter(|m| m.role == Role::Tool && m.failed)
+        .filter_map(|m| m.tool_call_id.as_deref())
+        .collect();
+    thread
+        .iter()
+        .filter(|m| m.role == Role::Assistant)
+        .flat_map(|m| &m.tool_calls)
+        .any(|call| !failed.contains(call.id.as_str()) && reads_private(&call.name))
+}
+
+/// Whether the thread has a line the assistant wrote without being written to:
+/// one with words in it and no line of the person's since the one before. In a
+/// chat Jatayu writes in by itself, such a line is counted as a stranger's
+/// words whether or not it says so itself (`Message::heard`).
+pub(super) fn wrote_unasked(thread: &[VaultMessage]) -> bool {
+    let mut asked = false;
+    thread.iter().any(|m| match m.role {
+        Role::Tool => false,
+        Role::User => {
+            asked = true;
+            false
+        }
+        Role::Assistant => !std::mem::take(&mut asked) && !m.content.trim().is_empty(),
+        _ => {
+            asked = false;
+            false
+        }
+    })
+}
+
 /// Whether anything earlier in this thread put a stranger's words in front
 /// of the model -- what a turn starts out already knowing, because the
 /// taint is about the conversation and not about the minute.
@@ -382,7 +465,9 @@ pub(super) fn notices_hear_strangers(name: &str) -> bool {
 /// person's own, and a call counts here when its result line carries it. It
 /// also keeps the first prompt of a run that was handed an invitation (see
 /// [`UNTRUSTED_OPEN`]), so a person answering a routine's message from their
-/// phone carries on in a thread that heard a stranger.
+/// phone carries on in a thread that heard a stranger. A message Jatayu wrote
+/// by itself says so on itself (`Message::heard`): it was written from
+/// whatever it had read, by no call the thread has a line for.
 pub(super) fn thread_heard_strangers(thread: &[VaultMessage]) -> bool {
     let failed: HashSet<&str> = thread
         .iter()
@@ -395,10 +480,14 @@ pub(super) fn thread_heard_strangers(thread: &[VaultMessage]) -> bool {
         .filter_map(|m| m.tool_call_id.as_deref())
         .collect();
     thread.iter().any(|m| match m.role {
-        Role::Assistant => m.tool_calls.iter().any(|call| {
-            !failed.contains(call.id.as_str())
-                && (names_strangers_words(&call.name) || of_saved_words.contains(call.id.as_str()))
-        }),
+        Role::Assistant => {
+            m.heard
+                || m.tool_calls.iter().any(|call| {
+                    !failed.contains(call.id.as_str())
+                        && (names_strangers_words(&call.name)
+                            || of_saved_words.contains(call.id.as_str()))
+                })
+        }
         Role::User => m.content.contains(UNTRUSTED_OPEN),
         _ => false,
     })

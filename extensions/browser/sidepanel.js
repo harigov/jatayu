@@ -8,8 +8,9 @@
 //      driver makes (tabs.js); with Act off, what the background reads
 //      (`readPage`, clip.js). If the browser has not allowed that, a card
 //      offers the permission and sends the message again.
-//   2. Posts `{conversationId?, prompt, page?, act?}` to `/v1/extension/ask`
-//      and reads the NDJSON stream (pagelib.js) as it arrives.
+//   2. Posts `{conversationId?, prompt, page?, act?, asksPrivate?}` to
+//      `/v1/extension/ask` and reads the NDJSON stream (pagelib.js) as it
+//      arrives.
 //   3. Draws the reply as it grows -- with `createElement` and `textContent`
 //      only. The reply was written by a model that has read a stranger's
 //      page, so it is never given to `innerHTML`, a picture in it is never
@@ -626,7 +627,7 @@
         button(card.yes, "primary card-yes", () => {
           if (performance.now() - since >= CARD_SETTLE_MS) done(true);
         }),
-        button("Don't", "card-no", () => done(false)),
+        button(card.no || "Don't", "card-no", () => done(false)),
       );
       el.appendChild(actions);
       if (card.grants) {
@@ -716,7 +717,7 @@
         : answer
           ? "You allowed: "
           : "You said no: ";
-    const words = chose + card.title;
+    const words = chose + (card.said || card.title);
     if (step) {
       // A step can ask twice: to do it, and then to read where it went.
       step.allowed = step.allowed || answer === true;
@@ -946,11 +947,15 @@
     });
   }
 
-  function post(turn, path, body) {
-    return fetch(config.endpoint + path, {
+  async function post(turn, path, body) {
+    // The same connection is checked and sent to, whatever is connected
+    // meanwhile.
+    const to = config;
+    await globalThis.JatayuProof.check(to);
+    return fetch(to.endpoint + path, {
       method: "POST",
       headers: {
-        Authorization: "Bearer " + config.token,
+        Authorization: "Bearer " + to.token,
         "Content-Type": "application/json",
       },
       body: JSON.stringify(body),
@@ -990,7 +995,13 @@
     let out;
     try {
       out = turn.driver
-        ? await turn.driver.run(event.tool, event.arguments || {}, until)
+        ? await turn.driver.run(
+            event.tool,
+            event.arguments || {},
+            until,
+            // Something of the person's own has been read for this question.
+            event.private === true,
+          )
         : { ok: false, error: "This panel is not acting in pages." };
     } catch (e) {
       out = { ok: false, error: (e && e.message) || String(e) };
@@ -1106,7 +1117,7 @@
     } catch (e) {
       if (signal.aborted) {
         // Said below.
-      } else if (e instanceof Refusal) {
+      } else if (e instanceof Refusal || (e && e.impostor)) {
         reply.problem(e.message);
         failed = true;
       } else {

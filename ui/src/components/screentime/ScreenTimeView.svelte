@@ -9,9 +9,10 @@
   //
   // Until anything at all has been recorded -- no device has ever reported
   // -- the summary and the timeline say how to start instead of drawing
-  // empty charts: this computer records by itself, GNOME needs its
-  // extension, and websites need a browser connected. Every way in is a
-  // button to Settings → Screen time, where each is done.
+  // empty charts: this computer records once somebody says so, GNOME needs
+  // its extension, and websites need a browser connected. While this computer
+  // isn't recording, the page offers to; the rest are buttons to Settings →
+  // Screen time, where each is done.
 
   import { screentimeBoard } from '../../lib/boards/board.svelte'
   import { boardActions } from '../../lib/boards/boardbar'
@@ -49,6 +50,13 @@
   // of offering buttons that go nowhere. A window on a server's vault is not
   // that case: this computer's collector reports to the server.
   const elsewhere = $derived(!status && !!screentime.statusError)
+  // Offered wherever this computer could record and doesn't.
+  const offer = $derived(status?.tracking === false && status.backend !== 'unsupported')
+  const kept = $derived(
+    screentime.settings?.keepTitles === false
+      ? 'Jatayu keeps which apps you use and for how long, in your vault.'
+      : 'Jatayu keeps which apps you use, their window titles and for how long, in your vault.',
+  )
   const gnomeWaiting = $derived(
     status?.backend === 'gnome' && !!status.extension && !status.extension.active,
   )
@@ -200,6 +208,10 @@
   function openSettings() {
     panels.openSettings('screentime')
   }
+
+  function record() {
+    void screentime.setTracking(true)
+  }
 </script>
 
 <main
@@ -212,10 +224,10 @@
     <ListBar spec={listSpec} />
   {/if}
 
-  {#if status?.tracking === false && !blank}
+  {#if offer && !blank}
     <p class="note" role="status">
-      This computer isn’t recording screen time.
-      <button class="inline" onclick={openSettings}>Turn it on</button>
+      This computer isn’t recording screen time. {kept}
+      <button class="inline" onclick={record}>Record this computer’s screen time</button>
     </p>
   {/if}
 
@@ -224,6 +236,8 @@
       {#snippet note()}
         {#if elsewhere}
           Turn on recording on your computer, in Settings → Screen time.
+        {:else if offer}
+          {kept} Connect a browser to count websites.
         {:else if status?.tracking === false}
           See which apps and sites take your time. Turn on recording in Settings → Screen time to
           start.
@@ -238,9 +252,15 @@
       {#snippet action()}
         {#if !elsewhere}
           <div class="actions">
-            <button class="btn btn-primary" onclick={openSettings}>
-              {gnomeWaiting ? 'Install the GNOME extension' : 'Set up this computer'}
-            </button>
+            {#if offer}
+              <button class="btn btn-primary" onclick={record}>
+                Record this computer’s screen time
+              </button>
+            {:else}
+              <button class="btn btn-primary" onclick={openSettings}>
+                {gnomeWaiting ? 'Install the GNOME extension' : 'Set up this computer'}
+              </button>
+            {/if}
             <button class="btn" onclick={() => panels.openSettings('connections', 'browser')}
               >Connect a browser</button
             >

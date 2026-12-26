@@ -1424,29 +1424,39 @@ class AppState {
    * person back in.
    */
   async lockNow() {
-    await (appLock.on ? this.lockScreen() : this.lock())
+    await (appLock.on ? this.lockScreen() : this.lock({ byHand: true }))
   }
 
-  async lock() {
+  /**
+   * Lock the vault. `byHand` is the person's own press, as against a lock sent
+   * because something found the vault locked: see `#lock`.
+   */
+  async lock({ byHand = false }: { byHand?: boolean } = {}) {
     // Re-entrant: `flush` below routes a "locked" failure back here, and the
     // auto-lock poll can arrive while a manual lock is already in flight.
     if (this.#locking) return
     this.#locking = true
     try {
-      await this.#lock()
+      await this.#lock(byHand)
     } finally {
       this.#locking = false
     }
   }
 
-  async #lock() {
+  async #lock(byHand: boolean) {
     // Write before dropping anything, or a lock taken within the autosave
     // window throws away whatever was typed in it. *Everything*, not just the
     // open entry: `#teardown` below blanks every app's store, so a note or a
     // task half-written a moment ago has nowhere left to be written from.
     await this.flushAll()
     this.#teardown()
-    this.status = await api.lock()
+    // A phone keeps the key of a vault of its own, so that it opens by itself.
+    // The person's own Lock has the key forgotten, and the shell is told this
+    // is that press. With the app lock on, the key stays.
+    this.status =
+      byHand && mobileShell && !appLock.on
+        ? await callCommand<VaultStatus>('lock', { byHand: true })
+        : await api.lock()
     this.screenOnly = false
     this.screen = 'locked'
   }
@@ -2796,7 +2806,11 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 // `errors.ts` states the policy; this is the line that gives it the session to
 // apply it to. Here rather than in that file so it depends on nothing, which
 // is what lets `autosave.ts` be tested without a window. See its header.
-setPolicy({ lock: () => app.lock(), report: (_, e) => app.fail(e) })
+setPolicy({
+  lock: () => app.lock(),
+  report: (_, e) => app.fail(e),
+  elsewhere: () => isWeb || !!app.remote,
+})
 
 /** Whether a document is the empty page a new entry starts as: nothing, or one
  *  empty paragraph. Anything else came from a template. */

@@ -33,6 +33,11 @@ export const backupsApi = {
   runBackup: () => call('runBackup', {}),
   /** What it had sent stays at the destination and is used by the next one. */
   cancelBackup: () => call('cancelBackup', {}),
+  /** Write to the saved destination from now on, though another computer has
+   *  been writing there. Starts nothing by itself. */
+  takeOverBackups: () => call('takeOverBackups', {}),
+  /** Let backups go on after a restore that left files out (`BackupView.held`). */
+  carryOnBackups: () => call('carryOnBackups', {}),
 
   /** The copies kept at the saved destination, newest first. Asks the
    *  destination, so it can fail the way a backup would. */

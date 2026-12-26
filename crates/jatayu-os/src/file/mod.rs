@@ -23,6 +23,9 @@ use std::path::{Path, PathBuf};
 /// they are set up to unless somebody chose otherwise.
 pub const CASE_INSENSITIVE: bool = platform::CASE_INSENSITIVE;
 
+/// Whether this system names files as Windows does: see [`refuses_name`].
+pub const WINDOWS_NAMES: bool = platform::WINDOWS_NAMES;
+
 /// Have the files `options` creates be their owner's alone, from the moment
 /// they exist: made wide and narrowed after, one could be opened by somebody
 /// else in between. Says nothing about a file that is already there, so it

@@ -26,7 +26,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::native::{NATIVE_LIMIT, ask, native_error};
 use super::notify::{
-    KeptPass, NotifyConfig, PhoneNotify, Registered, clean_url, holding, must_tell,
+    KeptPass, NotifyConfig, PhoneNotify, Registered, clean_url, holding, must_tell, words,
 };
 use super::platform;
 use super::status::said;
@@ -119,14 +119,9 @@ pub(crate) async fn may_post(app: &AppHandle) -> bool {
 
 /// `title` and `body` as this phone shows them: themselves, the title alone
 /// where the words are `private` and its person asked for care, or only that
-/// there is something, when that is what they chose. Android, which has no
-/// choice between the first two, shows the words.
+/// there is something, when that is what they chose.
 pub(crate) fn shown(app: &AppHandle, title: &str, body: &str, private: bool) -> (String, String) {
-    match app.state::<Shell>().snapshot().notify.preview {
-        Preview::Hidden => (HIDDEN_TITLE.into(), HIDDEN_WORDS.into()),
-        Preview::Careful if private && schedules() => (title.into(), String::new()),
-        Preview::Full | Preview::Careful => (title.into(), body.into()),
-    }
+    words(app.state::<Shell>().snapshot().notify.preview, title, body, private)
 }
 
 /// Whether the notification the page calls `key` is a reminder this phone is

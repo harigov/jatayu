@@ -154,7 +154,10 @@ async fn new_tracker(svc: Arc<Service>, _ctx: Ctx, args: NewTracker) -> CommandR
 /// Every tracker in the vault.
 async fn list_trackers(svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandResult<Vec<Tracker>> {
     let vault = svc.require()?;
-    blocking(move || Ok(vault.trackers(&ctx.access())?)).await
+    blocking(
+        move || Ok(jatayu_core::store::bad_rows::skipping(|| vault.trackers(&ctx.access())).0?),
+    )
+    .await
 }
 
 /// Both sources are held to the scope: the one being saved, so a Health
@@ -185,7 +188,7 @@ async fn merge_trackers(svc: Arc<Service>, ctx: Ctx, args: MergeTrackers) -> Com
 }
 
 async fn list_readings(svc: Arc<Service>, ctx: Ctx, args: Readings) -> CommandResult<Vec<Reading>> {
-    svc.on_vault(move |vault| vault.readings(&ctx.access(), &args.query)).await
+    svc.on_vault_listing(move |vault| vault.readings(&ctx.access(), &args.query)).await
 }
 
 /// One row per tracker per day: the aggregate every chart is built from.

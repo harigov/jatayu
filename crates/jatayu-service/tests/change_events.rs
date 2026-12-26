@@ -1309,6 +1309,7 @@ async fn every_write() {
     rule.category = Some(coffee.id);
     run(&svc, &h, "save_money_rule", json!({ "rule": rule })).await;
     run(&svc, &h, "apply_money_rules", json!({})).await;
+    run(&svc, &h, "set_money_currency", json!({ "currency": "USD" })).await;
     run(&svc, &h, "delete_money_rule", json!({ "id": rule.id })).await;
     run(&svc, &h, "delete_money_category", json!({ "id": coffee.id })).await;
 
@@ -1980,6 +1981,7 @@ async fn every_write() {
     .await;
     run(&svc, &h, "clear_backup_keys", json!({})).await;
     run(&svc, &h, "cancel_backup", json!({})).await;
+    run(&svc, &h, "carry_on_backups", json!({})).await;
 
     // ---- connections -----------------------------------------------------------
     //
@@ -2307,12 +2309,16 @@ async fn every_write() {
                 s3_keys: None,
                 cache_dir: None,
                 host: "test-host".into(),
+                writer: None,
             },
             jatayu_service::backup::Progress::new(true),
         )
         .await
         .unwrap();
         assert!(copy.files > 0);
+        // The place that copy went is the one the settings name, so it can be
+        // taken over.
+        run(&svc, &h, "take_over_backups", json!({})).await;
         std::fs::remove_file(folder.join("found.txt")).unwrap();
         std::fs::remove_file(folder.join("gone.txt")).unwrap();
         run(&svc, &h, "rescan_files", json!({})).await;
@@ -2338,6 +2344,9 @@ async fn every_write() {
         run(&svc, &h, "trash_files", json!({ "ids": [uploaded_id] })).await;
         run(&svc, &h, "empty_files_trash", json!({})).await;
         run(&svc, &h, "trash_folder", json!({ "path": "Summer" })).await;
+        // No file here came from a note, so this says only that the setting
+        // changed; the files it would seal are announced as they are sealed.
+        run(&svc, &h, "seal_origin_files", json!({ "origins": ["notes"] })).await;
     }
 
     run(&svc, &h, "set_quick_ask", json!({ "name": "todo.parse", "on": true })).await;

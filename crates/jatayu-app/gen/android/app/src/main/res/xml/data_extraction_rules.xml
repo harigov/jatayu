@@ -1,13 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Nothing of the app's is copied off the phone by Android, not to a cloud
+     backup and not to another phone. `root` is the app's whole data folder,
+     which holds the vault a phone keeps, its Files folder and the tokens it
+     was paired with; `device_root` is the same before the first unlock. A
+     phone with its own vault moves by a backup restored in the app.
+     Android 11 and older read android:fullBackupContent="false" in the
+     manifest instead. -->
 <data-extraction-rules>
     <cloud-backup>
+        <exclude domain="root" path="." />
         <exclude domain="file" path="." />
         <exclude domain="sharedpref" path="." />
         <exclude domain="database" path="." />
+        <exclude domain="device_root" path="." />
     </cloud-backup>
     <device-transfer>
+        <exclude domain="root" path="." />
         <exclude domain="file" path="." />
         <exclude domain="sharedpref" path="." />
         <exclude domain="database" path="." />
+        <exclude domain="device_root" path="." />
     </device-transfer>
 </data-extraction-rules>

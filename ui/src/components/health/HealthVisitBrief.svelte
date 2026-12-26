@@ -118,7 +118,7 @@
     frame.srcdoc =
       '<!doctype html><html><head><meta charset="utf-8"><title>Visit brief</title>' +
       `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
-      `<style>${PRINT_CSS}</style></head><body>${renderMarkdown(brief.markdown)}</body></html>`
+      `<style>${PRINT_CSS}</style></head><body>${renderMarkdown(brief.markdown, { linkHosts: true })}</body></html>`
     frame.onload = () => {
       try {
         frame.contentWindow?.focus()
@@ -183,7 +183,7 @@
            before any pattern runs, so every tag that comes back was written
            by that module (see `lib/editor/markdown.ts`). -->
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-      {@html renderMarkdown(brief.markdown)}
+      {@html renderMarkdown(brief.markdown, { linkHosts: true })}
     </article>
   {/if}
 

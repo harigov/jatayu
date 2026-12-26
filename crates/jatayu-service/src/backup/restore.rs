@@ -23,6 +23,12 @@
 //! catalog says they are. And [`restore_file`] brings back just one of them,
 //! from the newest copy that holds it.
 //!
+//! One file that cannot be written -- a piece of it is missing or damaged, or
+//! this computer will not take its name -- costs that file and not the rest:
+//! it is left out, or given a name that fits, and the report says which. That
+//! is for the files folder and attachments; without the database or the
+//! header there is no vault, and the restore ends.
+//!
 //! What a restore writes is private. The vault's own files, and the settings
 //! it was asked to put back -- a bearer token, a server's private key, the
 //! list of paired devices -- are made readable by their owner alone from the
@@ -36,17 +42,20 @@
 //! vault's key is not a backup of anything.
 
 use futures::{StreamExt, TryStreamExt};
-use jatayu_core::backup::{BackupKeys, UNENCRYPTED_BACKUP_REFUSAL};
+use jatayu_core::backup::{
+    BackupKeys, NameRules, UNENCRYPTED_BACKUP_REFUSAL, part_is_safe, restored_names,
+};
 use jatayu_core::host::UserLayout;
 use jatayu_core::server_backup::UserBackupKey;
 use jatayu_core::vault::{HEADER_BACKUP_FILENAME, HEADER_FILENAME, VaultHeader};
 use jiff::Timestamp;
+use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use super::manifest::{Area, FILES_PREFIX, FileEntry, Manifest};
+use super::manifest::{Area, FILES_PREFIX, FileEntry, Manifest, NEWER_BACKUP};
 use super::repo::{self, ManifestCache, chunk_object};
-use super::target::Target;
+use super::target::{Target, TargetErrorKind};
 use super::{BackupError, Progress};
 
 #[derive(Debug, Clone)]
@@ -71,6 +80,21 @@ pub struct RestoreOptions {
     /// so anybody who could write to the destination could have written it.
     /// See [`jatayu_core::backup::BackupKeys::from_header`].
     pub allow_unencrypted: bool,
+}
+
+/// A file in the copy that a restore left out.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RestoredProblem {
+    /// As the copy names it; a files folder's, from that folder.
+    pub path: String,
+    pub why: String,
+}
+
+/// A file a restore put back under another name, both from the files folder.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RenamedFile {
+    pub from: String,
+    pub to: String,
 }
 
 #[derive(Debug, Clone, Default, serde::Serialize)]
@@ -113,6 +137,13 @@ pub struct RestoreReport {
     /// restore rebuilds the directory from. Left out otherwise.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub server: Option<super::manifest::ServerInfo>,
+    /// Files the copy holds that could not be put back; the rest were.
+    #[serde(default)]
+    pub skipped: Vec<RestoredProblem>,
+    /// Files put back under another name, this computer not taking the one
+    /// they had. Their records follow when the vault is first unlocked.
+    #[serde(default)]
+    pub renamed: Vec<RenamedFile>,
 }
 
 /// The vault header kept at `target`: whether a password is needed, and
@@ -229,16 +260,34 @@ pub async fn restore_opened(
     };
     let stage = files_root.map(Stage::open).transpose()?;
 
+    let mut report = RestoreReport {
+        snapshot: snapshot.clone(),
+        passed_over,
+        server: manifest.server.clone(),
+        ..RestoreReport::default()
+    };
+
     // What is there already is left alone: neither fetched nor counted.
     let mut missing: Vec<FileEntry> = Vec::new();
+    // The name each file that needs another one had, by the one it is given.
+    let mut renamed: HashMap<String, String> = HashMap::new();
     let mut kept = 0;
     if let Some(stage) = &stage {
-        for file in &files {
-            let path = file.path.strip_prefix(FILES_PREFIX).unwrap_or(&file.path);
-            if within(&stage.root, path)?.symlink_metadata().is_ok() {
+        let listed: Vec<&str> =
+            files.iter().map(|f| f.path.strip_prefix(FILES_PREFIX).unwrap_or(&f.path)).collect();
+        let names = restored_names(&listed, NameRules::here());
+        for ((file, from), to) in files.iter().zip(&listed).zip(names) {
+            let Some(to) = to else {
+                skip(&mut report, from, "it is not a name a file can have", None);
+                continue;
+            };
+            if within(&stage.root, &to)?.symlink_metadata().is_ok() {
                 kept += 1;
             } else {
-                missing.push(FileEntry { path: path.to_string(), ..(*file).clone() });
+                if to != *from {
+                    renamed.insert(to.clone(), from.to_string());
+                }
+                missing.push(FileEntry { path: to, ..(*file).clone() });
             }
         }
     }
@@ -254,26 +303,37 @@ pub async fn restore_opened(
     }
 
     jatayu_core::fsutil::create_private_dir(&options.into)?;
-    let mut report = RestoreReport {
-        snapshot: snapshot.clone(),
-        passed_over,
-        server: manifest.server.clone(),
-        ..RestoreReport::default()
-    };
     for file in of(Area::Vault) {
         if progress.is_some_and(Progress::cancelled) {
             return Err(BackupError::Cancelled);
         }
-        write_file(target, keys, file, &options.into, true, progress).await?;
-        report.files += 1;
-        report.bytes += file.size;
+        if let Err(e) = within(&options.into, &file.path) {
+            skip(&mut report, &file.path, e, progress);
+            continue;
+        }
+        match write_file(target, keys, file, &options.into, true, progress).await {
+            Ok(()) => {
+                report.files += 1;
+                report.bytes += file.size;
+            }
+            Err(e) if can_go_without(&file.path) && this_file_only(&e) => {
+                skip(&mut report, &file.path, e, progress);
+            }
+            Err(e) => return Err(e),
+        }
     }
     for file in of(Area::Config) {
         let Some(config) = &options.config_into else {
             report.config_left_out += 1;
             continue;
         };
-        let dest = within(config, &file.path)?;
+        let dest = match within(config, &file.path) {
+            Ok(dest) => dest,
+            Err(e) => {
+                skip(&mut report, &file.path, e, progress);
+                continue;
+            }
+        };
         if dest.exists() {
             report.config_kept.push(file.path.clone());
             continue;
@@ -282,12 +342,20 @@ pub async fn restore_opened(
         report.config_restored.push(file.path.clone());
     }
 
+    let mut staged = Vec::new();
     if let Some(stage) = &stage {
         for file in &missing {
             if progress.is_some_and(Progress::cancelled) {
                 return Err(BackupError::Cancelled);
             }
-            write_file(target, keys, file, &stage.dir, false, progress).await?;
+            match write_file(target, keys, file, &stage.dir, false, progress).await {
+                Ok(()) => staged.push(file.clone()),
+                Err(e) if this_file_only(&e) => {
+                    let from = renamed.get(&file.path).unwrap_or(&file.path);
+                    skip(&mut report, from, e, progress);
+                }
+                Err(e) => return Err(e),
+            }
         }
     }
 
@@ -299,7 +367,7 @@ pub async fn restore_opened(
     match stage {
         Some(stage) => {
             report.files_folder_kept = kept;
-            stage.put_in_place(&missing, &mut report)?;
+            stage.put_in_place(&staged, &renamed, &mut report)?;
         }
         None => {
             report.files_folder_left_out = files.len() as u64;
@@ -308,6 +376,8 @@ pub async fn restore_opened(
             }
         }
     }
+
+    super::bring_back::leave_for_first_unlock(&options.into, &report)?;
 
     // Last: from here on the folder is a vault.
     for name in [HEADER_BACKUP_FILENAME, HEADER_FILENAME] {
@@ -333,6 +403,7 @@ pub async fn restore_opened(
 /// over, and the names of those that were are handed back for the report to
 /// say so; but a destination that cannot be reached is not passed over: that
 /// is an error, not a reason to hand back last month's copy without a word.
+/// Nor is a copy from a newer Jatayu, which is a reason to update.
 async fn choose_snapshot(
     target: &Target,
     keys: &BackupKeys,
@@ -346,6 +417,7 @@ async fn choose_snapshot(
             .find(|n| *n == wanted)
             .ok_or_else(|| BackupError::Refused(format!("there is no backup called {wanted}")))?;
         let manifest = repo::load_manifest(target, keys, name, &cache).await?;
+        refuse_newer_schema(&manifest)?;
         return Ok((name.clone(), manifest, Vec::new()));
     }
     if names.is_empty() {
@@ -354,8 +426,11 @@ async fn choose_snapshot(
     let mut passed_over = Vec::new();
     for name in names.iter().rev() {
         match repo::load_manifest(target, keys, name, &cache).await {
-            Ok(manifest) => return Ok((name.clone(), manifest, passed_over)),
-            Err(BackupError::Refused(why)) => {
+            Ok(manifest) => {
+                refuse_newer_schema(&manifest)?;
+                return Ok((name.clone(), manifest, passed_over));
+            }
+            Err(BackupError::Refused(why)) if why != NEWER_BACKUP => {
                 tracing::warn!(snapshot = %name, %why, "restore: passing over a copy that does not open");
                 passed_over.push(name.clone());
             }
@@ -367,6 +442,56 @@ async fn choose_snapshot(
          restore. They may be damaged, or may not be backups of this vault at all.",
         names.len()
     )))
+}
+
+fn refuse_newer_schema(manifest: &Manifest) -> Result<(), BackupError> {
+    if manifest.from_a_newer_schema() {
+        return Err(BackupError::Refused(NEWER_BACKUP.into()));
+    }
+    Ok(())
+}
+
+/// Whether the vault opens without `path`, so that losing it costs that file
+/// alone: an attachment, or a file kept in the vault.
+fn can_go_without(path: &str) -> bool {
+    path.starts_with("store/media/")
+}
+
+/// Whether a failure to write one file is that file's own: a piece of it that
+/// is not whole in the copy, or a name or a place this computer will not take.
+/// Anything else -- no room, a destination that cannot be reached -- ends the
+/// restore.
+fn this_file_only(e: &BackupError) -> bool {
+    use std::io::ErrorKind as Kind;
+    match e {
+        BackupError::Refused(_) => true,
+        BackupError::Vault(jatayu_core::Error::Io { source, .. }) => matches!(
+            source.kind(),
+            Kind::InvalidFilename
+                | Kind::InvalidInput
+                | Kind::PermissionDenied
+                | Kind::AlreadyExists
+                | Kind::IsADirectory
+                | Kind::NotADirectory
+                | Kind::DirectoryNotEmpty
+                | Kind::FileTooLarge
+        ),
+        _ => false,
+    }
+}
+
+/// Note in `report` that `path` was left out, and count it as dealt with.
+fn skip(
+    report: &mut RestoreReport,
+    path: &str,
+    why: impl std::fmt::Display,
+    progress: Option<&Progress>,
+) {
+    tracing::warn!(%path, %why, "restore: left a file out");
+    report.skipped.push(RestoredProblem { path: path.to_string(), why: why.to_string() });
+    if let Some(p) = progress {
+        p.file_done();
+    }
 }
 
 /// Where the files folder's files go.
@@ -453,14 +578,21 @@ impl Stage {
             }
         }
         let dir = tmp.join(format!("{STAGE_PREFIX}{:016x}", rand::random::<u64>()));
-        Ok(Self { root, dir, made })
+        let stage = Self { root, dir, made };
+        // Made now, so that a folder nothing can be written in ends the
+        // restore here rather than leaving every file out one by one.
+        std::fs::create_dir_all(&stage.dir).map_err(|e| jatayu_core::Error::io(&stage.dir, e))?;
+        Ok(stage)
     }
 
     /// Move `files` to their places, never over anything there by now, and
-    /// mark the folder as Jatayu's. All of them, or none.
+    /// mark the folder as Jatayu's. One whose own place cannot be used is left
+    /// out and said; any other failure takes back what was placed. `renamed`
+    /// is the name each file given another one had.
     fn put_in_place(
         mut self,
         files: &[FileEntry],
+        renamed: &HashMap<String, String>,
         report: &mut RestoreReport,
     ) -> Result<(), BackupError> {
         let mut placed = Vec::new();
@@ -470,15 +602,26 @@ impl Stage {
                 report.files_folder_kept += 1;
                 continue;
             }
-            if let Err(e) = place(&within(&self.dir, &file.path)?, &dest) {
-                for path in placed {
-                    let _ = std::fs::remove_file(path);
+            let from = renamed.get(&file.path);
+            match place(&within(&self.dir, &file.path)?, &dest) {
+                Ok(()) => {}
+                Err(e) if this_file_only(&e) => {
+                    skip(report, from.unwrap_or(&file.path), e, None);
+                    continue;
                 }
-                return Err(e);
+                Err(e) => {
+                    for path in placed {
+                        let _ = std::fs::remove_file(path);
+                    }
+                    return Err(e);
+                }
             }
             placed.push(dest);
             report.files_folder_restored += 1;
             report.files_folder_bytes += file.size;
+            if let Some(from) = from {
+                report.renamed.push(RenamedFile { from: from.clone(), to: file.path.clone() });
+            }
         }
         jatayu_core::files::disk::Folder::new(&self.root).set_up()?;
         report.files_folder = Some(self.root.display().to_string());
@@ -631,6 +774,14 @@ impl Drop for Partial {
     }
 }
 
+/// What a file is written as until it is whole: beside its place, and short,
+/// so that a name as long as the disk takes can still be written.
+fn partial_name(dest: &Path) -> PathBuf {
+    let name = dest.file_name().unwrap_or_default();
+    let hash = blake3::hash(name.as_encoded_bytes()).to_hex();
+    dest.with_file_name(format!("{}.restoring", &hash[..16]))
+}
+
 /// Lay one file down under `root`: its chunks fetched a few at a time, opened
 /// and checked, and written in order to a temporary name that becomes the
 /// real one once it is whole.
@@ -655,10 +806,7 @@ async fn write_file(
     }
     // Declared before `out`, so that the file is closed when this removes it:
     // Windows deletes nothing that is open.
-    let partial = Partial(dest.with_extension(format!(
-        "{}restoring",
-        dest.extension().map(|e| format!("{}.", e.to_string_lossy())).unwrap_or_default()
-    )));
+    let partial = Partial(partial_name(&dest));
     let partial = &partial.0;
     let mut out =
         create_partial(partial, private).map_err(|e| jatayu_core::Error::io(partial, e))?;
@@ -706,14 +854,14 @@ async fn write_file(
     Ok(())
 }
 
-/// `path` under `root`, refusing one that would reach outside it. A manifest
-/// is sealed, so this guards against a bug rather than against anybody.
+/// `path` under `root`, refusing one that would reach outside it or that
+/// this computer would not keep as it is: see [`part_is_safe`].
 fn within(root: &Path, path: &str) -> Result<PathBuf, BackupError> {
-    if path.is_empty()
-        || path.starts_with('/')
-        || path.split('/').any(|p| p.is_empty() || p == "." || p == "..")
-    {
-        return Err(BackupError::Refused(format!("{path:?} is not a path a backup holds")));
+    let windows = NameRules::here().windows;
+    if !path.split('/').all(|part| part_is_safe(part, windows)) {
+        return Err(BackupError::Refused(format!(
+            "{path:?} is not a name a file can have on this computer"
+        )));
     }
     Ok(path.split('/').fold(root.to_path_buf(), |p, part| p.join(part)))
 }
@@ -1052,15 +1200,43 @@ fn swap_in(vault: &Path, restoring: &Path, stamp: &str) -> Result<Option<PathBuf
     Ok(kept)
 }
 
+/// What a whole-server restore does about a person on Postgres whose schema
+/// already has tables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LiveDatabase {
+    /// Stop: nobody has said the tables may be touched.
+    Refuse,
+    /// Dump them beside the person's vault, then load the copy's over them.
+    Replace,
+    /// Leave them, and put the copy's dump beside the person's vault.
+    Keep,
+}
+
+/// Why a whole-server restore stops at a database that is in use.
+pub const LIVE_DATABASE: &str = "the database already holds tables for a person in these backups. \
+     To load the backups’ copy over them, run again with --replace-database: what is there now is \
+     dumped first, and kept. To leave the database as it is, run again with --keep-database.";
+
+/// Whether the server at `target` -- a person's folder at a server's
+/// destination -- has a vault to put back.
+pub async fn has_server_header(target: &Target) -> Result<bool, BackupError> {
+    match target.get(repo::SERVER_HEADER).await {
+        Ok(found) => Ok(found.is_some()),
+        Err(e) if e.kind == TargetErrorKind::Missing => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
 /// Lay a person's newest copy (or `snapshot`) down in `into` with the header
 /// that was backed up -- for a whole-server restore, where nothing current
-/// exists. The report's `server` says who they were, to rebuild the
-/// directory's row from.
+/// exists but perhaps their database (`live`). The report's `server` says who
+/// they were, to rebuild the directory's row from.
 pub async fn restore_person_fresh(
     target: &Target,
     key: &UserBackupKey,
     into: &Path,
     snapshot: Option<String>,
+    live: LiveDatabase,
     progress: Option<&Progress>,
 ) -> Result<RestoreReport, BackupError> {
     let (header, keys) = open_server_repository(target, key).await?;
@@ -1074,7 +1250,45 @@ pub async fn restore_person_fresh(
     };
     let mut report = restore_opened(target, &keys, header.clone(), options, progress).await?;
     let user_id = report.server.as_ref().map(|info| info.user_id.clone());
-    restore_database(into, &header, user_id, &mut report).await?;
+
+    let dump = into.join(super::pgdump::DUMP_FILENAME);
+    let in_use = match user_id.as_deref() {
+        Some(id) if dump.is_file() => {
+            let schema = super::pgdump::household_schema(id)?;
+            let asked = schema.clone();
+            super::run::blocking(move || super::pgdump::holds_tables(&asked))
+                .await?
+                .then_some(schema)
+        }
+        _ => None,
+    };
+    let Some(schema) = in_use else {
+        restore_database(into, &header, user_id, &mut report).await?;
+        return Ok(report);
+    };
+
+    let beside = into.parent().unwrap_or(into);
+    let stamp = Timestamp::now().strftime("%Y%m%dT%H%M%SZ").to_string();
+    match live {
+        LiveDatabase::Refuse => return Err(BackupError::Refused(LIVE_DATABASE.into())),
+        LiveDatabase::Replace => {
+            let file = beside.join(format!("database.before-restore-{stamp}.pgdump"));
+            let kept =
+                super::run::blocking(move || super::pgdump::keep_current(&schema, &file)).await?;
+            restore_database(into, &header, user_id, &mut report).await?;
+            if let (Some(note), Some(kept)) = (&mut report.database, kept) {
+                note.push_str(&format!(" The database as it was is kept at {}.", kept.display()));
+            }
+        }
+        LiveDatabase::Keep => {
+            let file = beside.join(format!("database.from-backup-{stamp}.pgdump"));
+            std::fs::rename(&dump, &file).map_err(|e| jatayu_core::Error::io(&dump, e))?;
+            report.database = Some(format!(
+                "The database was left as it is. The backup’s copy of it is at {}.",
+                file.display()
+            ));
+        }
+    }
     Ok(report)
 }
 
@@ -1262,5 +1476,59 @@ mod tests {
         std::fs::create_dir_all(&restoring).unwrap();
         assert!(swap_in(&vault, &restoring, "s").is_err());
         assert!(vault.exists() && restoring.exists());
+    }
+
+    #[test]
+    fn only_a_files_own_trouble_leaves_it_out() {
+        use std::io::ErrorKind as Kind;
+        let io = |kind: Kind| {
+            BackupError::Vault(jatayu_core::Error::io("x", std::io::Error::from(kind)))
+        };
+        assert!(this_file_only(&BackupError::Refused("a piece is missing".into())));
+        assert!(this_file_only(&io(Kind::InvalidFilename)));
+        assert!(!this_file_only(&io(Kind::StorageFull)));
+        assert!(!this_file_only(&io(Kind::NotFound)));
+        assert!(!this_file_only(&BackupError::Cancelled));
+        assert!(can_go_without("store/media/ab/cd"));
+        assert!(!can_go_without("store/jatayu.db"));
+    }
+
+    #[test]
+    fn a_name_as_long_as_a_disk_takes_is_written_under_a_short_one() {
+        let dest = Path::new("/a").join("n".repeat(250));
+        let partial = partial_name(&dest);
+        assert_eq!(partial.parent(), dest.parent());
+        assert!(partial.file_name().unwrap().len() < 40);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_copy_from_a_newer_jatayu_is_not_passed_over_for_an_older_one() {
+        let dest = tempfile::tempdir().unwrap();
+        let target = Target::folder(dest.path());
+        let key = jatayu_core::server_backup::ServerBackupKey::from_bytes([1; 32])
+            .for_user(&jatayu_core::id::UserId::new());
+        let keys = BackupKeys::from_server_key(&key);
+        let cache = ManifestCache::new(None);
+        for (name, schema_version) in [
+            ("2026-01-01T000000Z", None),
+            ("2026-01-02T000000Z", Some(jatayu_vault::SCHEMA_VERSION + 1)),
+        ] {
+            let manifest = Manifest {
+                format: super::super::manifest::FORMAT,
+                created: "2026-01-01T00:00:00Z".parse().unwrap(),
+                app_version: "0".into(),
+                schema_version,
+                host: "h".into(),
+                manual: false,
+                vault_name: "v".into(),
+                files_folder: None,
+                server: None,
+                files: Vec::new(),
+            };
+            repo::store_manifest(&target, &keys, name, manifest, &cache).await.unwrap();
+        }
+        let names = repo::snapshots(&target).await.unwrap();
+        let err = choose_snapshot(&target, &keys, None, &names).await.unwrap_err();
+        assert!(matches!(&err, BackupError::Refused(why) if why == NEWER_BACKUP), "{err}");
     }
 }

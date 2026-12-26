@@ -170,6 +170,7 @@ const WORKOUT_COLUMNS: &[&str] = &[
 ];
 const DOSE_COLUMNS: &[&str] = &[
     "at",
+    "offset_min",
     "medication",
     "status",
     "amount",
@@ -224,6 +225,7 @@ const CHECKIN_COLUMNS: &[&str] = &[
     "offset_min",
     "source",
     "body_fat_pct",
+    "body_fat_from",
     "sizes",
     "summary",
     "note",
@@ -471,6 +473,7 @@ fn export_doses(health: &dyn HealthStore, out: &mut Files<'_>) -> Result<()> {
 fn dose_row(dose: &Dose, medication: &str) -> Vec<String> {
     vec![
         dose.at.to_string(),
+        dose.offset_min.map(|minutes| minutes.to_string()).unwrap_or_default(),
         text(medication),
         word(&dose.status),
         number(dose.amount),
@@ -592,6 +595,10 @@ fn export_body_checkins(
             checkin.offset_min.to_string(),
             word(&checkin.source),
             number(checkin.body_fat_pct),
+            match &checkin.body_fat_from {
+                Some(from) => serde_json::to_string(from)?,
+                None => String::new(),
+            },
             serde_json::to_string(&checkin.sizes)?,
             text(&checkin.summary),
             text(&checkin.note),
@@ -1253,6 +1260,7 @@ fn read_dose(
         medication_id,
         scheduled_at: row.parse("scheduled_at"),
         at,
+        offset_min: row.parse("offset_min"),
         status: unword(row.get("status")).unwrap_or_default(),
         amount: row.parse("amount"),
         origin: unword(row.get("origin")).unwrap_or_default(),
@@ -1311,6 +1319,14 @@ fn read_doses(
             Some(existing) => {
                 // A key this vault gave it is not the file's to take away.
                 dose.key = existing.key.clone();
+                // A file without the offset says nothing of it: while the
+                // times are the stored ones, so is the offset.
+                if dose.offset_min.is_none()
+                    && dose.at == existing.at
+                    && dose.scheduled_at == existing.scheduled_at
+                {
+                    dose.offset_min = existing.offset_min;
+                }
                 if *existing == dose || mode == Mode::Skip {
                     counts.2 += 1;
                 } else {
@@ -1460,6 +1476,9 @@ fn read_body_checkin(row: &Row<'_>, now: Timestamp) -> std::result::Result<BodyC
         source,
         photos: Vec::new(),
         body_fat_pct: row.parse("body_fat_pct"),
+        // Where the figure came from says nothing the check-in depends on, so
+        // a cell that does not read is left unknown.
+        body_fat_from: serde_json::from_str(row.get("body_fat_from").trim()).ok(),
         sizes,
         summary: cell(row, "summary"),
         note: cell(row, "note"),
@@ -1512,6 +1531,13 @@ fn read_body_checkins(
         let stored = found(health.get_body_checkin(checkin.id))?;
         let held: Vec<FileId> =
             stored.iter().flat_map(|c| c.photos.iter().map(|p| p.file)).collect();
+        // As for a dose's offset: kept while the number is the stored one.
+        if checkin.body_fat_from.is_none()
+            && let Some(stored) = &stored
+            && stored.body_fat_pct == checkin.body_fat_pct
+        {
+            checkin.body_fat_from = stored.body_fat_from.clone();
+        }
         let mut landing = land(stored, || checkin.clone(), mode);
         let Some(target) = landing.as_mut() else {
             report.landed(&landing);

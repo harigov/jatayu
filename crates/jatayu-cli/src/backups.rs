@@ -72,8 +72,8 @@ fn destination(
 pub(crate) fn backups(vault: Vault, cmd: BackupsCmd) -> Result<()> {
     match cmd {
         BackupsCmd::Status => status(&vault),
-        BackupsCmd::Run { to, keep, no_config, location } => {
-            run(Arc::new(vault), to.as_deref(), keep, no_config, &location)
+        BackupsCmd::Run { to, keep, no_config, take_over, location } => {
+            run(Arc::new(vault), to.as_deref(), keep, no_config, take_over, &location)
         }
         BackupsCmd::List { from, location } => {
             let (destination, keys) = destination(&vault, from.as_deref(), &location)?;
@@ -168,6 +168,7 @@ fn run(
     to: Option<&str>,
     keep: Option<u32>,
     no_config: bool,
+    take_over: bool,
     location: &LocationArgs,
 ) -> Result<()> {
     if !vault.supports_backup() {
@@ -179,6 +180,13 @@ fn run(
     let (destination, s3_keys) = destination(&vault, to, location)?;
     let saved = to.is_none();
     let keys = vault.backup_keys()?;
+    let writer = backup::task::writer_id(&vault);
+    if take_over && let Some(writer) = &writer {
+        let header = vault.backup_header()?;
+        runtime()?
+            .block_on(backup::take_over(&destination, s3_keys.clone(), &keys, &header, writer))
+            .map_err(failed)?;
+    }
     let plan = Plan {
         destination: destination.clone(),
         keep: keep.unwrap_or(settings.keep).clamp(1, jatayu_core::backup::MAX_KEEP),
@@ -192,6 +200,7 @@ fn run(
         s3_keys,
         cache_dir: Some(backup::task::cache_dir(&keys.repository_id())),
         host: backup::host_name(),
+        writer,
     };
     drop(keys);
     // No `Service` here, so no person's slot to hold: a slot of its own. A
@@ -215,6 +224,9 @@ fn run(
     // status` see it; one named here is a one-off.
     if saved && vault.is_writable() {
         backup::task::save_outcome(&vault, &destination, attempt, &result, false);
+    }
+    if result.as_ref().err().is_some_and(|e| e.to_string() == backup::ANOTHER_WRITER) {
+        eprintln!("To back up there from this computer instead, add --take-over.");
     }
     let report = result.map_err(failed)?;
     println!(
@@ -370,6 +382,19 @@ pub(crate) fn restore(
              Jatayu folder, and a restore does not write wherever a backup says. Name the \
              folder you want them in with --files-to.",
             report.files_folder_left_out
+        );
+    }
+    for renamed in &report.renamed {
+        println!("{} was put back as {}.", renamed.from, renamed.to);
+    }
+    if !report.skipped.is_empty() {
+        eprintln!("These could not be put back:");
+        for problem in &report.skipped {
+            eprintln!("  {} ({})", problem.path, problem.why);
+        }
+        eprintln!(
+            "Backups of this vault wait until you choose Carry on backing up in Settings \u{2192} \
+             Backup."
         );
     }
     Ok(())

@@ -28,6 +28,10 @@ struct Got {
 #[derive(Deserialize)]
 struct Names {
     names: Vec<String>,
+    /// Each file's length, in the order of `names`; `null` where the folder's
+    /// provider does not say.
+    #[serde(default)]
+    sizes: Vec<Option<u64>>,
 }
 
 impl<R: Runtime> Phone<R> {
@@ -50,11 +54,13 @@ impl<R: Runtime> Phone<R> {
         Ok(got.data)
     }
 
-    /// The names in the folder that start with `prefix`.
-    pub async fn folder_list(&self, uri: &str, prefix: &str) -> Result<Vec<String>> {
-        let names: Names =
+    /// The names in the folder that start with `prefix`, each with the
+    /// file's length when it is known.
+    pub async fn folder_list(&self, uri: &str, prefix: &str) -> Result<Vec<(String, Option<u64>)>> {
+        let Names { names, sizes } =
             self.run_android("folderList", json!({ "uri": uri, "prefix": prefix })).await?;
-        Ok(names.names)
+        let mut sizes = sizes.into_iter();
+        Ok(names.into_iter().map(|name| (name, sizes.next().flatten())).collect())
     }
 
     /// Delete `name` from the folder. Not there is not an error.

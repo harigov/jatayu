@@ -9,8 +9,9 @@ use super::helpers::{
 use crate::error::{Error, Result};
 use crate::files::disk;
 use crate::files::{
-    Album, Facet, FileEntry, FileFilter, FilePage, FileQuery, FileStorage, FileUse, FilesFacets,
-    FilesUsage, FolderInfo, FolderListing, RefKind, RefOwner, StatusFilter,
+    Album, Facet, FileEntry, FileFilter, FileKind, FileOrigin, FilePage, FileQuery, FileStorage,
+    FileUse, FilesFacets, FilesUsage, FolderInfo, FolderListing, RefKind, RefOwner, StatusFilter,
+    StorageKind, UnreadMedia,
 };
 use crate::id::{
     EntryId, FileId, HealthDocumentId, ItemId, MealId, NoteId, PracticeItemId, StoryId,
@@ -19,6 +20,10 @@ use crate::store::agent::ConversationQuery;
 use jiff::Timestamp;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+
+/// How many pictures, and how many recordings, [`Vault::unread_media`] looks
+/// at before it says there is nothing to ask about.
+const LOOKED_AT: u32 = 200;
 
 impl Vault {
     pub fn file(&self, id: FileId) -> Result<FileEntry> {
@@ -380,6 +385,36 @@ impl Vault {
             }
             albums.sort_by_key(|a| a.name.to_lowercase());
             Ok(albums)
+        })
+    }
+
+    /// What would be read in the folder's pictures and recordings with both
+    /// switches on, by the rules of [`FilesSettings::indexes`]. Only the
+    /// first [`LOOKED_AT`] of each are looked at: one is enough to ask.
+    pub fn unread_media(&self) -> Result<UnreadMedia> {
+        let mut settings = self.files_settings()?;
+        settings.describe_pictures = true;
+        settings.transcribe_recordings = true;
+        let any = |kinds: Vec<FileKind>, exclude: Vec<FileOrigin>| -> Result<bool> {
+            let filter = FileFilter {
+                kinds,
+                storage: Some(StorageKind::Plain),
+                status: StatusFilter::Present,
+                exclude_origins: exclude,
+                include_hidden: true,
+                limit: Some(LOOKED_AT),
+                ..Default::default()
+            };
+            let found = self.with_files(|s| s.query_files(&filter))?;
+            Ok(found.iter().any(|file| settings.indexes(file)))
+        };
+        Ok(UnreadMedia {
+            pictures: any(vec![FileKind::Image], vec![FileOrigin::Health])?,
+            // The Feed's episodes are its own to transcribe.
+            recordings: any(
+                vec![FileKind::Audio, FileKind::Video],
+                vec![FileOrigin::Health, FileOrigin::Feed],
+            )?,
         })
     }
 

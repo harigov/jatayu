@@ -5,6 +5,7 @@ mod support;
 
 use support::vault;
 
+use jatayu_core::Timestamped;
 use jatayu_core::agent::proactive::{
     Channel, Contact, ContactOutcome, MAX_PICTURE_CHARS, PICTURE_TAG, PICTURE_TITLE, Place,
 };
@@ -134,4 +135,25 @@ fn a_deadline_pushed_later_counts_as_a_deferral() {
     fresh.due_date = Some(date(2026, 12, 1));
     vault.save_task(&fresh).unwrap();
     assert_eq!(vault.task(fresh.id).unwrap().deferrals, 0);
+}
+
+#[test]
+fn a_day_with_a_picture_kept_in_files_gets_a_second_page_rather_than_a_rewrite() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let day = date(2026, 12, 1);
+    let first = vault.append_to_assistant_journal("Jatayu", day, "Morning.", "UTC").unwrap();
+    let mut page = vault.entry(first.entry.id).unwrap();
+    let loaded = page.updated_at;
+    page.body = jatayu_core::RichDoc(serde_json::json!({ "type": "doc", "content": [
+        { "type": "media",
+          "attrs": { "file": jatayu_core::FileId::new().to_string(), "kind": "image" } },
+    ]}));
+    page.touch();
+    vault.save_entry(&page, Some(loaded)).unwrap();
+
+    let second = vault.append_to_assistant_journal("Jatayu", day, "Evening.", "UTC").unwrap();
+    assert!(second.created);
+    assert_ne!(second.entry.id, page.id);
+    assert_eq!(vault.entry(page.id).unwrap().body, page.body);
 }

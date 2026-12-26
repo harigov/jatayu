@@ -194,7 +194,7 @@ fn scratch_root(vault: &Vault) -> PathBuf {
 /// Where decrypted recordings are put to be listened to: outside the files
 /// folder, which a sync tool may be carrying to every device.
 pub(crate) fn scratch_dir(vault: &Vault) -> PathBuf {
-    scratch_root(vault).join(SCRATCH_NAME)
+    crate::scratch::own(&scratch_root(vault).join(SCRATCH_NAME))
 }
 
 /// Remove what a crash left: copies nobody is reading any more. Only those

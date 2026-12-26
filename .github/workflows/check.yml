@@ -160,6 +160,7 @@ jobs:
           set -euo pipefail
           cargo test --locked
           cargo test --locked -p jatayu-app
+          cargo test --locked -p jatayu-core --features schema --test schema
 
   # The Postgres store and a household's backups of it, against the server a
   # self-hosted container would use (`docs/plans/self-hosting-container.md`):
@@ -377,6 +378,11 @@ jobs:
       # in it (`ui/scripts/no-mock.mjs`).
       - name: Release build
         run: npm --prefix ui run build
+
+      # What the release workflow signs the update with, held to the fixture
+      # the app's own tests read.
+      - name: Update manifest
+        run: node --test scripts/update-manifest.test.mjs
 
       # The browser extension has no packages to install: plain JavaScript and
       # Node's own test runner. The second command builds all three browsers'

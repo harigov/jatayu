@@ -718,6 +718,12 @@ pub struct Message {
     /// `crate::agent::growth::writing`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub spoken: bool,
+    /// A [`Role::Assistant`] message written by nobody's asking -- something
+    /// Jatayu sent of its own, or a finished job's follow-up -- from whatever
+    /// it had read. A later turn of the conversation counts it as a
+    /// stranger's words, since no call of the thread says what went into it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub heard: bool,
     /// Links and videos the assistant put in the conversation with its
     /// `show_links` tool, drawn as cards with the reply. Only ever non-empty
     /// on the [`Role::Tool`] message answering that call.
@@ -827,6 +833,7 @@ impl Message {
             files: Vec::new(),
             kits: Vec::new(),
             spoken: false,
+            heard: false,
             links: Vec::new(),
             created_at: Timestamp::now(),
         }

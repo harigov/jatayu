@@ -25,7 +25,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use jatayu_core::backup::{BackupKeys, BackupReport, Destination, S3Credentials};
+use jatayu_core::backup::{BackupKeys, BackupReport, Destination, S3Keys};
 use jatayu_core::server_backup::UserBackupKey;
 use jatayu_core::vault::{HEADER_BACKUP_FILENAME, HEADER_FILENAME, VaultHeader};
 use jatayu_core::{BackendRegistry, Vault};
@@ -176,6 +176,9 @@ pub struct PersonRun<'a> {
     pub vault_dir: PathBuf,
     pub cache_dir: PathBuf,
     pub person: PersonInfo,
+    /// The server's stored access key, for a destination that signs in with
+    /// one. It is the server's: kept in its own vault and used by it alone.
+    pub s3_keys: Option<S3Keys>,
 }
 
 /// Run the server's backup of one person: the destination inside their
@@ -186,13 +189,9 @@ pub async fn run_for_person(
     run: PersonRun<'_>,
     progress: Arc<Progress>,
 ) -> Result<BackupReport, BackupError> {
-    if matches!(run.destination, Destination::S3 { credentials: S3Credentials::Stored, .. }) {
-        return Err(BackupError::Refused(
-            "the server’s backup destination must use the server’s own credentials, not a \
-             stored access key"
-                .into(),
-        ));
-    }
+    run.destination
+        .check_apart(&[("this person’s vault", run.vault_dir.as_path())])
+        .map_err(|e| BackupError::Refused(e.to_string()))?;
     let destination = super::under_prefix(run.destination, &person_prefix(&run.person.user_id))
         .map_err(BackupError::Refused)?;
     {
@@ -207,9 +206,10 @@ pub async fn run_for_person(
         config_dir: None,
         files: false,
         expect_existing: run.expect_existing,
-        s3_keys: None,
+        s3_keys: run.s3_keys,
         cache_dir: Some(run.cache_dir),
         host: super::host_name(),
+        writer: None,
     };
     let input =
         AtRestInput { key, registry: run.registry, vault_dir: run.vault_dir, person: run.person };

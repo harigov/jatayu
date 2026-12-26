@@ -438,6 +438,16 @@ pub struct Task {
     /// one drops it, so history stays one task per time it was done.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub repeat: Option<Repeat>,
+    /// The first task of the repetition this one belongs to, the same on
+    /// every occurrence, the first included. Set by the vault when a repeating
+    /// task is done and the next one written, and kept after the repeat is
+    /// taken off, as history.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<TaskId>,
+    /// The due date of that first task, when it had one. Set with
+    /// [`Task::series`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series_start: Option<Date>,
     /// Set on a session of a goal's plan: a workout, a study block, a sit.
     /// A session is still a task -- it has a day, a time and a Done -- but it
     /// belongs to its goal rather than a backlog, so lists of to-dos leave it
@@ -912,6 +922,8 @@ impl Task {
             deferrals: 0,
             deferred_from: Vec::new(),
             repeat: None,
+            series: None,
+            series_start: None,
             session: None,
             starts: None,
             origin: TaskOrigin::User,
@@ -950,6 +962,10 @@ impl Task {
         if stored.status == TaskStatus::Done && stored.repeat.is_none() {
             self.repeat = None;
         }
+        // Which repetition it belongs to is the vault's to say, and a copy
+        // that does not carry it must not take it off.
+        self.series = stored.series;
+        self.series_start = stored.series_start;
         if let (Some(mine), Some(theirs)) = (self.session.as_mut(), stored.session.as_ref()) {
             mine.workout_id = theirs.workout_id;
             mine.unlinked = theirs.unlinked;
@@ -1419,6 +1435,23 @@ mod tests {
     }
 
     use jiff::civil::{date, time};
+
+    #[test]
+    fn a_copy_without_the_series_keeps_the_stored_one() {
+        let mut stored = Task::new("Pay rent");
+        stored.series = Some(TaskId::new());
+        stored.series_start = Some(date(2026, 10, 1));
+        // What an older client sends back: the whole record, without fields
+        // it has never heard of.
+        let mut stale = stored.clone();
+        stale.series = None;
+        stale.series_start = None;
+        stale.notes = "By transfer".into();
+        stale.keep_server_fields(&stored);
+        assert_eq!(stale.series, stored.series);
+        assert_eq!(stale.series_start, stored.series_start);
+        assert_eq!(stale.notes, "By transfer", "the edit itself stands");
+    }
 
     #[test]
     fn a_new_task_is_open_and_unfiled() {

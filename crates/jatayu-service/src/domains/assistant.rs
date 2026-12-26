@@ -386,8 +386,8 @@ async fn list_conversations(
             regular_only: args.regular,
             with_pinned: !args.regular,
         };
-        vault
-            .conversations(&query)?
+        jatayu_core::store::bad_rows::skipping(|| vault.conversations(&query))
+            .0?
             .into_iter()
             .map(|c| {
                 let messages = vault.message_count(c.id)?;
@@ -414,7 +414,7 @@ async fn conversation_messages(
     _ctx: Ctx,
     args: ConversationRef,
 ) -> CommandResult<Vec<Message>> {
-    svc.on_vault(move |vault| vault.messages(args.id)).await
+    svc.on_vault_listing(move |vault| vault.messages(args.id)).await
 }
 
 /// Give a thread the name the person wrote for it. The small model never
@@ -540,7 +540,7 @@ async fn cancel_turn(svc: Arc<Service>, _ctx: Ctx, args: CancelTurn) -> CommandR
 }
 
 async fn list_memories(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<Vec<Memory>> {
-    svc.on_vault(move |vault| vault.memories()).await
+    svc.on_vault_listing(move |vault| vault.memories()).await
 }
 
 /// Write a memory by hand, which also pins it: a fact somebody typed is not one
@@ -635,7 +635,7 @@ async fn list_memory_topics(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<MemoryTopic>> {
-    svc.on_vault(move |vault| vault.memory_topics()).await
+    svc.on_vault_listing(move |vault| vault.memory_topics()).await
 }
 
 /// A blank topic with an id, at the top level. Unsaved.
@@ -717,7 +717,7 @@ async fn list_changes(
     _ctx: Ctx,
     args: ListChanges,
 ) -> CommandResult<Vec<AppliedChange>> {
-    svc.on_vault(move |vault| vault.changes(&args.query)).await
+    svc.on_vault_listing(move |vault| vault.changes(&args.query)).await
 }
 
 /// Put back what one change did. All or nothing: refused, naming the
@@ -775,7 +775,7 @@ fn kind_of(record: &RecordRef) -> (Kind, String) {
 }
 
 async fn list_skills(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<Vec<Skill>> {
-    svc.on_vault(move |vault| vault.skills()).await
+    svc.on_vault_listing(move |vault| vault.skills()).await
 }
 
 /// A blank skill with an id, switched on. The core allocates it, the same

@@ -30,7 +30,7 @@
 //! |---|---|---|---|
 //! | [`caldav`] | principal + calendar-home, `.well-known` fallback | etag diff, or RFC 6578 sync-collection where advertised | Basic (app password) or Bearer |
 //! | [`google`] | `calendarList.list` | `events.list` with `syncToken`, full resync on 410 | Bearer |
-//! | [`graph`] | `GET /me/calendars` | `calendarView/delta` for the primary calendar, windowed `calendarView` for the rest | Bearer, Graph resource |
+//! | [`graph`] | `GET /me/calendars` | windowed `calendarView` | Bearer, Graph resource |
 //!
 //! Every source ends up producing the same two things a caller needs: a
 //! list of [`RemoteCalendar`] for discovery, and a
@@ -599,12 +599,11 @@ pub(crate) fn sync_window() -> (jiff::civil::Date, jiff::civil::Date) {
 ///
 /// Google's `events.list` without a `syncToken` never returns a cancelled
 /// item at all (`showDeleted` only has an effect on an incremental page),
-/// and Graph's `calendarView/delta` only reports `"@removed"` entries
-/// relative to the token it was given -- `None`, on a first sync or after a
-/// 410, reports none. Both providers' *incremental* sync tells this crate
-/// directly what vanished; only the full, window-bounded fallback needs
-/// this -- read back what the window used to hold, throw away everything
-/// the fresh list still names, and whatever is left is gone. Restricted to
+/// and Graph's `calendarView` lists only what is there. Google's
+/// *incremental* sync tells this crate directly what vanished; a full,
+/// window-bounded read needs this -- read back what the window used to hold,
+/// throw away everything the fresh list still names, and whatever is left is
+/// gone. Restricted to
 /// `window` rather than every event this vault has for the calendar, so an
 /// event an earlier *incremental* sync wrote from outside today's window
 /// (Google's own sync is not itself window-bounded) is left alone: a full
@@ -638,12 +637,10 @@ pub(crate) const MAX_API_BYTES: usize = 16 * 1024 * 1024;
 /// Check that a link a server handed back points at that same server, before
 /// anything -- above all the account's bearer token -- is sent to it.
 ///
-/// Microsoft Graph pages with `@odata.nextLink` and ends with an
-/// `@odata.deltaLink`, both complete URLs written into a response body, and
-/// the delta link is stored and presented again at the next sync. Followed
-/// blindly, a body that named another host (a compromised tenant proxy, a
-/// man in the middle on a network that breaks TLS, a poisoned stored cursor)
-/// would have this application post the person's Microsoft access token
+/// Microsoft Graph pages with `@odata.nextLink`, a complete URL written into
+/// a response body. Followed blindly, a body that named another host (a
+/// compromised tenant proxy, a man in the middle on a network that breaks
+/// TLS) would have this application post the person's Microsoft access token
 /// there. So a link is followed only when its scheme, host and port are
 /// those of `base`, the API's own address -- `https://graph.microsoft.com`
 /// in production, a mock's own address in tests -- and carries no

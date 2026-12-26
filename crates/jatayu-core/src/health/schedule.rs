@@ -5,13 +5,17 @@
 //! for one day in one zone. A logged [`Dose`] answers a due time when it says
 //! so (`scheduled_at`) or, failing that, when it is the nearest one inside
 //! [`WINDOW_MINUTES`] -- and answers only one, so a single dose never
-//! satisfies two due times an hour apart. Everything here is worked out when
-//! asked, from the schedule as it is now; nothing is stored.
+//! satisfies two due times an hour apart. A dose that carries its own offset is
+//! read by its local day and time, so it still answers once the person is in
+//! another zone. What was asked of a past day comes from the medication's
+//! [`terms`](Medication::terms); everything else is worked out when asked.
 
-use super::{Adherence, Dose, DoseStatus, DueDose, MedSchedule, MedStatus, Medication};
+use super::{
+    Adherence, Dose, DoseStatus, DueDose, MedSchedule, MedStatus, Medication, MedicationTerm,
+};
 use jiff::Timestamp;
 use jiff::civil::{Date, Time};
-use jiff::tz::TimeZone;
+use jiff::tz::{Offset, TimeZone};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A due time is answered by a dose logged within this many minutes either
@@ -24,8 +28,8 @@ const WINDOW_SECS: i64 = WINDOW_MINUTES * 60;
 const ON_TIME_SECS: i64 = ON_TIME_MINUTES * 60;
 
 /// When `medication` is due on local `date` in `tz`, in order. Nothing for
-/// a medication that is not active, as needed, not started yet or stopped
-/// before `date`.
+/// a medication that was not active then, as needed, not started yet or
+/// stopped before `date`.
 ///
 /// A local time that falls in a clock change is read the way a person would:
 /// one that does not exist (02:30 on the night the clocks go forward) is
@@ -33,27 +37,13 @@ const ON_TIME_SECS: i64 = ON_TIME_MINUTES * 60;
 /// go back) the first time. Times that collapse onto one instant are one due
 /// time.
 pub fn due_times(medication: &Medication, date: Date, tz: &TimeZone) -> Vec<Timestamp> {
-    // The status says what is true now, not what was true on `date`: a
-    // medication stopped last week was still due the week before, and its
-    // doses then still count towards adherence. So a status only bounds the
-    // dates. A pause has no date of its own; the record's last change stands
-    // in for when it began, which is the day the pause was saved unless the
-    // record was edited again since.
-    let changed = medication.updated_at.to_zoned(tz.clone()).date();
-    let last_day = match medication.status {
-        MedStatus::Active => medication.stopped,
-        MedStatus::Stopped => Some(medication.stopped.unwrap_or(changed)),
-        MedStatus::Paused => {
-            let before_pause = changed.yesterday().unwrap_or(changed);
-            Some(medication.stopped.map_or(before_pause, |stopped| stopped.min(before_pause)))
-        }
-    };
     if medication.started.is_some_and(|started| date < started)
-        || last_day.is_some_and(|last| date > last)
+        || medication.stopped.is_some_and(|stopped| date > stopped)
     {
         return Vec::new();
     }
-    let mut due: Vec<Timestamp> = times_on(&medication.schedule, date)
+    let Some(schedule) = schedule_on(medication, date, tz) else { return Vec::new() };
+    let mut due: Vec<Timestamp> = times_on(schedule, date)
         .iter()
         .filter_map(|time| date.to_datetime(*time).to_zoned(tz.clone()).ok())
         .map(|zoned| zoned.timestamp())
@@ -61,6 +51,123 @@ pub fn due_times(medication: &Medication, date: Date, tz: &TimeZone) -> Vec<Time
     due.sort();
     due.dedup();
     due
+}
+
+/// The schedule that asked for doses on `date`, `None` when the medication was
+/// paused or stopped then. The term in force that day says; a medication with
+/// no terms has had one status and schedule.
+fn schedule_on<'a>(
+    medication: &'a Medication,
+    date: Date,
+    tz: &TimeZone,
+) -> Option<&'a MedSchedule> {
+    let terms = &medication.terms;
+    if let Some(term) = terms.iter().rev().find(|t| t.from <= date).or_else(|| terms.first()) {
+        return (term.status == MedStatus::Active).then_some(&term.schedule);
+    }
+    // The status says what is true now, not what was true on `date`: a
+    // medication stopped last week was still due the week before, and its
+    // doses then still count towards adherence. So a status only bounds the
+    // dates. A pause has no date of its own; the record's last change stands
+    // in for when it began, which is the day the pause was saved unless the
+    // record was edited again since.
+    let changed = medication.updated_at.to_zoned(tz.clone()).date();
+    let asked = match medication.status {
+        MedStatus::Active => true,
+        MedStatus::Stopped => date <= medication.stopped.unwrap_or(changed),
+        MedStatus::Paused => date <= changed.yesterday().unwrap_or(changed),
+    };
+    asked.then_some(&medication.schedule)
+}
+
+/// The terms of `stored` once it has been saved as `next` on `today`: the
+/// stored ones, with the new status and schedule from the day they take force.
+/// Unchanged when neither changed, nor the day a stopped one stopped.
+pub fn terms_after(
+    stored: &Medication,
+    next: &Medication,
+    today: Date,
+    tz: &TimeZone,
+) -> Vec<MedicationTerm> {
+    let stop_moved = next.status == MedStatus::Stopped && stored.stopped != next.stopped;
+    if stored.status == next.status && stored.schedule == next.schedule && !stop_moved {
+        return stored.terms.clone();
+    }
+    let mut terms =
+        if stored.terms.is_empty() { terms_until_now(stored, tz) } else { stored.terms.clone() };
+    // The day it stopped is still a day it was taken.
+    let from = match next.status {
+        MedStatus::Stopped => {
+            let stopped = next.stopped.unwrap_or(today);
+            stopped.tomorrow().unwrap_or(stopped)
+        }
+        MedStatus::Active | MedStatus::Paused => today,
+    };
+    // What was to begin on or after that day is replaced, and so is a stop as
+    // it was dated before.
+    let first = terms.first().cloned();
+    terms.retain(|term| term.from < from);
+    if next.status == MedStatus::Stopped {
+        while terms.last().is_some_and(|term| term.status == MedStatus::Stopped) {
+            terms.pop();
+        }
+    }
+    // The first term stands for every day before it, so it stays for those.
+    if terms.is_empty()
+        && let Some(mut first) = first
+        && first.status != MedStatus::Stopped
+    {
+        first.from = from.yesterday().unwrap_or(from);
+        terms.push(first);
+    }
+    let same = terms
+        .last()
+        .is_some_and(|term| term.status == next.status && term.schedule == next.schedule);
+    if !same {
+        terms.push(MedicationTerm { from, status: next.status, schedule: next.schedule.clone() });
+    }
+    terms
+}
+
+/// What a record with no terms says was in force until now, read the way
+/// [`due_times`] reads it.
+fn terms_until_now(stored: &Medication, tz: &TimeZone) -> Vec<MedicationTerm> {
+    let day = |at: Timestamp| at.to_zoned(tz.clone()).date();
+    let start = stored.started.unwrap_or_else(|| day(stored.created_at));
+    let changed = day(stored.updated_at);
+    let term = |from, status| MedicationTerm { from, status, schedule: stored.schedule.clone() };
+    let ended = match stored.status {
+        MedStatus::Active => return vec![term(start, MedStatus::Active)],
+        MedStatus::Stopped => {
+            let stopped = stored.stopped.unwrap_or(changed);
+            stopped.tomorrow().unwrap_or(stopped)
+        }
+        MedStatus::Paused => stored
+            .stopped
+            .and_then(|stopped| stopped.tomorrow().ok())
+            .map_or(changed, |after| after.min(changed)),
+    };
+    if start < ended {
+        vec![term(start, MedStatus::Active), term(ended, stored.status)]
+    } else {
+        vec![term(ended, stored.status)]
+    }
+}
+
+/// The UTC offset of `tz` at `at`, in minutes, as a record keeps it.
+pub fn offset_at(at: Timestamp, tz: &TimeZone) -> i16 {
+    (tz.to_offset(at).seconds() / 60) as i16
+}
+
+/// `at` as a reader in `tz` places it: the same local day and time it had at
+/// `offset_min`. With no offset, or the one `tz` has then, `at` itself.
+fn seen_from(at: Timestamp, offset_min: Option<i16>, tz: &TimeZone) -> Timestamp {
+    let Some(minutes) = offset_min else { return at };
+    let Ok(offset) = Offset::from_seconds(i32::from(minutes) * 60) else { return at };
+    if tz.to_offset(at) == offset {
+        return at;
+    }
+    offset.to_datetime(at).to_zoned(tz.clone()).map_or(at, |zoned| zoned.timestamp())
 }
 
 /// The clock times a schedule names on `date`, none if it is not a day for it.
@@ -96,13 +203,13 @@ pub fn day_doses(
 ) -> Vec<DueDose> {
     let mut out = Vec::new();
     for medication in medications {
-        for (due_at, dose) in answered_dues(medication, doses, date, date, tz) {
+        for (due_at, answer) in answered_dues(medication, doses, date, date, tz) {
             out.push(DueDose {
                 medication_id: medication.id,
                 name: medication.name.clone(),
                 due_at,
-                overdue: dose.is_none() && window_closed(due_at, now),
-                dose: dose.cloned(),
+                overdue: answer.is_none() && window_closed(due_at, now),
+                dose: answer.map(|placed| placed.dose.clone()),
             });
         }
     }
@@ -123,18 +230,18 @@ pub fn adherence(
 ) -> Adherence {
     let mut out = Adherence::default();
     for medication in medications {
-        for (due_at, dose) in answered_dues(medication, doses, from, to, tz) {
-            match dose {
-                Some(dose) => {
+        for (due_at, answer) in answered_dues(medication, doses, from, to, tz) {
+            match answer {
+                Some(placed) => {
                     out.due += 1;
-                    match dose.status {
+                    match placed.dose.status {
                         DoseStatus::Skipped => out.skipped += 1,
                         // Never reached, as a missed dose answers nothing
                         // (see `answered_dues`), but it would be a miss.
                         DoseStatus::Missed => out.missed += 1,
                         DoseStatus::Taken => {
                             out.taken += 1;
-                            if (dose.at.as_second() - due_at.as_second()).abs() <= ON_TIME_SECS {
+                            if (placed.at.as_second() - due_at.as_second()).abs() <= ON_TIME_SECS {
                                 out.on_time += 1;
                             }
                         }
@@ -216,6 +323,14 @@ fn window_closed(due: Timestamp, now: Timestamp) -> bool {
     now.as_second() > due.as_second() + WINDOW_SECS
 }
 
+/// A dose where a reader in one zone places it: see [`seen_from`].
+#[derive(Debug, Clone, Copy)]
+struct Placed<'a> {
+    at: Timestamp,
+    scheduled_at: Option<Timestamp>,
+    dose: &'a Dose,
+}
+
 /// Each due time of `medication` on local `from..=to`, with the dose that
 /// answered it.
 ///
@@ -230,12 +345,17 @@ fn answered_dues<'a>(
     from: Date,
     to: Date,
     tz: &TimeZone,
-) -> Vec<(Timestamp, Option<&'a Dose>)> {
-    let mut mine: Vec<&Dose> = doses
+) -> Vec<(Timestamp, Option<Placed<'a>>)> {
+    let mut mine: Vec<Placed<'a>> = doses
         .iter()
         .filter(|dose| dose.medication_id == medication.id && dose.status != DoseStatus::Missed)
+        .map(|dose| Placed {
+            at: seen_from(dose.at, dose.offset_min, tz),
+            scheduled_at: dose.scheduled_at.map(|due| seen_from(due, dose.offset_min, tz)),
+            dose,
+        })
         .collect();
-    mine.sort_by_key(|dose| dose.at);
+    mine.sort_by_key(|placed| placed.at);
 
     // Date order is time order, clock changes included, so these stay sorted.
     let mut dues: Vec<(bool, Timestamp)> = Vec::new();
@@ -268,7 +388,7 @@ fn answered_dues<'a>(
 /// used once. A dose that names a due time that exists is not offered to
 /// another; it floats only when the time it names is gone (the schedule was
 /// edited since).
-fn claim_doses(dues: &[Timestamp], doses: &[&Dose]) -> Vec<Option<usize>> {
+fn claim_doses(dues: &[Timestamp], doses: &[Placed<'_>]) -> Vec<Option<usize>> {
     let mut answered: Vec<Option<usize>> = vec![None; dues.len()];
     let mut claimed = vec![false; doses.len()];
 
@@ -346,6 +466,7 @@ pub(crate) mod fixtures {
             stop_reason: String::new(),
             history: Vec::new(),
             dose_steps: Vec::new(),
+            terms: Vec::new(),
             condition_ids: Vec::new(),
             prescriber: String::new(),
             pharmacy: String::new(),
@@ -366,6 +487,7 @@ pub(crate) mod fixtures {
             medication_id: medication.id,
             scheduled_at: None,
             at,
+            offset_min: None,
             status,
             amount: None,
             origin: DoseOrigin::Manual,
@@ -729,6 +851,102 @@ mod tests {
         assert_eq!(counts.due, 4);
         assert_eq!(counts.taken, 1);
         assert_eq!(counts.missed, 3);
+    }
+
+    /// A medication set up on `created`, as the vault would hold it.
+    fn held(schedule: MedSchedule, created: Date, tz: &TimeZone) -> Medication {
+        let mut med = medication("Metformin", schedule);
+        med.created_at = at(created, 9, 0, tz);
+        med.updated_at = med.created_at;
+        med
+    }
+
+    /// `med` saved on `today` with `change` made to it, as the vault saves it.
+    fn saved(
+        med: &Medication,
+        today: Date,
+        tz: &TimeZone,
+        change: impl FnOnce(&mut Medication),
+    ) -> Medication {
+        let mut next = med.clone();
+        change(&mut next);
+        next.terms = terms_after(med, &next, today, tz);
+        next.updated_at = at(today, 12, 0, tz);
+        next
+    }
+
+    #[test]
+    fn a_pill_taken_at_eight_stays_taken_after_a_move_of_nine_hours() {
+        let london = TimeZone::get("Europe/London").unwrap();
+        let tokyo = TimeZone::get("Asia/Tokyo").unwrap();
+        let (first, last) = (date(2026, 11, 9), date(2026, 11, 15));
+        let med = medication("Metformin", daily(&[(8, 0)]));
+        // A week of 08:00 doses logged in London, some naming their due time.
+        let doses: Vec<Dose> = (9..=15)
+            .map(|day| {
+                let due = at(date(2026, 11, day), 8, 0, &london);
+                let mut taken = dose(&med, due, DoseStatus::Taken);
+                taken.offset_min = Some(offset_at(due, &london));
+                taken.scheduled_at = (day % 2 == 0).then_some(due);
+                taken
+            })
+            .collect();
+
+        let now = at(date(2026, 11, 17), 0, 0, &tokyo);
+        let counts = adherence(std::slice::from_ref(&med), &doses, first, last, &tokyo, now);
+        assert_eq!(counts, Adherence { due: 7, taken: 7, skipped: 0, missed: 0, on_time: 7 });
+        let rows = day_doses(std::slice::from_ref(&med), &doses, first, &tokyo, now);
+        assert_eq!(rows[0].dose.as_ref().map(|d| d.id), Some(doses[0].id));
+    }
+
+    #[test]
+    fn a_week_paused_is_not_a_week_missed() {
+        let tz = la();
+        let med = held(daily(&[(8, 0)]), date(2026, 11, 1), &tz);
+        let paused = saved(&med, date(2026, 11, 8), &tz, |m| m.status = MedStatus::Paused);
+        let resumed = saved(&paused, date(2026, 11, 15), &tz, |m| m.status = MedStatus::Active);
+
+        let due_on = |day| due_times(&resumed, date(2026, 11, day), &tz).len();
+        assert_eq!(due_on(7), 1);
+        assert_eq!((due_on(8), due_on(14)), (0, 0));
+        assert_eq!(due_on(15), 1);
+        let now = at(date(2026, 11, 20), 0, 0, &tz);
+        let counts = adherence(&[resumed], &[], date(2026, 11, 1), date(2026, 11, 16), &tz, now);
+        assert_eq!(counts.due, 9);
+    }
+
+    #[test]
+    fn a_new_schedule_leaves_the_days_before_it_as_they_were() {
+        let tz = la();
+        let med = held(daily(&[(8, 0), (20, 0)]), date(2026, 10, 1), &tz);
+        let once = saved(&med, date(2026, 11, 1), &tz, |m| m.schedule = daily(&[(8, 0)]));
+        assert_eq!(due_times(&once, date(2026, 10, 15), &tz).len(), 2);
+        assert_eq!(due_times(&once, date(2026, 11, 1), &tz).len(), 1);
+        // A change to something else adds no term.
+        let renamed = saved(&once, date(2026, 11, 5), &tz, |m| m.name = "Glucophage".into());
+        assert_eq!(renamed.terms, once.terms);
+    }
+
+    #[test]
+    fn a_stop_counts_the_day_it_is_dated_and_can_be_dated_again() {
+        let tz = la();
+        let med = held(daily(&[(8, 0)]), date(2026, 11, 1), &tz);
+        let stopped = saved(&med, date(2026, 11, 10), &tz, |m| {
+            m.status = MedStatus::Stopped;
+            m.stopped = Some(date(2026, 11, 10));
+        });
+        assert_eq!(due_times(&stopped, date(2026, 11, 10), &tz).len(), 1);
+        assert!(due_times(&stopped, date(2026, 11, 11), &tz).is_empty());
+        // The stop really happened on the 5th.
+        let earlier = saved(&stopped, date(2026, 11, 12), &tz, |m| {
+            m.stopped = Some(date(2026, 11, 5));
+        });
+        let restarted = saved(&earlier, date(2026, 11, 20), &tz, |m| {
+            m.status = MedStatus::Active;
+            m.stopped = None;
+        });
+        let due_on = |day| due_times(&restarted, date(2026, 11, day), &tz).len();
+        assert_eq!((due_on(5), due_on(6), due_on(19), due_on(20)), (1, 0, 0, 1));
     }
 
     fn with_supply(mut med: Medication, remaining: f64, refill_days: u32) -> Medication {

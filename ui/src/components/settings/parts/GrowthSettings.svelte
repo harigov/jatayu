@@ -368,7 +368,7 @@
         <h4>Last month, looked back on</h4>
         <div class="prose">
           <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-          {@html renderMarkdown(view.review.markdown)}
+          {@html renderMarkdown(view.review.markdown, { linkHosts: true })}
         </div>
       </div>
     {/if}

@@ -938,6 +938,7 @@ async fn edit_thread_draft(
             .map(|(m, uid)| DraftServerCopy {
                 mailbox: m.remote_name.clone(),
                 uid,
+                uid_validity: m.uidvalidity,
                 message_id: Some(newest.message_id_header.clone()),
             });
 

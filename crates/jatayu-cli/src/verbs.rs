@@ -334,15 +334,26 @@ pub(crate) fn backup(vault: &Vault, dir: &std::path::Path) -> Result<()> {
 
 pub(crate) fn check(vault: &Vault) -> Result<()> {
     let problems = vault.check_integrity()?;
-    if problems.is_empty() {
+    // Then every record, one at a time: a sound database can still hold a row
+    // that does not open or decode.
+    let bad = vault.check_rows()?;
+    if problems.is_empty() && bad.is_empty() {
         println!("no damage found");
         return Ok(());
     }
-    eprintln!("{} problem(s) found:", problems.len());
-    for p in &problems {
-        eprintln!("  {p}");
+    if !problems.is_empty() {
+        eprintln!("{} problem(s) found:", problems.len());
+        for p in &problems {
+            eprintln!("  {p}");
+        }
     }
-    eprintln!("\nrestore from a backup; `jatayu export` may still salvage readable entries");
+    if !bad.is_empty() {
+        eprintln!("{} item(s) cannot be read (table and id):", bad.len());
+        for row in &bad {
+            eprintln!("  {row}");
+        }
+    }
+    eprintln!("\nrestore from a backup; `jatayu export` writes out everything that can be read");
     // A non-zero exit so this is usable from a cron line.
     std::process::exit(1);
 }
@@ -406,6 +417,16 @@ pub(crate) fn export(
     }
     if !media {
         println!("\nwithout attachments: the words are here, the pictures are not");
+    }
+    if !manifest.left_out.is_empty() {
+        eprintln!(
+            "\n{} item(s) could not be read and are not in the export:",
+            manifest.left_out.len()
+        );
+        for row in &manifest.left_out {
+            eprintln!("  {row}");
+        }
+        std::process::exit(1);
     }
     Ok(())
 }

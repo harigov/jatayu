@@ -28,7 +28,7 @@
              rail and the briefs make, with the tests in
              `scripts/markdown.test.mjs`. -->
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        <div class="said">{@html renderMarkdown(picture.markdown)}</div>
+        <div class="said">{@html renderMarkdown(picture.markdown, { linkHosts: true })}</div>
       </div>
       <p class="hint">
         Jatayu’s current understanding, rewritten as things change. Updated {relativeTime(

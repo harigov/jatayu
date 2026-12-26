@@ -420,9 +420,11 @@ class Reader(private val activity: Activity) {
 
     /**
      * Run in every frame before the page's own scripts: takes away what
-     * would reach the network round the proxy.
+     * would reach the network round the proxy. [Pages] uses it too, and the
+     * same names are kept in `Reader.swift` and in the app's own windows
+     * (`jatayu-app/src/webview_locks.rs`). Change them together.
      */
-    private val LOCKS = """
+    internal val LOCKS = """
       (() => {
         for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'WebTransport']) {
           try { Object.defineProperty(window, name, { value: undefined, writable: false, configurable: false }) } catch (e) {}

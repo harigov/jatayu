@@ -132,6 +132,7 @@ impl Confirm {
                 "Whatever can be restored goes to Recently deleted; the rest can’t be undone."
             }
             "outward" => "This goes to someone besides you.",
+            "mail" => "Jatayu read someone else’s text here. Check before it moves or hides mail.",
             "search" => "This sends the search to a search engine.",
             "fetch" => "This opens the page.",
             "own_browser" => jatayu_service::asking::OWN_BROWSER_TERMS,

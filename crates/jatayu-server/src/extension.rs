@@ -33,7 +33,8 @@
 //!
 //! A fourth thing is read, `act`: the panel lends the turn its tab (see
 //! [`jatayu_service::tab`] and `docs/plans/browser-assistant.md`). It changes
-//! nothing about what the turn may do to the vault.
+//! nothing about what the turn may do to the vault. With it a panel says
+//! `asksPrivate` when it asks the person before a call marked `private`.
 //!
 //! # What the ask route answers
 //!
@@ -59,6 +60,9 @@
 //! {"type":"tab","callId":"...","tool":"tab_click","arguments":{...}}
 //! {"type":"waiting"}   20 seconds passed without a line
 //! ```
+//!
+//! A call made after something of the person's was read also says
+//! `"private":true`, and the panel asks them before it does it.
 //!
 //! The first is answered on the result route, `{callId, ok: true, result}`
 //! or `{callId, ok: false, error}`. `waiting` keeps a browser from dropping a
@@ -222,6 +226,8 @@ pub(crate) struct Asked {
     pub(crate) args: Value,
     /// The panel lends the turn its tab, and will answer what is asked of it.
     pub(crate) act: bool,
+    /// It asks the person before a call marked `private`.
+    pub(crate) asks_private: bool,
 }
 
 /// Read the ask body into the arguments `send_message` gets, and the
@@ -254,8 +260,9 @@ pub(crate) async fn read_ask(body: Body) -> CommandResult<Asked> {
         Some(_) => return Err(invalid("page is not a page")),
     }
     // Only the word itself, as JSON writes it: anything else is no.
-    let act = object.get("act") == Some(&Value::Bool(true));
-    Ok(Asked { conversation, args, act })
+    let says = |key: &str| object.get(key) == Some(&Value::Bool(true));
+    let (act, asks_private) = (says("act"), says("asksPrivate"));
+    Ok(Asked { conversation, args, act, asks_private })
 }
 
 fn line(value: &Value) -> axum::body::Bytes {
@@ -282,15 +289,22 @@ struct Lines {
     _here: watch::Sender<()>,
 }
 
+/// A tab a panel lends a turn: where the turn's calls wait for its answers,
+/// who it is, and whether it asks before a `private` one.
+pub(crate) struct Lend {
+    pub(crate) calls: Arc<TabCalls>,
+    pub(crate) who: Caller,
+    pub(crate) asks_private: bool,
+}
+
 /// Run a turn through `run` and answer it: a refusal if it fails before it
 /// said anything, otherwise the NDJSON stream described in the module doc.
 ///
-/// `lend` is set when the panel lent the turn its tab: who it is, and where
-/// the turn's calls wait for that panel's answers.
+/// `lend` is set when the panel lent the turn its tab: see [`Lend`].
 pub(crate) async fn ask_response<F>(
     conversation: ConversationId,
     args: Value,
-    lend: Option<(Arc<TabCalls>, Caller)>,
+    lend: Option<Lend>,
     run: F,
 ) -> Response
 where
@@ -310,7 +324,7 @@ where
 async fn ask_response_every<F>(
     conversation: ConversationId,
     args: Value,
-    lend: Option<(Arc<TabCalls>, Caller)>,
+    lend: Option<Lend>,
     quiet: Duration,
     run: F,
 ) -> Response
@@ -336,8 +350,9 @@ where
     let quiet = lend.is_some().then_some(quiet);
     // The tab's sender is weak: the stream ends when the turn does, however
     // long anything goes on holding the tab.
-    let tab = lend.map(|(calls, who)| {
-        Arc::new(LentTab { calls, who, lines: tx.downgrade(), there }) as Arc<dyn Tab>
+    let tab = lend.map(|Lend { calls, who, asks_private }| {
+        let lines = tx.downgrade();
+        Arc::new(LentTab { calls, who, asks_private, lines, there }) as Arc<dyn Tab>
     });
     let turn = run(args, sink, tab);
     tokio::spawn(async move {
@@ -470,6 +485,7 @@ impl Drop for Placed {
 struct LentTab {
     calls: Arc<TabCalls>,
     who: Caller,
+    asks_private: bool,
     lines: WeakUnboundedSender<Item>,
     /// Closed when [`Lines`] is dropped.
     there: watch::Receiver<()>,
@@ -482,12 +498,16 @@ impl Tab for LentTab {
         let gone = self.gone();
         Box::pin(async move {
             let (placed, answered) = placed.ok_or_else(|| TOO_MANY.to_string())?;
-            let asked = json!({
+            let mut asked = json!({
                 "type": "tab",
                 "callId": placed.id,
                 "tool": call.tool,
                 "arguments": call.arguments,
             });
+            // Said only when it is so.
+            if call.private {
+                asked["private"] = Value::Bool(true);
+            }
             let sent = lines.upgrade().is_some_and(|tx| tx.send(Item::Event(asked)).is_ok());
             if !sent {
                 return Err(DRAWER_CLOSED.to_string());
@@ -504,6 +524,10 @@ impl Tab for LentTab {
     fn gone(&self) -> futures::future::BoxFuture<'static, ()> {
         let mut there = self.there.clone();
         Box::pin(async move { while there.changed().await.is_ok() {} })
+    }
+
+    fn asks_private(&self) -> bool {
+        self.asks_private
     }
 }
 
@@ -640,9 +664,10 @@ pub(crate) async fn loopback_ask(
     };
     match prepared.await {
         Err(e) => refused(e),
-        Ok((ctx, Asked { conversation, args, act })) => {
+        Ok((ctx, Asked { conversation, args, act, asks_private })) => {
             let forward = listener.forward.clone();
-            let lend = act.then(|| (listener.tab_calls.clone(), ctx.caller.clone()));
+            let who = ctx.caller.clone();
+            let lend = act.then(|| Lend { calls: listener.tab_calls.clone(), who, asks_private });
             ask_response(conversation, args, lend, move |args, sink, tab| {
                 forward.ask(ctx, args, sink, tab)
             })
@@ -720,9 +745,10 @@ pub(crate) async fn shared_ask(
     };
     match prepared.await {
         Err(e) => refused(e),
-        Ok((ctx, rt, Asked { conversation, args, act })) => {
+        Ok((ctx, rt, Asked { conversation, args, act, asks_private })) => {
             let service = rt.service.clone();
-            let lend = act.then(|| (server.tab_calls.clone(), ctx.caller.clone()));
+            let who = ctx.caller.clone();
+            let lend = act.then(|| Lend { calls: server.tab_calls.clone(), who, asks_private });
             ask_response(conversation, args, lend, move |args, sink, tab| {
                 Box::pin(async move { service.send_message_from(ctx, args, sink, tab).await })
             })
@@ -772,7 +798,7 @@ mod tests {
         let response = ask_response_every(
             ConversationId::new(),
             json!({}),
-            Some((calls, caller)),
+            Some(Lend { calls, who: caller, asks_private: true }),
             quiet,
             move |_, sink, tab| {
                 Box::pin(async move {
@@ -785,6 +811,37 @@ mod tests {
         )
         .await;
         (response, handed.await.unwrap().unwrap(), end)
+    }
+
+    fn look(private: bool) -> TabCall {
+        TabCall { tool: jatayu_service::tab::LOOK, arguments: json!({}), private }
+    }
+
+    #[tokio::test]
+    async fn a_call_says_it_is_private_only_when_it_is() {
+        let (response, tab, _end) = lent(Arc::default(), who("a"), QUIET).await;
+        assert!(tab.asks_private());
+        let mut body = response.into_body().into_data_stream();
+        next(&mut body).await;
+        next(&mut body).await;
+        for private in [false, true] {
+            let waiting = tokio::spawn(tab.run(look(private)));
+            let line = next(&mut body).await.unwrap();
+            assert_eq!(line.get("private"), private.then_some(&Value::Bool(true)));
+            waiting.abort();
+        }
+    }
+
+    #[tokio::test]
+    async fn a_panel_says_for_itself_that_it_asks_before_a_private_call() {
+        for (says, asks) in [
+            (json!({ "prompt": "Hi", "act": true }), false),
+            (json!({ "prompt": "Hi", "act": true, "asksPrivate": "true" }), false),
+            (json!({ "prompt": "Hi", "act": true, "asksPrivate": true }), true),
+        ] {
+            let asked = read_ask(Body::from(says.to_string())).await.unwrap();
+            assert_eq!(asked.asks_private, asks, "{says}");
+        }
     }
 
     async fn next(body: &mut axum::body::BodyDataStream) -> Option<Value> {
@@ -804,7 +861,7 @@ mod tests {
         while let Some(line) = next(&mut body).await {
             assert_eq!(line, json!({ "type": "waiting" }));
         }
-        let call = TabCall { tool: jatayu_service::tab::LOOK, arguments: json!({}) };
+        let call = look(false);
         assert_eq!(tab.run(call).await, Err(DRAWER_CLOSED.to_string()));
     }
 
@@ -812,7 +869,8 @@ mod tests {
     async fn a_call_given_up_or_left_by_the_panel_is_taken_off_the_list() {
         let calls: Arc<TabCalls> = Arc::default();
         let (response, tab, _end) = lent(calls.clone(), who("a"), QUIET).await;
-        let call = TabCall { tool: jatayu_service::tab::BACK, arguments: json!({}) };
+        let call =
+            TabCall { tool: jatayu_service::tab::BACK, arguments: json!({}), private: false };
 
         let mut given_up = tab.run(call.clone());
         assert!(futures::poll!(&mut given_up).is_pending());
@@ -875,8 +933,7 @@ mod tests {
         let mut body = response.into_body().into_data_stream();
         next(&mut body).await;
         next(&mut body).await;
-        let asked = tab.run(TabCall { tool: jatayu_service::tab::LOOK, arguments: json!({}) });
-        let asked = tokio::spawn(asked);
+        let asked = tokio::spawn(tab.run(look(false)));
         let line = next(&mut body).await.unwrap();
         assert_eq!(line["tool"], "tab_look");
 

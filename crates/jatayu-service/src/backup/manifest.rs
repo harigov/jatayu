@@ -8,12 +8,17 @@
 //! and most of that is chunk names, which compress to half.
 
 use jatayu_core::backup::BackupKeys;
+use jatayu_vault::SCHEMA_VERSION;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::io::{Read, Write};
 
 /// The manifest format this build writes, and the newest it reads.
 pub const FORMAT: u32 = 1;
+
+/// What is said of a copy made by a build this one cannot take over from.
+pub const NEWER_BACKUP: &str =
+    "This backup was made by a newer Jatayu. Update Jatayu, then restore.";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,6 +27,10 @@ pub struct Manifest {
     pub created: Timestamp,
     /// The version of Jatayu that made it.
     pub app_version: String,
+    /// The version of the database's layout that Jatayu writes. A copy from
+    /// before this was said has none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub schema_version: Option<i64>,
     /// The computer that made it.
     pub host: String,
     /// The vault's name, as its header has it.
@@ -40,6 +49,10 @@ pub struct Manifest {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub server: Option<ServerInfo>,
     pub files: Vec<FileEntry>,
+    /// Somebody pressed "Back up now" for this copy: what decides how many
+    /// days of older ones stay beside it. Left out of a scheduled copy.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub manual: bool,
 }
 
 /// Who a copy on a server is of. No secret in it: the handle and the name are
@@ -126,23 +139,33 @@ impl Manifest {
             .map_err(|_| format!("the backup {snapshot} does not open with this vault’s key"))
     }
 
-    /// The manifest from [`Manifest::open`]'s bytes. Refuses one from a newer
-    /// format rather than reading part of it.
+    /// The manifest from [`Manifest::open`]'s bytes. One from a newer format
+    /// is [`NEWER_BACKUP`] rather than read in part, and so is one from a
+    /// newer database layout that does not read as a manifest here.
     pub fn unpack(packed: &[u8], snapshot: &str) -> Result<Self, String> {
         let mut json = Vec::new();
         flate2::read::DeflateDecoder::new(packed)
             .read_to_end(&mut json)
             .map_err(|e| format!("the backup {snapshot} is damaged: {e}"))?;
-        let manifest: Manifest = serde_json::from_slice(&json)
+        // Only the versions first: a newer manifest need not read as this one.
+        let versions: Versions = serde_json::from_slice(&json)
             .map_err(|e| format!("the backup {snapshot} is damaged: {e}"))?;
-        if manifest.format > FORMAT {
-            return Err(format!(
-                "the backup {snapshot} was made by a newer Jatayu (format {}); update to \
-                 restore it",
-                manifest.format
-            ));
+        if versions.format.is_some_and(|format| format > FORMAT) {
+            return Err(NEWER_BACKUP.into());
         }
-        Ok(manifest)
+        serde_json::from_slice(&json).map_err(|e| {
+            if newer_schema(versions.schema_version) {
+                NEWER_BACKUP.into()
+            } else {
+                format!("the backup {snapshot} is damaged: {e}")
+            }
+        })
+    }
+
+    /// Whether this copy holds a database laid out by a newer build, which
+    /// this one could not open once restored.
+    pub fn from_a_newer_schema(&self) -> bool {
+        newer_schema(self.schema_version)
     }
 
     /// Every chunk this copy needs, each once per file it is in.
@@ -155,6 +178,18 @@ impl Manifest {
     }
 }
 
+/// What a manifest says about who can read it.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Versions {
+    format: Option<u32>,
+    schema_version: Option<i64>,
+}
+
+fn newer_schema(version: Option<i64>) -> bool {
+    version.is_some_and(|version| version > SCHEMA_VERSION)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -164,11 +199,13 @@ mod tests {
             format: FORMAT,
             created: "2026-11-29T03:00:00Z".parse().unwrap(),
             app_version: "0".into(),
+            schema_version: None,
             host: "h".into(),
             vault_name: "v".into(),
             files_folder: None,
             server,
             files: Vec::new(),
+            manual: false,
         }
     }
 
@@ -196,5 +233,22 @@ mod tests {
         assert!(!json.contains("vaultId"), "a missing vault id is left out: {json}");
         let back: Manifest = serde_json::from_str(&json).unwrap();
         assert_eq!(back.server, Some(info));
+    }
+
+    #[test]
+    fn a_manifest_from_a_newer_build_says_so_rather_than_that_it_is_damaged() {
+        let mut newer = manifest(None);
+        newer.format = FORMAT + 1;
+        assert_eq!(Manifest::unpack(&newer.pack().unwrap(), "s").unwrap_err(), NEWER_BACKUP);
+
+        let mut newer = manifest(None);
+        newer.schema_version = Some(SCHEMA_VERSION + 1);
+        let read = Manifest::unpack(&newer.pack().unwrap(), "s").unwrap();
+        assert!(read.from_a_newer_schema());
+
+        let same = Manifest { schema_version: Some(SCHEMA_VERSION), ..manifest(None) };
+        assert!(!same.from_a_newer_schema());
+        // A copy from before the version was said reads as it did.
+        assert!(!manifest(None).from_a_newer_schema());
     }
 }

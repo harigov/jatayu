@@ -40,6 +40,22 @@ pub fn strip_hidden(text: &str) -> Cow<'_, str> {
     }
 }
 
+/// `text` with each [hidden](is_hidden) character written out as `[U+XXXX]`,
+/// for a question that shows words before they are typed or sent: taking
+/// them out would not show what is there.
+pub fn reveal_hidden(text: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if is_hidden(c) {
+            let _ = write!(out, "[U+{:04X}]", c as u32);
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -52,6 +68,12 @@ mod tests {
             .collect();
         assert_eq!(strip_hidden(&smuggled), "hi");
         assert_eq!(strip_hidden("a\u{202E}b\u{200B}c\u{FEFF}"), "abc");
+    }
+
+    #[test]
+    fn what_nobody_can_see_is_written_out_for_a_question() {
+        assert_eq!(reveal_hidden("a\u{200B}b\u{E0041}"), "a[U+200B]b[U+E0041]");
+        assert_eq!(reveal_hidden("two\nlines \u{200D}"), "two\nlines \u{200D}");
     }
 
     #[test]

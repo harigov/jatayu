@@ -112,6 +112,30 @@ fn a_note_holding_photographs_will_not_have_its_text_replaced() {
 }
 
 #[test]
+fn a_note_holding_a_picture_kept_in_files_will_not_have_its_text_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+
+    let file = jatayu_core::FileId::new();
+    let mut note = jatayu_core::Note::new("Moodboard");
+    note.body = jatayu_core::RichDoc(serde_json::json!({
+        "type": "doc",
+        "content": [
+            { "type": "media", "attrs": { "file": file.to_string(), "kind": "image" } },
+        ],
+    }));
+    vault.save_note(&note, None).unwrap();
+
+    let err = call_err(
+        &vault,
+        "update_note",
+        serde_json::json!({ "note_id": note.id.to_string(), "body": "Rewritten." }),
+    );
+    assert!(err.contains("photographs"), "got {err}");
+    assert_eq!(vault.note(note.id).unwrap().body, note.body);
+}
+
+#[test]
 fn replacing_the_text_of_a_note_is_confirmed_like_a_deletion() {
     use super::support::ctx;
     use jatayu_assistant::tools::{self, Effect};

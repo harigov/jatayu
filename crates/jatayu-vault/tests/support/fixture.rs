@@ -1465,6 +1465,7 @@ impl More<'_> {
         draft.server_copy = Some(DraftServerCopy {
             mailbox: "Drafts".into(),
             uid: 3,
+            uid_validity: 0,
             message_id: Some(format!("<fixture-draft-{tag}@example.com>")),
         });
         draft.calendar_part = Some(DraftCalendarPart {
@@ -2268,6 +2269,7 @@ impl More<'_> {
                 note: "started".into(),
             }],
             dose_steps: Vec::new(),
+            terms: Vec::new(),
             condition_ids: vec![condition_id],
             prescriber: "Dr Fixture".into(),
             pharmacy: "Fixture Pharmacy".into(),
@@ -2292,6 +2294,7 @@ impl More<'_> {
             medication_id,
             scheduled_at: Some(scheduled),
             at: self.clock.next(),
+            offset_min: None,
             status: DoseStatus::Taken,
             amount: Some(1.0),
             origin: DoseOrigin::Source,
@@ -2440,6 +2443,7 @@ impl More<'_> {
             source: CheckinSource::Photos,
             photos: vec![CheckinPhoto { file: sealed, view: PhotoView::Front }],
             body_fat_pct: Some(18.0),
+            body_fat_from: None,
             sizes: BTreeMap::from([(SizeGroup::Arms, 0.2), (SizeGroup::Waist, -0.1)]),
             summary: format!("Fixture check-in {tag}"),
             note: "morning".into(),
@@ -2528,6 +2532,7 @@ impl More<'_> {
             needs_login: true,
             failures: 3,
             historical_done: true,
+            left_out: None,
             next_at: self.clock.next(),
         };
 
@@ -2937,6 +2942,7 @@ impl More<'_> {
                     seconds: 1.5,
                     skipped: vec!["fixture.tmp".into()],
                     files_folder_unavailable: true,
+                    oldest: Some(attempt),
                 }),
                 stopped_at: Some(self.clock.next()),
                 used: vec![format!("s3://fixture-bucket/fixtures/{tag}")],

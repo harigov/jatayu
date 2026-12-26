@@ -16,6 +16,7 @@ use std::io::{Cursor, Read};
 
 use dom_query::{Document as Dom, Node};
 use jatayu_core::documents::{DocChapter, DocFormat, DocMeta, DocSection, DocText};
+use jatayu_core::xml::{MAX_DEPTH, fit_to_parse};
 use zip::ZipArchive;
 
 use super::html::{Exists, MAX_BLOCKS, Walk, link_target, resolve_path};
@@ -224,16 +225,16 @@ struct Package {
     ncx: Option<usize>,
 }
 
-/// XML read leniently as to its DTD: an NCX has one, and a package may. The
-/// parser's own limits on what a DTD can expand to are what stand against a
-/// hostile one.
+/// XML read leniently as to its document type: an NCX names one, and a package
+/// may. One that declares anything of its own is refused, as is a part nested
+/// past any real one.
 fn xml(text: &str) -> Option<roxmltree::Document<'_>> {
     let options = roxmltree::ParsingOptions {
         allow_dtd: true,
         nodes_limit: 2_000_000,
         ..roxmltree::ParsingOptions::default()
     };
-    if super::zipped::too_deep(text) {
+    if !fit_to_parse(text, MAX_DEPTH) {
         return None;
     }
     roxmltree::Document::parse_with_options(text.trim_start_matches('\u{feff}'), options).ok()
@@ -951,6 +952,14 @@ code</pre>
             doc.sections.iter().map(|s| (s.title.as_str(), s.level, s.block)).collect();
         sections.sort_by_key(|&(title, level, block)| (block, level, title.len()));
         assert_eq!(sections, [("Part One", 1, 0), ("First Chapter", 2, 0), ("Second", 1, 2)]);
+    }
+
+    #[test]
+    fn a_part_that_declares_its_own_entities_or_nests_without_end_is_not_read() {
+        assert!(xml(NCX).is_some(), "a document type that only names itself is ordinary");
+        assert!(xml("<!DOCTYPE r [<!ENTITY e \"<a><a></a></a>\">]><r>&e;</r>").is_none());
+        let deep = format!("{}{}", "<a>".repeat(100_000), "</a>".repeat(100_000));
+        assert!(xml(&deep).is_none());
     }
 
     #[test]

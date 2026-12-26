@@ -384,7 +384,9 @@ impl HnList {
 ///
 /// News expires and saving keeps it: a saved story is never expired, and
 /// everything else goes once it is older than this. What is left of an
-/// expired story is a tombstone -- see [`Story::expired`].
+/// expired story is a tombstone -- see [`Story::expired`] -- which is kept as
+/// long as its source is, so a feed that still lists the item does not bring
+/// it back as new.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -398,11 +400,6 @@ impl Default for Retention {
         Self { read_days: 30, unread_days: 90 }
     }
 }
-
-/// How long a tombstone outlives its story. Long enough that a feed which
-/// still lists an old item does not bring it back as new; short enough that
-/// a vault does not keep a row for every story it ever saw.
-pub const TOMBSTONE_DAYS: u32 = 365;
 
 /// What the refresher has learned about one source. Machine-owned: written
 /// only by the refresher, never by a person, and never the [`NewsSource`]
@@ -699,7 +696,7 @@ pub struct ExpiryRule {
 pub struct ExpireReport {
     /// Stories turned into tombstones.
     pub expired: u32,
-    /// Tombstones removed for good.
+    /// Tombstones removed for good. Expiry removes none.
     pub removed: u32,
     /// The messages of newsletter issues just cleaned up whose source moves
     /// its mail to Trash ([`NewsSource::trash_mail`]). Filled by the vault,

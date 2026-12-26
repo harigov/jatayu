@@ -19,6 +19,8 @@ pub(super) async fn hello(State((server, _)): Ctxt) -> Json<Hello> {
         return Json(Hello {
             name: server.name.clone(),
             protocol: PROTOCOL,
+            min_protocol: Some(MIN_PROTOCOL),
+            version: Some(env!("CARGO_PKG_VERSION").to_string()),
             fingerprint: server.fingerprint.clone(),
             locked: true,
             pairing: false,
@@ -28,6 +30,8 @@ pub(super) async fn hello(State((server, _)): Ctxt) -> Json<Hello> {
     Json(Hello {
         name: server.name.clone(),
         protocol: PROTOCOL,
+        min_protocol: Some(MIN_PROTOCOL),
+        version: Some(env!("CARGO_PKG_VERSION").to_string()),
         fingerprint: server.fingerprint.clone(),
         locked: !server
             .host

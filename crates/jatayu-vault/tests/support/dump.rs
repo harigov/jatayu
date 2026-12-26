@@ -1,7 +1,8 @@
 //! Reads every record a [`Vault`] holds, through the public API only, and
-//! renders it as one canonical, sorted JSON document.
+//! renders it as one canonical, sorted JSON document. A record that does not
+//! decode stops it: nothing is left out for being unreadable.
 //!
-//! `frozen_vault.rs` is the only caller: it diffs this against a checked-in
+//! `frozen_vault.rs` diffs this against a checked-in
 //! golden file, so a change to encryption labels, column names, the purpose
 //! side table, a record's serde shape or a migration shows up as a reviewed
 //! diff on this file rather than as a vault nobody can open again. See
@@ -25,6 +26,7 @@ use jatayu_core::learning::{Learnable, Learned};
 use jatayu_core::measure::Access;
 use jatayu_core::money::TxnQuery;
 use jatayu_core::news::{ConsumedQuery, ContentRef};
+use jatayu_core::store::practice::PracticeQuery;
 use jatayu_core::store::writing::WritingQuery;
 use jatayu_core::{
     BlockQuery, ConversationQuery, EventQuery, GoalQuery, ItemQuery, LogQuery, ProposalQuery,
@@ -77,6 +79,29 @@ fn redact_updated_at(mut v: Value) -> Value {
 /// A canonical, pretty-printed, sorted dump of every record `vault` holds,
 /// read entirely through the public [`Vault`] API.
 pub fn dump(vault: &Vault) -> String {
+    render(all_rows(vault))
+}
+
+/// [`dump`], with the kinds only the 1.0 generation holds: see
+/// [`super::since`]. Apart, so that the first generation's goldens do not
+/// move with them.
+pub fn dump_1_0(vault: &Vault) -> String {
+    let mut rows = all_rows(vault);
+    since_1_0(vault, &mut rows);
+    render(rows)
+}
+
+fn render(mut rows: Vec<(&'static str, String, Value)>) -> String {
+    rows.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+
+    let doc: Vec<Value> = rows
+        .into_iter()
+        .map(|(kind, id, record)| json!({ "kind": kind, "id": id, "record": record }))
+        .collect();
+    format!("{}\n", serde_json::to_string_pretty(&doc).unwrap())
+}
+
+fn all_rows(vault: &Vault) -> Vec<(&'static str, String, Value)> {
     let mut rows: Vec<(&'static str, String, Value)> = Vec::new();
 
     for j in vault.journals().unwrap() {
@@ -97,7 +122,7 @@ pub fn dump(vault: &Vault) -> String {
 
     for n in vault.all_notes().unwrap() {
         rows.push(("note", n.id.to_string(), value(&n)));
-        if let Ok(Some(t)) = vault.transcript_for_note(n.id) {
+        if let Some(t) = vault.transcript_for_note(n.id).unwrap() {
             rows.push(("transcript", t.id.to_string(), value(&t)));
         }
     }
@@ -168,37 +193,32 @@ pub fn dump(vault: &Vault) -> String {
     }
 
     // A singleton: no id of its own.
-    if let Ok(settings) = vault.agent_settings() {
-        rows.push((
-            "agent_settings",
-            "singleton".to_string(),
-            json!({ "settings": value(&settings) }),
-        ));
-    }
+    let settings = vault.agent_settings().unwrap();
+    rows.push(("agent_settings", "singleton".to_string(), json!({ "settings": value(&settings) })));
 
     // Another, read after the assistant's: a vault from before the models
     // were application settings carries them over from that record on this
     // first read. Each tier's key is write-only everywhere except here --
     // see `Vault::model_access`'s own docs.
-    if let Ok(models) = vault.model_settings() {
-        let key = |tier| vault.model_access(tier).ok().and_then(|a| a.key);
-        rows.push((
-            "model_settings",
-            "singleton".to_string(),
-            json!({
-                "settings": value(&models),
-                "keys": {
-                    "large": key(jatayu_core::llm::ModelTier::Large),
-                    "medium": key(jatayu_core::llm::ModelTier::Medium),
-                    "small": key(jatayu_core::llm::ModelTier::Small),
-                },
-            }),
-        ));
-    }
+    let models = vault.model_settings().unwrap();
+    // A tier nothing is set for has no key to read.
+    let key = |tier| models.resolve(tier).and_then(|_| vault.model_access(tier).unwrap().key);
+    rows.push((
+        "model_settings",
+        "singleton".to_string(),
+        json!({
+            "settings": value(&models),
+            "keys": {
+                "large": key(jatayu_core::llm::ModelTier::Large),
+                "medium": key(jatayu_core::llm::ModelTier::Medium),
+                "small": key(jatayu_core::llm::ModelTier::Small),
+            },
+        }),
+    ));
 
     for acc in vault.accounts().unwrap() {
         rows.push(("account", acc.id.to_string(), value(&acc)));
-        if let Ok(Some(secret)) = vault.account_secret(acc.id) {
+        if let Some(secret) = vault.account_secret(acc.id).unwrap() {
             rows.push(("account_secret", acc.id.to_string(), value(&secret)));
         }
 
@@ -227,9 +247,7 @@ pub fn dump(vault: &Vault) -> String {
                         json!({ "utf8": String::from_utf8_lossy(&raw) }),
                     ));
                 }
-                if let Ok(body) = vault.body(m.id) {
-                    rows.push(("mail_body", m.id.to_string(), value(&body)));
-                }
+                rows.push(("mail_body", m.id.to_string(), value(&vault.body(m.id).unwrap())));
             }
         }
 
@@ -270,19 +288,11 @@ pub fn dump(vault: &Vault) -> String {
         rows.push(("story", story.id.to_string(), value(&story)));
     }
 
-    if let Ok(profile) = vault.profile() {
-        rows.push(("profile", "singleton".to_string(), redact_updated_at(value(&profile))));
-    }
+    let profile = vault.profile().unwrap();
+    rows.push(("profile", "singleton".to_string(), redact_updated_at(value(&profile))));
 
     more(vault, &mut rows);
-
-    rows.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
-
-    let doc: Vec<Value> = rows
-        .into_iter()
-        .map(|(kind, id, record)| json!({ "kind": kind, "id": id, "record": record }))
-        .collect();
-    format!("{}\n", serde_json::to_string_pretty(&doc).unwrap())
+    rows
 }
 
 /// Every kind added after the first fixture, in the order `support::fixture`
@@ -313,10 +323,11 @@ fn more(vault: &Vault, rows: &mut Vec<(&'static str, String, Value)>) {
         },
         ..FileQuery::default()
     };
-    let mut every_file = vault.files(&everything).unwrap().files;
-    // A status filter that leaves out what is missing or trashed would
-    // quietly drop them from the dump; ask the store for every row.
-    every_file = vault
+    // The vault's own listing is read too, so that it has to decode. A status
+    // filter that leaves out what is missing or trashed would quietly drop
+    // them from the dump; ask the store for every row.
+    vault.files(&everything).unwrap();
+    let every_file = vault
         .with_store(|s| {
             s.files().expect("files").query_files(&FileFilter {
                 status: StatusFilter::All,
@@ -325,7 +336,7 @@ fn more(vault: &Vault, rows: &mut Vec<(&'static str, String, Value)>) {
                 ..FileFilter::default()
             })
         })
-        .unwrap_or(every_file);
+        .unwrap();
     for f in &every_file {
         rows.push(("file", f.id.to_string(), value(f)));
         let refs = vault.with_store(|s| s.files().expect("files").refs_to(f.id)).unwrap();
@@ -627,6 +638,73 @@ fn more(vault: &Vault, rows: &mut Vec<(&'static str, String, Value)>) {
     }
     for sp in spans {
         rows.push(("screen_span", sp.id.to_string(), value(&sp)));
+    }
+}
+
+/// The kinds `support::since` adds. A medication's terms are in its
+/// `health_medication` row, and what was deleted in the `trash` rows.
+fn since_1_0(vault: &Vault, rows: &mut Vec<(&'static str, String, Value)>) {
+    // ---- cards on pages --------------------------------------------------------
+    for c in vault.custom_cards().unwrap() {
+        rows.push(("custom_card", c.id.to_string(), value(&c)));
+    }
+    rows.push(("boards", "singleton".into(), value(&vault.boards().unwrap())));
+
+    // ---- sessions and practice -------------------------------------------------
+    for s in vault.saved_sessions().unwrap() {
+        rows.push(("saved_session", s.id.to_string(), value(&s)));
+    }
+    for s in vault.sittings().unwrap() {
+        rows.push(("sitting", s.id.to_string(), value(&s)));
+    }
+    for t in vault.practice_topics().unwrap() {
+        rows.push(("practice_topic", t.id.to_string(), value(&t)));
+    }
+    for i in vault.practice_items(&PracticeQuery::default()).unwrap() {
+        rows.push(("practice_item", i.id.to_string(), value(&i)));
+    }
+
+    // ---- money -------------------------------------------------------------------
+    let book = vault.with_store(|s| s.money().expect("money").stock_book()).unwrap();
+    rows.push(("stock_book", "singleton".into(), value(&book)));
+    for s in vault.stocks().unwrap() {
+        rows.push(("stock_prices", s.id.to_string(), value(&vault.stock_prices(s.id).unwrap())));
+    }
+    let prices_key = vault.prices_access().unwrap().map(|key| key.0);
+    rows.push(("prices_key", "singleton".into(), json!({ "key": prices_key })));
+    rows.push((
+        "subscription_book",
+        "singleton".into(),
+        value(&vault.subscription_book().unwrap()),
+    ));
+
+    // ---- the phone's contacts ------------------------------------------------------
+    let phone_book = vault.with_store(|s| s.library().expect("library").phone_book()).unwrap();
+    rows.push(("phone_book", "singleton".into(), value(&phone_book)));
+
+    // ---- measured events ---------------------------------------------------------
+    let observations = vault
+        .with_store(|s| {
+            s.observations().expect("observations").list_observations(&Default::default())
+        })
+        .unwrap();
+    for o in observations {
+        rows.push(("observation", o.origin.key(), value(&o)));
+    }
+
+    // ---- what the assistant keeps ------------------------------------------------
+    for t in vault.memory_topics().unwrap() {
+        rows.push(("memory_topic", t.id.to_string(), value(&t)));
+    }
+    for c in vault.changes(&Default::default()).unwrap() {
+        rows.push(("change", c.id.to_string(), value(&c)));
+    }
+
+    // ---- mail ------------------------------------------------------------------------
+    rows.push(("mail_screener", "singleton".into(), value(&vault.screener().unwrap())));
+    rows.push(("mail_home", "singleton".into(), value(&vault.mail_home().unwrap())));
+    for run in vault.tidy_runs(None).unwrap() {
+        rows.push(("mail_tidy_run", run.id.clone(), value(&run)));
     }
 }
 

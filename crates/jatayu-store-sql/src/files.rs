@@ -183,7 +183,7 @@ struct Index {
 
 /// `idx`'s associated data: the file's own label and a suffix, so the index
 /// of one file opens only in its own row and never as anyone's `data`.
-fn index_aad(id: FileId) -> Vec<u8> {
+pub(crate) fn index_aad(id: FileId) -> Vec<u8> {
     let mut aad = file_aad(id);
     aad.extend_from_slice(b"#index");
     aad

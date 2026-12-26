@@ -20,6 +20,7 @@ pub fn ask_title(kind: &str) -> &'static str {
         "copy" => "Copy this?",
         "keep" | "routine" => "Save this?",
         "rewrite" => "Change these?",
+        "mail" => "Change your mail?",
         "click" => "Click this?",
         "relay" => "Pass this on?",
         "control" => "Use your mouse and keyboard?",

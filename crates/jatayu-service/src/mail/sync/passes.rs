@@ -57,16 +57,18 @@ use crate::mail::sync::status::{Phase, StatusRegistry};
 /// short at.
 const HEADER_BATCH_SIZE: usize = 500;
 
-/// Bodies are fetched in batches of about this many messages at once.
+/// Bodies are fetched in batches of at most this many messages at once, and at
+/// most [`BODY_BATCH_BYTES`] of them.
 ///
-/// The plan asks for batches "bounded by bytes" rather than by count; this
-/// bounds by count instead, which is simpler and -- since
-/// [`jatayu_mail::imap::ImapSession::raw`] already sub-batches its own
-/// `BODY.PEEK[]` fetches at twenty messages internally -- still keeps any
-/// one round trip small. Revisit if a real mailbox's attachment-heavy
-/// messages ever make a hundred of them at once too much to hold in memory
-/// between the fetch and the blocking-pool pass below.
+/// Every message of a batch is held whole from the fetch to the end of the
+/// blocking-pool pass below, and nothing of it is saved before then, so a
+/// batch is bounded by what it weighs as well as by count: a phone is closed
+/// for holding too much.
 const BODY_BATCH_SIZE: usize = 100;
+
+/// The most the messages of one batch come to, by the `RFC822.SIZE` the server
+/// gave with each one's header. One message bigger than this goes alone.
+const BODY_BATCH_BYTES: u64 = 64 * 1024 * 1024;
 
 /// How many of the newest known uids on Gmail's All Mail
 /// [`refresh_gmail_labels`]'s fallback re-checks every pass, regardless of
@@ -1892,7 +1894,7 @@ fn reap_dead_messages(ctx: &SyncContext<'_>, removed: &[(MailMessageId, PackRef)
 /// quoted/signature heuristics, attachment extraction -- runs on the
 /// blocking pool, one batch at a time, so a first sync never runs that work
 /// on the same task a command handler needs to make progress. Bounded by
-/// [`BODY_BATCH_SIZE`] rather than a semaphore of its own: batches are
+/// [`body_batches`] rather than a semaphore of its own: batches are
 /// already processed one at a time, so the "bounded parallelism" the plan
 /// asks for is, today, bounded at one batch in flight.
 pub async fn bodies_pass<S: MailSession>(
@@ -1910,6 +1912,29 @@ pub async fn bodies_pass<S: MailSession>(
     // mailbox, so this has to point the session back here first.
     session.select(&mailbox.remote_name).await?;
     fetch_bodies(ctx, session, mailbox, pending).await
+}
+
+/// `pending`, in order, cut into the batches its bodies are fetched in: each of
+/// at most [`BODY_BATCH_SIZE`] messages and, unless it is one message bigger
+/// than that by itself, [`BODY_BATCH_BYTES`] by `size`.
+fn body_batches<T>(pending: &[T], size: impl Fn(&T) -> u64) -> Vec<&[T]> {
+    let mut batches = Vec::new();
+    let mut from = 0;
+    let mut held = 0u64;
+    for (at, item) in pending.iter().enumerate() {
+        let size = size(item);
+        let full = at - from >= BODY_BATCH_SIZE || held.saturating_add(size) > BODY_BATCH_BYTES;
+        if at > from && full {
+            batches.push(&pending[from..at]);
+            from = at;
+            held = 0;
+        }
+        held = held.saturating_add(size);
+    }
+    if from < pending.len() {
+        batches.push(&pending[from..]);
+    }
+    batches
 }
 
 /// Fetch, seal and index the bodies of `pending` in `mailbox`, which the
@@ -1959,7 +1984,7 @@ async fn store_bodies<S: MailSession>(
     const MAX_SKIP_ARCHIVE: u32 = 500;
     let skip_archived = Arc::new(std::sync::atomic::AtomicU32::new(0));
 
-    for batch in pending.chunks(BODY_BATCH_SIZE) {
+    for batch in body_batches(&pending, |(message, _)| message.size) {
         let uid_set: UidSet = batch.iter().map(|(_, uid)| *uid).collect();
         let mut raw_by_uid: HashMap<Uid, Vec<u8>> = HashMap::new();
         {
@@ -2496,6 +2521,34 @@ mod pacer_tests {
     fn a_single_doc_well_within_both_thresholds_is_not_due() {
         let pacer = CommitPacer::new();
         assert!(!pacer.record(1));
+    }
+}
+
+#[cfg(test)]
+mod body_batch_tests {
+    use super::*;
+
+    /// The sizes in each batch, in the order they would be fetched.
+    fn cut(sizes: &[u64]) -> Vec<Vec<u64>> {
+        body_batches(sizes, |&size| size).into_iter().map(<[u64]>::to_vec).collect()
+    }
+
+    #[test]
+    fn small_messages_go_a_hundred_at_a_time() {
+        let sizes = vec![1_000u64; BODY_BATCH_SIZE * 2 + 1];
+        let lengths: Vec<usize> = cut(&sizes).iter().map(Vec::len).collect();
+        assert_eq!(lengths, [BODY_BATCH_SIZE, BODY_BATCH_SIZE, 1]);
+        assert!(cut(&[]).is_empty());
+    }
+
+    #[test]
+    fn large_messages_are_cut_by_what_they_weigh_and_stay_in_order() {
+        let half = BODY_BATCH_BYTES / 2;
+        let over = BODY_BATCH_BYTES + 1;
+        assert_eq!(
+            cut(&[half, half, 1, over, 2, u64::MAX, 3]),
+            [vec![half, half], vec![1], vec![over], vec![2], vec![u64::MAX], vec![3]]
+        );
     }
 }
 

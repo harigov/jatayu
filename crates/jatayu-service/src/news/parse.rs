@@ -34,6 +34,7 @@ use super::{Incoming, ParsedFeed, canonical};
 use feed_rs::model::{Content, Entry, Feed, FeedType, Link, Text};
 use feed_rs::parser::{self, ParseErrorKind, ParseFeedError};
 use jatayu_core::news::{BodyOrigin, Enclosure};
+use jatayu_core::xml::{MAX_DEPTH, fit_to_parse};
 use jiff::Timestamp;
 use reqwest::Url;
 use roxmltree::{Document, Node, ParsingOptions};
@@ -416,11 +417,14 @@ fn read_podcasting(bytes: &[u8], base: Option<&Url>) -> Option<Podcasting> {
     if !["itunes", "enclosure", "podcastindex"].iter().any(|word| text.contains(word)) {
         return None;
     }
-    // A DTD is allowed for the reason OPML's reader allows one: old feeds
-    // carry one, and `roxmltree` fetches nothing from it. The node limit is
-    // what keeps a hostile file's memory in check.
+    // No DTD, and no more nesting than a feed has: `roxmltree` takes a stack
+    // frame for each level. The node limit is what keeps a hostile file's
+    // memory in check. A feed refused here keeps `feed-rs`'s reading.
+    if !fit_to_parse(text, MAX_DEPTH) {
+        return None;
+    }
     let options =
-        ParsingOptions { allow_dtd: true, nodes_limit: 1_000_000, ..ParsingOptions::default() };
+        ParsingOptions { allow_dtd: false, nodes_limit: 1_000_000, ..ParsingOptions::default() };
     let doc = Document::parse_with_options(text, options).ok()?;
     let root = doc.root_element();
 
@@ -1453,7 +1457,7 @@ mod tests {
     }
 
     #[test]
-    fn a_feed_with_a_doctype_is_still_read_for_its_episodes() {
+    fn a_feed_with_a_doctype_keeps_feed_rss_reading() {
         let xml = r#"<?xml version="1.0"?>
             <!DOCTYPE rss [<!ENTITY unused "Old Show">]>
             <rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
@@ -1465,7 +1469,28 @@ mod tests {
         let feed = parse(xml, "https://old.example/feed");
         assert_eq!(feed.title, "Old Show");
         let media = feed.items[0].media.as_ref().expect("an episode");
-        assert_eq!(media.duration_ms, Some((12 * 60 + 34) * 1000));
+        assert_eq!(media.url, "https://old.example/1.mp3");
+        assert!(read_podcasting(xml.as_bytes(), None).is_none());
+    }
+
+    #[test]
+    fn a_feed_nested_without_end_is_read_without_running_out_of_stack() {
+        let deep = 50_000;
+        let xml = format!(
+            "<rss version=\"2.0\"><channel><title>Deep</title><!--itunes-->{}{}</channel></rss>",
+            "<a>".repeat(deep),
+            "</a>".repeat(deep)
+        );
+        // The stack a runtime thread has, whatever this test runs on.
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || {
+                assert!(read_podcasting(xml.as_bytes(), None).is_none());
+                assert_eq!(parse(&xml, "https://deep.example/feed").title, "Deep");
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[test]

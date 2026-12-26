@@ -43,6 +43,7 @@
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
   import PhotosView from './PhotosView.svelte'
+  import ReadingOffer from './ReadingOffer.svelte'
 
   // Loaded when the view appears rather than when the store is imported, so a
   // vault whose owner never opens Files never reads a folder. `ready` is the
@@ -331,6 +332,8 @@
       ondrop={drop}
     >
       <FilesToolbar />
+
+      <ReadingOffer />
 
       <!-- The sidebar's drawer is where a desktop shows these; a phone shows
            the files on their way in where it started them. -->

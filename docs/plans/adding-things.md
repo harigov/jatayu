@@ -186,8 +186,26 @@ Decide what it does while the vault is locked, and say so where it starts.
 4. Its store trait and the shared tests every backend runs
    (`jatayu-core/src/store/conformance/`).
 5. Its table, as a new step in `jatayu-store-sql/src/schema.rs`. A new vault is
-   built from the same steps, so there is one place to write it.
-6. A frozen vault that has one: `jatayu-vault/tests/fixture_writer.rs`.
+   built from the same steps, so there is one place to write it. A line for it
+   in `jatayu-store-sql/src/check.rs`, so `jatayu check` opens its rows.
+6. A frozen vault that has one. Each generation under
+   `jatayu-vault/tests/fixtures/` is written once, so a new kind goes into what
+   the next one is built from (`tests/support/since.rs` is what `frozen-1.0`
+   adds): see `tests/fixture_writer.rs`.
+
+## A field, a variant or an editor node
+
+Anything new inside something sealed -- a field of a record, a variant of an
+enum, a node or mark of the editor -- raises `SCHEMA_VERSION` in
+`jatayu-store-sql/src/schema.rs`, with an empty step when no table changes. An
+older build saves a record without what it does not know, so it has to refuse
+the vault instead. Once a release is enough.
+
+1. The field, `#[serde(default)]`, so what is already stored reads as before.
+2. `SCHEMA_VERSION`, if this release has not raised it yet.
+3. A node or mark: its name in `jatayu-core/src/editor_names.rs`.
+4. `UPDATE_SCHEMA=1 cargo test -p jatayu-core --features schema --test schema`,
+   then `UPDATE_SHAPES=1 cargo test -p jatayu-store-sql --test shapes`.
 
 ## A provider of a model
 

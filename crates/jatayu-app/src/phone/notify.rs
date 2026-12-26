@@ -10,7 +10,7 @@
 
 use jatayu_core::notice::{RECENT, address_for_key};
 use jatayu_service::push::relay::Pass;
-use jatayu_service::push::{HeldReminder, MAX_TOLD, Preview};
+use jatayu_service::push::{HIDDEN_TITLE, HIDDEN_WORDS, HeldReminder, MAX_TOLD, Preview};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -268,6 +268,17 @@ pub(crate) fn clean_url(url: &str) -> Option<String> {
     fine.then(|| url.to_string())
 }
 
+/// `title` and `body` as a phone with `preview` shows what it posts itself:
+/// both, the title alone where the words are `private` and its person asked
+/// for care, or only that there is something.
+pub(crate) fn words(preview: Preview, title: &str, body: &str, private: bool) -> (String, String) {
+    match preview {
+        Preview::Hidden => (HIDDEN_TITLE.into(), HIDDEN_WORDS.into()),
+        Preview::Careful if private => (title.into(), String::new()),
+        Preview::Full | Preview::Careful => (title.into(), body.into()),
+    }
+}
+
 /// Where a tap on a notification this shell posts goes: `url` when it is one
 /// of the app's, else what `key` names, else the list of recent
 /// notifications, so that no tap opens the app on whatever was there before
@@ -281,6 +292,16 @@ pub(crate) fn tap_address(url: Option<&str>, key: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_private_notification_shows_its_title_only_under_the_careful_setting() {
+        let shown = |preview, private| words(preview, "Dr. Rao", "Your results are in.", private);
+        let whole = ("Dr. Rao".to_string(), "Your results are in.".to_string());
+        assert_eq!(shown(Preview::Careful, true), ("Dr. Rao".to_string(), String::new()));
+        assert_eq!(shown(Preview::Careful, false), whole);
+        assert_eq!(shown(Preview::Full, true), whole);
+        assert_eq!(shown(Preview::Hidden, false), (HIDDEN_TITLE.into(), HIDDEN_WORDS.into()));
+    }
 
     #[test]
     fn a_pass_is_kept_while_it_is_for_this_phone_and_has_months_left() {

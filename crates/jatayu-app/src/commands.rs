@@ -58,6 +58,8 @@ use jatayu_server::client::{Connection, RemoteClient};
 // * `refuse_own_click`, a confirmation the assistant's own hand pressed;
 // * `password_to_keep` and `unlocked_with`, the password that unlocked a
 //   vault in this process, which a phone keeps the key for;
+// * `locking`, the person's own Lock, on which a phone forgets that key,
+//   answering what must be held until the vault is locked;
 // * `disconnecting` and `disconnected`, what is done before and after the
 //   window stops looking at a computer, `disconnecting` answering what must
 //   be held until the connection is gone;
@@ -217,6 +219,7 @@ pub async fn call(
     crate::guard::confirm_call(webview.app_handle(), &session, &name, &args).await?;
     let ctx = shell::ctx_for(webview.label()).with_request_id(request_id);
     let password = shell::password_to_keep(&name, &args);
+    let _locking = shell::locking(webview.app_handle(), &state, &name, &args).await;
     let answer = session.call(ctx, &name, args).await;
     if answer.is_ok() && password.is_some() {
         shell::unlocked_with(webview.app_handle(), &state, password).await;

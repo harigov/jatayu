@@ -407,18 +407,20 @@ See `docs/plans/iphone-calendars.md`.
 A calendar can also come from an [account](#accounts) instead of a feed —
 the same record mail uses, with calendar switched on for it. That buys two
 things a feed cannot: a token revoked from the provider's own settings
-rather than a secret URL that has to be regenerated, and a sync that asks
-only for what changed since last time rather than downloading the whole
-calendar again.
+rather than a secret URL that has to be regenerated, and a calendar that
+can be written to. Google's and CalDAV's sync also asks only for what changed
+since last time rather than downloading the whole calendar again.
 
 Where that sync goes depends on who is asking. Google's calendars come
 through the Calendar API rather than through CalDAV, even though Google
 publishes a CalDAV endpoint of its own (`apidata.googleusercontent.com`) —
 the REST API is the stabler of the two, and this application already has a
-client for it. Microsoft's come through Graph's `calendarView/delta`, which
-hands back only what changed since the last page, with `Prefer:
-outlook.timezone` so the times that arrive are already in the calendar's own
-zone rather than UTC. iCloud, Fastmail, Yahoo and a self-hosted server all
+client for it. Microsoft's come through Graph's `calendarView`, the whole
+synced window each time and compared with what was there, with `Prefer:
+outlook.timezone="UTC"` so every time arrives as a plain instant. What is
+stored is what happens on a day: one-off events and the occurrences of a
+series, never the series master, so changing or deleting one of them touches
+that one alone. iCloud, Fastmail, Yahoo and a self-hosted server all
 speak CalDAV instead, over `libdav`: discovered the way RFC 6764 describes —
 a principal URL, then a calendar-home-set, then the calendars inside it —
 and kept current with an etag diff or, where the server advertises it, the
@@ -444,8 +446,8 @@ scope, which could delete or reshare a whole calendar.
 
 Recurrence is still expanded once, at sync, but through a different reader
 than a plain feed's —
-`calcard`'s own engine, because CalDAV and Graph hand back `RRULE`-bearing
-events and delta pages rather than one static document, and a second,
+`calcard`'s own engine, because CalDAV hands back `RRULE`-bearing
+resources one at a time rather than one static document, and a second,
 hand-rolled expander for that shape would be the DST-boundary risk the
 [three-model section](#three-models-one-for-each-size-of-work) warns
 about elsewhere, just doubled. An invitation that arrives in **mail** —
@@ -595,7 +597,10 @@ where the voices were not told apart, shows none of this.
 default. Turned on, a voice heard on a call is matched against a
 *voiceprint* — yours, from a 20-second recording made once in the Meetings
 tab, and anyone else's you have since named — never uploaded, never shared
-between vaults, and deletable one at a time or all at once. A voice nobody
+between vaults, and deletable one at a time or all at once. Deleting one also
+takes the voice kept beside it in past meetings' transcripts (all of them,
+when all are deleted, and switching matching off offers that); the names stay,
+and backups made before still hold them. A voice nobody
 recognises is labelled "Unknown 1" and shown as a chip reading *"Who is
 this?"*: pick an attendee or type a name, and every occurrence of that
 label in the note is relabelled with it, with the option to rewrite the
@@ -753,6 +758,16 @@ effects carrying the scar tissue about carets — and the journal and the notes
 app each wrap it with their own page around it. An entry's page has a date, a
 tracker strip and its own Delete; a note's has a tag row and nothing else. A
 second editor would have been a second place to fix the caret bugs.
+
+The editor's schema grows, and a phone or a second computer that has not
+updated runs its own copy of it. So a stored document is looked over before it
+is put in the editor (`ui/src/lib/editor/unknown-parts.ts`). One with a node,
+mark or attribute this copy does not have, or in a shape it cannot read, is
+shown as its words alone, read-only, under a line saying to update. Nothing
+reads the editor back then, so saving the title, tags or a pin keeps the stored
+document. The assistant, for its part, does not rewrite the text of a page that
+holds a picture or a file (`RichDoc::has_media`), because Markdown cannot carry
+one back.
 
 Search covers both, from one index. Ask for a half-remembered phrase and it is
 found wherever you wrote it down, and each hit says which kind of thing it is.
@@ -1111,6 +1126,13 @@ OpenDocument, CSV and RTF** files, read by our own code over the archives and
 XML they are made of (no office suite): a deck's slides are its pages, with
 their speaker notes; a spreadsheet's sheets are its sections.
 
+Every one of these is a stranger's file, and so are mail, feeds and pictures,
+so each reader has limits far past any real one. XML that declares entities of
+its own, or nests without end, is not read; mail nested in mail and deeply
+nested HTML are read without recursing into them; a PDF page whose forms draw
+one another too deep or too often is read without them; and a film's header is
+believed only as far as the bytes that are there.
+
 **Recordings and films are transcribed** by the transcriber chosen in Settings
 → Models — podcasts, audiobooks, voice memos, lectures, videos — into
 paragraphs that know when they were said, with the file's own chapters (an
@@ -1126,7 +1148,10 @@ from where it stopped after a restart.
 
 Three switches under Settings → Files decide what is read unasked (recordings
 and films, music, pictures), within the folders you index; anything can be
-read on demand from its inspector, or by asking about it. A file you hand the
+read on demand from its inspector, or by asking about it. A new vault starts
+with recordings and pictures off. Once the folder holds one that would be read,
+and a model or transcriber is set up, Files asks once, naming who would read
+them; either answer is kept (`FilesSettings::reading_asked`). A file you hand the
 assistant in a chat is started the moment it arrives, and an attachment in
 your mail — a deck, a PDF, a voice note — can be read the same way. An
 **Audiobooks** shelf in the library takes a recording, filled from its tags
@@ -1141,6 +1166,30 @@ from what each file says about itself. It reads the folders chosen under
 Documents, and an item you delete is not added again. "Add to library" on a
 file follows the same rules, and the assistant has a `shelve_file` tool. See
 `docs/plans/catalogue.md`.
+
+### Encrypted files
+
+A file is an ordinary file in the folder or is sealed into the vault. Each app's
+new files go one way or the other (Settings → Files → Encryption), and a new
+vault with a password seals the journal's and the notes'. A sealed file is out
+of the folder, so other programs can't open or change it, it is not in the
+documents' index, and "Open" hands another program a copy whose changes are not
+read back. A file added from Files or from a chat and then attached to an entry
+stays where it is.
+
+Somebody who turns the journal's or the notes' encryption on can seal what is
+already there: **Encrypt them**, in Settings and offered once in the journal
+and the notes (`seal_origin_files`). It turns the setting on, then seals one
+file at a time in a supervised task, between the passes over the folder. It
+stops when the vault locks and carries on at the next unlock; after a quit,
+pressing again takes up what is still plain. It says how many were done, not
+found or failed. Files in Recently deleted are left as they are, and the person
+is told when they are deleted for good.
+
+Copies decrypted to be read or listened to live in a folder of the process's
+own under the cache directory, and are deleted when the vault locks, when it is
+opened and when Jatayu closes. A process deletes its own, those of processes
+that have gone, and any more than a day old.
 
 ## Accounts
 
@@ -1214,7 +1263,9 @@ sync is three passes, newest first: **headers**, in batches, so the list is
 usable the moment the first batch lands; **bodies**, fetched raw into the
 pack store and parsed, sanitised and indexed as they arrive, with
 attachments extracted from those same raw bytes in the same pass rather
-than fetched a second time. After that, one long-lived task per account
+than fetched a second time. Bodies are asked for a hundred at a time, or
+about 64 MiB, whichever comes first, so what is held in memory goes by what
+the messages weigh. After that, one long-lived task per account
 holds an IDLE connection on the inbox and polls the rest on a cadence,
 stopping when the vault locks and resuming from where it left off on
 unlock. Opening a thread never waits on any of this.
@@ -1229,7 +1280,12 @@ thread, rather than leaving it stuck. **Undo send** is that same mechanism
 with a short delay before the op is allowed to run — five to thirty
 seconds — and **send later** is the identical op with whatever delay you
 chose; cancelling either just cancels the op. Both survive a restart,
-because the outbox is a table, not a timer in a window.
+because the outbox is a table, not a timer in a window. A queued op names its
+messages by the numbers the server gave them, so before it moves, deletes,
+flags or labels anything it checks that the folder is still numbered that way
+(IMAP's `UIDVALIDITY`). If it is not, nothing is touched: the op waits for a
+sync to learn the new numbers and then runs. A draft's old copy, whose number
+no sync rewrites, is found by its `Message-ID` or left where it is.
 
 **Undo for moves** is the same again: an archive, a move to Trash, a mark as
 spam and a block each leave a pill at the foot of the window for ten
@@ -1332,8 +1388,10 @@ said to be still writing.
 
 ### Remote images
 
-Off until you allow a sender, or ask for a particular message once. When
-allowed, an image is fetched by the app's own protocol handler — never by
+Off until you allow a sender, or ask for a particular message once. **Show
+pictures from established companies** loads those of a company a model
+recognized without asking; a new vault starts with it off, and an older one
+keeps what it had. When allowed, an image is fetched by the app's own protocol handler — never by
 the message, so opening it tells nobody's server anything — through a
 second HTTP client whose resolver and redirect policy both refuse a private
 or loopback address, closing the gap a one-time check alone would miss (a
@@ -1610,6 +1668,12 @@ keeps it: a read story goes after thirty days and an unread one after ninety
 unless you say otherwise, a saved one stays, and the long-term home for
 anything worth keeping is the library's Articles shelf, one keystroke away.
 
+An expired story leaves a tombstone, kept as long as its source is followed,
+so a feed that still lists the item does not bring it back. After a source's
+first look, an item whose own date is already older than the unread retention
+is not stored either; one with no date is, and its tombstone is what keeps it
+from coming back.
+
 The assistant can list and read stories — every word of which reaches it
 marked as a publisher's writing, never an instruction — follow a site,
 unfollow one, and mark things read; following an address it composed itself
@@ -1773,6 +1837,14 @@ category, and net worth from the daily balances sync records — as bars and
 a line, never a pie. What repeats — rent, a paycheck, the
 subscriptions you forgot — is found from the transactions themselves.
 
+**One main currency.** Budgets, totals and rule amounts are counted in it, and
+other currencies are named beside them. Until there is a budget it is the one
+most accounts are in; from the first budget it is kept in the vault (in the
+sealed record Money's stocks are in), so a new account cannot change what a
+budget means. Settings → Money changes it and converts nothing. Crypto is not
+kept: its codes are refused for accounts and imports, and a bank's account in
+one is left out of the sync and said so on the bank's card.
+
 **The keys never come back out.** The Plaid secret and each bank's access
 token are sealed secrets, not records: no command, export, assistant tool
 or MCP client can read them, Settings shows only the last four characters
@@ -1817,7 +1889,12 @@ joins heartbeats into runs:
 - **This computer**, from the desktop app itself: the foreground window on
   Windows and macOS, `_NET_ACTIVE_WINDOW` on X11, the foreground-toplevel
   protocol on Sway, Hyprland and other wlroots compositors, and a KWin
-  script on KDE. On by default; Settings → Screen time turns it off.
+  script on KDE. A computer records only once somebody said so: by ticking
+  Screen time in setup, with **Record this computer’s screen time** on the
+  app's page or in Settings → Screen time, or by installing the GNOME
+  extension. A computer with no saved answer records if the vault already
+  holds its own screen time. It records nothing while Screen time is switched
+  off as an app.
 - **GNOME**, which tells no program outside the Shell which window has
   focus, through a small Shell extension the app installs for you (it
   starts at your next login). It watches focus and idleness inside the
@@ -1839,6 +1916,12 @@ machine with no copy of the app, to a sharing server — with a token that can
 add heartbeats and nothing else. While a browser has focus, the browser's
 own time is split between the sites it showed; what no site claimed is left
 as "Firefox (other)".
+
+The extension sends a token to an address on this computer only once what
+answers there has shown that it holds the connection: asked with a nonce, the
+app answers with a hash keyed by the one it keeps of the token. After an app
+has shown this once, the extension asks again before every request. An app
+from before this works as it did, and an address elsewhere is https.
 
 The browser extension does more than count (see
 [`extensions/browser/README.md`](../extensions/browser/README.md) and
@@ -1885,7 +1968,9 @@ model nor the page can argue with it. Anything that sends, buys, posts,
 deletes or signs in is asked about every time, as is text that is not your
 own words, since a hostile page's way out is to have your notes typed into
 it. Passwords, codes and card numbers are never read or typed. Closing the
-drawer ends the turn.
+drawer ends the turn. Once something of yours has been read for a question,
+the drawer also asks before anything but a look acts on a site, once for each
+site in a conversation.
 
 **What you see**: today, a week or a month, by hour or by day and by
 category; the apps and sites that took the most of it; a timeline of any
@@ -1949,7 +2034,10 @@ export and from the phone is stored once, a re-import changes nothing, and
 Oura, Withings, Dexcom or FIT files would be a module each.
 When two devices count the same steps, only the one first on your list
 counts in each quarter hour (the Watch, unless you say otherwise). A reading
-you delete stays deleted when the phone sends the week again.
+you delete stays deleted when the phone sends the week again. "The same" allows
+for what one source rounds away between its export and its app (a
+hundred-thousandth of the value, for the same start and length), and for a
+Libre sensor's two routes giving one minute's glucose up to 1 mg/dL apart.
 
 **Medications and conditions.** Medicines and supplements with their
 schedules, a dose log answered from Overview or a notification, supply left,
@@ -1961,6 +2049,15 @@ edit before anything is added: time in range and the standard CGM report
 for diabetes, TSH six weeks after any dose change for hypothyroidism.
 **Prepare for a visit** writes a page for your next appointment from your
 own numbers.
+
+A day is judged by what was true then. The vault keeps a medicine's status and
+schedule from each day they changed (`Medication::terms`), so a paused week is
+not a missed one and a new schedule leaves earlier days as they were. A dose
+keeps the UTC offset where it was taken and is matched to a due time by its
+local day and time there, so it stays taken after a move. A body check-in keeps
+where its body fat came from (typed, a model, a scan, or carried from an earlier
+one), and a carried figure is dated the day it was first had, so it does not
+count as newer than a measurement made since.
 
 **Meals.** *Log a meal* is one sheet, opened from Nutrition, the *Eaten
 today* card (there before the first meal of the day), **Add** on Health's
@@ -2034,6 +2131,11 @@ the spot. A task can name what it starts, and repeating the task is how it
 comes round. Under way, the current step is in the pane, a pill in the
 top bar (a strip on a phone) and the phone's lock screen; `Ctrl/Cmd Shift D`
 is Done.
+
+**Repeating.** Finishing a repeating task writes the next one as a new task,
+so history is one task per time it was done. Each carries `series`, the first
+task of the repetition, and `series_start`, that one's due date; both are the
+vault's to write, and nothing shows them yet.
 
 **Where one is looked at.** In Tasks a session opens in the column on the
 right, as a task does; the column belongs to whatever was pressed last, and the
@@ -3017,7 +3119,8 @@ forecast, a place search or a route sends place names. Everything else the
 assistant does happens between this machine and the model endpoint you
 configured. With the switch off it says so when asked for something current,
 and where to turn it on, rather than answering from a memory of the world that
-ended when it was trained.
+ended when it was trained. A meeting's brief has a switch of its own for looking up an
+organisation, and it does so only while both are on.
 
 **Which engine a web search asks is yours to choose**, in Settings → Web
 search. It starts with DuckDuckGo, because that works with nothing
@@ -3056,8 +3159,9 @@ it is given, and an address can carry words —
 `https://somewhere.example/?note=…` — so a model talked into it by a page it
 just read could post your journal to a stranger by "reading" a URL it wrote
 itself. So it reads freely only what came from somewhere other than its own
-say-so: an address you typed, one a search returned, or a link on a page it
-has already read — each exactly as written — and, when you are the one asking,
+say-so: an address you typed, one a search returned, the one a page was read
+at, or a link on a page it has already read (counted, below) — each exactly as
+written — and, when you are the one asking,
 any page on a site you named whose address carries no query string, since a
 query is where data rides. Anything else stops on a card that shows the whole
 address and asks; a scheduled run, with nobody to ask, is refused. Once mail
@@ -3069,6 +3173,27 @@ is held to the same rule, since downloading it is reading it. It cannot reach
 this machine or your network at all, whoever gave it the address: names are
 resolved through the same filter that guards a message's remote images.
 
+**A page's own links are counted once something of yours has been read.**
+Which of a page's links gets opened is the model's choice, and a page can write
+a link for each thing it wants to be told. So once anything you keep, anything
+a connected service holds or a look at your screen is in the conversation, only
+the first three different links of a site that a page wrote, and ten in all,
+open unasked in a reply, whether you are there or not. The next one stops on
+the same card, and a yes lets that site's links through for the rest of the
+reply. Safe websites are not counted. A search never asks, nor does an address
+you typed, a search result or the address a page was read at, and with nothing
+of yours read nothing here changes. From the same point the browser nobody
+sees asks before a click or a key press, and the side panel before anything
+but a look acts on your tab.
+
+Every tool that reads counts as reading something of yours unless it is listed
+as holding nothing of yours (`reads_private`), so a new one counts by default.
+What Jatayu writes to you by itself, and a finished job's follow-up, are marked
+on the message and count as a stranger's words in the replies after them. The
+glance at your day that goes with every message gives an invitation from
+somebody who is not in your contacts, and that you have not accepted, by its
+time and number of guests, not its title.
+
 **A site that turns a program away.** Many do, with a refusal, a check for
 robots or a page with nothing on it, so `read_web_page` knows those for what
 they are and tries another way. With **Let Jatayu use a browser** on, it opens
@@ -3079,7 +3204,9 @@ read it, through the browser extension: a tab behind yours, signed in if you
 are, read and closed, nothing clicked. That one asks the first time for each
 site, whatever the other switches say, and again for an address that reads as
 doing something, like a cancellation or a sign-out. The sites you said yes to
-are listed under Settings → Web search → Access. Nothing pretends to be a person: a site
+are listed under Settings → Web search → Access. When the vault is on a server
+or on another computer, the browser asks too, the first time for each site,
+and keeps its own list. Nothing pretends to be a person: a site
 that wants proof of one has said no, and Jatayu says so and looks elsewhere.
 See [`docs/plans/pages-that-refuse.md`](plans/pages-that-refuse.md).
 
@@ -3087,6 +3214,26 @@ See [`docs/plans/pages-that-refuse.md`](plans/pages-that-refuse.md).
 or the map, which whoever wrote a mail cannot read, and asking before each one
 turned a question into a string of yeses. What can carry a stranger's words
 back to them is an address, so that is what is asked about.
+
+### Pages it draws
+
+`draw_infographic` writes a small page of HTML and script, kept in Files beside
+a still picture of it and shown in a frame with the reply. Practice draws its
+diagrams the same way. What holds such a page:
+
+- It is served under a content policy that forbids every fetch, frame, worker
+  and form, in a frame with no origin of its own.
+- When it is made, and each time it is served, it loses `<link>`, `<base>`,
+  `<iframe>`, `<frame>`, `<object>` and `<embed>` (`pages::without_outside`).
+- No policy covers a socket a script opens for itself, so every frame of every
+  window starts without WebRTC and WebTransport
+  (`jatayu-app/src/webview_locks.rs`), and so do the web views a phone reads and
+  draws pages in. On Windows the webview is also told that WebRTC may connect
+  only through a proxy.
+- On Android, where a script added to a webview goes to every frame, the app's
+  own bridge is kept to the main frame (`vendor/wry`).
+- A browser on web access has no shell to do any of this, so it shows the
+  picture and runs the page when **Show the moving version** is pressed.
 
 ### Showing links and videos
 
@@ -3169,6 +3316,24 @@ been turned off. Writes the assistant or an MCP client make to a mailbox are
 also **rate-limited**, per turn and per minute, so nothing — a wedged model in
 a loop, a hostile instruction that half-worked — can flood an account's outbox
 faster than a person could ever click.
+
+**Mail is not hidden on a stranger's say-so.** Once a stranger's words are in
+a turn, moving a conversation to Trash or Spam, snoozing one, and filing or
+screening a sender ask first, unless what you typed or said asks for that kind
+of thing (delete, tidy, move, snooze, block and the like), or you are saying
+yes to what it had just offered. Archiving, marking read and labels do not
+ask. A routine with nobody watching does these only when its own instructions
+ask for it, and one that did any ends its summary with what it moved, snoozed,
+filed or blocked, counted from the calls themselves, and stays unread.
+Filing a sender under a category that moves mail to Trash after some days, or
+keeps it out of the Inbox, is confirmed as a delete is.
+
+**What is agreed to is what is shown.** A question about typing into a web
+page shows the whole text, with characters nobody could see written out, and
+says when Enter follows it. Where a question is too long for the phone's
+notification, the notification says how many characters are not shown and
+offers no Yes. After a link in a reply, a brief or a report whose label does
+not say where it goes, the host is written beside it.
 
 ### Three models, one for each size of work
 
@@ -3758,6 +3923,25 @@ an afterthought: the operating system already vouches for the peer, so there
 is no token and no certificate, and it is how `jatayu` will write through a
 running app instead of coming up read-only beside it.
 
+### Copies of different ages
+
+A phone's app comes from a store and a household's server is updated by
+whoever runs it, so the two ends are rarely the same release. Each says its
+protocol number and the oldest one it still speaks with (`PROTOCOL` and
+`MIN_PROTOCOL` in `jatayu-service`): the server in `hello`, a client in
+`X-Jatayu-Protocol` and `X-Jatayu-Min-Protocol`. They work together when each
+is at least as new as the other's oldest (`wire::speaks`); a copy from before
+the second number speaks only with its own number or newer. Otherwise the app
+says which of the two to update.
+
+The number rises when something is added that a client may rely on; the oldest
+rises only when a command, an argument or a result is removed or changes
+meaning, and a release keeps serving the clients of the last 90 days. So a
+removal ships first with the old way still answered. A command the other copy
+does not have says that the computer with the vault needs updating, and a field
+an older client has never heard of is kept from the stored record where the
+vault protects it (`crates/jatayu-service/tests/older_client.rs` lists them).
+
 ### Lists notice writes they did not make
 
 Every command that changes something says what it touched. A window ignores
@@ -3965,7 +4149,9 @@ Settings → Connections adds one. Slack, Google Drive, Linear, GitHub, Paseo,
 Google Chrome and Datadog are presets that fill in the form, and any other
 server can be added by its address or by the command that runs it. Each
 connection is one account, so a work Slack and a club Slack are two
-connections, each with its own sign-in.
+connections, each with its own sign-in. The Google Chrome preset starts its
+server with usage statistics, Chrome UX Report look-ups and update checks
+switched off; a connection saved earlier keeps the arguments it has.
 
 There is no Slack code and no Linear code. A connection is only three
 things: a URL (Streamable HTTP) or a command (stdio), a way to sign in (none,
@@ -3981,7 +4167,9 @@ Datadog's server alone lists more than a hundred. Instead it gets two tools:
 tool, in the panel:
 
 - **Allow** runs it without asking.
-- **Ask** shows a card with the connection, the tool and the arguments.
+- **Ask** shows a card with the connection, the tool and the arguments. The
+  card begins with your name for the connection, holds the server's names for
+  the tool to one short line, and writes out characters nobody could see.
 - **Off** refuses it, and leaves it out of the search.
 
 A tool that says it only reads starts on Allow, and everything else starts
@@ -4018,6 +4206,17 @@ declined, after being asked once more, and made or replaced in Settings →
 Security, which stops the old one working. A vault from before codes were
 offered to everybody is offered one, once, on Home. Without the password or
 the code the vault stays shut.
+
+**A phone that keeps its own vault** keeps the data key too, in the
+Keychain or under the Android Keystore, so the vault opens by itself and
+background work can run; the app lock guards the screen. The key is named by
+the vault's folder as seen from the app's own, because an iPhone moves that
+with every update, and a Files folder inside it is followed the same way.
+Pressing **Lock** (with App lock off) forgets the key: the app's start, a
+background pass and a button on the lock screen then leave the vault shut
+until the password is typed, which keeps the key again. A lock the app sends
+by itself, having found the vault locked, forgets nothing. Android copies
+none of the app's data, to a cloud backup or to another phone.
 
 ### What is *not* encrypted
 
@@ -4295,6 +4494,32 @@ longer than its own schedule says so in a notification, once. A disk that is
 not plugged in is never mistaken for a new, empty destination: once a folder
 has held backups, finding nothing there is a failure, not a fresh start.
 
+**The copies kept** are the last so many. Once any of them was made with
+**Back up now**, the newest of each of the last seven days stays too, so
+pressing it a few times never leaves only today's. Settings says how far back
+they reach. A chunk the destination lists shorter than its sealed length is
+sent again, and an Android folder whose list has not loaded is a failure
+rather than an empty folder.
+
+**One writer to a place.** The destination's marker names the copy of the
+vault that writes there: an id for the installation and one kept in the
+vault's folder that no backup holds, so a second computer and a restored
+vault are both somebody else. A run that finds another stops with **Another
+computer is backing up to this place**, and **Take over these backups**
+(`jatayu backups run --take-over`) names this one. A server's own runs name
+nobody. A header there that this copy did not write is kept beside it, as
+`vault-header.json.<vault id>`, before ours takes its place.
+
+**A folder apart.** A folder destination may not be inside the Files folder,
+the vault or the settings folder, or hold one of them. It is refused when
+saved and again when a run starts, and the walk of the Files folder passes
+over any directory holding `jatayu-backup.json`.
+
+**On a server** the administrator says where everybody's copies go, on the
+Server page or with `jatayu admin backup set --to …` (`show` reads it back).
+A place inside the server's own folder is refused. A bucket's access key is
+kept in the system vault and used by the server alone.
+
 ```sh
 jatayu backups status                         # where, how often, how it went
 jatayu backups run                            # now, to the destination Settings chose
@@ -4320,12 +4545,33 @@ path read out of the copy, and never over a file that is there. This
 computer's settings are not brought back: phones are connected again. See
 `docs/plans/restore-in-app.md`.
 
+**One file costs one file.** A file in the Files folder or an attachment that
+cannot be written -- a name this computer cannot hold, a piece of it missing
+or damaged -- is left out and named, and the restore goes on; on Windows and
+macOS a name that would land on another is given a number, and the catalogue
+follows it. A full disk, a destination that stops answering, the database and
+the header still stop the restore. After files were left out, no backup is
+made until the person has seen which and pressed **Carry on backing up**:
+later copies would not hold them, and the older ones that do are let go in
+time. A copy made by a newer Jatayu stops the restore and says to update,
+rather than giving way to an older copy.
+
+**What was waiting does not go by itself.** At the first unlock of a restored
+vault, mail that was waiting to be sent is a draft again, and said to be once,
+and deletions that were waiting are dropped; flag changes still reach the
+server.
+
 `jatayu restore` does the same from a terminal, for a server or a script. It
 needs no vault -- it is for the day there is none -- and lays the
 copy down as a vault folder,
 into a folder that must be empty. `--snapshot` picks an older copy; `--config`
 puts this computer's settings back, never over a file already there. A vault
 on Postgres is not backed up from here: its database is the host's to back up.
+On a server, `jatayu admin restore-server` brings back everyone at once,
+invited people who had already set up included, and lists what the
+destination holds that it did not restore. Where the database in use already
+holds somebody's tables, it stops before writing anything unless told to
+`--replace-database` (after keeping a dump of it) or `--keep-database`.
 See `docs/plans/backup.md` for the format.
 
 ## Storage backends
@@ -4442,7 +4688,12 @@ The parts of the design that exist only to keep data:
   which exists nowhere else — lose it and every entry is ciphertext under a
   key nobody can derive. It is written fsync-then-rename-then-fsync-the-
   directory, and the previous one is kept as `vault.json.bak`. A vault whose
-  live header is missing or corrupt opens from the spare and repairs itself.
+  live header is missing, or is not JSON, opens from the spare and repairs
+  itself. A header that is JSON is never written over: one of a newer format,
+  or one saying its key is derived in a way this build does not know, is
+  refused as made by a newer Jatayu, and one that is merely the wrong shape is
+  refused with a sentence that says so. A password slot of a kind this build
+  does not know is kept and passed over.
 
 * **`synchronous = FULL`.** The usual WAL pairing is `NORMAL`, under which a
   power cut can roll back every transaction since the last checkpoint. That
@@ -4470,7 +4721,21 @@ The parts of the design that exist only to keep data:
 
 * **A vault of another format or schema is refused.** A build opens only the
   vault format and database schema it was made for, rather than writing into a shape it does not
-  understand.
+  understand. The schema version stands for the shape of the sealed records
+  too: a new field, enum variant or editor node raises it, with an empty step
+  when no table changes, because an older build saving a record would drop what
+  it does not know. `crates/jatayu-core/schema/shapes.json` holds each version
+  to a shape. A handle without the vault's write lock never steps the schema,
+  since whoever holds the lock may be the older build: it is told to close that
+  one first.
+
+* **One record that cannot be read does not close the vault.** Unlocking, the
+  search index, the lists on screen and an export leave out a row that does not
+  open or decode, log its table and id, and carry on; an export names what it
+  left out. Everything that deletes, rebuilds or writes from a list reads
+  strictly and stops, since a row it did not see looks like one that is not
+  there (`jatayu_core::store::bad_rows`). `jatayu check` names every such row
+  in every table.
 
 * **One writer at a time.** Opening a vault takes an exclusive OS lock on the
   directory (`vault.lock`). Whoever has it may write; anyone else — a second

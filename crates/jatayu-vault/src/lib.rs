@@ -24,6 +24,10 @@ use jatayu_store_sqlite::SqliteFactory;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
+/// The newest store schema this build reads, which a backup records so that an
+/// older build is not handed a copy it cannot open.
+pub use jatayu_store_sql::schema::SCHEMA_VERSION;
+
 /// The backend the UI offers first.
 pub const DEFAULT_BACKEND: &str = jatayu_store_sqlite::BACKEND_ID;
 
@@ -311,8 +315,9 @@ fn resolve_pointer(recorded: &str) -> Option<PathBuf> {
     })
 }
 
-/// `path` as it is recorded.
-fn recorded_as(path: &Path) -> &Path {
+/// `path` as it is recorded: on a phone, from the app's own folder when it is
+/// that or inside it, and so the same after an update; elsewhere, whole.
+pub fn recorded_as(path: &Path) -> &Path {
     match APP_DIRS.get() {
         Some(dirs) => within_the_app(&dirs.data, path),
         None => path,
@@ -344,6 +349,33 @@ fn within_the_app<'a>(data: &Path, path: &'a Path) -> &'a Path {
 /// What [`within_the_app`] recorded, as a path again.
 fn from_the_app(data: &Path, recorded: &Path) -> PathBuf {
     if recorded == Path::new(".") { data.to_path_buf() } else { data.join(recorded) }
+}
+
+/// Where the folder at `stored`, a whole path inside the folder an iPhone had
+/// given this app before an update, is now. `None` when it has not moved, and
+/// anywhere but on a phone.
+pub fn moved_with_the_app(stored: &Path) -> Option<PathBuf> {
+    let now = in_this_container(&APP_DIRS.get()?.data, stored)?;
+    (!stored.is_dir() && now.is_dir()).then_some(now)
+}
+
+/// `stored` in the app container that holds `data`, when it lies among the
+/// documents or the library of another one. An iPhone keeps an app's files
+/// under `Containers/Data/Application/<id>`, and the id changes with updates.
+fn in_this_container(data: &Path, stored: &Path) -> Option<PathBuf> {
+    let (here, _) = app_container(data)?;
+    let (there, inside) = app_container(stored)?;
+    let kept = inside.starts_with("Documents") || inside.starts_with("Library");
+    (kept && here != there).then(|| here.join(inside))
+}
+
+/// `path` as the iPhone app container it is in, and the rest of it.
+fn app_container(path: &Path) -> Option<(PathBuf, PathBuf)> {
+    let parts: Vec<_> = path.components().map(|c| c.as_os_str()).collect();
+    let at = parts.windows(3).position(|w| w == ["Containers", "Data", "Application"])?;
+    // The three names and the container's own id.
+    let end = at + 4;
+    (parts.len() >= end).then(|| (parts[..end].iter().collect(), parts[end..].iter().collect()))
 }
 
 /// Open the vault at `path`, or report that there is nothing there.
@@ -402,9 +434,10 @@ pub fn validate_password(password: &str) -> Result<()> {
 // The rest of this crate's tests moved to `tests/`, split by subject the way
 // `jatayu_assistant::tools` is: they are end-to-end tests of a real vault
 // over the real SQLite backend, and belong beside the other integration
-// tests rather than inside the crate as unit tests. Five stay here because
-// they exercise `read_pointer` and `write_pointer`, which are private and
-// therefore unreachable from a test outside this module.
+// tests rather than inside the crate as unit tests. A few stay here because
+// they exercise `read_pointer`, `write_pointer` and the other path helpers,
+// which are private and therefore unreachable from a test outside this
+// module.
 #[cfg(test)]
 mod tests {
     #[test]
@@ -448,6 +481,20 @@ mod tests {
         assert_eq!(from_the_app(after, within_the_app(before, before)), after);
         // One recorded whole, by an older build or for somewhere else, is as it was.
         assert_eq!(from_the_app(after, before), before);
+    }
+
+    #[test]
+    fn a_folder_left_in_an_earlier_app_container_is_found_in_this_one() {
+        let apps = Path::new("/var/mobile/Containers/Data/Application");
+        let data = apps.join("NEW/Library/Application Support/app.jatayu.Jatayu");
+        let before = apps.join("OLD/Library/Application Support/app.jatayu.Jatayu/Jatayu");
+        assert_eq!(in_this_container(&data, &before), Some(data.join("Jatayu")));
+        let documents = apps.join("OLD/Documents/Files");
+        assert_eq!(in_this_container(&data, &documents), Some(apps.join("NEW/Documents/Files")));
+        // Where it is already, in no app's container, and in one's scratch.
+        assert_eq!(in_this_container(&data, &data.join("Jatayu")), None);
+        assert_eq!(in_this_container(&data, Path::new("/home/somebody/Jatayu")), None);
+        assert_eq!(in_this_container(&data, &apps.join("OLD/tmp/Jatayu")), None);
     }
 
     #[test]

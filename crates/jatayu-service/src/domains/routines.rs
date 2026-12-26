@@ -98,8 +98,8 @@ async fn list_routines(
     let vault = svc.require()?;
     blocking(move || {
         let now = vault.agent_settings().unwrap_or_default().now();
-        Ok(vault
-            .routines()?
+        Ok(jatayu_core::store::bad_rows::skipping(|| vault.routines())
+            .0?
             .into_iter()
             .map(|routine| RoutineInfo {
                 when: routine.trigger.describe(),
@@ -178,7 +178,7 @@ async fn run_routine(svc: Arc<Service>, _ctx: Ctx, args: RoutineRef) -> CommandR
 }
 
 async fn list_runs(svc: Arc<Service>, _ctx: Ctx, args: Runs) -> CommandResult<Vec<RoutineRun>> {
-    svc.on_vault(move |vault| {
+    svc.on_vault_listing(move |vault| {
         let mut runs = vault.runs(&args.query)?;
         if args.slim {
             for run in &mut runs {

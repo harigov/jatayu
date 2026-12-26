@@ -42,6 +42,9 @@ pub struct Manifest {
     pub media: bool,
     #[serde(default)]
     pub parts: Vec<PartEntry>,
+    /// Records the export could not read, as `table id`, and so left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub left_out: Vec<String>,
 }
 
 /// One app's contribution, as the archive found it.
@@ -75,6 +78,7 @@ impl Manifest {
             vault: vault.to_string(),
             media,
             parts: Vec::new(),
+            left_out: Vec::new(),
         }
     }
 
@@ -88,6 +92,7 @@ impl Manifest {
             vault: String::new(),
             media: false,
             parts: Vec::new(),
+            left_out: Vec::new(),
         }
     }
 
@@ -170,6 +175,17 @@ impl Manifest {
                     part.files,
                     plural(part.files)
                 );
+            }
+            out.push('\n');
+        }
+
+        if !self.left_out.is_empty() {
+            out.push_str(
+                "## What is not in here\n\nThese items could not be read, so they were \
+                 left out. They are still in the vault.\n\n",
+            );
+            for row in &self.left_out {
+                let _ = writeln!(out, "- {row}");
             }
             out.push('\n');
         }

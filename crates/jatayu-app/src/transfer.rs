@@ -66,7 +66,7 @@ pub async fn save_export(
     // interrupted halfway -- a full disk, a lid closing -- cannot be mistaken
     // for a whole one by whoever finds it later.
     let temp = path.with_extension("zip.part");
-    let mut file = std::fs::File::create(&temp).map_err(|e| io(&temp, e))?;
+    let (part, mut file) = Part::create(temp.clone()).map_err(|e| io(&temp, e))?;
 
     let mut offset: u64 = 0;
     loop {
@@ -94,8 +94,45 @@ pub async fn save_export(
     }
     file.sync_all().map_err(|e| io(&temp, e))?;
     drop(file);
-    std::fs::rename(&temp, &path).map_err(|e| io(&path, e))?;
+    part.finish(&path).map_err(|e| io(&path, e))?;
     Ok(true)
+}
+
+/// An export while it is being written: its owner's alone, being everything
+/// in the vault in the clear, and removed unless it was finished.
+struct Part {
+    path: PathBuf,
+    finished: bool,
+}
+
+impl Part {
+    fn create(path: PathBuf) -> std::io::Result<(Self, std::fs::File)> {
+        // One a killed run left behind would keep the access it was made with.
+        if let Err(e) = std::fs::remove_file(&path)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(e);
+        }
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        let file = jatayu_os::file::owner_only(&mut options).open(&path)?;
+        Ok((Self { path, finished: false }, file))
+    }
+
+    /// Give it the name that was asked for.
+    fn finish(mut self, to: &std::path::Path) -> std::io::Result<()> {
+        std::fs::rename(&self.path, to)?;
+        self.finished = true;
+        Ok(())
+    }
+}
+
+impl Drop for Part {
+    fn drop(&mut self) {
+        if !self.finished {
+            let _ = std::fs::remove_file(&self.path);
+        }
+    }
 }
 
 /// Save one part of a message where the person says.
@@ -304,6 +341,25 @@ mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), b"saved again");
         assert_eq!(std::fs::read(dir.path().join("report.part")).unwrap(), b"somebody's own");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2, "nothing left behind");
+    }
+
+    #[test]
+    fn an_export_is_its_owners_alone_and_gone_unless_it_was_finished() {
+        let dir = tempfile::tempdir().unwrap();
+        let temp = dir.path().join("journal.zip.part");
+        let (part, file) = Part::create(temp.clone()).unwrap();
+        assert!(!jatayu_os::file::open_to_others(&file.metadata().unwrap()));
+        drop(file);
+        drop(part);
+        assert!(!temp.exists());
+
+        let (part, mut file) = Part::create(temp.clone()).unwrap();
+        file.write_all(b"archive").unwrap();
+        drop(file);
+        let path = dir.path().join("journal.zip");
+        part.finish(&path).unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"archive");
+        assert!(!temp.exists());
     }
 
     #[test]

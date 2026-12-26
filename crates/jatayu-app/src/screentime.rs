@@ -25,8 +25,19 @@
 //!   own `screentime-gnome.json` holding a heartbeats-only token, and
 //!   minting a connection code for a browser extension.
 //!
-//! Tracking is on by default on a machine whose desktop can be watched;
-//! the switch in Settings → Screen time turns it off.
+//! # Only after somebody said so
+//!
+//! A computer records once somebody has said it should: by ticking Screen
+//! time in setup, with the switch in Settings → Screen time or on the app's
+//! own page, or by installing the GNOME extension. The answer is saved. Where
+//! none is saved, the vault is asked once, as soon as it can answer, whether
+//! it already holds this computer's own screen time (see
+//! [`ScreenTime::decide`]): a computer that was recording carries on, and any
+//! other starts off.
+//!
+//! While Screen time is switched off as an app in the vault, nothing is
+//! watched or sent, whatever this computer's switch says: the collector is
+//! told so with the rest of its settings (`screen_time_collector`).
 //!
 //! # Why the machine's settings are not in the vault
 //!
@@ -69,11 +80,11 @@
 //!
 //! Even with this machine's own tracking off, because a browser on this
 //! machine may still be reporting sites, and that is the browser
-//! extension's switch, not this one. Turning tracking off *does* refuse the
-//! GNOME extension's heartbeats here (they are answered as rejected, so it
-//! drops them rather than queueing): on GNOME that extension *is* this
-//! machine's tracking, and the switch should mean the same on every
-//! desktop.
+//! extension's switch, not this one. Tracking being off, or the app switched
+//! off, *does* refuse the GNOME extension's heartbeats here (they are
+//! answered as rejected, so it drops them rather than queueing): on GNOME
+//! that extension *is* this machine's tracking, and the switches should mean
+//! the same on every desktop.
 //!
 //! # Tokens
 //!
@@ -95,7 +106,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use jatayu_core::screentime::{CollectorConfig, Heartbeat, IngestReport, SpanKind};
+use jatayu_core::screentime::{CollectorConfig, Heartbeat, IngestReport, ScreenDevice, SpanKind};
 use jatayu_focus::{Backend, Focused, Watcher};
 use jatayu_server::screentime::{DEFAULT_SCREENTIME_PORT, Forward, HeartbeatBody};
 use jatayu_service::Scope;
@@ -137,7 +148,8 @@ const SAMPLE_EVERY: Duration = Duration::from_secs(5);
 /// How often runs are sent.
 const FLUSH_EVERY: Duration = Duration::from_secs(30);
 
-/// How often the vault's idle setting is asked for again once known.
+/// How often the vault is asked again for the idle setting, and whether Screen
+/// time is switched off, once it has answered.
 const COLLECTOR_EVERY: Duration = Duration::from_secs(10 * 60);
 
 /// Two samples further apart than this are never one run. See the module
@@ -149,6 +161,14 @@ const MAX_PENDING: usize = 2000;
 
 /// The oldest a kept heartbeat may get before it is dropped.
 const MAX_PENDING_AGE_SECS: i64 = 24 * 3600;
+
+/// How often the vault is asked about a computer nobody has said anything
+/// about, until it can answer.
+const SETTLE_EVERY: Duration = Duration::from_secs(5);
+
+/// The collector names this app and its GNOME extension send under: what says
+/// a computer itself was recorded, and not a browser on it.
+const OWN_COLLECTORS: &[&str] = &["windows", "macos", "x11", "wlroots", "kde", "gnome"];
 
 /// Until the vault says otherwise.
 const DEFAULT_IDLE_MINUTES: u32 = 3;
@@ -209,13 +229,17 @@ pub struct BrowserConnection {
 // This machine's config
 // ---------------------------------------------------------------------------
 
-/// `screentime.json`. Every field defaults, so a file from an older build,
-/// or none at all, reads as "tracking on, called by its hostname".
+/// `screentime.json`. Every field defaults, so a file from an older build
+/// reads as it was written, and none at all as "not said yet, called by its
+/// hostname".
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 struct MachineConfig {
-    /// Does this computer record its own screen time?
-    tracking: bool,
+    /// Does this computer record its own screen time? `None` until somebody
+    /// has said, or the vault has answered for a computer nobody was asked
+    /// about: see [`ScreenTime::decide`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tracking: Option<bool>,
     /// What this machine is called in reports. The same name from the
     /// desktop collector and a browser extension is what lets a report tell
     /// they describe the same seconds, so it is handed to both.
@@ -234,7 +258,7 @@ struct MachineConfig {
 impl Default for MachineConfig {
     fn default() -> Self {
         Self {
-            tracking: true,
+            tracking: None,
             device: default_device(),
             port: DEFAULT_SCREENTIME_PORT,
             gnome_token_device: None,
@@ -258,6 +282,11 @@ impl MachineConfig {
         };
         config.normalize();
         config
+    }
+
+    /// Whether this computer records now: only on a saved yes.
+    fn records(&self) -> bool {
+        self.tracking == Some(true)
     }
 
     /// What a hand-edited file can get wrong and still mean something.
@@ -372,6 +401,14 @@ fn display_browser(browser: &str) -> String {
         Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
         None => String::new(),
     }
+}
+
+/// Whether `devices` holds this computer's own screen time under `name`. A
+/// phone's, or a browser's alone, says nothing of this computer.
+fn recorded_before(devices: &[ScreenDevice], name: &str) -> bool {
+    devices.iter().any(|d| {
+        d.device == name && d.collectors.iter().any(|c| OWN_COLLECTORS.contains(&c.as_str()))
+    })
 }
 
 fn endpoint(port: u16) -> String {
@@ -539,6 +576,8 @@ struct Shared {
     /// Whether `idle_minutes` came from the vault (else it is the default,
     /// and is asked for again at the next flush).
     idle_known: AtomicBool,
+    /// Whether the vault last said Screen time is switched off as an app.
+    switched_off: AtomicBool,
     /// What the latest sample saw in use, and when: the app's name, and never
     /// its window's title, which can be a stranger's subject line or a page's
     /// title. `None` when the latest saw nothing in use, and while nothing is
@@ -559,6 +598,13 @@ impl Shared {
 
     fn device(&self) -> String {
         self.config.lock().unwrap().device.clone()
+    }
+
+    /// Keep what the vault said a collector needs to know.
+    fn learn(&self, config: &CollectorConfig) {
+        self.idle_minutes.store(config.idle_minutes.clamp(1, 60), Ordering::Release);
+        self.idle_known.store(true, Ordering::Release);
+        self.switched_off.store(config.off, Ordering::Release);
     }
 
     fn sent(&self, at: Timestamp) {
@@ -627,6 +673,7 @@ impl Default for ScreenTime {
                 heard: Mutex::new(BTreeMap::new()),
                 idle_minutes: AtomicU32::new(DEFAULT_IDLE_MINUTES),
                 idle_known: AtomicBool::new(false),
+                switched_off: AtomicBool::new(false),
                 focus: Mutex::new(None),
                 input: Mutex::new(None),
             }),
@@ -671,6 +718,37 @@ impl ScreenTime {
         next.save(&jatayu_vault::config_dir())?;
         *current = next.clone();
         Ok(next)
+    }
+
+    /// Answer for a computer nobody has said anything about, if the vault can
+    /// now: it records if the vault already holds its own screen time. Saved,
+    /// so it is asked once, and never over an answer somebody gave meanwhile.
+    /// Answers whether the question is settled.
+    async fn decide(&self, app: &AppHandle) -> bool {
+        if self.shared.config().tracking.is_some() {
+            return true;
+        }
+        // Whichever vault the window is looking at, which is the one this
+        // computer's heartbeats go to.
+        let session = app.state::<AppState>().session();
+        let Ok(devices) = screen_devices(&session).await else {
+            return false;
+        };
+        let before = recorded_before(&devices, &self.shared.device());
+        match self.update_config(|c| {
+            c.tracking.get_or_insert(before);
+        }) {
+            Ok(config) => {
+                if config.records() {
+                    self.start_watcher(app);
+                }
+                true
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "screentime: could not save whether to record");
+                false
+            }
+        }
     }
 
     /// Start the watcher thread, unless one is running.
@@ -740,7 +818,7 @@ impl ScreenTime {
             notes.push(info.note.clone());
         }
         let watching = !matches!(info.backend, Backend::Gnome | Backend::Unsupported);
-        if config.tracking
+        if config.records()
             && watching
             && let Some(e) = self.shared.sample_error.lock().unwrap().clone()
         {
@@ -752,7 +830,7 @@ impl ScreenTime {
         }
 
         ScreenTimeStatus {
-            tracking: config.tracking,
+            tracking: config.records(),
             device: config.device,
             backend: info.backend.as_str().to_string(),
             note: notes.join(" "),
@@ -886,8 +964,11 @@ fn watch(app: AppHandle, shared: Arc<Shared>, stop: Arc<AtomicBool>) {
             break;
         }
 
-        let ask_every =
-            if shared.idle_known.load(Ordering::Acquire) { COLLECTOR_EVERY } else { FLUSH_EVERY };
+        // Sooner while nothing is known, and while switched off, so that
+        // switching the app back on is heard of.
+        let settled = shared.idle_known.load(Ordering::Acquire)
+            && !shared.switched_off.load(Ordering::Acquire);
+        let ask_every = if settled { COLLECTOR_EVERY } else { FLUSH_EVERY };
         if last_asked.is_none_or(|at| at.elapsed() >= ask_every) {
             last_asked = Some(Instant::now());
             ask_collector(&app, &shared);
@@ -896,7 +977,12 @@ fn watch(app: AppHandle, shared: Arc<Shared>, stop: Arc<AtomicBool>) {
         let idle_limit =
             Duration::from_secs(u64::from(shared.idle_minutes.load(Ordering::Acquire)) * 60);
         let now = Timestamp::now();
-        let seen = sample(&mut *watcher, idle_limit, &shared);
+        let seen = if shared.switched_off.load(Ordering::Acquire) {
+            *shared.input.lock().unwrap() = None;
+            None
+        } else {
+            sample(&mut *watcher, idle_limit, &shared)
+        };
         shared.note_focus(seen.as_ref());
         runs.observe(now, seen.as_ref());
         // The assistant sees the desk at once, before the span flushes. Only
@@ -1012,14 +1098,21 @@ fn send(
     let device = shared.device();
     let shared = shared.clone();
     tauri::async_runtime::spawn(async move {
-        let args = json!({ "device": device, "collector": collector, "beats": &beats });
-        match session.as_session().call(Ctx::local(), "record_screen_time", args).await {
-            Ok(_) => shared.sent(Timestamp::now()),
-            Err(e) => {
-                tracing::debug!(error = %e, beats = beats.len(), "screentime: could not send; keeping them");
-                shared.failed(e.message.clone());
-                if let Some((tx, _)) = &back {
-                    let _ = tx.send(beats);
+        // Asked at each send: beats seen before the vault could say the app
+        // is switched off are dropped, not sent.
+        if let Ok(config) = collector_config(&session).await {
+            shared.learn(&config);
+        }
+        if !shared.switched_off.load(Ordering::Acquire) {
+            let args = json!({ "device": device, "collector": collector, "beats": &beats });
+            match session.as_session().call(Ctx::local(), "record_screen_time", args).await {
+                Ok(_) => shared.sent(Timestamp::now()),
+                Err(e) => {
+                    tracing::debug!(error = %e, beats = beats.len(), "screentime: could not send; keeping them");
+                    shared.failed(e.message.clone());
+                    if let Some((tx, _)) = &back {
+                        let _ = tx.send(beats);
+                    }
                 }
             }
         }
@@ -1029,17 +1122,15 @@ fn send(
     });
 }
 
-/// Ask the vault how long without input counts as idle. In the background;
-/// the answer lands in `shared` for the next sample.
+/// Ask the vault how long without input counts as idle, and whether Screen
+/// time is switched off. In the background; the answer lands in `shared` for
+/// the next sample.
 fn ask_collector(app: &AppHandle, shared: &Arc<Shared>) {
     let session = app.state::<AppState>().session();
     let shared = shared.clone();
     tauri::async_runtime::spawn(async move {
         match collector_config(&session).await {
-            Ok(config) => {
-                shared.idle_minutes.store(config.idle_minutes.clamp(1, 60), Ordering::Release);
-                shared.idle_known.store(true, Ordering::Release);
-            }
+            Ok(config) => shared.learn(&config),
             // Locked, or nothing open: keep what was known, ask again soon.
             Err(_) => shared.idle_known.store(false, Ordering::Release),
         }
@@ -1050,6 +1141,14 @@ async fn collector_config(session: &crate::state::SessionHandle) -> CommandResul
     let value = session.as_session().call(Ctx::local(), "screen_time_collector", json!({})).await?;
     serde_json::from_value(value).map_err(|e| {
         CommandError::new("internal", format!("screen_time_collector answered oddly: {e}"))
+    })
+}
+
+/// The machines the vault holds screen time from.
+async fn screen_devices(session: &crate::state::SessionHandle) -> CommandResult<Vec<ScreenDevice>> {
+    let value = session.as_session().call(Ctx::local(), "list_screen_devices", json!({})).await?;
+    serde_json::from_value(value).map_err(|e| {
+        CommandError::new("internal", format!("list_screen_devices answered oddly: {e}"))
     })
 }
 
@@ -1075,14 +1174,19 @@ impl Forward for ShellForward {
     fn record(&self, body: HeartbeatBody) -> Boxed<IngestReport> {
         let HeartbeatBody { device, collector, beats } = body;
         // See the module doc's "The listener is always on".
-        if collector == "gnome" && !self.shared.config.lock().unwrap().tracking {
-            let rejected = u32::try_from(beats.len()).unwrap_or(u32::MAX);
-            return Box::pin(async move { Ok(IngestReport { accepted: 0, rejected, spans: 0 }) });
+        let gnome = collector == "gnome";
+        let rejected = u32::try_from(beats.len()).unwrap_or(u32::MAX);
+        let refused = IngestReport { accepted: 0, rejected, spans: 0 };
+        if gnome && !self.shared.config.lock().unwrap().records() {
+            return Box::pin(async move { Ok(refused) });
         }
         let device =
             device.filter(|d| !d.trim().is_empty()).unwrap_or_else(|| self.shared.device());
         let session = self.app.state::<AppState>().session();
         Box::pin(async move {
+            if gnome && collector_config(&session).await.is_ok_and(|c| c.off) {
+                return Ok(refused);
+            }
             let args = json!({ "device": device, "collector": collector, "beats": beats });
             let value = session.as_session().call(Ctx::local(), "record_screen_time", args).await?;
             serde_json::from_value(value).map_err(|e| {
@@ -1098,6 +1202,11 @@ impl Forward for ShellForward {
 
     fn heard(&self, collector: &str) {
         self.shared.heard(collector);
+    }
+
+    fn remote_vault(&self) -> bool {
+        let session = self.app.state::<AppState>().session();
+        matches!(session, crate::state::SessionHandle::Remote(_))
     }
 
     // The extension's own routes: under the token's `ctx`, through the
@@ -1174,25 +1283,49 @@ async fn start_listener(app: AppHandle) {
 // ---------------------------------------------------------------------------
 
 /// Start the watcher thread and the loopback listener, as the saved config
-/// says. Returns at once.
+/// says; with nothing saved yet, ask the vault until it can answer (see
+/// [`ScreenTime::decide`]). Returns at once.
 ///
 /// `JATAYU_NO_SCREENTIME` set skips both, for a test harness or a
 /// screenshot run that should neither record nor hold the port.
 pub fn spawn(app: &AppHandle) {
-    if std::env::var_os("JATAYU_NO_SCREENTIME").is_some() {
+    if kept_off_this_run() {
         tracing::debug!("screentime: switched off by JATAYU_NO_SCREENTIME");
         return;
     }
     tauri::async_runtime::spawn_blocking(platform::update_extension);
     let state = app.state::<ScreenTime>();
-    if state.shared.config().tracking {
-        state.start_watcher(app);
+    match state.shared.config().tracking {
+        Some(true) => state.start_watcher(app),
+        Some(false) => {}
+        None => {
+            tauri::async_runtime::spawn(settle(app.clone()));
+        }
     }
     tauri::async_runtime::spawn(start_listener(app.clone()));
 }
 
+/// `JATAYU_NO_SCREENTIME`: see [`spawn`].
+fn kept_off_this_run() -> bool {
+    std::env::var_os("JATAYU_NO_SCREENTIME").is_some()
+}
+
+/// Ask until the question of whether this computer records is settled.
+async fn settle(app: AppHandle) {
+    while !app.state::<ScreenTime>().decide(&app).await {
+        tokio::time::sleep(SETTLE_EVERY).await;
+    }
+}
+
 #[tauri::command]
-pub async fn screentime_status(state: State<'_, ScreenTime>) -> CommandResult<ScreenTimeStatus> {
+pub async fn screentime_status(
+    app: AppHandle,
+    state: State<'_, ScreenTime>,
+) -> CommandResult<ScreenTimeStatus> {
+    // The page is not to call this computer off for want of having asked.
+    if !kept_off_this_run() {
+        state.decide(&app).await;
+    }
     Ok(state.status().await)
 }
 
@@ -1202,7 +1335,7 @@ pub async fn screentime_set_tracking(
     state: State<'_, ScreenTime>,
     on: bool,
 ) -> CommandResult<ScreenTimeStatus> {
-    state.update_config(|c| c.tracking = on)?;
+    state.update_config(|c| c.tracking = Some(on))?;
     if on {
         state.start_watcher(&app);
     } else {
@@ -1226,6 +1359,9 @@ pub async fn screentime_install_gnome_extension(
     state: State<'_, ScreenTime>,
 ) -> CommandResult<ScreenTimeStatus> {
     state.install_gnome(&app).await?;
+    // Installing it is asking for this computer to be recorded.
+    state.update_config(|c| c.tracking = Some(true))?;
+    state.start_watcher(&app);
     Ok(state.status().await)
 }
 
@@ -1383,9 +1519,10 @@ mod tests {
     }
 
     #[test]
-    fn the_config_defaults_to_tracking_on_the_standard_port() {
+    fn a_new_config_records_nothing_until_somebody_says_so() {
         let config = MachineConfig::default();
-        assert!(config.tracking);
+        assert_eq!(config.tracking, None);
+        assert!(!config.records());
         assert_eq!(config.port, 7399);
         assert!(!config.device.is_empty());
         assert!(config.gnome_token_device.is_none());
@@ -1394,9 +1531,35 @@ mod tests {
         let mut partial: MachineConfig =
             serde_json::from_str(r#"{"tracking": false, "device": "  "}"#).unwrap();
         partial.normalize();
-        assert!(!partial.tracking);
+        assert_eq!(partial.tracking, Some(false));
         assert_eq!(partial.port, 7399);
         assert_eq!(partial.device, default_device());
+    }
+
+    #[test]
+    fn a_saved_answer_is_obeyed_and_an_unsaved_one_stays_unsaved() {
+        let dir = tempfile::tempdir().unwrap();
+        for tracking in [Some(true), Some(false), None] {
+            let config = MachineConfig { tracking, ..MachineConfig::default() };
+            config.save(dir.path()).unwrap();
+            assert_eq!(MachineConfig::load(dir.path()).tracking, tracking);
+        }
+        let text = std::fs::read_to_string(dir.path().join(CONFIG_FILE)).unwrap();
+        assert!(!text.contains("tracking"), "{text}");
+    }
+
+    #[test]
+    fn only_this_computers_own_screen_time_says_it_was_recording() {
+        let device = |name: &str, collectors: &[&str]| ScreenDevice {
+            device: name.into(),
+            collectors: collectors.iter().map(|c| c.to_string()).collect(),
+            last_seen: at(0),
+        };
+        assert!(recorded_before(&[device("desk", &["firefox", "x11"])], "desk"));
+        assert!(recorded_before(&[device("desk", &["gnome"])], "desk"));
+        assert!(!recorded_before(&[device("desk", &["firefox"])], "desk"), "a browser alone");
+        assert!(!recorded_before(&[device("laptop", &["x11"])], "desk"), "another computer");
+        assert!(!recorded_before(&[], "desk"));
     }
 
     #[test]

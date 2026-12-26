@@ -400,8 +400,10 @@
       {:else}
         <SwitchRow
           label="Record this computer’s screen time"
-          hint="Records the app or website you’re using."
-          info="Background windows, a locked screen and time away aren’t counted. Nothing is blocked unless you set a limit."
+          hint={settings?.keepTitles === false
+            ? 'Keeps the apps you use and for how long, in your vault.'
+            : 'Keeps the apps you use, their window titles and for how long, in your vault.'}
+          info="Background windows, a locked screen and time away aren’t counted. Nothing is recorded while Screen time is switched off in Settings → General. Nothing is blocked unless you set a limit."
           checked={status.tracking}
           onchange={(on: boolean) => screentime.setTracking(on)}
         />

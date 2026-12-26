@@ -27,6 +27,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, OnceLock};
 
+use jatayu_core::xml::fit_to_parse;
 use resvg::tiny_skia;
 use resvg::usvg::{self, fontdb};
 
@@ -94,6 +95,11 @@ fn invalid(why: impl std::fmt::Display) -> CommandError {
 /// Refuse what would cost far more to draw than its size suggests. See the
 /// module doc.
 fn preflight(source: &str) -> CommandResult<()> {
+    // Before `roxmltree`, and `usvg` after it, which take a stack frame for
+    // each element inside another.
+    if !fit_to_parse(source, MAX_DEPTH) {
+        return Err(invalid(format!("it declares a DTD, or it nests more than {MAX_DEPTH} deep")));
+    }
     let options = roxmltree::ParsingOptions {
         allow_dtd: false,
         nodes_limit: 200_000,
@@ -361,6 +367,23 @@ mod tests {
         let entities = r#"<!DOCTYPE svg [<!ENTITY a "aaaaaaaaaa">]>
             <svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><text>&a;</text></svg>"#;
         assert_eq!(render(entities, None).unwrap_err().code, codes::INVALID);
+    }
+
+    #[test]
+    fn an_svg_nested_without_end_is_refused_without_running_out_of_stack() {
+        let svg = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10">{}{}</svg>"#,
+            "<g>".repeat(100_000),
+            "</g>".repeat(100_000)
+        );
+        // The stack a blocking-pool thread has, whatever this test runs on.
+        let err = std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || render(&svg, None).unwrap_err())
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!(err.code, codes::INVALID);
     }
 
     #[test]

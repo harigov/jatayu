@@ -10,6 +10,12 @@
 //! is the side that can see the page at the moment of acting, it is where the
 //! person is looking, and a page cannot reach into it.
 //!
+//! One thing only this side knows: whether something of the person's has been
+//! read in the conversation. Once it has, every tool but `tab_look` goes to
+//! the panel marked `private`, and the panel asks them, once for a site,
+//! before it does it. A panel that does not say it can ask (`asksPrivate` on
+//! the request that lends the tab) is refused the call instead ([`guarded`]).
+//!
 //! What this side holds to:
 //!
 //! - A turn with a tab is still a turn that only reads as far as the vault is
@@ -24,6 +30,7 @@
 use crate::agent::service_tools::{Gate, ServiceTool};
 use jatayu_assistant::tools::Effect;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use futures::future::BoxFuture;
 use jatayu_core::prompt::{defang, fence};
@@ -95,6 +102,9 @@ pub struct TabCall {
     pub tool: &'static str,
     /// As the model wrote them, an object.
     pub arguments: Value,
+    /// Something of the person's has been read in the conversation, so the
+    /// panel asks them before it does this.
+    pub private: bool,
 }
 
 /// A tab somebody lent to a turn, for as long as that turn lasts.
@@ -111,6 +121,51 @@ pub trait Tab: Send + Sync + 'static {
     /// Resolves when whoever lent the tab has gone: the panel was closed, or
     /// Stop was pressed.
     fn gone(&self) -> BoxFuture<'static, ()>;
+
+    /// Whether whoever lent it asks the person before a call marked
+    /// [`TabCall::private`]. A panel that does not say so cannot.
+    fn asks_private(&self) -> bool {
+        false
+    }
+}
+
+/// What the model is told of a call that needed the person's yes from a panel
+/// that cannot ask for it.
+const TOO_OLD_TO_ASK: &str = "You have read things of theirs for this question, and this browser \
+     extension is too old to ask them first. Say what you would do, and that updating the \
+     extension in Jatayu\u{2019}s settings lets you do it.";
+
+/// `tab`, held to what has been read: once something of the person's has been
+/// (`private_read`, which a turn's other tools go on setting while it runs),
+/// every call but [`LOOK`] is marked for the panel to ask them first, and is
+/// refused where the panel cannot ask.
+pub(crate) fn guarded(tab: Arc<dyn Tab>, private_read: Arc<AtomicBool>) -> Arc<dyn Tab> {
+    Arc::new(Guarded { tab, private_read })
+}
+
+struct Guarded {
+    tab: Arc<dyn Tab>,
+    private_read: Arc<AtomicBool>,
+}
+
+impl Tab for Guarded {
+    fn run(&self, mut call: TabCall) -> BoxFuture<'static, Result<Value, String>> {
+        if call.tool != LOOK && self.private_read.load(Ordering::Acquire) {
+            if !self.tab.asks_private() {
+                return Box::pin(std::future::ready(Err(TOO_OLD_TO_ASK.to_string())));
+            }
+            call.private = true;
+        }
+        self.tab.run(call)
+    }
+
+    fn gone(&self) -> BoxFuture<'static, ()> {
+        self.tab.gone()
+    }
+
+    fn asks_private(&self) -> bool {
+        self.tab.asks_private()
+    }
 }
 
 /// The tab's tools, over `tab`. One call at a time, whatever the model asks
@@ -266,7 +321,7 @@ fn tool(
         Box::pin(async move {
             let arguments = checked(name, arguments).map_err(ToolExecutionError::invalid_args)?;
             let _one_at_a_time = turn.lock().await;
-            match tab.run(TabCall { tool: name, arguments }).await {
+            match tab.run(TabCall { tool: name, arguments, private: false }).await {
                 Ok(result) => Ok(ToolOutput::json(shown(&result))),
                 Err(e) => Err(ToolExecutionError::other(refused(&e))),
             }
@@ -559,6 +614,45 @@ pub fn summarise(result: &Value) -> String {
 mod tests {
     use super::*;
     use jatayu_core::prompt::{UNTRUSTED_CLOSE, UNTRUSTED_OPEN};
+
+    /// A tab that answers with what it was asked, so a test can read it.
+    struct Echo {
+        asks: bool,
+    }
+
+    impl Tab for Echo {
+        fn run(&self, call: TabCall) -> BoxFuture<'static, Result<Value, String>> {
+            let said = json!({ "tool": call.tool, "private": call.private });
+            Box::pin(std::future::ready(Ok(said)))
+        }
+
+        fn gone(&self) -> BoxFuture<'static, ()> {
+            Box::pin(std::future::ready(()))
+        }
+
+        fn asks_private(&self) -> bool {
+            self.asks
+        }
+    }
+
+    #[tokio::test]
+    async fn once_something_of_theirs_is_read_the_panel_is_to_ask_first() {
+        for asks in [true, false] {
+            let read = Arc::new(AtomicBool::new(false));
+            let tab = guarded(Arc::new(Echo { asks }), read.clone());
+            let call = |tool| tab.run(TabCall { tool, arguments: json!({}), private: false });
+            assert_eq!(call(CLICK).await.unwrap()["private"], false, "nothing read yet");
+
+            read.store(true, Ordering::Release);
+            assert_eq!(call(LOOK).await.unwrap()["private"], false, "looking never asks");
+            for tool in [OPEN, CLICK, FILL, SCROLL, BACK, PAGE_TOOL] {
+                match call(tool).await {
+                    Ok(said) => assert!(asks && said["private"] == true, "{tool}"),
+                    Err(why) => assert!(!asks && why == TOO_OLD_TO_ASK, "{tool}"),
+                }
+            }
+        }
+    }
 
     #[test]
     fn an_element_is_spelled_one_way() {

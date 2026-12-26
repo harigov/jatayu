@@ -980,6 +980,13 @@ function setup(): PlaidSetup {
     : { configured: false, environment: null, clientIdHint: '' }
 }
 
+/** The main currency somebody chose; `null` while the accounts decide it. */
+let keptCurrency: string | null = null
+
+function counted(): string {
+  return keptCurrency ?? mainCurrencyOf(accounts)
+}
+
 function linkSummaries(): LinkSummary[] {
   return [...links]
     .sort((a, b) => a.link.sortOrder - b.link.sortOrder || a.link.name.localeCompare(b.link.name))
@@ -1654,7 +1661,7 @@ function preview(args: Record<string, unknown>): ImportPreview {
   checkSize(content)
   const format: ImportFormat =
     args.format === 'ofx' || args.format === 'csv' ? args.format : detectFormat(content)
-  const currency = str(args.currency) || mainCurrencyOf(accounts)
+  const currency = str(args.currency) || counted()
   if (format === 'ofx') {
     const read = readOfx(content, currency)
     return {
@@ -1853,7 +1860,7 @@ function runRules(only: MoneyRuleId | null): number {
 
 /** One month's numbers, by the core's rules -- see `money::report`. */
 function summarise(month: string): MonthSummary {
-  const currency = mainCurrencyOf(accounts)
+  const currency = counted()
   const { from, to } = monthRange(month)
   const visible = new Set(accounts.filter((a) => !a.hidden).map((a) => a.id))
   const kinds = new Map(categories.map((c) => [c.id, c]))
@@ -1941,7 +1948,7 @@ function cashFlow(end: string, months: number): CashFlowMonth[] {
 }
 
 function netWorth(from: string, to: string): NetWorthPoint[] {
-  const currency = mainCurrencyOf(accounts)
+  const currency = counted()
   const counted = accounts.filter((a) => !a.hidden && a.currency === currency)
   const ids = new Set(counted.map((a) => a.id))
   const snaps = snapshots
@@ -2034,7 +2041,7 @@ function recurring(): Recurring[] {
 type Counted = { income: number } | { spending: number; category: MoneyCategoryId | null } | null
 
 function counter(): (t: Txn) => Counted {
-  const currency = mainCurrencyOf(accounts)
+  const currency = counted()
   const visible = new Set(accounts.filter((a) => !a.hidden).map((a) => a.id))
   const kinds = new Map(categories.map((c) => [c.id, c]))
   return (t) => {
@@ -2142,7 +2149,7 @@ const PER_YEAR: Record<Cadence, number> = {
 }
 
 function subscriptionReport(): SubscriptionReport {
-  const currency = mainCurrencyOf(accounts)
+  const currency = counted()
   const count = counter()
   const visible = new Set(accounts.filter((a) => !a.hidden).map((a) => a.id))
   const kinds = new Map(categories.map((c) => [c.id, c]))
@@ -2268,6 +2275,8 @@ export const MOCK_MONEY_COMMANDS: ReadonlySet<string> = new Set([
   'save_money_rule',
   'delete_money_rule',
   'apply_money_rules',
+  'money_currency',
+  'set_money_currency',
   'money_month',
   'money_cash_flow',
   'money_net_worth',
@@ -2375,6 +2384,12 @@ export function mockMoney(cmd: string, args: Record<string, unknown>): unknown {
       return undefined
     case 'apply_money_rules':
       return runRules(typeof args.ruleId === 'string' ? args.ruleId : null)
+
+    case 'money_currency':
+      return keptCurrency
+    case 'set_money_currency':
+      keptCurrency = str(args.currency).trim().toUpperCase()
+      return undefined
 
     case 'money_month': {
       const month = str(args.month)

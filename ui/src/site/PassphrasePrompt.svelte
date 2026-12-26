@@ -24,6 +24,7 @@
     clearModelKey: 'remove an API key',
     saveServerSettings: 'change the server’s settings',
     setBackupKey: 'save the backup key',
+    saveBackups: 'change where backups go',
     setRegistration: 'save a sign-in registration',
     clearRegistration: 'remove a sign-in registration',
   }

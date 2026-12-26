@@ -26,6 +26,7 @@ import type {
   AdminToken,
   AdminUser,
   AdminWhoami,
+  BackupChoice,
   BackupKeyInfo,
   BackupOverview,
   Invited,
@@ -276,9 +277,9 @@ function backups(): BackupOverview {
   return {
     configured: true,
     enabled: true,
-    destination: 'Folder /mnt/backups/jatayu',
-    everyHours: 24,
-    keep: 7,
+    destination: extras.backupChoice?.to ?? '/mnt/backups/jatayu',
+    everyHours: extras.backupChoice?.everyHours ?? 24,
+    keep: extras.backupChoice?.keep ?? 7,
     people: s.users
       .filter((u) => u.state === 'active')
       .map((u) =>
@@ -475,6 +476,11 @@ function call(op: AdminOp): unknown {
       }
       extras.backupKeySet = true
       return { set: true } satisfies BackupKeyInfo
+    case 'saveBackups':
+      requireSystemVault()
+      if (!op.choice.to.trim()) throw new VaultError('invalid', 'Say where backups go.')
+      extras.backupChoice = structuredClone(op.choice)
+      return backups()
     case 'runBackups':
       return { ok: true }
     case 'registrations':
@@ -500,6 +506,8 @@ const extras: {
   settings: ServerSettings
   backupKeySet: boolean
   registrations: RegistrationsInfo
+  /** Where the administrator said backups go; `null` until they say. */
+  backupChoice: BackupChoice | null
 } = {
   settings: {
     publicAddress: 'server.example:7397',
@@ -508,6 +516,7 @@ const extras: {
   },
   backupKeySet: false,
   registrations: { google: null, microsoft: null },
+  backupChoice: null,
 }
 
 function settingsView(): ServerSettingsView {

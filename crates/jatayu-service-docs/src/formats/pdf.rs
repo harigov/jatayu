@@ -12,14 +12,20 @@
 //! The outline is walked here rather than through `lopdf`'s `get_toc`, which
 //! keys its entries by title: a book with a "Summary" at the end of every
 //! chapter would be left with one.
+//!
+//! `pdf-extract` follows one form into the forms it draws on the stack, with
+//! no limit of its own, so a page is looked over before it is handed over: see
+//! [`page_text`].
 
 pub mod make;
 
 use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::rc::Rc;
 
 use jatayu_core::documents::{DocBlock, DocBlockKind, DocFormat, DocMeta, DocSection, DocText};
-use lopdf::{Dictionary, Document, Object, ObjectId};
+use lopdf::content::Content;
+use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use pdf_extract::PlainTextOutput;
 
 use super::{ParseError, collapse, split_keywords, split_names};
@@ -32,13 +38,24 @@ const NO_PAGES: &str = "This PDF has no pages in it.";
 /// with more is a file built to be slow to read.
 const MAX_OUTLINE: usize = 20_000;
 
+/// How deep a page's forms may draw one another. Real files stay in single
+/// figures.
+const MAX_FORM_DEPTH: usize = 32;
+
+/// The most times one page may draw a form or a picture, what its forms draw
+/// counted each time they are drawn.
+const MAX_FORM_DRAWS: usize = 20_000;
+
+/// The most nodes of the page tree above a page that are looked through.
+const MAX_PAGE_ANCESTORS: usize = 64;
+
 /// Read a PDF: one paragraph block per paragraph on each page, the outline as
 /// sections, and what the information dictionary and the first pages say of
 /// the document.
 pub fn parse(bytes: &[u8]) -> Result<DocText, ParseError> {
     let pdf = load(bytes)?;
-    let numbers: Vec<u32> = pdf.get_pages().keys().copied().collect();
-    if numbers.is_empty() {
+    let pages = pdf.get_pages();
+    if pages.is_empty() {
         return Err(ParseError(NO_PAGES.into()));
     }
 
@@ -47,8 +64,9 @@ pub fn parse(bytes: &[u8]) -> Result<DocText, ParseError> {
     let mut failed = Vec::new();
     // What the first two pages say, for a DOI.
     let mut opening = String::new();
-    for &page in &numbers {
-        let Some(raw) = page_text(&pdf, page) else {
+    let mut without = None;
+    for (&page, &id) in &pages {
+        let Some(raw) = page_text(&pdf, page, id, &mut without) else {
             failed.push(page);
             continue;
         };
@@ -70,7 +88,7 @@ pub fn parse(bytes: &[u8]) -> Result<DocText, ParseError> {
             blank.push(page);
         }
     }
-    doc.pages = numbers.len() as u32;
+    doc.pages = pages.len() as u32;
 
     if !blank.is_empty() {
         doc.warnings.push(match blank.as_slice() {
@@ -119,17 +137,152 @@ fn load(bytes: &[u8]) -> Result<Document, ParseError> {
     Ok(doc)
 }
 
-/// What `pdf-extract` makes of page `page`: `None` if it could not, whether
-/// by an error or by a panic. Pages go one at a time for that reason.
-fn page_text(doc: &Document, page: u32) -> Option<String> {
+/// What `pdf-extract` makes of page `page`, the object `id`: `None` if it
+/// could not, whether by an error or by a panic. Pages go one at a time for
+/// that reason.
+///
+/// A page whose forms draw past [`MAX_FORM_DEPTH`] or [`MAX_FORM_DRAWS`] is
+/// read without them, from `without`: a copy of the file, made for the first
+/// such page. A page under a tree that does not end is not read, since
+/// `pdf-extract` would look up it without end.
+fn page_text(
+    doc: &Document,
+    page: u32,
+    id: ObjectId,
+    without: &mut Option<Document>,
+) -> Option<String> {
     guarded(|| {
-        let mut text = String::new();
-        {
-            let mut output = PlainTextOutput::new(&mut text);
-            pdf_extract::output_doc_page(doc, &mut output, page).ok()?;
+        let resources = inherited(doc, id, b"Resources", |found| found.as_dict().is_ok())?;
+        inherited(doc, id, b"MediaBox", |found| found.as_array().is_ok())?;
+        let resources = resources.and_then(|found| found.as_dict().ok());
+        if draws_within_limits(doc, id, resources) {
+            return extract(doc, page);
         }
-        Some(text)
+        let without = without.get_or_insert_with(|| doc.clone());
+        drop_draws(without, id)?;
+        extract(without, page)
     })?
+}
+
+fn extract(doc: &Document, page: u32) -> Option<String> {
+    let mut text = String::new();
+    {
+        let mut output = PlainTextOutput::new(&mut text);
+        pdf_extract::output_doc_page(doc, &mut output, page).ok()?;
+    }
+    Some(text)
+}
+
+// ---- what a page draws --------------------------------------------------------
+
+/// What `dict` says under `key`, a reference followed.
+fn resolved<'a>(doc: &'a Document, dict: &'a Dictionary, key: &[u8]) -> Option<&'a Object> {
+    Some(doc.dereference(dict.get(key).ok()?).ok()?.1)
+}
+
+/// What `key` is for the page `id`, looked for as `pdf-extract` looks: on the
+/// page, then on each node above it, until one has a value that `fits`.
+/// `None` when the nodes above do not end.
+fn inherited<'a>(
+    doc: &'a Document,
+    id: ObjectId,
+    key: &[u8],
+    fits: fn(&Object) -> bool,
+) -> Option<Option<&'a Object>> {
+    let Ok(mut node) = doc.get_dictionary(id) else { return Some(None) };
+    for _ in 0..MAX_PAGE_ANCESTORS {
+        if let Some(found) = resolved(doc, node, key).filter(|found| fits(found)) {
+            return Some(Some(found));
+        }
+        let above = node
+            .get(b"Parent")
+            .and_then(Object::as_reference)
+            .and_then(|parent| doc.get_dictionary(parent));
+        let Ok(above) = above else { return Some(None) };
+        node = above;
+    }
+    None
+}
+
+/// The names `content` draws, one for each `Do`, in order.
+fn drawn_by(content: &[u8]) -> Rc<[Vec<u8>]> {
+    // Most streams draw nothing, and need no reading to say so.
+    if !content.windows(2).any(|pair| pair == b"Do") {
+        return Vec::new().into();
+    }
+    let Ok(content) = Content::decode(content) else { return Vec::new().into() };
+    content
+        .operations
+        .iter()
+        .filter(|operation| operation.operator == "Do")
+        .filter_map(|operation| operation.operands.first()?.as_name().ok().map(<[u8]>::to_vec))
+        .collect()
+}
+
+/// The page's drawing, followed as `pdf-extract` follows it: whatever a `Do`
+/// names is read as content in its turn, with its own resources or else those
+/// of what drew it.
+struct Draws<'a> {
+    doc: &'a Document,
+    so_far: usize,
+    /// What each stream draws, so that it is read once however often it is
+    /// drawn.
+    read: HashMap<*const Stream, Rc<[Vec<u8>]>>,
+}
+
+impl<'a> Draws<'a> {
+    /// Whether drawing `names`, from content `depth` forms down, stays within
+    /// the limits. Stops at the first that does not.
+    fn within(&mut self, names: &[Vec<u8>], resources: &'a Dictionary, depth: usize) -> bool {
+        let doc = self.doc;
+        let Some(objects) = resolved(doc, resources, b"XObject").and_then(|o| o.as_dict().ok())
+        else {
+            return true;
+        };
+        for name in names {
+            let Some(form) = resolved(doc, objects, name).and_then(|o| o.as_stream().ok()) else {
+                continue;
+            };
+            self.so_far += 1;
+            if depth >= MAX_FORM_DEPTH || self.so_far > MAX_FORM_DRAWS {
+                return false;
+            }
+            let inner = self
+                .read
+                .entry(std::ptr::from_ref(form))
+                .or_insert_with(|| {
+                    let content = match form.filters() {
+                        Ok(_) => form.decompressed_content().ok(),
+                        Err(_) => None,
+                    };
+                    drawn_by(content.as_deref().unwrap_or(&form.content))
+                })
+                .clone();
+            let own = resolved(doc, &form.dict, b"Resources").and_then(|o| o.as_dict().ok());
+            if !self.within(&inner, own.unwrap_or(resources), depth + 1) {
+                return false;
+            }
+        }
+        true
+    }
+}
+
+/// Whether what the page `id` draws stays within [`MAX_FORM_DEPTH`] and
+/// [`MAX_FORM_DRAWS`].
+fn draws_within_limits(doc: &Document, id: ObjectId, resources: Option<&Dictionary>) -> bool {
+    let (Some(resources), Ok(content)) = (resources, doc.get_page_content(id)) else {
+        return true;
+    };
+    Draws { doc, so_far: 0, read: HashMap::new() }.within(&drawn_by(&content), resources, 0)
+}
+
+/// Give the page `id` its own content with nothing drawn into it.
+fn drop_draws(doc: &mut Document, id: ObjectId) -> Option<()> {
+    let mut content = Content::decode(&doc.get_page_content(id).ok()?).ok()?;
+    content.operations.retain(|operation| operation.operator != "Do");
+    let stream = doc.add_object(Stream::new(Dictionary::new(), content.encode().ok()?));
+    doc.get_object_mut(id).ok()?.as_dict_mut().ok()?.set("Contents", stream);
+    Some(())
 }
 
 // ---- words ------------------------------------------------------------------
@@ -892,6 +1045,120 @@ mod tests {
         assert!(doc.blocks.is_empty());
         assert!(doc.sections.is_empty());
         assert_eq!(doc.warnings, ["Page 1 has no text in it; it may be a scanned picture."]);
+    }
+
+    /// A one-page PDF. The page writes a line of its own and draws the first
+    /// form; form `n` draws the forms `forms[n]` names, and one that names none
+    /// writes a line.
+    fn with_forms(forms: &[Vec<usize>]) -> Vec<u8> {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let page = page_of_lines(&mut doc, pages_id, &[(700, "Words on the page itself.")]);
+        let ids: Vec<ObjectId> = forms.iter().map(|_| doc.new_object_id()).collect();
+
+        let resources = doc.get_dictionary(page).unwrap().get(b"Resources").unwrap().clone();
+        let fonts = resources.as_dict().unwrap().get(b"Font").unwrap().clone();
+        let naming = |which: &[usize]| {
+            let mut objects = Dictionary::new();
+            for &n in which {
+                objects.set(format!("X{n}"), ids[n]);
+            }
+            let mut resources = Dictionary::new();
+            resources.set("Font", fonts.clone());
+            resources.set("XObject", objects);
+            resources
+        };
+        let draw =
+            |n: usize| Operation::new("Do", vec![Object::Name(format!("X{n}").into_bytes())]);
+
+        for (n, inner) in forms.iter().enumerate() {
+            let operations = if inner.is_empty() {
+                vec![
+                    Operation::new("BT", vec![]),
+                    Operation::new("Tf", vec!["F1".into(), 12.into()]),
+                    Operation::new("Td", vec![72.into(), 600.into()]),
+                    Operation::new("Tj", vec![Object::string_literal("Words inside a form.")]),
+                    Operation::new("ET", vec![]),
+                ]
+            } else {
+                inner.iter().map(|&m| draw(m)).collect()
+            };
+            let mut dict = Dictionary::new();
+            dict.set("Type", "XObject");
+            dict.set("Subtype", "Form");
+            dict.set("Resources", naming(inner));
+            let content = Content { operations }.encode().unwrap();
+            doc.objects.insert(ids[n], Object::Stream(Stream::new(dict, content)));
+        }
+
+        let mut content = Content::decode(&doc.get_page_content(page).unwrap()).unwrap().operations;
+        content.push(draw(0));
+        let content = Content { operations: content }.encode().unwrap();
+        let content = doc.add_object(Stream::new(Dictionary::new(), content));
+        let resources = naming(&[0]);
+        let dict = doc.get_object_mut(page).unwrap().as_dict_mut().unwrap();
+        dict.set("Contents", content);
+        dict.set("Resources", resources);
+
+        finished(doc, pages_id, page)
+    }
+
+    /// `doc` saved with `page`, under `pages_id`, as its one page.
+    fn finished(mut doc: Document, pages_id: ObjectId, page: ObjectId) -> Vec<u8> {
+        let mut pages = Dictionary::new();
+        pages.set("Type", "Pages");
+        pages.set("Kids", vec![Object::Reference(page)]);
+        pages.set("Count", 1);
+        doc.objects.insert(pages_id, Object::Dictionary(pages));
+        let mut catalog = Dictionary::new();
+        catalog.set("Type", "Catalog");
+        catalog.set("Pages", pages_id);
+        let catalog_id = doc.add_object(catalog);
+        doc.trailer.set("Root", catalog_id);
+        let mut bytes = Vec::new();
+        doc.save_to(&mut bytes).unwrap();
+        bytes
+    }
+
+    fn words(bytes: &[u8]) -> String {
+        let doc = parse(bytes).unwrap();
+        doc.blocks.iter().map(|b| b.text.as_str()).collect::<Vec<_>>().join(" ")
+    }
+
+    #[test]
+    fn the_words_of_forms_inside_forms_are_read() {
+        let text = words(&with_forms(&[vec![1], vec![2], vec![]]));
+        assert!(text.contains("Words on the page itself."), "{text}");
+        assert!(text.contains("Words inside a form."), "{text}");
+    }
+
+    #[test]
+    fn a_form_that_draws_itself_leaves_the_page_its_own_words() {
+        let text = words(&with_forms(&[vec![0]]));
+        assert!(text.contains("Words on the page itself."), "{text}");
+    }
+
+    #[test]
+    fn forms_that_double_at_every_level_are_not_all_drawn() {
+        // Twenty levels, each drawing the next twice: two million forms.
+        let mut forms: Vec<Vec<usize>> = (1..=20).map(|next| vec![next, next]).collect();
+        forms.push(Vec::new());
+        let text = words(&with_forms(&forms));
+        assert!(text.contains("Words on the page itself."), "{text}");
+        assert!(!text.contains("Words inside a form."), "{text}");
+    }
+
+    #[test]
+    fn a_page_under_a_tree_that_does_not_end_is_not_read() {
+        let mut doc = Document::with_version("1.5");
+        let pages_id = doc.new_object_id();
+        let page = page_of_lines(&mut doc, pages_id, &[(700, "Lost.")]);
+        let dict = doc.get_object_mut(page).unwrap().as_dict_mut().unwrap();
+        dict.set("Parent", page);
+        dict.remove(b"MediaBox");
+        let doc = parse(&finished(doc, pages_id, page)).unwrap();
+        assert!(doc.blocks.is_empty());
+        assert_eq!(doc.warnings, ["Page 1 could not be read."]);
     }
 
     #[test]

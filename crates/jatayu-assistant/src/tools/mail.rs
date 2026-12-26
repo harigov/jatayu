@@ -484,7 +484,8 @@ pub(super) static TOOLS: &[Tool] = &[
                 &["thread_id", "to"]
             ),
             "Move a thread to a different mailbox.",
-            run_move_thread
+            run_move_thread,
+            Some(describe_move_thread)
         )
     },
     Tool {
@@ -507,7 +508,8 @@ pub(super) static TOOLS: &[Tool] = &[
                 &["thread_id", "until"]
             ),
             "Hide a thread until a later time, when it returns to the inbox on its own.",
-            run_snooze_thread
+            run_snooze_thread,
+            Some(describe_snooze_thread)
         )
     },
     Tool {
@@ -551,7 +553,8 @@ pub(super) static TOOLS: &[Tool] = &[
             ),
             "Move a thread to Trash. The server keeps it and they can restore it, so this is \
              not permanent \u{2014} there is no tool that permanently deletes mail.",
-            run_trash_thread
+            run_trash_thread,
+            Some(describe_trash_thread)
         )
     },
     Tool {
@@ -705,6 +708,7 @@ pub(super) static TOOLS: &[Tool] = &[
     },
     Tool {
         keeps: Some(Keeps::No),
+        destructive_when: Some(file_mail_from_is_destructive),
         ..tool!(
             "file_mail_from",
             Write,
@@ -722,9 +726,11 @@ pub(super) static TOOLS: &[Tool] = &[
             ),
             "Send a sender's mail to one of the person's categories now and as it arrives: \
              files every thread whose newest message is from that sender and keeps a rule for \
-             their future mail. Refused for the person's own address. Nothing is deleted or \
-             taken out of the Inbox by this; archive_thread and trash_thread still do that.",
-            run_file_mail_from
+             their future mail. Refused for the person's own address. Nothing is deleted by \
+             this. Filing under a category that moves mail to Trash after some days, or keeps \
+             it out of the Inbox, is confirmed first.",
+            run_file_mail_from,
+            Some(describe_file_mail_from)
         )
     },
     Tool {
@@ -777,7 +783,8 @@ pub(super) static TOOLS: &[Tool] = &[
              public mail domain), block (move their waiting mail to Trash, and with remove_all \
              all their other mail too; with unsubscribe also try to unsubscribe), or keep (let \
              them through for 180 days without deciding for good). Nothing is deleted for good. \
-             Blocking, removing all their mail or unsubscribing is confirmed first. Needs edit \
+             Blocking, removing all their mail, unsubscribing, or filing them under a category \
+             that moves mail to Trash or keeps it out of the Inbox is confirmed first. Needs edit \
              access to that account, remove access for block or remove_all, and send access for \
              unsubscribe.",
             run_screen_sender,
@@ -785,6 +792,135 @@ pub(super) static TOOLS: &[Tool] = &[
         )
     },
 ];
+
+// ---- changes that hide mail ------------------------------------------
+
+/// What a call does to mail when it takes it out of sight, or decides where a
+/// sender's mail goes from now on. The agent's gate asks about these once a
+/// stranger's words are in a turn, and a scheduled run lists the ones it did.
+/// Archiving, marking read and labels are none of these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MailChange {
+    /// `trash_thread`, or `move_thread` to Trash.
+    Trashed,
+    /// `move_thread` to Spam.
+    Spammed,
+    /// `snooze_thread`.
+    Snoozed,
+    /// `file_mail_from`, or `screen_sender` letting a sender in under a
+    /// category.
+    Filed,
+    /// `screen_sender` blocking, removing all of their mail or unsubscribing.
+    Blocked,
+    /// `screen_sender` letting a sender through, and nothing else.
+    LetThrough,
+}
+
+/// The [`MailChange`] this call makes, if it makes one. A call its tool will
+/// refuse for a verdict or a mailbox that does not exist makes none.
+pub fn mail_change(name: &str, arguments: &Value) -> Option<MailChange> {
+    match name {
+        "trash_thread" => Some(MailChange::Trashed),
+        "move_thread" => {
+            let to = arguments.get("to").and_then(Value::as_str)?;
+            match MailboxRole::parse(to)? {
+                MailboxRole::Trash => Some(MailChange::Trashed),
+                MailboxRole::Spam => Some(MailChange::Spammed),
+                _ => None,
+            }
+        }
+        "snooze_thread" => Some(MailChange::Snoozed),
+        "file_mail_from" => Some(MailChange::Filed),
+        "screen_sender" => {
+            let args = Args::new("screen_sender", arguments);
+            screen_verdict_lenient(&args)?;
+            Some(if screen_sender_removes(&args) {
+                MailChange::Blocked
+            } else if screen_sender_files_under(&args).is_some() {
+                MailChange::Filed
+            } else {
+                MailChange::LetThrough
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Whether mail filed under the category `wanted` names, by id or by name,
+/// leaves sight by that category's own settings: it moves to Trash after some
+/// days, or never shows in the Inbox.
+fn category_hides_mail(ctx: &ToolContext<'_>, wanted: &str) -> bool {
+    let Ok(sorting) = ctx.vault.mail_sorting() else { return false };
+    let wanted = wanted.trim();
+    sorting
+        .by_id(wanted)
+        .or_else(|| sorting.by_name(wanted))
+        .is_some_and(|c| c.settings.trash_after_days.is_some() || c.settings.skip_inbox)
+}
+
+fn file_mail_from_is_destructive(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
+    args.opt_str("category").is_some_and(|wanted| category_hides_mail(ctx, wanted))
+}
+
+/// A stranger's words as a card writes them: on one line, with what nobody
+/// could see written out.
+fn on_the_card(text: &str) -> String {
+    super::one_line(&super::reveal_hidden(text))
+}
+
+/// The first line of the card for a change to one thread: its subject, and
+/// who began it.
+fn thread_line(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String> {
+    let id: ThreadId = args.opt_id("thread_id", "thread").ok()??;
+    let (thread, messages) = ctx.vault.thread(id).ok()?;
+    let mut subject = on_the_card(&thread.subject);
+    if subject.is_empty() {
+        subject = "(no subject)".to_string();
+    }
+    Some(match messages.first() {
+        Some(first) => format!("\u{201c}{subject}\u{201d} from {}", on_the_card(&first.from.email)),
+        None => format!("\u{201c}{subject}\u{201d}"),
+    })
+}
+
+fn describe_trash_thread(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String> {
+    Some(format!("{}\nMoves to Trash", thread_line(ctx, args)?))
+}
+
+fn describe_move_thread(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String> {
+    let to = match mailbox_role(args, "to").ok()? {
+        MailboxRole::Inbox => "the Inbox",
+        MailboxRole::Archive => "Archive",
+        MailboxRole::Trash => "Trash",
+        MailboxRole::Spam => "Spam",
+        other => other.as_str(),
+    };
+    Some(format!("{}\nMoves to {to}", thread_line(ctx, args)?))
+}
+
+fn describe_snooze_thread(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String> {
+    let until = args.str("until").ok()?.parse::<jiff::Timestamp>().ok()?;
+    let zoned = until.to_zoned(zone_of(ctx.tz));
+    let when = jiff::fmt::strtime::format("%a, %-d %b %Y %H:%M", &zoned)
+        .unwrap_or_else(|_| until.to_string());
+    Some(format!("{}\nHidden until {when}", thread_line(ctx, args)?))
+}
+
+fn describe_file_mail_from(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String> {
+    let sender = on_the_card(&args.str("sender").ok()?.trim().to_lowercase());
+    let wanted = args.str("category").ok()?.trim();
+    let sorting = ctx.vault.mail_sorting().ok()?;
+    let category = sorting.by_id(wanted).or_else(|| sorting.by_name(wanted))?;
+    let mut card = format!("Mail from {sender}\nFiled under {}", on_the_card(&category.name));
+    if category.settings.skip_inbox {
+        card.push_str("\nNew mail there skips the Inbox");
+    }
+    if let Some(days) = category.settings.trash_after_days {
+        let unit = if days == 1 { "day" } else { "days" };
+        card.push_str(&format!("\nMail there moves to Trash after {days} {unit}"));
+    }
+    Some(card)
+}
 
 // ---- who is asking, and what they may do -----------------------------
 
@@ -3164,10 +3300,25 @@ fn screen_verdict_wire(verdict: ScreenVerdict) -> &'static str {
     }
 }
 
-fn screen_sender_is_destructive(_ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
+/// Whether the call takes their mail away: it blocks them, moves all they
+/// sent to Trash, or unsubscribes.
+fn screen_sender_removes(args: &Args<'_>) -> bool {
     screen_verdict_lenient(args) == Some(ScreenVerdict::Block)
         || args.opt_bool("remove_all") == Some(true)
         || args.opt_bool("unsubscribe") == Some(true)
+}
+
+/// The category a call that lets a sender in files them under.
+fn screen_sender_files_under<'a>(args: &Args<'a>) -> Option<&'a str> {
+    match screen_verdict_lenient(args)? {
+        ScreenVerdict::Allow | ScreenVerdict::AllowOrganisation => args.opt_str("category"),
+        ScreenVerdict::Block | ScreenVerdict::Keep => None,
+    }
+}
+
+fn screen_sender_is_destructive(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
+    screen_sender_removes(args)
+        || screen_sender_files_under(args).is_some_and(|wanted| category_hides_mail(ctx, wanted))
 }
 
 fn describe_screen_sender(ctx: &ToolContext<'_>, args: &Args<'_>) -> Option<String> {
@@ -3404,6 +3555,29 @@ mod tests {
         assert!(!destructive(json!({ "verdict": "allow_organisation" })));
         assert!(!destructive(json!({ "verdict": "keep" })));
         assert!(!destructive(json!({ "verdict": "not-a-verdict" })));
+    }
+
+    #[test]
+    fn only_a_change_that_hides_mail_or_decides_where_it_goes_is_a_mail_change() {
+        let change = |name, value: Value| mail_change(name, &value);
+        assert_eq!(change("trash_thread", json!({})), Some(MailChange::Trashed));
+        assert_eq!(change("move_thread", json!({ "to": "trash" })), Some(MailChange::Trashed));
+        assert_eq!(change("move_thread", json!({ "to": "spam" })), Some(MailChange::Spammed));
+        assert_eq!(change("move_thread", json!({ "to": "inbox" })), None);
+        assert_eq!(change("snooze_thread", json!({})), Some(MailChange::Snoozed));
+        assert_eq!(change("file_mail_from", json!({})), Some(MailChange::Filed));
+        for (value, wanted) in [
+            (json!({ "verdict": "block" }), MailChange::Blocked),
+            (json!({ "verdict": "allow", "remove_all": true }), MailChange::Blocked),
+            (json!({ "verdict": "allow", "category": "people" }), MailChange::Filed),
+            (json!({ "verdict": "allow" }), MailChange::LetThrough),
+            (json!({ "verdict": "keep" }), MailChange::LetThrough),
+        ] {
+            assert_eq!(change("screen_sender", value.clone()), Some(wanted), "{value}");
+        }
+        for name in ["archive_thread", "mark_read", "label_thread", "unsnooze_thread"] {
+            assert_eq!(change(name, json!({})), None, "{name}");
+        }
     }
 
     #[test]

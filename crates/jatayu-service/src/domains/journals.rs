@@ -108,7 +108,7 @@ async fn list_journals(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<Journal>> {
-    svc.on_vault(move |vault| vault.journals()).await
+    svc.on_vault_listing(move |vault| vault.journals()).await
 }
 
 /// Mint a journal, without saving it.
@@ -135,7 +135,7 @@ async fn list_entries(
     _ctx: Ctx,
     args: Entries,
 ) -> CommandResult<Vec<EntrySummary>> {
-    svc.on_vault(move |vault| vault.entries(&args.query)).await
+    svc.on_vault_listing(move |vault| vault.entries(&args.query)).await
 }
 
 async fn get_entry(svc: Arc<Service>, _ctx: Ctx, args: EntryRef) -> CommandResult<Entry> {
@@ -248,8 +248,10 @@ fn refused(scope: Scope) -> CommandError {
 }
 
 async fn list_tags(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<Vec<String>> {
-    svc.on_vault(move |vault| Ok(vault.entry_tags()?.into_iter().map(|(tag, _)| tag).collect()))
-        .await
+    svc.on_vault_listing(move |vault| {
+        Ok(vault.entry_tags()?.into_iter().map(|(tag, _)| tag).collect())
+    })
+    .await
 }
 
 pub static COMMANDS: &[crate::command::Command] = &[

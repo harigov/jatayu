@@ -121,6 +121,10 @@ export interface Task {
   deferredFrom?: string[]
   /** How it comes back once done. On Done the core writes the next one. */
   repeat?: Repeat | null
+  /** The first task of the repetition it belongs to. Set by the core. */
+  series?: TaskId | null
+  /** That first task's due date, YYYY-MM-DD. Set by the core. */
+  seriesStart?: string | null
   /** Set on a session of a goal's plan. Sessions stay out of to-do lists. */
   session?: Session | null
   /** What starting it goes through, when that is something saved. */

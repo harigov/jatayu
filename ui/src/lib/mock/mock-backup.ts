@@ -114,7 +114,7 @@ function seed(): MockBackups {
     ...base.status,
     lastAttempt: iso(last - 3 * 60_000),
     lastSuccess: iso(last),
-    lastReport: report(base.copies[0]!.name, 172, 1),
+    lastReport: { ...report(base.copies[0]!.name, 172, 1), oldest: base.copies.at(-1)!.created },
   }
   if (variant === 'failing') {
     base.status = {
@@ -315,7 +315,10 @@ function finish(m: MockBackups, run: Running, now: number) {
     lastSuccess: iso(now),
     lastError: null,
     failingSince: null,
-    lastReport: report(made.name, (now - run.started) / 1000, removed),
+    lastReport: {
+      ...report(made.name, (now - run.started) / 1000, removed),
+      oldest: m.copies.at(-1)?.created,
+    },
   }
 }
 
@@ -442,6 +445,8 @@ function restoreFrom(args: Record<string, unknown>): Promise<BroughtBack> {
               filesFolder: '/Users/you/Jatayu',
               filesFolderRestored: 212,
               filesFolderKept: 0,
+              skipped: [],
+              renamed: [],
             },
           })
         }),
@@ -477,6 +482,8 @@ export const MOCK_BACKUP_COMMANDS: ReadonlySet<string> = new Set([
   'clear_backup_keys',
   'run_backup',
   'cancel_backup',
+  'carry_on_backups',
+  'take_over_backups',
   'backup_snapshots',
   'check_backup_destination',
 ])
@@ -508,6 +515,12 @@ export function mockBackup(cmd: string, args: Record<string, unknown>): unknown 
   const m = current()
   switch (cmd) {
     case 'backup_settings':
+    case 'carry_on_backups':
+      return view(m)
+
+    case 'take_over_backups':
+      m.status.lastError = null
+      m.status.failingSince = null
       return view(m)
 
     case 'save_backup_settings': {

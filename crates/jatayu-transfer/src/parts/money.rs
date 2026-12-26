@@ -52,7 +52,7 @@
 use crate::text::Csv;
 use crate::{Files, Options, Portable, Spec};
 use jatayu_core::Result;
-use jatayu_core::money::report::main_currency;
+use jatayu_core::money::report::counted_in;
 use jatayu_core::money::stocks::{SHARES_SCALE, Stock};
 use jatayu_core::money::subscriptions::SubscriptionMark;
 use jatayu_core::money::{
@@ -159,7 +159,8 @@ impl Portable for MoneyPart {
         let mut accounts = money.list_accounts()?;
         let mut categories = money.list_categories()?;
         let mut rules = money.list_rules()?;
-        let stocks = money.stock_book()?.unwrap_or_default().stocks;
+        let book = money.stock_book()?.unwrap_or_default();
+        let (stocks, kept_currency) = (book.stocks, book.main_currency);
         let marks = money.subscription_book()?.unwrap_or_default().marks;
         // The starter categories alone are not something anybody made. A
         // budget set before any account is, so it still counts.
@@ -209,7 +210,7 @@ impl Portable for MoneyPart {
         if !categories.is_empty() {
             // A budget is counted in the vault's main currency -- the one
             // the budget view adds spending up in.
-            let currency = main_currency(&accounts);
+            let currency = counted_in(kept_currency.as_deref(), &accounts);
             let mut csv = Csv::new(CATEGORY_COLUMNS);
             for category in &categories {
                 csv.row(&category_row(category, &currency));

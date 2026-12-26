@@ -267,4 +267,7 @@ export interface CollectorConfig {
   idleMinutes: number
   keepTitles: boolean
   limits: SiteLimit[]
+  /** Screen time is switched off as an app in this vault, so a computer's
+   *  own collector records nothing. Absent while it is on. */
+  off?: boolean
 }

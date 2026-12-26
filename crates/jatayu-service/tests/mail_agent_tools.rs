@@ -341,6 +341,7 @@ fn a_bookkeeping_only_write_leaves_the_send_fingerprint_stable() {
                 d.server_copy = Some(jatayu_core::mail::DraftServerCopy {
                     mailbox: "Drafts".into(),
                     uid: 7,
+                    uid_validity: 0,
                     message_id: None,
                 });
                 d.message_id = Some("<abc123@example.com>".into());

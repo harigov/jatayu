@@ -66,6 +66,8 @@ export interface BackupReport {
   /** The files folder was set up but not there (a locked volume, a drive
    *  not mounted), so this copy carries the last one's copy of it forward. */
   filesFolderUnavailable?: boolean
+  /** When the oldest copy still kept was made. */
+  oldest?: string
 }
 
 export interface BackupStatus {
@@ -112,6 +114,21 @@ export interface BackupView {
   encrypted: boolean
   /** The folder "this computer's settings" means. */
   configDir: string
+  /** Set after a restore that left files out, until the person says to carry
+   *  on: no backup is made while it is. */
+  held?: RestoredProblem[]
+}
+
+/** A file a copy holds that a restore could not put back. */
+export interface RestoredProblem {
+  path: string
+  why: string
+}
+
+/** A file a restore put back under a name this computer can hold. */
+export interface RenamedFile {
+  from: string
+  to: string
 }
 
 /** One copy kept at the destination. */
@@ -159,6 +176,9 @@ export interface BroughtBack {
     filesFolderRestored: number
     /** Files left as they were, because one was already there. */
     filesFolderKept: number
+    /** Files in the copy that could not be put back. */
+    skipped: RestoredProblem[]
+    renamed: RenamedFile[]
   }
 }
 

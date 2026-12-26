@@ -92,6 +92,6 @@ how people say it.
 
 ## Licences
 
-See THIRD-PARTY-NOTICES entry 69. For a build released widely, drop
+See THIRD-PARTY-NOTICES entry 67. For a build released widely, drop
 `en_US-l2arctic-medium` (trained on CC BY-NC data) and any podcasts from the
 inputs and train again.

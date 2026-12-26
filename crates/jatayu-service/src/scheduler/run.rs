@@ -8,11 +8,13 @@ use crate::agent::aftermath::change_for;
 use crate::agent::{AgentEvent, Turn};
 use crate::events::{Change, Kind, Op};
 use crate::service::{Service, blocking};
-use jatayu_assistant::tools::Drafting;
+use jatayu_assistant::tools::{Drafting, MailChange, mail_change};
+use jatayu_core::agent::{Message, Role};
 use jatayu_core::brief::{BriefDigest, BriefKind, BriefSpec};
 use jatayu_core::routine::{Outcome, Routine, RoutineRun};
 use jatayu_core::store::routines::RunQuery;
 use jatayu_core::{Conversation, RoutineRunId, Vault};
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -413,6 +415,9 @@ pub(super) async fn resume(
         Mode::Dream(drafting) => (Some(drafting.clone()), false),
         Mode::Brief(_) => (None, true),
     };
+    // A dream's writes are proposals and a brief writes nothing, so only a
+    // routine's own run changes mail.
+    let changes_mail = matches!(mode, Mode::Routine);
     // Claimed for as long as this call is on the stack, so the sweep above can
     // tell a run this process is carrying out from one a dead process left.
     let _claim = service.claim_run(run.id.to_string());
@@ -563,6 +568,15 @@ pub(super) async fn resume(
     }
 
     service.routine_finished_running(&routine.name);
+    if changes_mail && let Some(conversation) = run.conversation_id {
+        let listed = blocking({
+            let vault = vault.clone();
+            move || Ok(mail_changes(&vault.messages(conversation)?))
+        })
+        .await
+        .unwrap_or_default();
+        list_mail_changes(&mut run, &listed);
+    }
     // News or not -- the first failure of a streak is, the rest are not --
     // decided once, for the notification and the deliveries alike.
     let news = is_news(service, routine, &run);
@@ -603,6 +617,68 @@ pub(super) async fn resume(
     // takes the voice minutes, and where it is done matters to what else the
     // scheduler can do meanwhile -- see `carry_out`.
     rendering.then_some(Rendering { run, news })
+}
+
+/// The mail a run took out of sight or sent somewhere else, a line for each
+/// kind, counted from its transcript: "Moved 3 conversations to Trash". A call
+/// that failed or was not allowed changed nothing.
+fn mail_changes(messages: &[Message]) -> Vec<String> {
+    let mut calls = HashMap::new();
+    let mut done: [HashSet<String>; 5] = Default::default();
+    for message in messages {
+        for call in &message.tool_calls {
+            calls.insert(call.id.as_str(), call);
+        }
+        if message.role != Role::Tool || message.failed {
+            continue;
+        }
+        let Some(call) = message.tool_call_id.as_deref().and_then(|id| calls.remove(id)) else {
+            continue;
+        };
+        let (at, key) = match mail_change(&call.name, &call.arguments) {
+            Some(MailChange::Trashed) => (0, "thread_id"),
+            Some(MailChange::Spammed) => (1, "thread_id"),
+            Some(MailChange::Snoozed) => (2, "thread_id"),
+            Some(MailChange::Filed) => (3, "sender"),
+            Some(MailChange::Blocked) => (4, "email"),
+            Some(MailChange::LetThrough) | None => continue,
+        };
+        // `screen_sender` names the sender `email`, `file_mail_from` `sender`.
+        let what = call.arguments.get(key).or_else(|| call.arguments.get("email"));
+        let what = what.and_then(|v| v.as_str()).unwrap_or_default();
+        done[at].insert(what.trim().to_lowercase());
+    }
+    let words = [
+        ("Moved", "conversation", " to Trash"),
+        ("Moved", "conversation", " to Spam"),
+        ("Snoozed", "conversation", ""),
+        ("Filed mail from", "sender", ""),
+        ("Blocked", "sender", " and moved their mail to Trash"),
+    ];
+    done.iter()
+        .zip(words)
+        .filter(|(set, _)| !set.is_empty())
+        .map(|(set, (did, noun, after))| {
+            let s = if set.len() == 1 { "" } else { "s" };
+            format!("{did} {} {noun}{s}{after}", set.len())
+        })
+        .collect()
+}
+
+/// End `run`'s summary with what it did to mail, and leave it unread: mail
+/// that was hidden is something to look at, whatever the run itself said.
+fn list_mail_changes(run: &mut RoutineRun, listed: &[String]) {
+    if listed.is_empty() {
+        return;
+    }
+    if jatayu_core::routine::is_nothing_to_report(&run.summary) {
+        run.summary.clear();
+    }
+    if !run.summary.trim().is_empty() {
+        run.summary.push_str("\n\n");
+    }
+    run.summary.push_str(&listed.join("\n\n"));
+    run.seen = false;
 }
 
 /// Answers the skipped run's id, for the change that says so.
@@ -722,6 +798,38 @@ mod tests {
             "Http client error: connection refused",
         );
         assert_eq!(quota_pause(&other), None);
+    }
+
+    #[test]
+    fn a_run_that_hid_mail_says_so_and_stays_unread() {
+        use jatayu_core::agent::ToolCall;
+        use serde_json::json;
+        let conversation = jatayu_core::ConversationId::new();
+        let mut messages = Vec::new();
+        let mut call = |id: &str, name: &str, arguments, failed: bool| {
+            let call = ToolCall { id: id.into(), name: name.into(), arguments };
+            let mut asked = Message::assistant(conversation, "");
+            asked.tool_calls.push(call.clone());
+            messages.push(asked);
+            let outcome = if failed { Err("no".into()) } else { Ok("done".into()) };
+            messages.push(Message::tool_result(conversation, &call, outcome, None));
+        };
+        call("1", "trash_thread", json!({ "thread_id": "a" }), false);
+        call("2", "move_thread", json!({ "thread_id": "b", "to": "trash" }), false);
+        call("3", "trash_thread", json!({ "thread_id": "c" }), true);
+        call("4", "file_mail_from", json!({ "sender": "Dana@example.com" }), false);
+        call("5", "archive_thread", json!({ "thread_id": "d" }), false);
+        let listed = mail_changes(&messages);
+        assert_eq!(listed, ["Moved 2 conversations to Trash", "Filed mail from 1 sender"]);
+
+        let trigger = jatayu_core::routine::Trigger::Manual;
+        let routine = Routine::new("Tidy", "tidy my inbox", trigger);
+        let mut run = RoutineRun::new(&routine, None);
+        run.finish(Outcome::Done, jatayu_core::routine::NOTHING_TO_REPORT);
+        run.seen = true;
+        list_mail_changes(&mut run, &listed);
+        assert!(!run.seen);
+        assert_eq!(run.summary, "Moved 2 conversations to Trash\n\nFiled mail from 1 sender");
     }
 
     #[test]

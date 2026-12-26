@@ -256,6 +256,37 @@ mod tests {
         assert_eq!(format_minor(1500, "JPY"), "1500");
     }
 
+    /// Stored amounts are whole minor units and are read back by this table: a
+    /// code that changes its places changes what every stored amount of it
+    /// means. `ui/src/lib/money/money.ts` says the same, which
+    /// `ui/scripts/money-decimals.test.mjs` checks.
+    #[test]
+    fn the_table_of_decimal_places_is_frozen() {
+        let (mut none, mut three, mut other) = (Vec::new(), Vec::new(), Vec::new());
+        for a in 'A'..='Z' {
+            for b in 'A'..='Z' {
+                for c in 'A'..='Z' {
+                    let code: String = [a, b, c].into_iter().collect();
+                    match minor_exponent(&code) {
+                        0 => none.push(code),
+                        2 => {}
+                        3 => three.push(code),
+                        _ => other.push(code),
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            none,
+            [
+                "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "UYI",
+                "VND", "VUV", "XAF", "XOF", "XPF",
+            ]
+        );
+        assert_eq!(three, ["BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"]);
+        assert_eq!(other, Vec::<String>::new(), "no code has four places, or one");
+    }
+
     #[test]
     fn extra_places_round_half_away_from_zero() {
         assert_eq!(parse_decimal("0.005", "USD").unwrap(), 1);

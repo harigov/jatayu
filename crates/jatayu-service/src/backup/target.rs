@@ -201,6 +201,17 @@ impl Target {
         }
     }
 
+    /// [`Target::list`], with how long each object is where the destination
+    /// says, so that one cut short is known.
+    pub async fn list_sized(&self, prefix: &str) -> TargetResult<Vec<(String, Option<u64>)>> {
+        match self {
+            Self::Folder(t) => t.list_sized(prefix).await,
+            Self::S3(t) => t.list_sized(prefix).await,
+            Self::Gcs(t) => Ok(t.list(prefix).await?.into_iter().map(|n| (n, None)).collect()),
+            Self::PhoneFolder(t) => t.list_sized(prefix).await,
+        }
+    }
+
     /// Delete `name`. One that is already gone is not an error.
     pub async fn delete(&self, name: &str) -> TargetResult<()> {
         match self {

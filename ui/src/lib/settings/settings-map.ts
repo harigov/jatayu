@@ -771,6 +771,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   e('feed', 'player', null, 'Up Next and the player', 'skip back forward autoplay queue'),
   e('feed', 'player', null, 'Keep what I read or hear', 'history reading listening'),
   e('feed', 'cleanup', null, 'Feed clean-up', 'delete old stories newsletters keep'),
+  e('money', null, 'Currency', 'Main currency', 'budgets totals'),
   e('money', null, 'Banks', 'Banks', 'bank links plaid keys accounts'),
   e('money', null, 'Stock prices', 'Stock prices', 'twelve data key shares'),
   e('screentime', 'tracking', null, 'Record screen time', 'usage app website gnome'),

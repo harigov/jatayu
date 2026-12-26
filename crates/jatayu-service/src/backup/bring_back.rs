@@ -9,17 +9,191 @@
 //! somebody who has forgotten the password, and clearing up after a restore
 //! that did not finish.
 //!
-//! Opening what came back is the shell's, as opening any vault is. The first
-//! time it is unlocked, [`settle_files`] points it at the folder its files
-//! were put in.
+//! Opening what came back is the shell's, as opening any vault is. What a
+//! restore -- this one or the command line's -- could not do on a vault that
+//! was still shut is noted in its folder and done the first time it is
+//! unlocked: the mail that was waiting to go is set aside
+//! ([`settle_outbox`]), and the vault is pointed at the folder its files were
+//! put in, records following any that took another name ([`settle_files`]).
+//! And a restore that left files out holds the vault's backups until the
+//! person has seen which ([`backups_held`]).
 
 use jatayu_core::backup::{BackupKeys, SnapshotInfo, vault_identity};
+use jatayu_core::id::{DraftId, OpId};
+use jatayu_core::mail::{DraftState, OpKind, OpState, OpTarget};
 use jatayu_core::vault::{HEADER_BACKUP_FILENAME, HEADER_FILENAME, SLOT_RECOVERY, Vault};
+use jiff::Timestamp;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
+use super::restore::{RenamedFile, RestoredProblem};
 use super::target::Target;
 use super::{BackupError, Progress, RestoreOptions, RestoreReport, repo, restore};
+use crate::ctx::Scope;
+use crate::events::Notification;
+use crate::service::Service;
+
+/// In a vault's folder while what a restore left out has not been seen.
+const HELD: &str = "restore-held.json";
+/// In a restored vault's folder until it is first unlocked: its outbox is as
+/// old as the copy.
+const OUTBOX: &str = "restored-outbox";
+/// The same, for files put back under another name, whose records follow.
+const RENAMED: &str = "restored-renames.json";
+
+/// Whether a restore left files out of the vault at `vault_root` that the
+/// person has not yet seen. Backups wait until they have: the next one would
+/// be made without those files, and thinning the older copies would drop them
+/// for good.
+pub(crate) fn backups_held(vault_root: &Path) -> bool {
+    vault_root.join(HELD).exists()
+}
+
+/// The person has seen what was left out: back up again.
+pub fn release_backups(vault_root: &Path) {
+    if let Err(e) = std::fs::remove_file(vault_root.join(HELD))
+        && e.kind() != std::io::ErrorKind::NotFound
+    {
+        tracing::warn!(error = %e, "restore: could not let backups carry on");
+    }
+}
+
+/// What was left out, while it holds the backups of the vault at
+/// `vault_root`; `None` when nothing does.
+pub fn held_by_restore(vault_root: &Path) -> Option<Vec<RestoredProblem>> {
+    backups_held(vault_root).then(|| {
+        std::fs::read(vault_root.join(HELD))
+            .ok()
+            .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+            .unwrap_or_default()
+    })
+}
+
+/// Note in `into` what is to be done once the vault there is unlocked. Before
+/// the header is written, so that there is never a vault without its notes.
+pub(super) fn leave_for_first_unlock(
+    into: &Path,
+    report: &RestoreReport,
+) -> Result<(), BackupError> {
+    let leave = |name: &str, bytes: serde_json::Result<Vec<u8>>| -> Result<(), BackupError> {
+        let bytes = bytes.map_err(jatayu_core::Error::from)?;
+        let tag = jatayu_core::fsutil::unique_tag();
+        jatayu_core::fsutil::write_atomic_private(&into.join(name), &bytes, &tag)?;
+        Ok(())
+    };
+    leave(OUTBOX, serde_json::to_vec(&true))?;
+    if !report.renamed.is_empty() {
+        leave(RENAMED, serde_json::to_vec(&report.renamed))?;
+    }
+    if !report.skipped.is_empty() {
+        leave(HELD, serde_json::to_vec(&report.skipped))?;
+    }
+    Ok(())
+}
+
+/// Set aside what a restored vault still had waiting for the mail server,
+/// which is as old as the copy it came from, and say so. Before any account's
+/// task may send or delete.
+pub(crate) fn settle_outbox(svc: &Service, vault: &Vault) {
+    let marker = vault.path().join(OUTBOX);
+    if !marker.exists() {
+        return;
+    }
+    match hold_back(vault) {
+        Ok(waiting) => {
+            let _ = std::fs::remove_file(&marker);
+            if waiting > 0 {
+                svc.events().notify(set_aside_notice(waiting));
+            }
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "restore: could not set aside what was waiting to be sent");
+        }
+    }
+}
+
+/// A mail waiting to be sent may have gone since the copy was made: it goes
+/// back to Drafts for the person to decide. A delete or a move to Trash is
+/// dropped and the conversation is where it was. Everything else still goes.
+/// Answers how many mails went back.
+fn hold_back(vault: &Vault) -> jatayu_core::Result<usize> {
+    let mut waiting = 0;
+    for account in vault.accounts()? {
+        let mut ops = vault.in_flight_ops(account.id)?;
+        ops.extend(vault.due_ops(account.id, Timestamp::MAX, u32::MAX)?);
+        for mut op in ops {
+            if !matches!(op.kind, OpKind::Send | OpKind::Trash | OpKind::DeleteForever { .. }) {
+                continue;
+            }
+            if let OpTarget::Draft(draft) = op.target
+                && matches!(op.kind, OpKind::Send)
+                && back_to_drafts(vault, draft, op.id)?
+            {
+                waiting += 1;
+            }
+            if matches!(op.state, OpState::InFlight) {
+                op.transition_to(OpState::Pending)?;
+            }
+            op.transition_to(OpState::Cancelled)?;
+            vault.update_op(&op)?;
+            if let OpTarget::Thread(thread) = op.target
+                && let Err(e) = vault.revert_thread_op(thread, &op.kind)
+            {
+                tracing::warn!(error = %e, "restore: could not put a conversation back");
+            }
+        }
+    }
+    Ok(waiting)
+}
+
+/// Make the draft `op` was to send one being written again, as for a send
+/// that failed for good. `false` when it was not waiting on `op`.
+fn back_to_drafts(vault: &Vault, id: DraftId, op: OpId) -> jatayu_core::Result<bool> {
+    let mut moved = false;
+    let draft = match vault.with_draft(id, |draft| {
+        moved = matches!(draft.state, DraftState::Queued { op: queued } if queued == op);
+        if moved {
+            draft.state = DraftState::Editing;
+        }
+        moved
+    }) {
+        Ok(draft) => draft,
+        Err(jatayu_core::Error::NotFound { .. }) => return Ok(false),
+        Err(e) => return Err(e),
+    };
+    if !moved {
+        return Ok(false);
+    }
+    if let Some(asked) = draft.unsubscribes {
+        vault.forget_unsubscribe_asked(asked)?;
+    }
+    // Only an answer to an invitation carries a calendar part.
+    if draft.calendar_part.is_some()
+        && let Some(invitation) = draft.in_reply_to
+    {
+        match vault.revert_invite_response(invitation) {
+            Ok(()) | Err(jatayu_core::Error::NotFound { .. }) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Ok(true)
+}
+
+fn set_aside_notice(waiting: usize) -> Notification {
+    let body = if waiting == 1 {
+        "1 mail was waiting to be sent when this backup was made. It is in Drafts.".to_string()
+    } else {
+        format!(
+            "{waiting} mails were waiting to be sent when this backup was made. They are in Drafts."
+        )
+    };
+    Notification::warning("Waiting mail is in Drafts")
+        .body(body)
+        .domain(Scope::Mail)
+        .for_user()
+        .key("mail-restored")
+        .opens(jatayu_core::notice::app_address("mail"))
+}
 
 /// What a place holds, as far as can be told without the password. Mirrors
 /// the TS `BackupLook`.
@@ -166,6 +340,9 @@ const FILES_POINTER: &str = "restored-files";
 /// it is unlocked. Before the files task looks at any folder: the one the
 /// vault remembers may be another vault's by now.
 pub fn settle_files(vault: &Vault) {
+    // The records first: a look through the folder would take a file under
+    // its new name for a new one.
+    follow_renames(vault);
     let pointer = vault.path().join(FILES_POINTER);
     let Ok(folder) = std::fs::read_to_string(&pointer) else { return };
     if let Err(e) = vault.set_up_files_folder(Some(Path::new(&folder))) {
@@ -173,6 +350,25 @@ pub fn settle_files(vault: &Vault) {
     }
     // Tried once: after this, the folder is the person's to choose.
     let _ = std::fs::remove_file(&pointer);
+}
+
+/// Give the records of files put back under another name their new one. Kept
+/// for the next unlock if it cannot be done now.
+fn follow_renames(vault: &Vault) {
+    let notes = vault.path().join(RENAMED);
+    let Ok(bytes) = std::fs::read(&notes) else { return };
+    match serde_json::from_slice::<Vec<RenamedFile>>(&bytes) {
+        Ok(renamed) => {
+            let pairs: Vec<(String, String)> =
+                renamed.into_iter().map(|r| (r.from, r.to)).collect();
+            if let Err(e) = vault.follow_restored_names(&pairs) {
+                tracing::warn!(error = %e, "restore: could not record the files’ new names");
+                return;
+            }
+        }
+        Err(e) => tracing::warn!(error = %e, "restore: the note of new names does not read"),
+    }
+    let _ = std::fs::remove_file(&notes);
 }
 
 /// Clear away what restores that never finished left in `parent`: folders
@@ -223,4 +419,56 @@ fn new_folder(parent: &Path, name: &str) -> PathBuf {
         n += 1;
     }
     into
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use jatayu_core::account::Provider;
+    use jatayu_core::mail::{Draft, Op, Origin};
+
+    #[test]
+    fn backups_wait_only_while_something_left_out_is_unseen() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut report = RestoreReport::default();
+        leave_for_first_unlock(dir.path(), &report).unwrap();
+        assert!(!backups_held(dir.path()));
+
+        report.skipped.push(RestoredProblem { path: "a.txt".into(), why: "gone".into() });
+        leave_for_first_unlock(dir.path(), &report).unwrap();
+        assert_eq!(held_by_restore(dir.path()), Some(report.skipped.clone()));
+        release_backups(dir.path());
+        assert!(!backups_held(dir.path()));
+        assert_eq!(held_by_restore(dir.path()), None);
+    }
+
+    #[test]
+    fn what_was_waiting_to_be_sent_or_deleted_is_set_aside_and_flags_still_go() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = jatayu_core::VaultConfig {
+            password: Some("correct horse battery".into()),
+            kdf: jatayu_core::crypto::KdfParams::insecure_fast(),
+            ..Default::default()
+        };
+        let vault = jatayu_vault::create(dir.path(), config).unwrap();
+        let account = jatayu_core::Account::new(Provider::Custom, "me@example.com");
+        vault.save_account(&account).unwrap();
+        let draft = Draft::new(account.id, "me@example.com", Origin::Person);
+        vault.save_draft(&draft).unwrap();
+        // Due long from now, as a send put off until later is.
+        let later = Timestamp::now() + jiff::SignedDuration::from_hours(24 * 30);
+        let (_, send) = vault.queue_draft_send(draft.id, later, Origin::Person).unwrap();
+        let thread = OpTarget::Thread(jatayu_core::id::ThreadId::new());
+        let trash = Op::new(account.id, OpKind::Trash, thread, Origin::Person);
+        let read = Op::new(account.id, OpKind::MarkRead, thread, Origin::Person);
+        vault.enqueue_op(&trash).unwrap();
+        vault.enqueue_op(&read).unwrap();
+
+        assert_eq!(hold_back(&vault).unwrap(), 1);
+        assert_eq!(vault.draft(draft.id).unwrap().state, DraftState::Editing);
+        assert_eq!(vault.op(send.id).unwrap().state, OpState::Cancelled);
+        assert_eq!(vault.op(trash.id).unwrap().state, OpState::Cancelled);
+        assert_eq!(vault.op(read.id).unwrap().state, OpState::Pending);
+        assert_eq!(hold_back(&vault).unwrap(), 0);
+    }
 }

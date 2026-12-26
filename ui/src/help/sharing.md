@@ -22,7 +22,7 @@ Setting up a server takes a terminal. The server is the `jatayu` program, which 
 
 A server you start with Docker is set up from a web page instead. Its first screen asks for a setup code and a passphrase of at least 12 characters. Keep that passphrase: it can’t be recovered.
 
-Before backups can run, the administrator makes a backup key, on the web page or with `jatayu admin backup-key init` (with the same `--root`). It is shown once, and nothing can be restored without it.
+Before backups can run, the administrator makes a backup key, on the web page or with `jatayu admin backup-key init` (with the same `--root`). It is shown once, and nothing can be restored without it. Then choose where they go, on the same page or with `jatayu admin backup set --to …`: a folder outside the server’s own, best on another disk, or a bucket.
 
 ## Managing it
 
@@ -30,7 +30,7 @@ The administrator opens [Settings → Server](settings:server) in the desktop ap
 
 - **People**: invite, turn a person off or on, or remove them.
 - **Shared models**: AI models everyone uses unless they choose their own.
-- **Backups**: run one now and see each person’s last copy.
+- **Backups**: choose where they go, run one now and see each person’s last copy.
 - **Server** and **Sign-in**: the address people reach it at, and one Google or Microsoft registration for everyone.
 - **Usage**: this month’s counts of requests and tokens, never what was asked.
 

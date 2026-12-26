@@ -383,15 +383,19 @@ pub enum AgentEvent {
         /// model composed itself rather than one the person gave or a search
         /// or page returned, and not on a safe website -- or on one, when it
         /// carries what could be data once a stranger's words are in the
-        /// turn or with nobody watching -- so the address, which is what
-        /// would carry anything out, is shown before it is visited; `site`
+        /// turn or with nobody watching; or one more of a page's own links
+        /// than open unasked once something of the person's has been read
+        /// -- so the address, which is what would carry anything out, is
+        /// shown before it is visited; `site`
         /// offers "always allow" for its website), `"type"` (the browser about to type into a page,
         /// always asked: the subject is the text, the field and the site) or
-        /// `"click"` (a click in the browser once mail has been read this
-        /// turn), `"routine"` (a routine naming an address nobody gave) or
+        /// `"click"` (a click in the browser once mail or anything else of
+        /// theirs has been read), `"routine"` (a routine naming an address nobody gave) or
         /// `"rewrite"` (a money rule, or a write over more than
         /// [`MONEY_SWEEP`] transactions, once a stranger's words were read
-        /// this turn) or `"connection"` (a tool of a connected service whose
+        /// this turn) or `"mail"` (mail moved to Trash or Spam, snoozed, or
+        /// a sender's mail filed or screened, once a stranger's words were
+        /// read and with nothing of the person's asking for it) or `"connection"` (a tool of a connected service whose
         /// policy is to ask: the subject is the tool and the connection,
         /// then the arguments in full) or `"keep"` (something that every
         /// later prompt, or a run nobody watches, would read as the person's

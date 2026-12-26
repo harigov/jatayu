@@ -13,6 +13,7 @@
 //! The commands are in `crate::domains::files`.
 
 pub mod meta;
+pub mod seal;
 pub mod task;
 pub mod thumb;
 pub mod watch;

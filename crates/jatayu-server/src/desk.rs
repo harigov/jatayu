@@ -98,6 +98,13 @@ pub enum DeskClient {
     Hello {
         #[serde(default)]
         protocol: u32,
+        /// The oldest protocol the desktop speaks with, and its app version.
+        /// `None` from one older than the fields. The socket's own request
+        /// headers are what was checked.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_protocol: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<String>,
         #[serde(default)]
         abilities: Abilities,
         /// A typist exists (the talk key is available): it is asked at the
@@ -733,6 +740,8 @@ mod tests {
     fn what_the_desktop_says_is_camel_case_and_tagged() {
         let hello = DeskClient::Hello {
             protocol: 7,
+            min_protocol: Some(5),
+            version: Some("1.2.0".into()),
             abilities: Abilities { media: true, ..Abilities::default() },
             typist: true,
             asks_wanted: true,
@@ -741,6 +750,7 @@ mod tests {
         };
         let wire = serde_json::to_value(&hello).unwrap();
         assert_eq!(wire["type"], "hello");
+        assert_eq!(wire["minProtocol"], 5);
         assert_eq!(wire["asksWanted"], true);
         assert_eq!(wire["focusedApp"], "Slack");
         assert_eq!(wire["presence"]["idleSeconds"], 3);
@@ -918,6 +928,8 @@ mod tests {
         let mut far = Far { up, down };
         far.say(&DeskClient::Hello {
             protocol: 0,
+            min_protocol: None,
+            version: None,
             abilities: Abilities { volume: true, media: true, ..Abilities::default() },
             typist: true,
             asks_wanted: true,

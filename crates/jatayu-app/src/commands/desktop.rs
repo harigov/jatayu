@@ -91,6 +91,17 @@ pub(super) fn refuse_own_click(name: &str, args: &Value) -> CommandResult<()> {
     Ok(())
 }
 
+/// Nothing: a computer's kept key goes only with its own switch
+/// (`vault::set_opens_itself`).
+pub(super) async fn locking(
+    _app: &tauri::AppHandle,
+    _state: &AppState,
+    _name: &str,
+    _args: &Value,
+) -> Option<tokio::sync::MutexGuard<'static, ()>> {
+    None
+}
+
 /// Nothing: a computer keeps no key for a password typed into it.
 pub(super) fn password_to_keep(_name: &str, _args: &Value) -> Option<String> {
     None

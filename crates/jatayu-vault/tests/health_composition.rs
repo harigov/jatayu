@@ -87,6 +87,7 @@ fn checkin(at: Timestamp, body_fat_pct: f64) -> BodyCheckin {
         source: CheckinSource::Hand,
         photos: Vec::new(),
         body_fat_pct: Some(body_fat_pct),
+        body_fat_from: None,
         sizes: BTreeMap::new(),
         summary: String::new(),
         note: String::new(),

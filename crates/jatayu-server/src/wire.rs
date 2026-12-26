@@ -13,8 +13,10 @@
 //! tests at the foot pin the JSON both ways, so a change to the wire is a test
 //! that has to be edited on purpose.
 
+use axum::http::HeaderMap;
 use jatayu_service::ctx::Scope;
 use jatayu_service::events::{Change, MeetingOffer, Notification};
+use jatayu_service::{MIN_PROTOCOL, PROTOCOL};
 use serde::{Deserialize, Serialize};
 
 /// The routes, as patterns for the router and builders for the client.
@@ -125,6 +127,9 @@ pub mod path {
 pub mod headers {
     /// Which build of the command table the sender speaks.
     pub const PROTOCOL: &str = "x-jatayu-protocol";
+    /// The oldest protocol the sender still speaks with. A request without it
+    /// speaks only with its own number or newer.
+    pub const MIN_PROTOCOL: &str = "x-jatayu-min-protocol";
     /// A write's id, which is what makes a retry safe.
     pub const REQUEST: &str = "x-jatayu-request";
     /// The paired device's own id, so a client is not told about its own writes.
@@ -151,10 +156,46 @@ pub mod headers {
     }
 }
 
-/// Say which protocol this build speaks.
+/// Say which protocol this build speaks, and the oldest it speaks with.
 pub fn protocol_headers(request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-    let protocol = jatayu_service::PROTOCOL.to_string();
-    request.header(headers::PROTOCOL, protocol)
+    request
+        .header(headers::PROTOCOL, PROTOCOL.to_string())
+        .header(headers::MIN_PROTOCOL, MIN_PROTOCOL.to_string())
+}
+
+/// Which of two copies has to be updated before they can work together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gap {
+    /// Neither.
+    None,
+    /// The one asking the question, which is older than the other speaks with.
+    Here,
+    /// The other one.
+    There,
+}
+
+/// Whether two copies work together: each must be at least as new as the
+/// oldest the other speaks with. `mine` and `my_min` are the asker's own
+/// [`PROTOCOL`] and [`MIN_PROTOCOL`], `theirs` and `their_min` the other's.
+pub fn speaks(mine: u32, my_min: u32, theirs: u32, their_min: u32) -> Gap {
+    if mine < their_min {
+        Gap::Here
+    } else if theirs < my_min {
+        Gap::There
+    } else {
+        Gap::None
+    }
+}
+
+/// How the client a request came from stands with this build, from its
+/// protocol headers: [`Gap::Here`] is this server behind, [`Gap::There`] the
+/// client. `None` when a header is not a number, or the protocol is not named.
+pub fn caller_gap(sent: &HeaderMap) -> Option<Gap> {
+    let number =
+        |name: &str| sent.get(name).map(|v| v.to_str().ok().and_then(|v| v.parse::<u32>().ok()));
+    let theirs = number(headers::PROTOCOL)??;
+    let their_min = number(headers::MIN_PROTOCOL).unwrap_or(Some(theirs))?;
+    Some(speaks(PROTOCOL, MIN_PROTOCOL, theirs, their_min))
 }
 
 /// What a server says about itself before anybody has paired.
@@ -163,6 +204,14 @@ pub fn protocol_headers(request: reqwest::RequestBuilder) -> reqwest::RequestBui
 pub struct Hello {
     pub name: String,
     pub protocol: u32,
+    /// The oldest protocol the server still speaks with. `None` from a server
+    /// older than the field, which speaks only its own number: read it
+    /// through [`Hello::oldest`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_protocol: Option<u32>,
+    /// The server's app version. `None` from a server older than the field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
     pub fingerprint: String,
     pub locked: bool,
     /// Is there an unused pairing code outstanding? A client that pastes a URL
@@ -176,6 +225,13 @@ pub struct Hello {
     /// personal server's answer, which stays exactly what it always was.
     #[serde(default, skip_serializing_if = "is_false")]
     pub multi_user: bool,
+}
+
+impl Hello {
+    /// The oldest protocol this server speaks with.
+    pub fn oldest(&self) -> u32 {
+        self.min_protocol.unwrap_or(self.protocol)
+    }
 }
 
 fn is_false(b: &bool) -> bool {
@@ -351,21 +407,25 @@ mod tests {
         let hello = Hello {
             name: "desk".into(),
             protocol: 7,
+            min_protocol: Some(5),
+            version: Some("1.2.0".into()),
             fingerprint: "ab".into(),
             locked: true,
             pairing: true,
             multi_user: false,
         };
-        let wire =
-            json!({"name":"desk","protocol":7,"fingerprint":"ab","locked":true,"pairing":true});
+        let wire = json!({"name":"desk","protocol":7,"minProtocol":5,"version":"1.2.0",
+                          "fingerprint":"ab","locked":true,"pairing":true});
         assert_eq!(serde_json::to_value(&hello).unwrap(), wire);
         let back: Hello = serde_json::from_value(wire).unwrap();
-        assert!(back.pairing && back.locked && back.protocol == 7);
+        assert!(back.pairing && back.locked && back.protocol == 7 && back.oldest() == 5);
         let older: Hello = serde_json::from_value(
             json!({"name":"desk","protocol":7,"fingerprint":"ab","locked":false}),
         )
         .unwrap();
         assert!(!older.pairing);
+        assert_eq!((older.min_protocol, older.version.as_deref()), (None, None));
+        assert_eq!(older.oldest(), 7, "a server that names no minimum speaks only its own");
     }
 
     #[test]
@@ -410,6 +470,8 @@ mod tests {
         let mut hello = Hello {
             name: "desk".into(),
             protocol: 7,
+            min_protocol: None,
+            version: None,
             fingerprint: "ab".into(),
             locked: true,
             pairing: false,
@@ -538,16 +600,56 @@ mod tests {
         assert_eq!(path::LISTEN_TIMELINE, "/v1/listen/timeline");
     }
 
-    /// A client says which protocol it speaks.
+    /// A client says which protocol it speaks, and the oldest it speaks with.
     #[test]
     fn a_client_says_its_protocol() {
         let request =
             protocol_headers(reqwest::Client::new().get("http://127.0.0.1:9/")).build().unwrap();
-        let protocol = jatayu_service::PROTOCOL.to_string();
-        assert_eq!(
-            request.headers().get(headers::PROTOCOL).and_then(|v| v.to_str().ok()),
-            Some(protocol.as_str())
-        );
+        let said = |name: &str| request.headers().get(name).and_then(|v| v.to_str().ok());
+        let protocol = PROTOCOL.to_string();
+        let oldest = MIN_PROTOCOL.to_string();
+        assert_eq!(said(headers::PROTOCOL), Some(protocol.as_str()));
+        assert_eq!(said(headers::MIN_PROTOCOL), Some(oldest.as_str()));
+        assert_eq!(headers::MIN_PROTOCOL, "x-jatayu-min-protocol");
+    }
+
+    #[test]
+    fn two_copies_work_together_when_each_is_new_enough_for_the_other() {
+        assert_eq!(speaks(5, 5, 5, 5), Gap::None);
+        // Beta 4 speaks 4 and names no minimum, so its minimum is 4.
+        assert_eq!(speaks(5, 5, 4, 4), Gap::There);
+        assert_eq!(speaks(4, 4, 5, 5), Gap::Here);
+        // A later release that only added things, from either end.
+        assert_eq!(speaks(5, 5, 7, 5), Gap::None);
+        assert_eq!(speaks(7, 5, 5, 5), Gap::None);
+        // One that took something away.
+        assert_eq!(speaks(5, 5, 9, 6), Gap::Here);
+        assert_eq!(speaks(9, 6, 5, 5), Gap::There);
+    }
+
+    #[test]
+    fn a_caller_that_names_no_minimum_speaks_only_its_own_number_or_newer() {
+        let asked = |protocol: Option<&str>, min: Option<&str>| {
+            let mut sent = HeaderMap::new();
+            for (name, value) in [(headers::PROTOCOL, protocol), (headers::MIN_PROTOCOL, min)] {
+                if let Some(value) = value {
+                    sent.insert(name, value.parse().unwrap());
+                }
+            }
+            caller_gap(&sent)
+        };
+        let own = PROTOCOL.to_string();
+        let older = (MIN_PROTOCOL - 1).to_string();
+        let later = (PROTOCOL + 2).to_string();
+        let oldest = MIN_PROTOCOL.to_string();
+        assert_eq!(asked(Some(&own), Some(&oldest)), Some(Gap::None));
+        assert_eq!(asked(Some(&own), None), Some(Gap::None));
+        assert_eq!(asked(Some(&older), None), Some(Gap::There), "beta 4");
+        assert_eq!(asked(Some(&later), Some(&oldest)), Some(Gap::None), "a later client");
+        assert_eq!(asked(Some(&later), None), Some(Gap::Here));
+        assert_eq!(asked(None, Some(&oldest)), None);
+        assert_eq!(asked(Some("five"), None), None);
+        assert_eq!(asked(Some(&own), Some("five")), None);
     }
 
     /// The `/v1/` paths a source file names outside its comments.
@@ -566,13 +668,18 @@ mod tests {
     /// stale: the phone keyboards were refused by every computer that way.
     #[test]
     fn hand_written_clients_speak_this_protocol_and_these_paths() {
-        let protocol = jatayu_service::PROTOCOL;
+        let protocol = PROTOCOL;
+        let oldest = MIN_PROTOCOL;
         let kotlin = include_str!(
             "../../jatayu-phone/android/src/main/java/app/jatayu/phone/KeyboardClient.kt"
         );
         let swift = include_str!("../../jatayu-app/gen/apple/JatayuKeyboard/KeyboardClient.swift");
         assert!(kotlin.contains(&format!("const val PROTOCOL = \"{protocol}\"")), "Kotlin");
         assert!(swift.contains(&format!("static let protocolVersion = \"{protocol}\"")), "Swift");
+        assert!(kotlin.contains(&format!("const val MIN_PROTOCOL = \"{oldest}\"")), "Kotlin");
+        assert!(swift.contains(&format!("static let minProtocolVersion = \"{oldest}\"")), "Swift");
+        assert!(kotlin.contains(".header(\"X-Jatayu-Min-Protocol\", MIN_PROTOCOL)"), "Kotlin");
+        assert!(swift.contains("forHTTPHeaderField: \"X-Jatayu-Min-Protocol\""), "Swift");
 
         // The extensions call routes that take no protocol header, so only
         // their paths are held to this file.

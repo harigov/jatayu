@@ -8,13 +8,18 @@
 //! Keychain on an iPhone, an AndroidKeyStore-wrapped file on Android -- the
 //! same arrangement as a computer's "opens itself" switch, in a store that
 //! background work can read. The screen is guarded by the app lock instead.
+//! A Lock the person presses has the key forgotten, so the vault stays locked
+//! until the password is typed.
+//!
+//! An iPhone moves the app's folder with each update, so what is kept about a
+//! vault is kept from that folder, or followed to where it is now.
 
 use std::path::Path;
 use std::sync::Arc;
 
 use jatayu_core::Vault;
 use jatayu_phone::PhoneExt;
-use jatayu_service::error::CommandError;
+use jatayu_service::error::{CommandError, CommandResult};
 use jatayu_service::service::{Service, blocking};
 use tauri::{AppHandle, Manager};
 
@@ -22,9 +27,102 @@ use super::native::{NATIVE_LIMIT, ask};
 use crate::state::AppState;
 
 /// What the phone keeps a vault's key under: the vault's folder, which is
-/// what tells one vault from another on this phone.
+/// what tells one vault from another on this phone, as the vault pointer
+/// records it.
 fn key_name(path: &Path) -> String {
-    format!("vault:{}", path.display())
+    format!("vault:{}", jatayu_vault::recorded_as(path).display())
+}
+
+/// The name by the folder's whole path, where that is a different one. A key
+/// may be kept under it still.
+fn whole_name(path: &Path) -> Option<String> {
+    let whole = format!("vault:{}", path.display());
+    (whole != key_name(path)).then_some(whole)
+}
+
+async fn recall_under(app: &AppHandle, name: String) -> jatayu_phone::Result<Option<String>> {
+    ask(
+        app,
+        Some(NATIVE_LIMIT),
+        move |app| async move { app.phone().vault_key_recall(&name).await },
+    )
+    .await
+}
+
+async fn store_under(app: &AppHandle, name: String, key: String) -> jatayu_phone::Result<()> {
+    ask(app, Some(NATIVE_LIMIT), move |app| async move {
+        app.phone().vault_key_store(&name, &key).await
+    })
+    .await
+}
+
+async fn forget_under(app: &AppHandle, name: String) -> jatayu_phone::Result<()> {
+    ask(
+        app,
+        Some(NATIVE_LIMIT),
+        move |app| async move { app.phone().vault_key_forget(&name).await },
+    )
+    .await
+}
+
+/// The key kept for the vault at `path`. One found under the folder's whole
+/// path is kept under [`key_name`] from then on, and forgotten under the other.
+async fn recall(app: &AppHandle, path: &Path) -> jatayu_phone::Result<Option<String>> {
+    if let Some(key) = recall_under(app, key_name(path)).await? {
+        return Ok(Some(key));
+    }
+    let Some(whole) = whole_name(path) else { return Ok(None) };
+    let Some(key) = recall_under(app, whole.clone()).await? else { return Ok(None) };
+    // The old one goes only once the new one is kept.
+    let moved = match store_under(app, key_name(path), key.clone()).await {
+        Ok(()) => forget_under(app, whole).await,
+        Err(e) => Err(e),
+    };
+    if let Err(e) = moved {
+        tracing::warn!(error = %e, "phone: could not move the vault's kept key to its new name");
+    }
+    Ok(Some(key))
+}
+
+/// Forget the key kept for this phone's vault, under either name: the person
+/// locked it by hand, and it stays locked until the password is typed, which
+/// keeps the key again. The caller holds [`OPENING`].
+pub(crate) async fn forget_key(app: &AppHandle) {
+    let Some(service) = app.state::<AppState>().local_service() else { return };
+    if let Some(vault) = service.get() {
+        vault.set_key_in_keychain(false);
+    }
+    let Some(path) = service.last_path() else { return };
+    for name in std::iter::once(key_name(&path)).chain(whole_name(&path)) {
+        if let Err(e) = forget_under(app, name).await {
+            tracing::warn!(error = %e, "phone: could not forget the vault's kept key");
+        }
+    }
+}
+
+/// Point a files folder stored as a whole path inside the folder this app had
+/// before an update at the same folder now. See
+/// [`jatayu_vault::moved_with_the_app`].
+fn follow_files_folder(vault: &Vault) -> CommandResult<()> {
+    let mut settings = vault.files_settings()?;
+    let now = settings
+        .folder
+        .as_deref()
+        .and_then(|folder| jatayu_vault::moved_with_the_app(Path::new(folder)));
+    if let Some(now) = now.as_deref().and_then(Path::to_str) {
+        settings.folder = Some(now.to_string());
+        vault.save_files_settings(&settings)?;
+    }
+    Ok(())
+}
+
+/// [`follow_files_folder`], off the async threads. A failure is logged: the
+/// Files page then says the folder can't be found.
+async fn follow(vault: &Arc<Vault>) {
+    let vault = vault.clone();
+    if let Err(e) = blocking(move || follow_files_folder(&vault)).await {
+        tracing::warn!(error = %e, "phone: could not follow the files folder");
+    }
 }
 
 /// Whether this phone keeps a vault of its own (the same choice `open` and
@@ -110,12 +208,7 @@ async fn unlock_held(app: &AppHandle, service: &Arc<Service>) {
     let (Some(vault), Some(path)) = (service.get(), service.last_path()) else { return };
     let was_locked = !vault.is_unlocked();
     if was_locked {
-        let name = key_name(&path);
-        let kept = ask(app, Some(NATIVE_LIMIT), move |app| async move {
-            app.phone().vault_key_recall(&name).await
-        })
-        .await;
-        let key = match kept {
+        let key = match recall(app, &path).await {
             Ok(Some(key)) => key,
             Ok(None) => return,
             Err(e) => {
@@ -140,6 +233,8 @@ async fn unlock_held(app: &AppHandle, service: &Arc<Service>) {
             return;
         }
     }
+    // Before the vault's tasks start, which look in the folder.
+    follow(&vault).await;
     let started = service.clone();
     let ran = tauri::async_runtime::spawn_blocking(move || {
         started.opened(|| was_locked);
@@ -168,12 +263,7 @@ pub(crate) async fn keep_key(app: &AppHandle, vault: &Arc<Vault>, password: Opti
             return;
         }
     };
-    let name = key_name(&path);
-    let kept = ask(app, Some(NATIVE_LIMIT), move |app| async move {
-        app.phone().vault_key_store(&name, &key).await
-    })
-    .await;
-    match kept {
+    match store_under(app, key_name(&path), key).await {
         Ok(()) => vault.set_key_in_keychain(true),
         Err(e) => tracing::warn!(error = %e, "phone: could not keep the vault's key"),
     }
@@ -185,6 +275,7 @@ pub(crate) async fn unlocked_with(app: &AppHandle, password: Option<String>) {
     let Some(service) = app.state::<AppState>().local_service() else { return };
     let Some(vault) = service.get() else { return };
     if password.is_some() {
+        follow(&vault).await;
         keep_key(app, &vault, password.as_deref()).await;
     }
 }

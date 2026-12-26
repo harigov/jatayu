@@ -211,6 +211,10 @@ pub struct LinkState {
     /// Plaid has sent all the history it is going to.
     #[serde(default)]
     pub historical_done: bool,
+    /// What the last sync left out, in words for a person. `None` when it
+    /// took everything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_out: Option<String>,
     /// When to sync next.
     pub next_at: Timestamp,
 }
@@ -226,6 +230,7 @@ impl LinkState {
             needs_login: false,
             failures: 0,
             historical_done: false,
+            left_out: None,
             next_at: Timestamp::now(),
         }
     }
@@ -242,6 +247,9 @@ pub struct LinkSummary {
     pub next_at: Option<Timestamp>,
     /// How many accounts it brought.
     pub accounts: u32,
+    /// What the last sync left out: [`LinkState::left_out`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub left_out: Option<String>,
 }
 
 // ── Accounts ─────────────────────────────────────────────────────────────
@@ -758,6 +766,10 @@ pub struct SyncedTxn {
     pub bank_category: String,
 }
 
+fn is_zero(n: &u32) -> bool {
+    *n == 0
+}
+
 /// What applying a [`SyncDelta`] did.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -767,6 +779,10 @@ pub struct SyncOutcome {
     pub removed: u32,
     /// Accounts that were not there before.
     pub new_accounts: u32,
+    /// Accounts the bank reported that are not kept here, because what they
+    /// hold is crypto.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub crypto_accounts: u32,
     /// Nothing was stored, because the link was paused by the time the delta
     /// arrived. Whoever fetched it must not move the link's cursor past it:
     /// the same delta has to arrive again once the link is switched back on.
@@ -802,7 +818,8 @@ pub struct MoneyCategory {
     pub group: String,
     #[serde(default)]
     pub kind: CategoryKind,
-    /// The monthly budget, in minor units of the vault's main currency, as a
+    /// The monthly budget, in minor units of the vault's main currency
+    /// ([`report::counted_in`]), as a
     /// positive number. `None` is no budget. Only an expense category has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub budget: Option<i64>,

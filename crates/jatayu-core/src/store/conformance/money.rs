@@ -1015,6 +1015,7 @@ fn the_stock_book_round_trips_and_is_replaced(money: &dyn MoneyStore) {
     let mut book = StockBook {
         stocks: vec![full, Stock::new("AAPL")],
         results_contact: "someone@example.com".into(),
+        main_currency: Some("EUR".into()),
     };
     money.put_stock_book(&book).expect("put_stock_book");
     assert_eq!(money.stock_book().unwrap(), Some(book.clone()), "every field, in order");

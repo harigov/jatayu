@@ -158,9 +158,9 @@
         <ChoiceRow
           child
           label="What notifications show"
-          hint={status.push ? 'Private means mail, health, money and your accounts.' : null}
-          value={previewShown(status.preview, status.push)}
-          options={previewChoices(status.push)}
+          hint="Private means mail, health, money and your accounts."
+          value={previewShown(status.preview)}
+          options={previewChoices()}
           disabled={phoneNotify.busy}
           onchange={setThisPreview}
         />
@@ -230,7 +230,7 @@
                 <Choice
                   label="What notifications show on {phone.label}"
                   value={phone.preview}
-                  options={previewChoices(true)}
+                  options={previewChoices()}
                   onchange={(preview: PushPreview) => setPreview(phone.id, preview)}
                 />
               {/key}

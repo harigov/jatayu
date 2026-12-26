@@ -8,7 +8,6 @@
 use super::Vault;
 use crate::error::{Error, Result};
 use crate::id::StockId;
-use crate::money::report;
 use crate::money::stocks::{
     self, DayPrice, MAX_STOCKS, PRICES_KEY_OWNER_ID, PRICES_KEY_OWNER_KIND, Portfolio,
     PortfolioPoint, PricesKey, PricesSetup, Stock, StockBook, StockInput, StockPrices,
@@ -231,7 +230,7 @@ impl Vault {
 
     /// The list with its totals, in Money's main currency.
     pub fn portfolio(&self) -> Result<Portfolio> {
-        let currency = self.with_money(|m| Ok(report::main_currency(&m.list_accounts()?)))?;
+        let currency = self.money_currency()?;
         Ok(stocks::portfolio(&currency, &self.priced_stocks()?))
     }
 
@@ -246,7 +245,7 @@ impl Vault {
 
     /// What everything owned came to, day by day.
     pub fn portfolio_history(&self, from: Date, to: Date) -> Result<Vec<PortfolioPoint>> {
-        let currency = self.with_money(|m| Ok(report::main_currency(&m.list_accounts()?)))?;
+        let currency = self.money_currency()?;
         Ok(stocks::history(&currency, &self.owned_stocks()?, from, to, |_| true))
     }
 

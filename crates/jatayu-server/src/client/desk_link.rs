@@ -194,6 +194,8 @@ impl Snapshot {
     fn hello(&self, offer: &DeskOffer) -> DeskClient {
         DeskClient::Hello {
             protocol: jatayu_service::PROTOCOL,
+            min_protocol: Some(jatayu_service::MIN_PROTOCOL),
+            version: Some(env!("CARGO_PKG_VERSION").to_string()),
             abilities: self.abilities.clone(),
             typist: offer.typist.is_some(),
             asks_wanted: self.asks_wanted,

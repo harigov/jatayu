@@ -155,6 +155,32 @@ fn an_entry_holding_photographs_will_not_have_its_text_replaced() {
 }
 
 #[test]
+fn an_entry_holding_a_picture_kept_in_files_will_not_have_its_text_replaced() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let journal = jatayu_core::Journal::new("Daily");
+    vault.save_journal(&journal).unwrap();
+
+    let file = jatayu_core::FileId::new();
+    let mut entry = jatayu_core::Entry::new(journal.id, "UTC");
+    entry.body = jatayu_core::RichDoc(serde_json::json!({
+        "type": "doc",
+        "content": [
+            { "type": "media", "attrs": { "file": file.to_string(), "kind": "image" } },
+        ],
+    }));
+    vault.save_entry(&entry, None).unwrap();
+
+    let err = call_err(
+        &vault,
+        "update_entry",
+        serde_json::json!({ "entry_id": entry.id.to_string(), "body": "Rewritten." }),
+    );
+    assert!(err.contains("photographs"), "got {err}");
+    assert_eq!(vault.entry(entry.id).unwrap().body, entry.body);
+}
+
+#[test]
 fn a_note_and_an_entry_are_found_by_the_same_search() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());

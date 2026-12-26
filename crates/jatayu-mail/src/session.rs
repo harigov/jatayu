@@ -554,6 +554,11 @@ pub enum MailError {
     Server(String),
     #[error("The mail server doesn’t support {0}.")]
     Unsupported(&'static str),
+    /// The selected mailbox's `UIDVALIDITY` is not the one the stored uids
+    /// belong to, so nothing was done by uid. A sync pass learns the new
+    /// numbering, and the same request can then be made again.
+    #[error("That folder changed on the mail server. It will be tried again after a sync.")]
+    MailboxChanged,
 }
 
 pub type Result<T> = std::result::Result<T, MailError>;

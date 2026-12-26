@@ -358,6 +358,7 @@ struct PhoneDoseOut: Encodable {
   let nickname: String
   let codes: [PhoneCodeOut]
   let at: String
+  let offsetMin: Int
   let scheduledAt: String?
   let status: String
   let amount: Double?
@@ -815,6 +816,7 @@ extension PhonePlugin {
         nickname: info.nickname,
         codes: info.codes,
         at: rfc3339.string(from: event.startDate),
+        offsetMin: offsetMinutes(event),
         scheduledAt: event.scheduledDate.map { rfc3339.string(from: $0) },
         status: status,
         amount: event.doseQuantity,

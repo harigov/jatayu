@@ -8,6 +8,8 @@ use std::path::{Path, PathBuf};
 /// A Mac's disk does; a Linux one does not.
 pub const CASE_INSENSITIVE: bool = cfg!(target_os = "macos");
 
+pub const WINDOWS_NAMES: bool = false;
+
 pub fn owner_only(options: &mut OpenOptions) -> &mut OpenOptions {
     options.mode(0o600)
 }

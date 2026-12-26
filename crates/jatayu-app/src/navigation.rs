@@ -225,6 +225,17 @@ mod tests {
         );
     }
 
+    /// The same patched wry keeps a script meant for the main frame, the one
+    /// with the invoke key among them, out of every other frame on Android.
+    #[test]
+    fn the_wry_in_use_keeps_main_frame_scripts_to_the_main_frame_on_android() {
+        let android = include_str!("../../../vendor/wry/src/android/mod.rs");
+        assert!(
+            android.contains("= keep_to_main_frame(initialization_scripts);"),
+            "vendor/wry no longer keeps a main-frame script to the main frame: see its CHANGELOG"
+        );
+    }
+
     #[test]
     fn a_video_plays_in_its_frame_and_nothing_else_of_those_sites_opens() {
         for ok in [

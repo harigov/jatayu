@@ -189,7 +189,9 @@ pub struct MeetingBriefSettings {
     /// How long before a meeting starts its brief is prepared, in minutes.
     pub lead_minutes: u32,
     /// Look on the web for an organisation at the meeting that nothing in the
-    /// vault says anything about. Sends the organisation's name (from an
+    /// vault says anything about. Only while web search is on for the
+    /// assistant too ([`AgentSettings::web`](crate::agent::AgentSettings)).
+    /// Sends the organisation's name (from an
     /// address's domain) to the search provider, never a person's name or
     /// anything from mail.
     pub web: bool,

@@ -79,7 +79,7 @@ async fn reach(invite: &Invite) -> CommandResult<Reached> {
             )
         }
     })?;
-    check_protocol(hello.protocol)?;
+    check_protocol(&hello)?;
     if !hello.multi_user {
         return Err(CommandError::new(
             "invalid",
@@ -271,6 +271,8 @@ mod tests {
             hello: Hello {
                 name: name.into(),
                 protocol: jatayu_service::PROTOCOL,
+                min_protocol: Some(jatayu_service::MIN_PROTOCOL),
+                version: None,
                 fingerprint: "ab".into(),
                 locked: true,
                 pairing: false,

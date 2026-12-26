@@ -15,6 +15,7 @@ typealias JSONMap = [String: Any]
 
 final class KeyboardClient: NSObject, URLSessionDelegate, URLSessionTaskDelegate, URLSessionWebSocketDelegate {
   static let protocolVersion = "5"
+  static let minProtocolVersion = "5"
   let config: KeyboardShared.Config
   let token: String
   let callbackQueue = DispatchQueue.main
@@ -71,6 +72,7 @@ final class KeyboardClient: NSObject, URLSessionDelegate, URLSessionTaskDelegate
   private func authorize(_ request: inout URLRequest) {
     request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
     request.setValue(KeyboardClient.protocolVersion, forHTTPHeaderField: "X-Jatayu-Protocol")
+    request.setValue(KeyboardClient.minProtocolVersion, forHTTPHeaderField: "X-Jatayu-Min-Protocol")
     request.setValue(config.deviceId, forHTTPHeaderField: "X-Jatayu-Client")
   }
 

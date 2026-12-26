@@ -225,7 +225,7 @@ async fn list_screen_apps(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<ScreenAppRow>> {
-    svc.on_vault(|vault| vault.screen_apps()).await
+    svc.on_vault_listing(|vault| vault.screen_apps()).await
 }
 
 async fn save_screen_app(svc: Arc<Service>, _ctx: Ctx, args: SaveApp) -> CommandResult<()> {
@@ -257,7 +257,7 @@ async fn list_screen_categories(
         if vault.is_writable() {
             vault.ensure_screen_defaults()?;
         }
-        Ok(vault.screen_categories()?)
+        Ok(jatayu_core::store::bad_rows::skipping(|| vault.screen_categories()).0?)
     })
     .await
 }

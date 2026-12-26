@@ -33,6 +33,9 @@ targets:
   # reads for the app too), or is set on each extension in Xcode. Each bundle
   # id is the app's plus a suffix, as the system requires.
   #
+  # Each folder holds the extension's privacy manifest (PrivacyInfo.xcprivacy),
+  # bundled as project.yml's are.
+  #
   # Their version is the app's, which the App Store requires of an extension.
   # tauri-cli writes the version from tauri.conf.json into the app's own
   # Info.plist only, before every build; the "Version from the app" step

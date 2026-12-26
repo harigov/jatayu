@@ -250,7 +250,7 @@
         <!-- Safe by the same construction as the reply below: see the
              note on `renderMarkdown` there. -->
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        <div class="reply md">{@html renderMarkdown(digest)}</div>
+        <div class="reply md">{@html renderMarkdown(digest, { linkHosts: true })}</div>
       </details>
     {/if}
   {:else if turn.role === 'system'}
@@ -271,7 +271,7 @@
         {#if said}<p class="from">{said[1]}</p>{/if}
         <!-- Safe by the same construction as the reply below. -->
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        <div class="md" use:chips>{@html renderMarkdown(said?.[2] ?? first)}</div>
+        <div class="md" use:chips>{@html renderMarkdown(said?.[2] ?? first, { linkHosts: true })}</div>
         {#if detail}
           <details>
             <summary>Details</summary>
@@ -421,7 +421,7 @@
            link. -->
       {#if turn.phase === 'done'}
         <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-        <div class="reply md" use:chips>{@html renderMarkdown(turn.text)}</div>
+        <div class="reply md" use:chips>{@html renderMarkdown(turn.text, { linkHosts: true })}</div>
       {:else}
         <div class="reply md" use:chips><ChatReply text={turn.text} /></div>
       {/if}

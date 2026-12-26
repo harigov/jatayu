@@ -7,6 +7,7 @@
 use crate::error::{Error, Result};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
+use std::path::{Path, PathBuf};
 
 #[cfg(doc)]
 use super::BackupKeys;
@@ -267,6 +268,51 @@ impl Destination {
     }
 }
 
+impl Destination {
+    /// Refuse a folder destination that is, holds or sits inside one of
+    /// `places`, each given with what a person calls it: folders that are
+    /// being copied, which would then take in their own copies, or the disk
+    /// that is meant to be survived. Links are followed, so a shortcut to a
+    /// folder is that folder. A bucket, and a phone's folder, are never one of
+    /// these.
+    pub fn check_apart(&self, places: &[(&str, &Path)]) -> Result<()> {
+        let Self::Folder { path } = self else { return Ok(()) };
+        let here = real_path(Path::new(path.trim()));
+        for (what, place) in places {
+            if place.as_os_str().is_empty() {
+                continue;
+            }
+            let place = real_path(place);
+            if here.starts_with(&place) || place.starts_with(&here) {
+                return Err(Error::Invalid(format!(
+                    "Backups can’t go in {path}: it overlaps {what}. Choose a folder somewhere \
+                     else."
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `path` as the disk has it: links followed as far as it exists, and the
+/// rest of it, not made yet, as written.
+pub fn real_path(path: &Path) -> PathBuf {
+    let mut rest = Vec::new();
+    let mut at = path;
+    loop {
+        if let Ok(real) = at.canonicalize() {
+            return rest.iter().rev().fold(real, |whole, name| whole.join(name));
+        }
+        match (at.parent(), at.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name);
+                at = parent;
+            }
+            _ => return path.to_path_buf(),
+        }
+    }
+}
+
 /// Bucket names, as both providers allow them: 3 to 63 characters of
 /// lowercase letters, digits, dots, dashes and (Google only) underscores.
 fn check_bucket(bucket: &str) -> Result<()> {
@@ -388,6 +434,11 @@ pub struct BackupReport {
     /// this copy are as old as that one's: a few runs during a locked volume
     /// would otherwise push every real copy of them out of "keep N".
     pub files_folder_unavailable: bool,
+    /// When the oldest copy still kept was made, this one included: how far
+    /// back there is anything to restore. Absent in a report written before
+    /// it was.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub oldest: Option<Timestamp>,
 }
 
 /// One copy at a destination, as Settings lists them.
@@ -439,3 +490,42 @@ pub struct StagedFile {
 /// backup should read, with paths relative to the vault directory. See
 /// [`crate::store::JournalStore::backup_job`].
 pub type BackupJob = Box<dyn FnOnce(&std::path::Path) -> Result<Vec<StagedFile>> + Send>;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder(path: &Path) -> Destination {
+        Destination::Folder { path: path.display().to_string() }
+    }
+
+    #[test]
+    fn a_folder_that_holds_or_sits_inside_a_copied_one_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = dir.path().join("files");
+        std::fs::create_dir_all(&files).unwrap();
+        let places = [("your Files folder", files.as_path())];
+
+        for bad in [files.clone(), files.join("backups/new"), dir.path().to_path_buf()] {
+            let refused = folder(&bad).check_apart(&places).unwrap_err();
+            assert!(refused.to_string().contains("your Files folder"), "{refused}");
+        }
+        // Beside it is fine, a name that only begins the same included.
+        assert!(folder(&dir.path().join("files-backup")).check_apart(&places).is_ok());
+        let bucket =
+            Destination::Gcs { bucket: "b".into(), prefix: String::new(), credentials_file: None };
+        assert!(bucket.check_apart(&places).is_ok());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_into_a_copied_folder_is_the_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = dir.path().join("files");
+        std::fs::create_dir_all(&files).unwrap();
+        let link = dir.path().join("elsewhere");
+        std::os::unix::fs::symlink(&files, &link).unwrap();
+        let places = [("your Files folder", files.as_path())];
+        assert!(folder(&link.join("new")).check_apart(&places).is_err());
+    }
+}

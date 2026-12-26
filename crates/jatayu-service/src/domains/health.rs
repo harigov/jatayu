@@ -803,7 +803,7 @@ async fn list_health_sources(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<HealthSource>> {
-    svc.on_vault(|vault| vault.health_sources()).await
+    svc.on_vault_listing(|vault| vault.health_sources()).await
 }
 
 /// Create a source, or rename or pause one. A new source must be of a
@@ -1404,7 +1404,7 @@ async fn list_workouts(
     args: Instants,
 ) -> CommandResult<Vec<Workout>> {
     instants(args.from, args.to, MAX_RANGE_DAYS)?;
-    svc.on_vault(move |vault| {
+    svc.on_vault_listing(move |vault| {
         Ok(vault.list_workouts(args.from, args.to)?.into_iter().map(scrub_workout).collect())
     })
     .await
@@ -1438,7 +1438,7 @@ async fn list_medications(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<Medication>> {
-    svc.on_vault(|vault| vault.list_medications()).await
+    svc.on_vault_listing(|vault| vault.list_medications()).await
 }
 
 async fn save_medication(
@@ -1462,7 +1462,8 @@ async fn delete_medication(
 
 async fn list_doses(svc: Arc<Service>, _ctx: Ctx, args: DoseRange) -> CommandResult<Vec<Dose>> {
     instants(args.from, args.to, MAX_RANGE_DAYS)?;
-    svc.on_vault(move |vault| vault.list_doses(args.from, args.to, args.medication_id)).await
+    svc.on_vault_listing(move |vault| vault.list_doses(args.from, args.to, args.medication_id))
+        .await
 }
 
 /// Log a dose taken or skipped. A taken one comes off the medication's
@@ -1511,7 +1512,7 @@ async fn list_allergies(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<Allergy>> {
-    svc.on_vault(|vault| vault.list_allergies()).await
+    svc.on_vault_listing(|vault| vault.list_allergies()).await
 }
 
 async fn save_allergy(svc: Arc<Service>, _ctx: Ctx, args: SaveAllergy) -> CommandResult<Allergy> {
@@ -1529,7 +1530,7 @@ async fn list_conditions(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<Condition>> {
-    svc.on_vault(|vault| vault.list_conditions()).await
+    svc.on_vault_listing(|vault| vault.list_conditions()).await
 }
 
 async fn save_condition(
@@ -1592,7 +1593,7 @@ async fn list_labs(svc: Arc<Service>, _ctx: Ctx, args: Labs) -> CommandResult<Ve
     if let Some(key) = &args.key {
         query_text(key)?;
     }
-    svc.on_vault(move |vault| vault.list_labs(args.key.as_deref())).await
+    svc.on_vault_listing(move |vault| vault.list_labs(args.key.as_deref())).await
 }
 
 async fn save_lab(svc: Arc<Service>, _ctx: Ctx, args: SaveLab) -> CommandResult<LabResult> {
@@ -1614,7 +1615,7 @@ async fn list_health_documents(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<HealthDocument>> {
-    svc.on_vault(|vault| vault.list_health_documents()).await
+    svc.on_vault_listing(|vault| vault.list_health_documents()).await
 }
 
 async fn get_health_document(
@@ -1725,7 +1726,7 @@ async fn list_health_entries(
             }
         }
     }
-    let mut rows = svc.on_vault(move |vault| vault.list_health_entries(from, to)).await?;
+    let mut rows = svc.on_vault_listing(move |vault| vault.list_health_entries(from, to)).await?;
     if !kinds.is_empty() {
         rows.retain(|entry| kinds.iter().any(|k| k == entry.kind_key()));
     }
@@ -1760,7 +1761,7 @@ async fn list_body_checkins(
     {
         return Err(CommandError::new(codes::INVALID, "the start comes after the end"));
     }
-    svc.on_vault(move |vault| vault.list_body_checkins(args.from, args.to)).await
+    svc.on_vault_listing(move |vault| vault.list_body_checkins(args.from, args.to)).await
 }
 
 async fn estimate_body_checkin(
@@ -1802,7 +1803,7 @@ async fn log_meditation(svc: Arc<Service>, _ctx: Ctx, args: Meditation) -> Comma
 
 async fn list_foods(svc: Arc<Service>, _ctx: Ctx, args: Query) -> CommandResult<Vec<Food>> {
     let query = query_text(&args.query)?;
-    svc.on_vault(move |vault| vault.list_foods(&query)).await
+    svc.on_vault_listing(move |vault| vault.list_foods(&query)).await
 }
 
 async fn save_food(svc: Arc<Service>, _ctx: Ctx, args: SaveFood) -> CommandResult<Food> {
@@ -1841,7 +1842,7 @@ async fn lookup_barcode(
 
 async fn list_meals(svc: Arc<Service>, _ctx: Ctx, args: Instants) -> CommandResult<Vec<Meal>> {
     instants(args.from, args.to, MAX_RANGE_DAYS)?;
-    svc.on_vault(move |vault| vault.list_meals(args.from, args.to)).await
+    svc.on_vault_listing(move |vault| vault.list_meals(args.from, args.to)).await
 }
 
 /// Save a meal. Each food it names has its last use moved on, which is

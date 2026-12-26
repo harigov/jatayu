@@ -71,6 +71,63 @@ impl Inner {
         .map_err(|e| e.to_string())?
     }
 
+    /// Say where everybody's backups go, how often and how many are kept, in
+    /// the system vault, switch them on, and have the coordinator look at
+    /// once. What is left out stays as it was.
+    pub(super) fn backup_destination_set(
+        &self,
+        choice: BackupChoice,
+    ) -> std::result::Result<Value, String> {
+        let system = self.system().ok_or(NO_SYSTEM_VAULT)?;
+        if !system.vault.is_unlocked() {
+            return Err("the system vault is locked: run `jatayu admin unlock` first".into());
+        }
+        let given =
+            |value: Option<String>| value.map(|v| v.trim().to_string()).filter(|v| !v.is_empty());
+        let keys = match (given(choice.access_key_id), given(choice.secret_access_key)) {
+            (Some(access_key_id), Some(secret_access_key)) => {
+                Some(S3Keys { access_key_id, secret_access_key })
+            }
+            (None, None) => None,
+            _ => return Err("both the access key id and the secret are needed".into()),
+        };
+        let options = LocationOptions {
+            region: given(choice.region),
+            endpoint: given(choice.endpoint),
+            profile: given(choice.profile),
+            credentials_file: given(choice.credentials_file),
+        };
+        let current = system.vault.backup_settings().map_err(io_text)?;
+        let destination =
+            server_destination(&choice.to, &options, keys.is_some(), current.destination.as_ref())?;
+        destination
+            .check_apart(&[(
+                "the server’s own folder, which is the disk being backed up",
+                self.layout.root(),
+            )])
+            .map_err(io_text)?;
+        let label = destination.label();
+        let settings = BackupSettings {
+            enabled: true,
+            destination: Some(destination),
+            every_hours: choice.every_hours.unwrap_or(current.every_hours),
+            keep: choice.keep.unwrap_or(current.keep),
+            include_config: current.include_config,
+        };
+        system.vault.save_backup_settings(&settings).map_err(io_text)?;
+        if let Some(keys) = &keys {
+            system.vault.set_backup_s3_keys(Some(keys)).map_err(io_text)?;
+        }
+        system.vault.flush().map_err(io_text)?;
+        // Everybody running is told where their copies go now, and the
+        // coordinator looks at once.
+        self.refresh_server_backup();
+        if let Some(coordinator) = self.coordinator.get() {
+            coordinator.wake();
+        }
+        Ok(json!({ "destination": label }))
+    }
+
     /// Where backups go, whether they can be made, and how each person's last
     /// one went.
     pub(super) fn backups_status(&self) -> std::result::Result<Value, String> {
@@ -183,7 +240,7 @@ impl Inner {
         let invalid = |m: String| CommandError::new(codes::INVALID, m);
         let record = self.person(&handle).map_err(|m| CommandError::new(codes::NOT_FOUND, m))?;
         let system = self.system().cloned().ok_or_else(|| invalid(NO_SYSTEM_VAULT.into()))?;
-        let (destination, key) = {
+        let (destination, s3_keys, key) = {
             let system = system.clone();
             tokio::task::spawn_blocking(move || -> CommandResult<_> {
                 if !system.vault.is_unlocked() {
@@ -198,14 +255,14 @@ impl Inner {
                 let key = system.vault.server_backup_key()?.ok_or_else(|| {
                     CommandError::new(codes::INVALID, "this server has no backup key yet")
                 })?;
-                Ok((destination, key))
+                Ok((destination, system.vault.backup_s3_keys()?, key))
             })
             .await
             .map_err(|e| CommandError::new(codes::INTERNAL, e.to_string()))??
         };
         let target = Target::open(
             &under_prefix(&destination, &person_prefix(&record.id.to_string())).map_err(invalid)?,
-            None,
+            s3_keys,
         )
         .map_err(|e| CommandError::new(codes::INVALID, e.message))?;
         let user_key = key.for_user(&record.id);

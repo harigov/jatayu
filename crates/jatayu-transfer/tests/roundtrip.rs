@@ -1077,6 +1077,8 @@ fn a_repeat_a_session_its_origin_and_its_pins_survive_the_round_trip() {
         },
         time: None,
     });
+    weekly.series = Some(jatayu_core::TaskId::new());
+    weekly.series_start = Some(jiff::civil::date(2026, 10, 5));
     weekly.starts = Some(TaskStarts::Saved { id: SavedSessionId::new() });
     let mut session = Task::new("Long run");
     let mut held = Session::new(GoalId::new());
@@ -1113,6 +1115,8 @@ fn a_repeat_a_session_its_origin_and_its_pins_survive_the_round_trip() {
             let tasks = store.tasks().unwrap();
             let got_weekly = tasks.get_task(weekly.id)?;
             assert_eq!(got_weekly.repeat, weekly.repeat, "the repeat was dropped");
+            assert_eq!(got_weekly.series, weekly.series, "its other turns no longer know it");
+            assert_eq!(got_weekly.series_start, weekly.series_start);
             assert_eq!(got_weekly.starts, weekly.starts, "Start has nothing to go through");
             assert_eq!(got_weekly.origin, TaskOrigin::User);
             assert!(got_weekly.pins.is_empty());

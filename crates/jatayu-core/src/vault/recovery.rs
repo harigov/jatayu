@@ -16,7 +16,7 @@
 
 use super::Vault;
 use super::header::{
-    KeySlot, SLOT_RECOVERY, VaultHeader, from_hex, key_check_passes, seal_key_check,
+    KeySlot, SLOT_RECOVERY, SlotKdf, VaultHeader, from_hex, key_check_passes, seal_key_check,
     write_rekeyed_header,
 };
 use crate::crypto::{
@@ -134,7 +134,7 @@ fn new_slot(dek: &SecretKey, code: &str, kdf: KdfParams) -> Result<KeySlot> {
     let key = slot_key(code, &salt, kdf)?;
     Ok(KeySlot {
         kind: SLOT_RECOVERY.into(),
-        kdf: Some(kdf),
+        kdf: Some(SlotKdf::Argon2id(kdf)),
         salt: crate::hex::encode(&salt),
         wrapped_key: crate::hex::encode(&wrap_key(&key, dek)?),
         extra: Default::default(),
@@ -155,11 +155,20 @@ pub(crate) fn data_key_from_recovery(header: &VaultHeader, typed: &str) -> Resul
     }
     let code = normalise(typed)?;
     let mut any = false;
+    let mut newer = false;
     for slot in header.slots.iter().filter(|s| s.kind == SLOT_RECOVERY) {
+        let kdf = match &slot.kdf {
+            Some(SlotKdf::Argon2id(params)) => *params,
+            // A newer build's derivation, which this one cannot run.
+            Some(SlotKdf::Other(_)) => {
+                newer = true;
+                continue;
+            }
+            None => {
+                return Err(Error::Invalid("the recovery slot is missing its parameters".into()));
+            }
+        };
         any = true;
-        let kdf = slot
-            .kdf
-            .ok_or_else(|| Error::Invalid("the recovery slot is missing its parameters".into()))?;
         let key = slot_key(&code, &from_hex(&slot.salt)?, kdf)?;
         if let Ok(dek) = unwrap_key(&key, &from_hex(&slot.wrapped_key)?) {
             return Ok(dek);
@@ -167,6 +176,11 @@ pub(crate) fn data_key_from_recovery(header: &VaultHeader, typed: &str) -> Resul
     }
     if any {
         Err(Error::BadPassword)
+    } else if newer {
+        Err(Error::UnsupportedVaultVersion {
+            found: header.format,
+            supported: super::FORMAT_VERSION,
+        })
     } else {
         Err(Error::Invalid("no recovery code is set for this vault".into()))
     }

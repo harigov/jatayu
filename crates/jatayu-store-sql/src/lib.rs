@@ -181,6 +181,7 @@ mod assistant_book;
 mod backup;
 mod boards;
 mod calendars;
+mod check;
 mod connections;
 mod files;
 mod health;
@@ -222,6 +223,7 @@ use jatayu_core::crypto::Cipher;
 use jatayu_core::error::{Error, Result};
 use jatayu_core::id::{EntryId, TaskId};
 use jatayu_core::model::{Entry, EntrySummary};
+use jatayu_core::store::bad_rows::{self, BadRow};
 use jatayu_core::store::{BackendCapabilities, IntegrityJob, StoreContext, entry_aad};
 use pool::{Pool, ReadGuard};
 use std::path::{Path, PathBuf};
@@ -341,6 +343,51 @@ impl Media {
     }
 }
 
+/// A type read a list at a time, and the table its rows are in.
+pub(crate) trait Stored {
+    const ROWS: &'static str;
+}
+
+impl<R: record::Record> Stored for R {
+    const ROWS: &'static str = R::TABLE;
+}
+
+impl Stored for jatayu_core::news::StoryBody {
+    const ROWS: &'static str = "news_bodies";
+}
+
+impl Stored for jatayu_core::news::QueueEntry {
+    const ROWS: &'static str = "feed_queue";
+}
+
+impl Stored for jatayu_core::news::Consumption {
+    const ROWS: &'static str = "feed_consumed";
+}
+
+impl Stored for jatayu_core::screentime::ScreenSpan {
+    const ROWS: &'static str = "screen_spans";
+}
+
+/// What a list does with one row it has tried to open. The error stands,
+/// unless the caller is inside [`bad_rows::skipping`], when the row is left
+/// out and remembered there.
+///
+/// The table and id are all that is logged: an error's own words can quote
+/// the record.
+pub(crate) fn readable<T>(table: &str, id: &str, opened: Result<T>) -> Result<Option<T>> {
+    match opened {
+        Ok(record) => Ok(Some(record)),
+        Err(e) => {
+            tracing::warn!(table, id, why = e.code(), "a record could not be read");
+            if !bad_rows::is_skipping() {
+                return Err(e);
+            }
+            bad_rows::leave_out(BadRow::new(table, id));
+            Ok(None)
+        }
+    }
+}
+
 /// A vault's records in a SQL database.
 pub struct SqlStore {
     driver: Arc<dyn Driver>,
@@ -364,6 +411,9 @@ impl SqlStore {
         let dialect = driver.dialect();
         // Migrate before the pool exists, on the connection that will become
         // the writer. A reader opened mid-migration would see half a schema.
+        if !ctx.exclusive {
+            schema::refuse_to_step(conn.as_mut(), driver.as_ref())?;
+        }
         schema::migrate(conn.as_mut(), dialect, driver.as_ref())?;
         if matches!(media, Media::Table) {
             blobs::create_table(conn.as_mut(), dialect)?;
@@ -488,22 +538,29 @@ impl SqlStore {
     }
 
     /// Decrypt an `(id, data)` result set into whole records.
+    ///
+    /// Strict: one row that cannot be read fails the whole list, so that
+    /// whatever deletes, rebuilds or exports from it does nothing instead.
+    /// Inside [`bad_rows::skipping`] such a row is left out; see there.
     pub(crate) fn collect<T, I>(
         &self,
         rows: Vec<(String, Vec<u8>)>,
         aad: impl Fn(I) -> Vec<u8>,
     ) -> Result<Vec<T>>
     where
-        T: serde::de::DeserializeOwned,
+        T: serde::de::DeserializeOwned + Stored,
         I: std::str::FromStr + Copy,
         I::Err: std::fmt::Display,
     {
-        rows.into_iter()
-            .map(|(id, sealed)| {
-                let id: I = id.parse().map_err(|e: I::Err| Error::Invalid(e.to_string()))?;
-                self.unseal(&aad(id), &sealed)
-            })
-            .collect()
+        let mut out = Vec::with_capacity(rows.len());
+        for (id, sealed) in rows {
+            let opened = id
+                .parse::<I>()
+                .map_err(|e| Error::Invalid(e.to_string()))
+                .and_then(|parsed| self.unseal::<T>(&aad(parsed), &sealed));
+            out.extend(readable(T::ROWS, &id, opened)?);
+        }
+        Ok(out)
     }
 
     // ---- cascades -------------------------------------------------------

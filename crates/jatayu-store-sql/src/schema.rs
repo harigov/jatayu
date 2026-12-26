@@ -35,6 +35,12 @@ pub const SCHEMA_VERSION: i64 = 19;
 /// removed feature: records are sealed JSON, and a new field is a
 /// `#[serde(default)]` inside the payload, so changing a table an older vault
 /// already has has never needed a rebuild.
+///
+/// A new field, enum variant or editor node in something sealed still raises
+/// [`SCHEMA_VERSION`], once per release, with an empty step when no table
+/// changes: an older build drops what it does not know when it saves a record,
+/// so it has to refuse the vault instead. `tests/shapes.rs` holds the shapes
+/// to the version.
 fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
     vec![
         (2, understanding(d)),
@@ -135,6 +141,30 @@ pub fn migrate(
     // database that says what it is.
     versions.set_schema_version(&mut *tx, SCHEMA_VERSION)?;
     tx.commit()
+}
+
+/// What a handle without the vault's write lock does before [`migrate`]: it
+/// steps nothing. Whoever holds the lock may be an older build, which would go
+/// on writing into the newer shape, so a database at an older schema is
+/// refused until that one is closed. A database nobody has made yet is made,
+/// and one at [`SCHEMA_VERSION`] opens.
+///
+/// The version is read at every open, and only there. On a shared Postgres
+/// that is enough for a writer too: it holds the schema's lock for as long as
+/// it is open, and no handle without that lock steps the schema under it.
+pub fn refuse_to_step(
+    conn: &mut dyn crate::conn::Connection,
+    versions: &dyn VersionStore,
+) -> Result<()> {
+    let version = versions.schema_version(conn)?;
+    if (1..SCHEMA_VERSION).contains(&version) {
+        return Err(Error::Invalid(
+            "Jatayu is open somewhere else in an older version. Close it there, then quit this \
+             one and open it again."
+                .into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Every statement that creates the schema, in order.

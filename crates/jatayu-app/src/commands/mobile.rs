@@ -93,6 +93,27 @@ pub(super) fn refuse_own_click(_name: &str, _args: &Value) -> CommandResult<()> 
     Ok(())
 }
 
+/// The person pressed Lock on a vault this phone keeps (the page says so with
+/// `byHand`; a `lock` sent after a locked error does not): the kept key is
+/// forgotten, so that neither the next start, a background pass nor a press on
+/// the lock screen opens it until the password is typed. What is answered is
+/// held until the vault is locked, so that no opening under way unlocks it
+/// with a key read before this.
+pub(super) async fn locking(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    name: &str,
+    args: &Value,
+) -> Option<tokio::sync::MutexGuard<'static, ()>> {
+    let by_hand = name == "lock" && args.get("byHand").and_then(Value::as_bool) == Some(true);
+    if !by_hand || state.is_remote() {
+        return None;
+    }
+    let held = crate::phone::local::hold_opening().await;
+    crate::phone::local::forget_key(app).await;
+    Some(held)
+}
+
 /// The password a vault this phone keeps is being unlocked with.
 pub(super) fn password_to_keep(name: &str, args: &Value) -> Option<String> {
     (name == "unlock")

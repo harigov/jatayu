@@ -99,7 +99,7 @@ mod writing;
 pub use backup::{AtRestStaged, BACKUP_STAGING_DIRNAME};
 pub use device_key::{DEVICE_UNLOCK_LABEL, DeviceWrap, device_unlock_aad};
 pub use files::UploadState;
-pub use header::{KeySlot, SLOT_RECOVERY, VaultHeader};
+pub use header::{KeySlot, SLOT_RECOVERY, SlotKdf, VaultHeader};
 pub use listening::{MAX_AUTOFILL, MAX_CRITERIA, MAX_CRITERION_CHARS, QueuePlace};
 pub use period_plans::{PeriodPlanText, PlanMark};
 pub(crate) use recovery::data_key_from_recovery;

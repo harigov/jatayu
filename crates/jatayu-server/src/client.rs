@@ -39,7 +39,7 @@
 use jatayu_service::agent::{AgentEvent, Sink};
 use jatayu_service::error::{CommandError, CommandResult};
 use jatayu_service::news::view::BodyPart;
-use jatayu_service::{Ctx, PROTOCOL};
+use jatayu_service::{Ctx, MIN_PROTOCOL, PROTOCOL};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -136,11 +136,11 @@ pub struct Connection {
     pub user: String,
 }
 
-pub use crate::wire::{Hello, ServerEvent};
 use crate::wire::{
-    KeyboardToken, KeyboardTokenRequest, PairRequest, Paired, headers as wire_headers, path,
-    protocol_headers,
+    Gap, KeyboardToken, KeyboardTokenRequest, PairRequest, Paired, headers as wire_headers, path,
+    protocol_headers, speaks,
 };
+pub use crate::wire::{Hello, ServerEvent};
 
 pub struct RemoteClient {
     http: reqwest::Client,
@@ -253,7 +253,7 @@ impl RemoteClient {
                 )
             }
         })?;
-        check_protocol(hello.protocol)?;
+        check_protocol(&hello)?;
 
         let request = PairRequest {
             code: invite.code.clone(),
@@ -292,7 +292,7 @@ impl RemoteClient {
         let http = client_for(&connection.cert_pem)?;
         let base = format!("https://{}", connection.host);
         let hello = hello_with(&http, &base).await?;
-        check_protocol(hello.protocol)?;
+        check_protocol(&hello)?;
         Ok(Self::new(http, base, token, connection))
     }
 
@@ -376,7 +376,7 @@ impl RemoteClient {
             Err(e) => e,
         };
         match hello_with(&self.http, &self.base).await {
-            Ok(hello) => Err(check_protocol(hello.protocol).err().unwrap_or(e)),
+            Ok(hello) => Err(check_protocol(&hello).err().unwrap_or(e)),
             Err(_) => Err(e),
         }
     }
@@ -709,9 +709,9 @@ impl RemoteClient {
         self.pictures.lock().unwrap().clear();
     }
 
-    /// Is the machine holding this vault answering, and in the protocol this
-    /// copy speaks? One that was updated meanwhile answers, and refuses
-    /// everything else.
+    /// Is the machine holding this vault answering, and in a protocol this
+    /// copy works with? One that was updated past it meanwhile answers, and
+    /// refuses everything else.
     ///
     /// One short request, on the connection already open, so a reconnect loop
     /// can find out whether it is worth resetting its backoff without waiting
@@ -720,7 +720,7 @@ impl RemoteClient {
         let asked = hello_with(&self.http, &self.base);
         tokio::time::timeout(Duration::from_secs(10), asked)
             .await
-            .is_ok_and(|answer| answer.is_ok_and(|hello| hello.protocol == PROTOCOL))
+            .is_ok_and(|answer| answer.is_ok_and(|hello| gap(&hello) == Gap::None))
     }
 
     /// A turn of the assistant, read a line at a time.
@@ -1253,13 +1253,24 @@ pub const UPDATE_HERE: &str = "update_here";
 /// The other way round: nothing on this device can help.
 pub const UPDATE_THERE: &str = "update_there";
 
-fn check_protocol(theirs: u32) -> CommandResult<()> {
-    if theirs == PROTOCOL {
+/// Which side, if either, has to be updated before this copy and the server
+/// that said `hello` work together.
+fn gap(hello: &Hello) -> Gap {
+    speaks(PROTOCOL, MIN_PROTOCOL, hello.protocol, hello.oldest())
+}
+
+fn check_protocol(hello: &Hello) -> CommandResult<()> {
+    let behind = gap(hello);
+    if behind == Gap::None {
         return Ok(());
     }
     // The numbers mean nothing to the person, who is told what to do instead.
-    tracing::info!(theirs, ours = PROTOCOL, "the two copies speak different protocols");
-    Err(if theirs > PROTOCOL {
+    tracing::info!(
+        theirs = hello.protocol,
+        ours = PROTOCOL,
+        "the two copies are too far apart to work together"
+    );
+    Err(if behind == Gap::Here {
         CommandError::new(
             UPDATE_HERE,
             "This copy of Jatayu is older than the one on the computer holding your vault. \
@@ -1426,12 +1437,16 @@ mod tests {
     }
 
     /// A server of another version, which answers `hello` and refuses the rest.
-    async fn server_speaking(protocol: u32) -> RemoteClient {
+    /// `min` is left out as a server older than the field leaves it out.
+    async fn server_speaking(protocol: u32, min: Option<u32>) -> RemoteClient {
         use axum::{Json, Router, http::StatusCode, routing::get};
 
-        let hello = serde_json::json!({
+        let mut hello = serde_json::json!({
             "name": "Home", "protocol": protocol, "fingerprint": "", "locked": true,
         });
+        if let Some(min) = min {
+            hello["minProtocol"] = min.into();
+        }
         let app = Router::new()
             .route(path::HELLO, get(move || async move { Json(hello) }))
             .fallback(|| async {
@@ -1455,8 +1470,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_server_updated_under_a_connection_is_a_version_apart_and_not_reachable() {
-        for (theirs, code) in [(PROTOCOL + 1, UPDATE_HERE), (PROTOCOL - 1, UPDATE_THERE)] {
-            let client = server_speaking(theirs).await;
+        for (theirs, min, code) in [
+            (PROTOCOL + 1, Some(PROTOCOL + 1), UPDATE_HERE),
+            (MIN_PROTOCOL - 1, None, UPDATE_THERE),
+        ] {
+            let client = server_speaking(theirs, min).await;
             let called = client.call(&Ctx::local(), "unlock", Value::Null).await.unwrap_err();
             assert_eq!(called.code, code);
             assert_eq!(client.events(|_| {}).await.unwrap_err().code, code);
@@ -1467,17 +1485,36 @@ mod tests {
             assert!(!client.reachable().await, "it answers, but nothing can be done with it");
         }
         // Refused, and the same by the time it was asked: its own words.
-        let client = server_speaking(PROTOCOL).await;
+        let client = server_speaking(PROTOCOL, Some(MIN_PROTOCOL)).await;
         let called = client.call(&Ctx::local(), "unlock", Value::Null).await.unwrap_err();
         assert_eq!(called.code, "protocol");
         assert!(client.reachable().await);
+        // A later server that only added things is one to work with.
+        let client = server_speaking(PROTOCOL + 2, Some(MIN_PROTOCOL)).await;
+        assert!(client.reachable().await);
+    }
+
+    /// What a server says of itself, `min` left out when it predates it.
+    fn hello_of(protocol: u32, min: Option<u32>) -> Hello {
+        let mut hello = serde_json::json!({
+            "name": "Home", "protocol": protocol, "fingerprint": "", "locked": true,
+        });
+        if let Some(min) = min {
+            hello["minProtocol"] = min.into();
+        }
+        serde_json::from_value(hello).unwrap()
     }
 
     #[test]
     fn a_version_mismatch_says_which_side_is_behind() {
-        assert!(check_protocol(PROTOCOL).is_ok());
-        assert_eq!(check_protocol(PROTOCOL + 1).unwrap_err().code, UPDATE_HERE);
-        assert_eq!(check_protocol(PROTOCOL - 1).unwrap_err().code, UPDATE_THERE);
+        assert!(check_protocol(&hello_of(PROTOCOL, Some(MIN_PROTOCOL))).is_ok());
+        assert!(check_protocol(&hello_of(PROTOCOL, None)).is_ok());
+        // Beta 4, which speaks 4 and names no minimum.
+        assert_eq!(check_protocol(&hello_of(4, None)).unwrap_err().code, UPDATE_THERE);
+        // A later server that only added things, and one that took away.
+        assert!(check_protocol(&hello_of(PROTOCOL + 2, Some(MIN_PROTOCOL))).is_ok());
+        let past = PROTOCOL + 1;
+        assert_eq!(check_protocol(&hello_of(past, Some(past))).unwrap_err().code, UPDATE_HERE);
     }
 
     #[test]

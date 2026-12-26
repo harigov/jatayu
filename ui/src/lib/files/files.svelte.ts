@@ -1527,6 +1527,18 @@ class FilesState {
     }
   }
 
+  /** Encrypt what these origins left as ordinary files, and what they add
+   *  from now on. It goes on in the background: `status.sealing`. */
+  async sealOrigins(origins: FileOrigin[]): Promise<void> {
+    if (!this.supported) return
+    this.#statusGen.next()
+    try {
+      this.status = await this.#track(api.sealOriginFiles(origins))
+    } catch (e) {
+      await this.#fail(e, 'Couldn’t encrypt those files.', () => this.#loadStatus(true))
+    }
+  }
+
   async stack(top: FileId, others: FileId[]): Promise<void> {
     if (others.length === 0 || !this.supported) return
     try {
@@ -1549,8 +1561,11 @@ class FilesState {
 
   async openExternally(id: FileId): Promise<void> {
     if (!this.canPickNatively) return
+    // An encrypted file is opened as a copy, which is never read back.
+    const copy = this.fileById(id)?.storage.kind === 'sealed'
     try {
       await api.openFileExternally(id)
+      if (copy) notify.info('Changes made here are not saved back.', { key: 'files-copy' })
     } catch (e) {
       await this.#fail(e, 'Couldn’t open the file in another program.')
     }

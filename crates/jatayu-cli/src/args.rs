@@ -447,6 +447,10 @@ pub enum BackupsCmd {
         /// Leave this computer's settings out of the copy.
         #[arg(long)]
         no_config: bool,
+        /// Back up there even though another computer has been doing it, and
+        /// be the one that does from now on.
+        #[arg(long)]
+        take_over: bool,
         #[command(flatten)]
         location: LocationArgs,
     },
@@ -717,6 +721,9 @@ pub enum AdminCmd {
     /// opened.
     #[command(subcommand)]
     BackupKey(BackupKeyCmd),
+    /// Where the server's backups go, how often and how many are kept.
+    #[command(subcommand)]
+    Backup(AdminBackupCmd),
     /// The server's backups of everybody: how they are doing, one now,
     /// whether they are whole. Needs no person's key or password.
     #[command(subcommand)]
@@ -755,6 +762,9 @@ pub enum AdminCmd {
     /// The system vault and the server's settings come back from the
     /// `_server` copy, then each person in the directory from their own.
     /// Asks for the system vault's passphrase.
+    ///
+    /// On Postgres, where somebody's schema already has tables, say what to
+    /// do with them: `--replace-database` or `--keep-database`.
     RestoreServer {
         /// Where the backups are: a folder, `s3://bucket/prefix` or
         /// `gs://bucket/prefix`.
@@ -767,6 +777,14 @@ pub enum AdminCmd {
         /// system vault cannot give it.
         #[arg(long, value_name = "CODE", env = "JATAYU_BACKUP_CODE", hide_env_values = true)]
         backup_code: Option<String>,
+        /// Load the backups' copy of each person's database over the tables
+        /// there now, which are dumped first and kept.
+        #[arg(long, conflicts_with = "keep_database")]
+        replace_database: bool,
+        /// Leave the database as it is, and keep the backups' copy of it
+        /// beside each person's vault.
+        #[arg(long)]
+        keep_database: bool,
         #[command(flatten)]
         location: LocationArgs,
     },
@@ -782,6 +800,32 @@ pub enum BackupKeyCmd {
     /// the end of the code has been typed back. Backups wait for this.
     Init,
     /// Show the code again. Asks for the system vault's passphrase.
+    Show,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum AdminBackupCmd {
+    /// Say where everybody's backups go and switch them on. Needs the server
+    /// running and its system vault unlocked.
+    ///
+    /// For a bucket, the access key comes from `AWS_ACCESS_KEY_ID` and
+    /// `AWS_SECRET_ACCESS_KEY`, or is asked for, and is kept in the system
+    /// vault. It goes to the server over its own socket only.
+    Set {
+        /// A folder's path, `s3://bucket/prefix` or `gs://bucket/prefix`.
+        /// Not inside the server's own state directory.
+        #[arg(long, value_name = "DEST")]
+        to: String,
+        /// How often, in hours: 1, 6, 24 or 168. As it was, by default.
+        #[arg(long, value_name = "HOURS")]
+        every_hours: Option<u32>,
+        /// How many copies of each person to keep. As it was, by default.
+        #[arg(long)]
+        keep: Option<u32>,
+        #[command(flatten)]
+        location: LocationArgs,
+    },
+    /// Where the server's backups go, and when each person's last one ran.
     Show,
 }
 

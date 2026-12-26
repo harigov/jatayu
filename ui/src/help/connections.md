@@ -68,6 +68,10 @@ The **Browser** tab gets you an extension that saves pages to Jatayu and counts 
 2. To ask Jatayu about the page you’re on, turn on **Ask Jatayu about pages**. It can read your notes and mail, and anyone using that browser can ask.
 3. Choose **Connect a browser** and paste the code into the extension’s options.
 
+With **Act** on, Jatayu can work in the tab you’re on. Once it has read your notes or mail for a question, it asks you before it goes on in a site, because the site can see what is typed or opened there.
+
+If the extension says something else is answering where Jatayu should be, open Jatayu. If it still says so, choose **Connect a browser** again and paste the new code.
+
 ## Reading a site that turns Jatayu away
 
 Some sites only show their pages to a browser they know. Yours can read those for Jatayu.
@@ -76,6 +80,8 @@ Some sites only show their pages to a browser they know. Yours can read those fo
 2. In the extension’s options, turn on **Let Jatayu read pages that refuse it**, and allow it when the browser asks.
 
 When a page won’t open any other way, Jatayu asks you the first time for each site. The page opens in a tab behind yours, signed in if you are. Jatayu reads it, closes it and clicks nothing. After that it asks again only for an address that might change something, like canceling an order. To be asked about a site again, remove the site under **Sites read in your browser** in [Settings → Web search](settings:web).
+
+If your vault is on a server or another computer, the browser asks you too, with a notification or a small window, the first time for each site. It forgets those answers when you disconnect it.
 
 ## What Jatayu does here
 

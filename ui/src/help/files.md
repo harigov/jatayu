@@ -11,7 +11,7 @@ words: documents, photos, pictures, videos, drive, dropbox, google photos, finde
 
 Files shows everything in one folder on your computer, with photos, search inside documents, tags and captions. Other apps and sync tools can use the same folder.
 
-**The folder is not encrypted.** Anyone who can open your computer’s folders can open what is in it. The exceptions are files you choose to encrypt, and the documents and photos you add to Health. Those are kept inside your vault.
+**The folder is not encrypted.** Anyone who can open your computer’s folders can open what is in it. The exceptions are encrypted files, and the documents and photos you add to Health. Those are kept inside your vault. A new vault with a password also encrypts what you add in the journal and in notes.
 
 ## Choosing your folder
 
@@ -27,8 +27,11 @@ Press **+** (**Add files**) or drag files in. Right-click a file to **Rename**, 
 
 - **One file:** choose **Encrypt**. It leaves the folder for your vault, where only Jatayu can open it. **Store as a plain file** moves it back.
 - **New files from an app:** under **Encryption** in [Settings → Files](settings:files), turn on the apps you want, such as Journal or Mail.
+- **The journal’s and the notes’ files that are already there:** once theirs is on, press **Encrypt them** under **Encryption**. The journal and the notes also offer it once. It goes on in the background and, after a lock, carries on when you unlock. If you quit Jatayu part way, press it again for the rest.
 
-Other apps and sync tools can’t see encrypted files. **Export…** writes an unencrypted copy.
+Encrypted files leave your Files folder, so other apps and sync tools can’t see, open or change them. Backups and copies made before still have them. Searching what files say skips them. Opening one in another program opens a copy, and changes made there are not saved back. **Export…** writes an unencrypted copy.
+
+A file you added from Files or from a chat stays where it is when you attach it to an entry or a note, even if that app’s own files are encrypted. Files Jatayu makes are ordinary files unless **Assistant** or **Background work** is on. Files already in **Recently deleted** are not encrypted; they are deleted for good when their time there is up.
 
 ## Photos and albums
 
@@ -54,7 +57,9 @@ By default Jatayu can find, read and organize your files. It also makes them sea
 - transcribing recordings and videos with your speech model
 - describing pictures with your AI model, from a small copy without location or camera details
 
-If those models belong to a provider, the sound or pictures are sent there without you opening anything. Turn each off under **Reading** in [Settings → Files](settings:files), choose folders to leave out, or turn off **Let Jatayu find and read your files**.
+A new vault starts with recordings and pictures off. Once there is something to read and a model to read it, Files asks: **Turn on**, or **Not now**.
+
+If those models belong to a provider, the sound or pictures are sent there without you opening anything. Encrypted files are never sent by themselves. Turn each off under **Reading** in [Settings → Files](settings:files), choose folders to leave out, or turn off **Let Jatayu find and read your files**. With both off, **Describe now** or **Transcribe now** in a file’s details still reads that one.
 
 **Name the places photos were taken** is off until you turn it on. It sends a photo’s coordinates to OpenStreetMap.
 

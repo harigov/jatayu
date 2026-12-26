@@ -97,7 +97,7 @@ impl Vault {
                 .map(|summary| self.entry(summary.id))
                 .collect::<Result<Vec<_>>>()?
                 .into_iter()
-                .find(|entry| entry.body.blob_refs().is_empty());
+                .find(|entry| !entry.body.has_media());
             match page {
                 Some(mut entry) => {
                     let loaded = entry.updated_at;

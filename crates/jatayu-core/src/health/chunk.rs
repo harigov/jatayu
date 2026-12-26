@@ -2,8 +2,8 @@
 //! quarter hours.
 //!
 //! One [`SeriesDay`] holds every sample of one metric that *started* on one
-//! UTC day. [`merge`] adds samples to it without ever holding two equal ones
-//! (same start, duration and value, whatever the source), which is what
+//! UTC day. [`merge`] adds samples to it without ever holding two that are one
+//! reading (same start, duration and value, whatever the source), which is what
 //! makes a re-import, or the same reading arriving from the export and from
 //! the phone, harmless. [`summarize`] then sums the day into
 //! [`SeriesSummary`] quarter hours with the source priority applied.
@@ -19,6 +19,15 @@ use std::collections::BTreeMap;
 const DAY_SECS: i64 = 86_400;
 const QUARTER_SECS: i64 = 900;
 const QUARTERS: usize = 96;
+
+/// What two values of one reading may differ by, as a part of the larger,
+/// when one sender told it twice: an export prints five or six digits of the
+/// number the device holds.
+const PRINTED_ROUNDING: f64 = 1e-5;
+/// What a Libre sensor's two routes may differ by for one minute, in mg/dL:
+/// LibreLinkUp gives whole mg/dL, the LibreView export may give mmol/L to one
+/// place.
+const LIBRE_ROUNDING_MG_PER_DL: f64 = 1.0;
 
 /// What a reading typed in here is filed under, as the device that took it.
 pub const MANUAL_SOURCE: &str = "Jatayu";
@@ -85,7 +94,10 @@ pub fn by_day(samples: Vec<Incoming>) -> BTreeMap<Date, Vec<Incoming>> {
 ///
 /// "The same value" allows for the rounding a unit conversion leaves: the two
 /// differ by at most a billionth of the first's size (or of 1, for a value
-/// smaller than that). Which source brought a sample does not matter, so the
+/// smaller than that). Two tellings by one source, of one start and length, may
+/// also differ by a hundred-thousandth, which is what an export rounds away; so
+/// may a Libre sensor's glucose at one minute by 1 mg/dL, whichever of its two
+/// routes brought it. Otherwise which source brought a sample does not matter, so the
 /// first to arrive keeps it, and a source whose every sample is a repeat
 /// leaves no name in the day's table. A sample matching one of the day's
 /// [`tombstones`](SeriesDay::tombstones) -- one a person deleted -- is
@@ -108,17 +120,18 @@ pub fn merge(day: &mut SeriesDay, incoming: &[Incoming]) -> MergeOutcome {
             source: 0,
             offset_min: s.offset_min,
         };
-        if buried(&day.tombstones, &probe) {
+        let from = Some(s.source.as_str());
+        if buried(day.metric, &day.sources, &day.tombstones, &probe, from) {
             continue;
         }
-        if let Some(at) = held(&day.samples, &probe) {
+        if let Some(at) = held(day.metric, &day.sources, &day.samples, &probe, from) {
             if day.samples[at].secs == 0 && probe.secs > 0 {
                 day.samples[at].secs = probe.secs;
                 lengthened = true;
             }
             continue;
         }
-        if let Some(at) = held(&fresh, &probe) {
+        if let Some(at) = held(day.metric, &day.sources, &fresh, &probe, from) {
             if fresh[at].secs == 0 && probe.secs > 0 {
                 fresh[at].secs = probe.secs;
             }
@@ -173,10 +186,11 @@ pub fn remove(day: &mut SeriesDay, from: i64, to: i64, source: Option<&str>) -> 
         !removed
     });
     for s in gone {
-        let typed = day.sources.get(usize::from(s.source)).is_some_and(|name| typed_here(name));
-        let probe = Sample { source: 0, ..s };
-        if !typed && !buried(&day.tombstones, &probe) {
-            day.tombstones.push(Tombstone { start: s.start, secs: s.secs, value: s.value });
+        let from = day.sources.get(usize::from(s.source)).map(String::as_str);
+        let typed = from.is_some_and(typed_here);
+        if !typed && !buried(day.metric, &day.sources, &day.tombstones, &s, from) {
+            let source = Some(s.source);
+            day.tombstones.push(Tombstone { start: s.start, secs: s.secs, value: s.value, source });
         }
     }
     (before - day.samples.len()) as u64
@@ -200,14 +214,20 @@ pub fn remove(day: &mut SeriesDay, from: i64, to: i64, source: Option<&str>) -> 
 pub fn withdraw(day: &mut SeriesDay, withdrawn: &[Incoming]) -> u64 {
     let before = day.samples.len();
     for w in withdrawn {
-        let sources = &day.sources;
-        let filed_by = |s: &Sample| sources.get(usize::from(s.source)).map(String::as_str);
+        let sought = Told { secs: w.secs, value: w.value, source: Some(&w.source) };
         let first = day.samples.partition_point(|s| s.start < w.start);
-        let found = day.samples[first..].iter().take_while(|s| s.start == w.start).position(|s| {
-            s.secs == w.secs
-                && same_value(s.value, w.value)
-                && filed_by(s).is_some_and(|name| same_source(name, &w.source))
-        });
+        let found = day.samples[first..]
+            .iter()
+            .take_while(|s| s.start == w.start)
+            .enumerate()
+            .filter(|(_, s)| {
+                let held = told(&day.sources, s);
+                s.secs == w.secs
+                    && held.source.is_some_and(|name| same_source(name, &w.source))
+                    && same_value(day.metric, held, sought)
+            })
+            .min_by(|(_, a), (_, b)| nearer(w.value, a.value, b.value))
+            .map(|(at, _)| at);
         if let Some(at) = found {
             day.samples.remove(first + at);
         }
@@ -305,29 +325,90 @@ fn order(a: &Sample, b: &Sample) -> Ordering {
     a.start.cmp(&b.start).then(a.secs.cmp(&b.secs)).then(a.value.total_cmp(&b.value))
 }
 
-fn same_value(a: f64, b: f64) -> bool {
-    (a - b).abs() <= 1e-9 * a.abs().max(1.0)
+/// What a sample or a tombstone says of the reading it is.
+#[derive(Debug, Clone, Copy)]
+struct Told<'a> {
+    secs: u32,
+    value: f64,
+    /// What sent it, where that is known.
+    source: Option<&'a str>,
 }
 
-/// Whether two samples are the same reading: see [`merge`].
-fn same_reading(a_secs: u32, a_value: f64, b: &Sample) -> bool {
-    (a_secs == b.secs || a_secs == 0 || b.secs == 0) && same_value(a_value, b.value)
+fn told<'a>(sources: &'a [String], sample: &Sample) -> Told<'a> {
+    let source = sources.get(usize::from(sample.source)).map(String::as_str);
+    Told { secs: sample.secs, value: sample.value, source }
 }
 
-/// Where `sorted` already has the reading `probe` is, if it does. Only the
-/// samples that share the probe's start are looked at.
-fn held(sorted: &[Sample], probe: &Sample) -> Option<usize> {
+/// Whether two values are one reading's: see [`merge`].
+fn same_value(metric: Option<Metric>, a: Told, b: Told) -> bool {
+    let apart = (a.value - b.value).abs();
+    if apart <= 1e-9 * a.value.abs().max(1.0) {
+        return true;
+    }
+    let (Some(from), Some(other)) = (a.source, b.source) else { return false };
+    if a.secs != b.secs {
+        return false;
+    }
+    let printed =
+        same_source(from, other) && apart <= PRINTED_ROUNDING * a.value.abs().max(b.value.abs());
+    let libre_minute = metric == Some(Metric::BloodGlucose)
+        && a.secs == 0
+        && libre(from)
+        && libre(other)
+        && apart <= LIBRE_ROUNDING_MG_PER_DL;
+    printed || libre_minute
+}
+
+/// Whether `source` is a FreeStyle Libre sensor: LibreLinkUp names it without
+/// a model, the LibreView export with one.
+fn libre(source: &str) -> bool {
+    source.trim().to_lowercase().starts_with("freestyle libre")
+}
+
+/// Whether two tellings are the same reading: see [`merge`].
+fn same_reading(metric: Option<Metric>, a: Told, b: Told) -> bool {
+    (a.secs == b.secs || a.secs == 0 || b.secs == 0) && same_value(metric, a, b)
+}
+
+/// Which of two values is nearer to `to`.
+fn nearer(to: f64, a: f64, b: f64) -> Ordering {
+    (a - to).abs().total_cmp(&(b - to).abs())
+}
+
+/// Where `sorted` already has the reading `probe` is, sent by `from`, if it
+/// does: the nearest in value of those it could be. Only the samples that
+/// share the probe's start are looked at.
+fn held(
+    metric: Option<Metric>,
+    sources: &[String],
+    sorted: &[Sample],
+    probe: &Sample,
+    from: Option<&str>,
+) -> Option<usize> {
+    let sought = Told { secs: probe.secs, value: probe.value, source: from };
     let first = sorted.partition_point(|s| s.start < probe.start);
     sorted[first..]
         .iter()
         .take_while(|s| s.start == probe.start)
-        .position(|s| same_reading(s.secs, s.value, probe))
-        .map(|at| first + at)
+        .enumerate()
+        .filter(|(_, s)| same_reading(metric, told(sources, s), sought))
+        .min_by(|(_, a), (_, b)| nearer(probe.value, a.value, b.value))
+        .map(|(at, _)| first + at)
 }
 
-/// Whether a person deleted the reading `probe` is.
-fn buried(tombstones: &[Tombstone], probe: &Sample) -> bool {
-    tombstones.iter().any(|t| t.start == probe.start && same_reading(t.secs, t.value, probe))
+/// Whether a person deleted the reading `probe` is, sent by `from`.
+fn buried(
+    metric: Option<Metric>,
+    sources: &[String],
+    tombstones: &[Tombstone],
+    probe: &Sample,
+    from: Option<&str>,
+) -> bool {
+    let sought = Told { secs: probe.secs, value: probe.value, source: from };
+    tombstones.iter().filter(|t| t.start == probe.start).any(|t| {
+        let source = t.source.and_then(|at| sources.get(usize::from(at))).map(String::as_str);
+        same_reading(metric, Told { secs: t.secs, value: t.value, source }, sought)
+    })
 }
 
 /// The index of `name` in the day's source table, adding it if it is new. A
@@ -1121,5 +1202,55 @@ mod tests {
         assert_eq!(day.samples.len(), 1);
         assert_eq!(points(&day)[0].source, WATCH);
         assert!(day.tombstones.is_empty());
+    }
+
+    #[test]
+    fn a_printed_value_from_the_same_source_is_the_reading_it_was_rounded_from() {
+        let exact = 0.011_195_148_f64;
+        let printed: f64 = "0.0111951".parse().unwrap();
+        let mut day = filed(Metric::DietaryFat, &[at(60, 0, exact, PHONE)]);
+        assert_eq!(merge(&mut day, &[at(60, 0, printed, PHONE)]).added, 0);
+        assert_eq!(day.samples.len(), 1);
+        // Another sender's is held to the narrow margin, and so is an interval
+        // beside an instant.
+        assert_eq!(merge(&mut day, &[at(60, 0, printed, WATCH)]).added, 1);
+        let mut day = filed(Metric::DietaryFat, &[at(60, 0, exact, PHONE)]);
+        assert_eq!(merge(&mut day, &[at(60, 60, printed, PHONE)]).added, 1);
+    }
+
+    #[test]
+    fn two_small_foods_at_one_instant_stay_two() {
+        let day =
+            filed(Metric::DietaryFat, &[at(60, 0, 0.011_195_148, PHONE), at(60, 0, 0.0112, PHONE)]);
+        assert_eq!(day.samples.len(), 2);
+    }
+
+    #[test]
+    fn a_libre_minute_told_by_both_routes_is_one_reading() {
+        let mut day = filed(Metric::BloodGlucose, &[at(60, 0, 101.0, "FreeStyle Libre")]);
+        let out = merge(&mut day, &[at(60, 0, 100.89, "FreeStyle Libre 3")]);
+        assert_eq!((out.added, day.samples.len()), (0, 1));
+        assert_eq!(merge(&mut day, &[at(60, 0, 103.0, "FreeStyle Libre 3")]).added, 1);
+        // Another meter that close is a reading of its own.
+        assert_eq!(merge(&mut day, &[at(60, 0, 101.5, "Dexcom G7")]).added, 1);
+    }
+
+    #[test]
+    fn a_deleted_reading_stays_deleted_when_it_comes_back_rounded() {
+        let exact = 0.011_195_148_f64;
+        let mut day = filed(Metric::DietaryFat, &[at(60, 0, exact, PHONE)]);
+        assert_eq!(remove(&mut day, DAY, DAY + 120, None), 1);
+        assert_eq!(merge(&mut day, &[at(60, 0, 0.011_195_1, PHONE)]).added, 0);
+        assert_eq!(merge(&mut day, &[at(60, 0, 0.0112, PHONE)]).added, 1);
+    }
+
+    #[test]
+    fn taking_a_reading_back_takes_the_nearest_of_those_it_could_be() {
+        let mut day = empty(Metric::DietaryFat);
+        day.sources.push(PHONE.into());
+        let sample = |value| Sample { start: DAY, secs: 0, value, source: 0, offset_min: 0 };
+        day.samples = vec![sample(0.011_195_1), sample(0.011_195_148)];
+        assert_eq!(withdraw(&mut day, &[at(0, 0, 0.011_195_148, PHONE)]), 1);
+        assert_eq!(day.samples, vec![sample(0.011_195_1)]);
     }
 }

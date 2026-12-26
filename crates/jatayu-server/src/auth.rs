@@ -1383,6 +1383,12 @@ impl Registry {
         }
         Ok(ctx)
     }
+
+    /// The kept hash of every device's token, for a hello that shows which
+    /// connections this registry holds (see [`crate::screentime`]).
+    pub(crate) fn token_hashes(&self) -> Vec<String> {
+        lock(&self.devices).iter().map(|device| device.token_hash.clone()).collect()
+    }
 }
 
 /// `Registry::authenticate_for` for a [`Host`]: the token's caller if it may

@@ -274,6 +274,13 @@ impl UserAdmin for MultiAdmin {
         Ok(BackupKeyInfo { set: true })
     }
 
+    fn save_backups(&self, choice: BackupChoice) -> CommandResult<()> {
+        self.inner.backup_destination_set(choice).map(drop).map_err(|m| {
+            let code = if m.contains("is locked") { codes::LOCKED } else { codes::INVALID };
+            CommandError::new(code, m)
+        })
+    }
+
     fn data_root(&self) -> Option<PathBuf> {
         Some(self.inner.layout.root().to_path_buf())
     }

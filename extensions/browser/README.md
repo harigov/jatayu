@@ -112,6 +112,11 @@ permission to reach it. Plain `http` is accepted only for this computer.
 **Disconnect** forgets the code and everything not yet sent. If the code is
 revoked in Settings, the extension stops until you connect it again.
 
+The app on this computer shows that it knows the code before the extension
+sends it anything, so another program at the same address is given nothing.
+The extension then says that something else is answering where Jatayu should
+be: open Jatayu, or connect again. An app from before this is used as it was.
+
 ## Using it
 
 - **Toolbar button**: on a connection that may ask the assistant, it opens
@@ -129,7 +134,7 @@ revoked in Settings, the extension stops until you connect it again.
   selection, if there is one), `Alt+Shift+J` open the assistant.
 - After a save from a menu or a shortcut the toolbar button shows a check
   mark, or an exclamation mark if it failed, with the outcome in its tooltip,
-  for a few seconds. There are no notifications.
+  for a few seconds. Saving shows no notifications.
 - A link already in your Library is not added twice: it says so.
 
 ### Reading pages
@@ -162,8 +167,13 @@ The page opens in a background tab of your last ordinary window, muted (with
 no such window open, in a minimized one). It is read once and the tab is
 closed. Nothing is clicked, typed or scrolled, and nothing is disguised. It
 opens signed in as you if you are signed in there, which is why Jatayu asks
-you the first time for each site. A site's own "Just a moment" check is waited
-for, never answered. If you switch to the tab meanwhile, it stays open with
+you the first time for each site. When the vault is not on this computer -- a
+server you connected to, or the app's window looking at another computer --
+this browser asks you too, the first time for each site, with a notification
+or a small window of its own, and every time for an address that may change
+something. No answer within a minute is a no. It keeps the sites you said yes
+to; connecting with another code asks again. A site's own "Just a moment"
+check is waited for, never answered. If you switch to the tab meanwhile, it stays open with
 its sound back.
 
 It does not open an address on this computer or your own network, Jatayu's
@@ -209,6 +219,11 @@ a page in this conversation, or the front page of a site you named.
 
 Other clicks, and fields filled with your own words or with a choice the page
 offers, are asked about **once for each site** in a conversation.
+
+Once Jatayu has read your own notes or mail for a question, it also asks
+before doing anything but reading on a site, once for each site in a
+conversation: what it types or opens there can be seen by the site. A link or
+a form that goes to another site asks about that one too.
 
 It asks **every time** before anything that sends, buys, books, posts,
 deletes, accepts, or signs in or out; before submitting a form that is not a
@@ -336,6 +351,8 @@ into things. So:
 | `clip.js`                                   | Menus, shortcuts, reading the page, the save calls, the toolbar mark, opening the assistant.           |
 | `drawer.js`                                 | Background: whether the toolbar button opens the assistant or the menu.                                |
 | `reader.js`                                 | Background: opens, reads and closes a page that refused Jatayu.                                        |
+| `ask.html`, `ask.js`                        | Asks about a site to be read, where no notification can.                                               |
+| `proof.js`, `blake3.js`                     | Whether what answers on this computer is the app, before the token is sent to it.                      |
 | `update.js`                                 | Background: becoming the newer version the app has put in the folder.                                  |
 | `sidepanel.html`, `.js`, `.css`             | The assistant.                                                                                         |
 | `actlib.js`                                 | Pure: what is refused, asked about, or done in a page.                                                 |

@@ -49,8 +49,12 @@ impl Vault {
 
         let mut batch: Vec<FileEntry> = Vec::new();
         let mut to_probe: Vec<FileId> = Vec::new();
+        // A file sealed since the folder was walked is no longer the folder's
+        // to change, move or miss.
         for c in &changes.changed {
-            let Some(mut f) = known.remove(&c.id).filter(|f| !f.status.is_trashed()) else {
+            let Some(mut f) =
+                known.remove(&c.id).filter(|f| !f.status.is_trashed() && !f.is_sealed())
+            else {
                 continue;
             };
             f.hash.clone_from(&c.hash);
@@ -63,7 +67,9 @@ impl Vault {
             report.changed += 1;
         }
         for m in &changes.moved {
-            let Some(mut f) = known.remove(&m.id).filter(|f| !f.status.is_trashed()) else {
+            let Some(mut f) =
+                known.remove(&m.id).filter(|f| !f.status.is_trashed() && !f.is_sealed())
+            else {
                 continue;
             };
             set_plain_path(&mut f, m.path.clone());
@@ -75,7 +81,9 @@ impl Vault {
             report.moved += 1;
         }
         for id in &changes.vanished {
-            let Some(mut f) = known.remove(id).filter(|f| f.status == FileStatus::Present) else {
+            let Some(mut f) =
+                known.remove(id).filter(|f| f.status == FileStatus::Present && !f.is_sealed())
+            else {
                 continue;
             };
             f.status = FileStatus::Missing { since: now };

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
 const { module: d, close } = await load('/src/lib/health/health-doses.ts')
-const { expectedDoses, lastDueDay, steadiness } = d
+const { doseDay, expectedDoses, lastDueDay, steadiness } = d
 
 /** A twice-daily medication, changed at noon UTC on `changed`. */
 function med(extra = {}) {
@@ -59,6 +59,34 @@ const taken = [
 const still = steadiness(paused, taken, '2026-11-10', '2026-11-14')
 assert.equal(still.expected, 0)
 assert.equal(still.share, null, 'nothing expected is not a share of nothing')
+
+// With terms, each day asks what was in force then: a week paused is left out,
+// and the days before a new schedule keep the old one.
+const daily = (times) => ({ type: 'daily', times })
+const term = (from, status, times = ['08:00:00', '20:00:00']) => ({
+  from,
+  status,
+  schedule: daily(times),
+})
+const resumed = med({
+  terms: [
+    term('2026-11-01', 'active'),
+    term('2026-11-05', 'paused'),
+    term('2026-11-12', 'active', ['08:00:00']),
+  ],
+})
+assert.equal(expectedDoses(resumed, '2026-11-01', '2026-11-14'), 8 + 3)
+assert.equal(lastDueDay(resumed), null)
+const rested = med({
+  status: 'paused',
+  terms: [term('2026-11-01', 'active'), term('2026-11-05', 'paused')],
+})
+assert.equal(lastDueDay(rested), '2026-11-04')
+
+// A dose answers for the day it was where it was taken.
+const abroad = { at: '2026-11-10T23:30:00Z', offsetMin: 540 }
+assert.equal(doseDay(abroad), '2026-11-11')
+assert.equal(doseDay({ ...abroad, scheduledAt: '2026-11-10T14:00:00Z' }), '2026-11-10')
 
 await close()
 console.log('health-doses: all checks passed')

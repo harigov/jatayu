@@ -216,5 +216,11 @@ assert.equal(
 )
 assert.equal(b.nextDueLabel('2026-11-14T03:00:00Z', Date.parse('2026-11-14T04:00:00Z')), 'due now')
 
+// How far back the copies reach names the year only when it is another one.
+const today = Date.parse('2026-12-20T12:00:00Z')
+assert.match(b.reachesBackTo('2026-12-12T12:00:00Z', today), /12/)
+assert.doesNotMatch(b.reachesBackTo('2026-12-12T12:00:00Z', today), /2026/)
+assert.match(b.reachesBackTo('2025-12-12T12:00:00Z', today), /2025/)
+
 await close()
 console.log('backup: all checks passed')

@@ -71,7 +71,7 @@ mod parts;
 pub(crate) mod text;
 pub mod zip;
 
-use jatayu_core::store::JournalStore;
+use jatayu_core::store::{JournalStore, bad_rows};
 use jatayu_core::{Error, Result, Vault};
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -332,23 +332,27 @@ pub struct PartInfo {
 /// the question the chooser answers is "what can I take with me", and an app
 /// this vault has never been able to store is not an answer to it.
 pub fn survey(vault: &Vault) -> Result<Vec<PartInfo>> {
-    vault.with_store(|store| {
-        let mut out = Vec::with_capacity(PARTS.len());
-        for part in PARTS {
-            let spec = part.spec();
-            let Some(records) = part.tally(store)? else { continue };
-            out.push(PartInfo {
-                id: spec.id.into(),
-                label: spec.label.into(),
-                summary: spec.summary.into(),
-                format: spec.format.into(),
-                records,
-                media: spec.media,
-                imports: spec.imports,
-            });
-        }
-        Ok(out)
-    })
+    // A count of what can be read: an export leaves the rest out and names it.
+    let (parts, _) = bad_rows::skipping(|| {
+        vault.with_store(|store| {
+            let mut out = Vec::with_capacity(PARTS.len());
+            for part in PARTS {
+                let spec = part.spec();
+                let Some(records) = part.tally(store)? else { continue };
+                out.push(PartInfo {
+                    id: spec.id.into(),
+                    label: spec.label.into(),
+                    summary: spec.summary.into(),
+                    format: spec.format.into(),
+                    records,
+                    media: spec.media,
+                    imports: spec.imports,
+                });
+            }
+            Ok(out)
+        })
+    });
+    parts
 }
 
 // ---- writing ------------------------------------------------------------
@@ -662,32 +666,39 @@ pub fn write_into(vault: &Vault, opts: &Options, sink: &mut dyn Sink) -> Result<
     // leave transactions in the archive whose account it does not list.
     // The gated writers wait for the export, as they did when they were
     // exclusive; readers do not.
-    vault.with_store_quiet(|store| {
-        for part in PARTS {
-            let spec = part.spec();
-            if !opts.wants(spec) || part.tally(store)?.is_none() {
-                continue;
+    //
+    // A record that cannot be read is left out and named in the manifest,
+    // rather than costing the person the rest of the archive.
+    let (written, left_out) = bad_rows::skipping(|| {
+        vault.with_store_quiet(|store| {
+            for part in PARTS {
+                let spec = part.spec();
+                if !opts.wants(spec) || part.tally(store)?.is_none() {
+                    continue;
+                }
+                let mut files = Files {
+                    sink: writer,
+                    prefix: spec.folder(),
+                    files: 0,
+                    bytes: 0,
+                    records: 0,
+                    blobs: BTreeMap::new(),
+                    catalogued: BTreeMap::new(),
+                };
+                part.export(store, &mut files, opts)?;
+                // A part with nothing in it writes nothing and is not listed. An
+                // empty folder in an archive tells the reader an app exists and
+                // nothing else.
+                if files.files == 0 {
+                    continue;
+                }
+                manifest.add(spec, files.records, files.files, files.bytes);
             }
-            let mut files = Files {
-                sink: writer,
-                prefix: spec.folder(),
-                files: 0,
-                bytes: 0,
-                records: 0,
-                blobs: BTreeMap::new(),
-                catalogued: BTreeMap::new(),
-            };
-            part.export(store, &mut files, opts)?;
-            // A part with nothing in it writes nothing and is not listed. An
-            // empty folder in an archive tells the reader an app exists and
-            // nothing else.
-            if files.files == 0 {
-                continue;
-            }
-            manifest.add(spec, files.records, files.files, files.bytes);
-        }
-        Ok(())
-    })?;
+            Ok(())
+        })
+    });
+    written?;
+    manifest.left_out = left_out.iter().map(ToString::to_string).collect();
 
     writer.put(MANIFEST, manifest.render().as_bytes())?;
     writer.put("README.md", manifest.readme().as_bytes())?;

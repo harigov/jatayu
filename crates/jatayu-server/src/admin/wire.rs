@@ -137,6 +137,10 @@ pub struct ServerInfo {
     pub name: String,
     pub version: String,
     pub protocol: u32,
+    /// The oldest protocol the server still speaks with; `None` from a server
+    /// older than the field, which speaks only its own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub min_protocol: Option<u32>,
     pub started_at: Timestamp,
 }
 
@@ -265,6 +269,45 @@ pub struct BackupOverview {
     #[serde(default)]
     pub keep: Option<u32>,
     pub people: Vec<BackupLine>,
+}
+
+/// `PUT /backups`: where the server's backups go, how often, and how many are
+/// kept. The keys are for a bucket that takes them; they are kept in the
+/// server's own vault and nothing answers them back. What is left out stays as
+/// it is.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupChoice {
+    /// A folder on the server, `s3://bucket/prefix` or `gs://bucket/prefix`.
+    pub to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every_hours: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub region: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub endpoint: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credentials_file: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access_key_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret_access_key: Option<String>,
+}
+
+/// The keys never reach a log.
+impl std::fmt::Debug for BackupChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BackupChoice")
+            .field("to", &self.to)
+            .field("every_hours", &self.every_hours)
+            .field("keep", &self.keep)
+            .field("has_key", &self.access_key_id.is_some())
+            .finish_non_exhaustive()
+    }
 }
 
 /// One person's month of shared AI, as counts.
@@ -420,6 +463,7 @@ pub enum ConfirmKind {
     ClearModelKey,
     SaveServerSettings,
     SetBackupKey,
+    SaveBackups,
     SetRegistration,
     ClearRegistration,
 }
@@ -489,6 +533,10 @@ pub enum AdminOp {
         tier: ModelSlot,
     },
     Backups,
+    /// Choose where the server's backups go.
+    SaveBackups {
+        choice: Box<BackupChoice>,
+    },
     Usage,
     /// The server's own settings and where people's vaults are kept.
     ServerSettings,
@@ -628,6 +676,10 @@ impl AdminOp {
                 (M::DELETE, admin_path(&format!("/models/key/{}", slot_word(*tier)?)), None)
             }
             Self::Backups => (M::GET, admin_path("/backups"), None),
+            Self::SaveBackups { choice } => {
+                let body = serde_json::to_value(choice).map_err(|e| e.to_string())?;
+                (M::PUT, admin_path("/backups"), Some(body))
+            }
             Self::Usage => (M::GET, admin_path("/usage"), None),
             Self::ServerSettings => (M::GET, admin_path("/settings"), None),
             Self::SaveServerSettings { settings } => {
@@ -695,6 +747,7 @@ impl AdminOp {
             Self::ClearModelKey { .. } => Some(ConfirmKind::ClearModelKey),
             Self::SaveServerSettings { .. } => Some(ConfirmKind::SaveServerSettings),
             Self::SetBackupKey { .. } => Some(ConfirmKind::SetBackupKey),
+            Self::SaveBackups { .. } => Some(ConfirmKind::SaveBackups),
             Self::SetRegistration { .. } => Some(ConfirmKind::SetRegistration),
             Self::ClearRegistration { .. } => Some(ConfirmKind::ClearRegistration),
         }
@@ -740,6 +793,9 @@ mod tests {
             AdminOp::BackupKey,
             AdminOp::NewBackupKey,
             AdminOp::SetBackupKey { code: "c".into(), tail: "abcd".into() },
+            AdminOp::SaveBackups {
+                choice: Box::new(BackupChoice { to: "/srv/backups".into(), ..Default::default() }),
+            },
             AdminOp::RunBackups { handle: Some("alma".into()) },
             AdminOp::Registrations,
             AdminOp::SetRegistration {
@@ -836,6 +892,7 @@ mod tests {
                 "/v1/admin/models/key/small",
             ),
             (AdminOp::Backups, Method::GET, "/v1/admin/backups"),
+            (AdminOp::SaveBackups { choice: Box::default() }, Method::PUT, "/v1/admin/backups"),
             (AdminOp::Usage, Method::GET, "/v1/admin/usage"),
             (AdminOp::ServerSettings, Method::GET, "/v1/admin/settings"),
             (
@@ -970,6 +1027,7 @@ mod tests {
                 | AdminOp::ClearModelKey { .. }
                 | AdminOp::SaveServerSettings { .. }
                 | AdminOp::SetBackupKey { .. }
+                | AdminOp::SaveBackups { .. }
                 | AdminOp::SetRegistration { .. }
                 | AdminOp::ClearRegistration { .. } => true,
             };
@@ -1085,6 +1143,7 @@ mod tests {
                 name: "n".into(),
                 version: "1".into(),
                 protocol: 1,
+                min_protocol: Some(1),
                 started_at: ts(),
             },
             people: PeopleCount::default(),
@@ -1098,7 +1157,10 @@ mod tests {
             ["backup", "disk", "people", "server", "sharedModels", "systemVault"]
         );
         assert_eq!(keys(&health.people), ["active", "disabled", "invited", "open", "total"]);
-        assert_eq!(keys(&health.server), ["name", "protocol", "startedAt", "version"]);
+        assert_eq!(
+            keys(&health.server),
+            ["minProtocol", "name", "protocol", "startedAt", "version"]
+        );
         let line = BackupLine {
             handle: "a".into(),
             last_attempt: None,

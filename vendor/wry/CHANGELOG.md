@@ -31,6 +31,16 @@ external files, which other apps with storage access can read on Android
 and later hide otherwise. No camera permission: the camera app takes the
 photo.
 
+And another on Android, in `src/android/mod.rs`: a script marked for the main
+frame only is wrapped in `if (window === window.top) { ... }`
+(`keep_to_main_frame`, in `src/inject_initialization_scripts.rs`) before it is
+handed on. Upstream drops the mark on the way to Java, where each script is
+added with `addDocumentStartJavaScript` for every frame, and its injection into
+HTML for a WebView without that call ignores the mark too. Tauri marks its own
+scripts, the one with the invoke key among them, for the main frame: kept
+there, as on every other system, a page in a frame has no way to call the app.
+Scripts for all frames are left as they are.
+
 Also removed from the published package: `.cargo/`, `.gitignore`,
 `Cargo.toml.orig`, `renovate.json`, `.license_template`, `.cargo-ok`,
 `.cargo_vcs_info.json` and `Cargo.lock`. And `Cargo.toml` allows the

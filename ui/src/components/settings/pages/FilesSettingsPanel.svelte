@@ -38,6 +38,14 @@
   import { files } from '../../../lib/files/files.svelte'
   import { crumbsOf } from '../../../lib/files/files-ui.svelte'
   import { formatSize } from '../../../lib/files/files'
+  import {
+    LEAVES_FOLDER,
+    readerName,
+    sealingLine,
+    stillPlain,
+    trashedPlain,
+    whereHere,
+  } from '../../../lib/files/offers'
   import { plural, relativeTime } from '../../../lib/format'
   import { formatSpan } from '../../../lib/player/podcast'
   import { settingsParts } from '../../../lib/settings/settings-map'
@@ -131,6 +139,52 @@
     const rest = settings.encrypted.filter((o) => o !== origin)
     save({ encrypted: on ? [...rest, origin] : rest })
   }
+
+  // ── Files that are still ordinary files ────────────────────────────
+
+  /** The apps that can have all their plain files encrypted at once, among
+   *  those turned on. */
+  const offered = $derived(
+    (['journal', 'notes'] as const).filter((id) => settings?.encrypted.includes(id)),
+  )
+  const sealing = $derived(status?.sealing ?? null)
+  const toSeal = $derived(
+    sealing?.running
+      ? []
+      : offered
+          .map((id) => ({ id, count: status?.plain?.[id].present ?? 0 }))
+          .filter((o) => o.count > 0),
+  )
+  const trashedCount = $derived(
+    offered.reduce((n, id) => n + (status?.plain?.[id].trashed ?? 0), 0),
+  )
+
+  // How far it has got is read again while it goes.
+  const encrypting = $derived(sealing?.running === true)
+  $effect(() => {
+    if (!encrypting) return
+    const timer = setInterval(() => {
+      if (!document.hidden) void files.refreshStatus()
+    }, 2000)
+    return () => clearInterval(timer)
+  })
+
+  // ── Where recordings and pictures are read ─────────────────────────
+
+  const here = $derived(whereHere(mobileShell && !app.remote, files.local))
+  const speechHint = $derived.by(() => {
+    const reader = status?.readers?.recordings
+    if (!reader) return 'With a provider for speech, the sound is sent there.'
+    return reader.local
+      ? `The sound is turned into text on ${here}.`
+      : `The sound is sent to ${readerName(reader, here)}.`
+  })
+  const pictureHint = $derived.by(() => {
+    const reader = status?.readers?.pictures
+    if (reader?.local) return `Each picture is read on ${here}.`
+    const to = reader ? readerName(reader, here) : 'your model'
+    return `Sends a small copy of each picture to ${to}, without location or camera details.`
+  })
 
   /** What a scan found, in a line. */
   function summary(r: ScanReport): string {
@@ -557,8 +611,8 @@
   {#if !files.sealsEverything}
     <SettingsSection
       title="Encryption"
-      note="Files from apps you turn on are encrypted in the vault instead of the folder."
-      info="Other apps and sync tools can’t see them. You can change any file later in its details."
+      note="Files from apps you turn on are encrypted in the vault instead of the folder. Other programs can’t open or change them, and searching what files say skips them."
+      info="Sync tools don’t see them either. You can change any file later in its details."
     >
       {#each ORIGINS as o (o.id)}
         <SwitchRow
@@ -568,6 +622,26 @@
           onchange={(on: boolean) => setSealed(o.id, on)}
         />
       {/each}
+      {#each toSeal as o (o.id)}
+        <ActionRow
+          label={stillPlain(o.count, o.id)}
+          hint={LEAVES_FOLDER}
+          button="Encrypt them"
+          disabled={!reachable}
+          onclick={() => files.sealOrigins([o.id])}
+        />
+      {/each}
+      {#if sealingLine(sealing)}
+        <p class="set-pad" role="status">{sealingLine(sealing)}</p>
+      {/if}
+      {#if trashedCount > 0}
+        <ActionRow
+          label={trashedPlain(trashedCount, settings.trashDays)}
+          hint="From your journal and notes."
+          button="Empty Recently deleted"
+          onclick={() => files.emptyTrash()}
+        />
+      {/if}
     </SettingsSection>
   {/if}
 {:else if sub === 'reading'}
@@ -618,7 +692,7 @@
     {#if settings.indexDocuments}
       <SwitchRow
         label="Transcribe recordings and videos"
-        hint="With a provider for speech, the sound is sent there."
+        hint={speechHint}
         info="Makes podcasts, audiobooks, memos and videos searchable. Uses your speech model, and adds nothing to your folder."
         checked={settings.transcribeRecordings}
         onchange={(transcribeRecordings: boolean) => saveDocuments({ transcribeRecordings })}
@@ -634,7 +708,7 @@
       {/if}
       <SwitchRow
         label="Describe pictures"
-        hint="Sends a small copy of each picture to your model, without location or camera details."
+        hint={pictureHint}
         info="Uses your Fast model, or Everyday if Fast can’t see pictures. Descriptions make pictures searchable."
         checked={settings.describePictures}
         onchange={(describePictures: boolean) => saveDocuments({ describePictures })}

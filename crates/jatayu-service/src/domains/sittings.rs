@@ -192,7 +192,7 @@ async fn saved_sessions(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<SavedSession>> {
-    svc.on_vault(|vault| vault.saved_sessions()).await
+    svc.on_vault_listing(|vault| vault.saved_sessions()).await
 }
 
 /// A blank one, saved nowhere until `save_saved_session`.

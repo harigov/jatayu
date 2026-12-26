@@ -49,8 +49,10 @@ import type {
   FolderListing,
   FolderState,
   MediaInfo,
+  PlainCount,
   RefOwner,
   ScanReport,
+  Sealing,
   UploadTicket,
 } from '../types'
 import { VaultError } from '../types'
@@ -86,6 +88,7 @@ const VAULT_COMMANDS = new Set([
   'empty_files_trash',
   'forget_missing_files',
   'set_file_encrypted',
+  'seal_origin_files',
   'set_file_thumbnail',
   'rescan_files',
   'list_albums',
@@ -963,6 +966,8 @@ interface Store {
   uses: Map<string, FileUse[]>
   unused: Set<string>
   settings: FilesSettings
+  /** How the last `seal_origin_files` ended. */
+  sealing: Sealing | null
   folder: FolderState
   lastScan: string | null
   lastReport: ScanReport | null
@@ -1190,6 +1195,7 @@ function build(): Store {
       catalogueFiles: true,
     },
     folder,
+    sealing: null,
     lastScan: '2026-11-15T07:30:00Z',
     lastReport: {
       added: 2,
@@ -1435,6 +1441,15 @@ function usage(): FilesUsage {
   }
 }
 
+/** The files of `origin` that are still ordinary files. */
+function plainOf(origin: FileOrigin): PlainCount {
+  const plain = db().files.filter((f) => f.origin === origin && f.storage.kind === 'plain')
+  return {
+    present: plain.filter((f) => f.status.state === 'present').length,
+    trashed: plain.filter((f) => f.status.state === 'trashed').length,
+  }
+}
+
 function filesStatus(): FilesStatus {
   const s = db()
   return {
@@ -1447,6 +1462,16 @@ function filesStatus(): FilesStatus {
     lastReport: s.lastReport,
     local: flavour() !== 'remote',
     sealsEverything: false,
+    plain: { journal: plainOf('journal'), notes: plainOf('notes') },
+    sealing: s.sealing,
+    readers: {
+      pictures: { local: false, endpoint: 'https://api.openai.com/v1' },
+      recordings: { local: true, endpoint: '' },
+    },
+    unread: {
+      pictures: !s.settings.readingAsked,
+      recordings: !s.settings.readingAsked,
+    },
   }
 }
 
@@ -2158,6 +2183,21 @@ export function mockFilesInvoke(cmd: string, args: Record<string, unknown>): unk
       }
       touch(f)
       return wire(f)
+    }
+    case 'seal_origin_files': {
+      const origins = strArray(args.origins) as FileOrigin[]
+      s.settings.encrypted = [...new Set([...s.settings.encrypted, ...origins])]
+      let done = 0
+      for (const f of s.files) {
+        if (!origins.includes(f.origin) || f.storage.kind !== 'plain') continue
+        if (f.status.state !== 'present') continue
+        s.wasAt.set(f.id, f.storage.path)
+        f.storage = { kind: 'sealed', blob: `blob-${hexHash(`sealed:${f.id}`).slice(0, 16)}` }
+        touch(f)
+        done += 1
+      }
+      s.sealing = { running: false, total: done, done, missing: 0, failed: 0 }
+      return wire(filesStatus())
     }
     case 'set_file_thumbnail': {
       const f = mustFile(str(args.id))

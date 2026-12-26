@@ -212,6 +212,21 @@ export function sentence(message: string): string {
   return /[.!?…]$/.test(opened) ? opened : `${opened}.`
 }
 
+/** `ANOTHER_WRITER` in `crates/jatayu-service/src/backup/repo.rs`: why a run
+ *  stopped, as its status says it. */
+export const ANOTHER_WRITER = 'Another computer is backing up to this place'
+
+/** How far back the copies reach: `12 Dec`, with the year when it is not this one. */
+export function reachesBackTo(oldest: string, now: number = Date.now()): string {
+  const then = new Date(oldest)
+  const sameYear = then.getFullYear() === new Date(now).getFullYear()
+  return dateFormat({
+    day: 'numeric',
+    month: 'short',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  }).format(then)
+}
+
 /** How long a backup took, said the way people say it: `40 s`, `3 min`, `1 h 5 min`. */
 export function durationLabel(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 1) return 'under a second'

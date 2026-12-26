@@ -138,7 +138,7 @@ async fn custom_cards(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<CustomCardDrawn>> {
-    svc.on_vault(move |vault| {
+    svc.on_vault_listing(move |vault| {
         Ok(vault.custom_cards()?.into_iter().map(CustomCardDrawn::of).collect())
     })
     .await

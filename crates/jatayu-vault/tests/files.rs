@@ -1638,6 +1638,30 @@ fn a_file_can_be_sealed_into_the_vault_and_written_back_out_where_it_was() {
 }
 
 #[test]
+fn a_file_sealed_since_the_folder_was_walked_is_not_missing_moved_or_changed() {
+    let w = world();
+    let f = w.vault.import_bytes(b"my diary", "diary.txt", &into_dir("Private")).unwrap();
+    let sealed_f = w.vault.set_file_encrypted(f.id, true).unwrap();
+
+    // What a pass that read the catalog before the sealing would write.
+    let applied = w
+        .vault
+        .apply_scan(&ScanChanges {
+            vanished: vec![f.id],
+            moved: vec![MovedFile {
+                id: f.id,
+                path: "Private/elsewhere.txt".into(),
+                size: 8,
+                modified_us: 0,
+            }],
+            ..Default::default()
+        })
+        .unwrap();
+    assert_eq!((applied.report.missing, applied.report.moved), (0, 0));
+    assert_eq!(w.vault.file(f.id).unwrap(), sealed_f);
+}
+
+#[test]
 fn a_file_that_was_always_sealed_is_written_out_into_encrypted() {
     let w = world();
     let f = w.vault.import_bytes(b"x", "s.txt", &sealed(FileOrigin::Assistant)).unwrap();

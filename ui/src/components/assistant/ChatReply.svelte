@@ -21,7 +21,7 @@
 
   let { text }: { text: string } = $props()
 
-  const stream = new MarkdownStream()
+  const stream = new MarkdownStream({ linkHosts: true })
   const blocks = $derived(stream.render(text))
 </script>
 

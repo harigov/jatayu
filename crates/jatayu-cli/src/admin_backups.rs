@@ -1,4 +1,5 @@
-//! `jatayu admin backup-key`, `backups`, `restore-user` and `restore-server`:
+//! `jatayu admin backup-key`, `backup`, `backups`, `restore-user` and
+//! `restore-server`:
 //! the backups of everybody on a server holding several people's vaults.
 //!
 //! What a backup of a person is, and why it needs no key of theirs, is
@@ -12,8 +13,9 @@
 //! sealed bytes and no more; what is inside stays under the person's key. The
 //! status the commands show is times, counts and error sentences.
 //!
-//! Which of these need the running server: making a backup now and the key's
-//! first keeping (the server owns the system vault and the schedule), and
+//! Which of these need the running server: saying where backups go, making a
+//! backup now and the key's first keeping (the server owns the system vault
+//! and the schedule), and
 //! taking a person's vault off the server for a restore. Everything that only
 //! reads the destination -- status, verify, restoring a whole server into a
 //! new place -- works with the server stopped.
@@ -21,27 +23,34 @@
 //! This binary is otherwise synchronous, so those that talk to a destination
 //! build a runtime of their own, as `backups.rs` does.
 
-use crate::args::{AdminBackupsCmd, BackupKeyCmd, Cli, LocationArgs};
+use crate::args::{AdminBackupCmd, AdminBackupsCmd, BackupKeyCmd, Cli, LocationArgs};
 use crate::format::human_bytes;
 use crate::users::{ask_server, control_socket, ensure_layout, passphrase};
+use crate::verbs::prompt_password;
 use jatayu_core::backup::{BackupSettings, BackupStatus, Destination, MAX_KEEP, S3Keys};
 use jatayu_core::id::UserId;
 use jatayu_core::server_backup::{ServerBackupKey, tail_matches};
 use jatayu_core::{Error, Result};
-use jatayu_service::backup::keyless::{SERVER_PREFIX, has_vault, person_prefix};
+use jatayu_server::admin::wire::BackupChoice;
+use jatayu_service::backup::bring_back::release_backups;
+use jatayu_service::backup::keyless::{SERVER_PREFIX, has_vault, person_prefix, read_header_file};
+use jatayu_service::backup::pgdump;
 use jatayu_service::backup::restore::{
-    RestoreUserOptions, restore_person_fresh, restore_user as restore_one_person,
+    LIVE_DATABASE, LiveDatabase, RestoreUserOptions, has_server_header, header_facts,
+    restore_person_fresh, restore_user as restore_one_person,
 };
 use jatayu_service::backup::server::{StatusFile, VerifyDepth, verify_person};
 use jatayu_service::backup::target::Target;
 use jatayu_service::backup::{
-    self, BackupError, BackupSlot, LocationOptions, Plan, Progress, RestoreOptions, under_prefix,
+    self, BackupError, BackupSlot, LocationOptions, Plan, Progress, RestoreOptions, RestoreReport,
+    under_prefix,
 };
 use jatayu_vault::layout::ServerLayout;
 use jatayu_vault::system::SystemVault;
 use jatayu_vault::users::{UserDirectory, UserRecord, UserState};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::IsTerminal;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -393,6 +402,71 @@ pub(crate) fn already_has_a_key() -> &'static str {
      copy made so far unreadable."
 }
 
+// ---- jatayu admin backup ----------------------------------------------------
+
+/// `set` hands the running server where backups go; `show` is the status.
+pub(crate) fn backup(cli: &Cli, layout: &ServerLayout, cmd: &AdminBackupCmd) -> Result<()> {
+    let AdminBackupCmd::Set { to, every_hours, keep, location } = cmd else {
+        return backups(cli, layout, &AdminBackupsCmd::Status);
+    };
+    // The server has a working directory of its own, so a folder named from
+    // here is sent whole.
+    let to =
+        match backup::parse_location(to, &location_options(location)).map_err(Error::Invalid)? {
+            Destination::Folder { path } => path,
+            _ => to.clone(),
+        };
+    let (access_key_id, secret_access_key) =
+        if to.starts_with("s3://") { bucket_keys(location)? } else { (None, None) };
+    let choice = BackupChoice {
+        to: to.clone(),
+        every_hours: *every_hours,
+        keep: *keep,
+        region: location.region.clone(),
+        endpoint: location.endpoint.clone(),
+        profile: location.profile.clone(),
+        credentials_file: location.credentials_file.clone(),
+        access_key_id,
+        secret_access_key,
+    };
+    let mut request = serde_json::to_value(&choice)?;
+    request["op"] = json!("backup_set");
+    let answer = ask_server(&control_socket(layout), &request).ok_or_else(|| {
+        Error::Invalid("the server is not running: start it, then run this again".into())
+    })??;
+    let label = answer.get("destination").and_then(Value::as_str).unwrap_or(&to);
+    println!("Backups go to {label}. `jatayu admin backup show` says how they go.");
+    Ok(())
+}
+
+/// The access key for a bucket: from the environment this command was run in,
+/// else asked for. Neither, when the server reaches the bucket its own way.
+/// Temporary credentials are not ones to keep, so they are passed over.
+fn bucket_keys(location: &LocationArgs) -> Result<(Option<String>, Option<String>)> {
+    if location.profile.is_some() {
+        return Ok((None, None));
+    }
+    let var = |name: &str| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+    if var("AWS_SESSION_TOKEN").is_none()
+        && let (Some(id), Some(secret)) = (var("AWS_ACCESS_KEY_ID"), var("AWS_SECRET_ACCESS_KEY"))
+    {
+        return Ok((Some(id), Some(secret)));
+    }
+    if !std::io::stdin().is_terminal() {
+        return Ok((None, None));
+    }
+    eprint!("Access key ID (leave empty to keep the saved one, or the server’s own): ");
+    let _ = std::io::Write::flush(&mut std::io::stderr());
+    let mut id = String::new();
+    std::io::stdin().read_line(&mut id).map_err(Error::RawIo)?;
+    let id = id.trim().to_string();
+    if id.is_empty() {
+        return Ok((None, None));
+    }
+    let secret = prompt_password("Secret access key: ")?;
+    Ok((Some(id), Some(secret)))
+}
+
 // ---- jatayu admin backups ---------------------------------------------------
 
 pub(crate) fn backups(cli: &Cli, layout: &ServerLayout, cmd: &AdminBackupsCmd) -> Result<()> {
@@ -605,6 +679,7 @@ pub(crate) fn restore_user(
         report.restore.files,
         human_bytes(report.restore.bytes)
     );
+    say_problems(&record.handle, &report.restore);
     match &report.kept_old {
         Some(old) => println!(
             "Their vault as it was is kept at {}; nothing was deleted. Remove it by hand when \
@@ -631,6 +706,7 @@ pub(crate) fn restore_server(
     from: &str,
     into: &Path,
     backup_code: Option<&str>,
+    live: LiveDatabase,
     location: &LocationArgs,
 ) -> Result<()> {
     let destination =
@@ -646,10 +722,26 @@ pub(crate) fn restore_server(
         Some(r) => Some(std::path::absolute(r).map_err(Error::RawIo)?),
         None => None,
     };
+    let rt = runtime()?;
+    // Whose copies are here, and -- before anything is written -- whether any
+    // of them would land on a database that is in use.
+    let everything = Target::open(&destination, None).map_err(|e| Error::Invalid(e.message))?;
+    let copies =
+        people_in(&rt.block_on(everything.list("users/")).map_err(|e| Error::Invalid(e.message))?);
+    let database = std::env::var_os(pgdump::URL_ENV).is_some_and(|url| !url.is_empty());
+    if live == LiveDatabase::Refuse && database {
+        for id in &copies {
+            if let Ok(schema) = pgdump::household_schema(id)
+                && pgdump::holds_tables(&schema).map_err(failed)?
+            {
+                return Err(Error::Invalid(LIVE_DATABASE.into()));
+            }
+        }
+    }
+
     let layout = ServerLayout::new(into.clone(), runtime_dir);
     ensure_layout(&layout)?;
     let pass = passphrase(cli, "System vault passphrase: ", false)?;
-    let rt = runtime()?;
 
     // The system vault and the server's settings: the directory of people,
     // the device list, the certificate. Sealed under the system vault's own
@@ -684,6 +776,11 @@ pub(crate) fn restore_server(
         report.config_restored.len(),
         report.snapshot
     );
+    for problem in &report.skipped {
+        println!("Left out of the server’s own state: {} ({})", problem.path, problem.why);
+    }
+    // Said here, which is where this vault's restore is looked at.
+    release_backups(&layout.system_vault());
 
     let key = match backup_code {
         Some(code) => ServerBackupKey::from_code(code)?,
@@ -703,38 +800,80 @@ pub(crate) fn restore_server(
     // Then each person the restored directory names.
     let directory = UserDirectory::open(&layout.users_file())?;
     let mut missed = 0usize;
+    let mut named = BTreeSet::new();
     for record in directory.list()? {
-        if matches!(record.state, UserState::Invited { .. }) {
-            continue;
-        }
-        let dirs = layout.user_dirs(&record.id)?;
-        let user_key = key.for_user(&record.id);
+        named.insert(record.id.to_string());
         let target = Target::open(
             &under_prefix(&destination, &person_prefix(&record.id.to_string()))
                 .map_err(Error::Invalid)?,
             None,
         )
         .map_err(|e| Error::Invalid(e.message))?;
+        // Somebody who joined after the directory's copy was made reads as
+        // still invited in it, and has a vault here all the same.
+        let invited = matches!(record.state, UserState::Invited { .. });
+        if invited {
+            match rt.block_on(has_server_header(&target)) {
+                Ok(true) => {}
+                Ok(false) => continue,
+                Err(e) => {
+                    missed += 1;
+                    println!("{}: not restored ({e})", record.handle);
+                    continue;
+                }
+            }
+        }
+        let dirs = layout.user_dirs(&record.id)?;
+        let user_key = key.for_user(&record.id);
         let progress = Progress::new(true);
         let done = rt.block_on(async {
             let watching = tokio::spawn(report_progress(progress.clone()));
             let result =
-                restore_person_fresh(&target, &user_key, &dirs.vault, None, Some(&progress)).await;
+                restore_person_fresh(&target, &user_key, &dirs.vault, None, live, Some(&progress))
+                    .await;
             watching.abort();
             result
         });
         match done {
-            Ok(report) => println!(
-                "{}: {} file(s), {}, from {}",
-                record.handle,
-                report.files,
-                human_bytes(report.bytes),
-                report.snapshot
-            ),
+            Ok(report) => {
+                println!(
+                    "{}: {} file(s), {}, from {}",
+                    record.handle,
+                    report.files,
+                    human_bytes(report.bytes),
+                    report.snapshot
+                );
+                if let Some(note) = &report.database {
+                    println!("{}: {note}", record.handle);
+                }
+                say_problems(&record.handle, &report);
+                if invited {
+                    let vault_id = read_header_file(&dirs.vault)
+                        .and_then(|header| header_facts(&header))
+                        .and_then(|facts| facts.vault_id);
+                    match vault_id {
+                        Some(vault_id) => {
+                            directory.activate(&record.id, vault_id)?;
+                            println!("{}: marked as joined.", record.handle);
+                        }
+                        None => println!(
+                            "{}: their vault has no id, so they still read as invited.",
+                            record.handle
+                        ),
+                    }
+                }
+            }
             Err(e) => {
                 missed += 1;
                 println!("{}: not restored ({e})", record.handle);
             }
+        }
+    }
+    let unnamed: Vec<&String> = copies.difference(&named).collect();
+    if !unnamed.is_empty() {
+        println!("These copies are of nobody the restored directory names, and were not put back:");
+        for id in unnamed {
+            println!("  {}", person_prefix(id));
         }
     }
     println!();
@@ -748,6 +887,29 @@ pub(crate) fn restore_server(
         return Err(Error::Invalid(format!("{missed} person(s) could not be put back")));
     }
     Ok(())
+}
+
+/// The people with copies at a server's destination, by the folder each is in,
+/// from the names listed under `users/`.
+fn people_in(objects: &[String]) -> BTreeSet<String> {
+    objects
+        .iter()
+        .filter_map(|object| object.strip_prefix("users/")?.split_once('/'))
+        .map(|(id, _)| id.to_string())
+        .collect()
+}
+
+/// What a restore of `who`'s copy could not put back as it was.
+fn say_problems(who: &str, report: &RestoreReport) {
+    for problem in &report.skipped {
+        println!("{who}: left out {} ({})", problem.path, problem.why);
+    }
+    for renamed in &report.renamed {
+        println!("{who}: {} is now {}", renamed.from, renamed.to);
+    }
+    if !report.skipped.is_empty() {
+        println!("{who}: their backups wait until they have looked at this, in Settings → Backup.");
+    }
 }
 
 // ---- the server's own backup -------------------------------------------------
@@ -817,6 +979,7 @@ async fn system_backup_once(
         s3_keys: vault.backup_s3_keys().ok().flatten(),
         cache_dir: Some(backup::task::cache_dir_for(&vault, &keys.repository_id())),
         host: backup::host_name(),
+        writer: None,
     };
     drop(keys);
     let slot = Arc::new(BackupSlot::default());

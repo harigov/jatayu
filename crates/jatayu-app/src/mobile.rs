@@ -55,7 +55,7 @@ use tauri::Manager;
 use crate::state::AppState;
 use crate::{
     applock, audio, commands, device_speech, dictation, events, listen, navigation, notice,
-    oauth_catch, phone, protocol, voice,
+    oauth_catch, phone, protocol, voice, webview_locks,
 };
 
 /// The one window's label: the desktop's main window's, so the interface and
@@ -69,6 +69,8 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // Every frame of the window. See `webview_locks`.
+        .plugin(webview_locks::plugin())
         // The phone's own half, native: app usage, the focus guard, health
         // data. Called from Rust only (`phone`), never from the page.
         .plugin(jatayu_phone::init())
@@ -88,7 +90,8 @@ pub fn run() {
                 .find(|w| w.label == MAIN)
                 .cloned()
                 .ok_or("tauri.conf.json has no main window")?;
-            let window = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+            let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+            let window = webview_locks::window(builder)
                 // Never anywhere but the interface itself -- see `navigation`.
                 .on_navigation(navigation::guard(navigation::dev_url(app.handle())))
                 .on_new_window(navigation::new_window(app.handle().clone()))

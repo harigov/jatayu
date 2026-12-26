@@ -1,8 +1,9 @@
 //! The unlocked vault's search index, and building it off the unlock.
 //!
-//! Every entry and note is read, decrypted and parsed inside the unlock, as
-//! it always was: a store that cannot be read should fail the unlock, and the
-//! store is only reachable through the vault's lock. Tokenising what was read
+//! Every entry and note is read, decrypted and parsed inside the unlock: a
+//! store that cannot be read should fail the unlock, and the store is only
+//! reachable through the vault's lock. One record that cannot be read is not
+//! such a store, and is left out ([`read_for_index`]). Tokenising what was read
 //! and filing it is the other half of the work, and that half runs on a
 //! thread of its own, so the unlock answers without waiting for it.
 //!
@@ -15,10 +16,12 @@
 //! made. A search waits until the index is ready, a bounded while, and never
 //! while holding the vault's own lock.
 
+use crate::Result;
 use crate::id::{EntryId, NoteId};
 use crate::model::Entry;
 use crate::note::Note;
 use crate::search::{IndexDoc, SearchIndex};
+use crate::store::{JournalStore, bad_rows};
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -34,6 +37,27 @@ pub(super) const READY_WAIT: Duration = Duration::from_secs(10);
 /// Below this many documents the index is filed in the unlock itself: a
 /// thread costs more than the work it would take off the unlock.
 const THREAD_FROM: usize = 64;
+
+/// What the index is filed from: every note, every entry, and each note's
+/// transcript. A record that cannot be read is left out (see
+/// [`bad_rows`]); a store that cannot be read at all fails.
+pub(super) fn read_for_index(
+    store: &dyn JournalStore,
+) -> Result<(Vec<Note>, Vec<Entry>, HashMap<NoteId, String>)> {
+    let (read, left_out) = bad_rows::skipping(|| {
+        let notes = match store.notes() {
+            Some(n) => n.all_notes()?,
+            None => Vec::new(),
+        };
+        let entries = store.all_entries()?;
+        let extras = super::meetings::transcript_texts(store, &notes)?;
+        Ok((notes, entries, extras))
+    });
+    if !left_out.is_empty() {
+        tracing::warn!(count = left_out.len(), "records that cannot be read are not in search");
+    }
+    read
+}
 
 /// One change to the index, owned so it can wait in the queue.
 pub(super) enum IndexOp {

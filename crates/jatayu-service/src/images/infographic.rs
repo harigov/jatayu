@@ -53,8 +53,9 @@ const SIZE_REPORTER: &str = "<script>(function(){var last=0;\
 /// keeps its own, with our tags put in its `<head>` and our script before
 /// its `</body>`. Its own `http-equiv` tags are dropped first -- a refresh
 /// would send the frame elsewhere -- so the only policy in the page is ours.
+/// So are the elements that reach past it ([`pages::without_outside`]).
 pub fn page_document(title: &str, markup: &str) -> CommandResult<String> {
-    let html = pages::without_refresh(markup)?;
+    let html = pages::without_outside(&pages::without_refresh(markup)?)?;
     let policy = pages::SCRIPT_POLICY;
     let title_tag = format!("<title>{}</title>", escape(title));
     let head = format!(
@@ -311,6 +312,21 @@ mod tests {
         // Only our own tags are left: no DNS prefetching, and the policy.
         assert_eq!(page.matches("http-equiv").count(), 2);
         assert!(page.contains("<meta http-equiv=\"x-dns-prefetch-control\" content=\"off\">"));
+    }
+
+    #[test]
+    fn a_page_keeps_nothing_that_reaches_past_it() {
+        let page = page_document(
+            "T",
+            "<html><head><link rel=\"preconnect\" href=\"https://x.example\"></head>\
+             <body><iframe></iframe><p>x</p></body></html>",
+        )
+        .unwrap();
+        for gone in ["<link", "<iframe", "x.example"] {
+            assert!(!page.contains(gone), "{gone}: {page}");
+        }
+        assert!(page.contains("<p>x</p>"));
+        assert!(page.contains(pages::SCRIPT_POLICY));
     }
 
     #[test]

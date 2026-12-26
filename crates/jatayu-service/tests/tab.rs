@@ -404,6 +404,7 @@ async fn a_call_reaches_the_tab_and_what_comes_back_is_fenced() {
                 "fields": [{ "element": "e12", "text": "a@b.c" }],
                 "submit": true,
             }),
+            private: false,
         }]
     );
     let requests = model.requests.lock().unwrap();

@@ -29,7 +29,7 @@ impl Vault {
         let book = self.subscription_book()?;
         let from = today.checked_sub(Span::new().months(LOOKBACK_MONTHS)).unwrap_or(today);
         let ledger = self.money_ledger(Some(from), None)?;
-        let currency = report::main_currency(&ledger.accounts);
+        let currency = self.counted_in(&ledger.accounts)?;
         Ok(subscriptions::report(&ledger.txns, &ledger.categories, &book, &currency, today))
     }
 
@@ -105,14 +105,14 @@ impl Vault {
     /// Spending and income on each day of `from..=to`, every day present.
     pub fn money_daily(&self, from: Date, to: Date) -> Result<Vec<DaySpend>> {
         let ledger = self.money_ledger(Some(from), Some(to))?;
-        let currency = report::main_currency(&ledger.accounts);
+        let currency = self.counted_in(&ledger.accounts)?;
         Ok(report::daily(from, to, &currency, &ledger.txns, &ledger.categories, &ledger.accounts))
     }
 
     /// Who the most was spent with in `from..=to`, most first.
     pub fn money_merchants(&self, from: Date, to: Date, limit: u32) -> Result<Vec<MerchantSpend>> {
         let ledger = self.money_ledger(Some(from), Some(to))?;
-        let currency = report::main_currency(&ledger.accounts);
+        let currency = self.counted_in(&ledger.accounts)?;
         let mut found = report::merchants(
             from,
             to,
@@ -135,7 +135,7 @@ impl Vault {
             .collect();
         let from = wanted.first().copied().unwrap_or(last);
         let ledger = self.money_ledger(Some(from), Some(end.last_of_month()))?;
-        let currency = report::main_currency(&ledger.accounts);
+        let currency = self.counted_in(&ledger.accounts)?;
         Ok(report::category_months(
             &wanted,
             &currency,

@@ -332,7 +332,10 @@ fn prepare(
             // one behind it.
             let thread = if will_send {
                 let thread = ensure_thread(vault, book, today, &title)?;
-                vault.save_message(&Message::assistant(thread, contact.text.clone()))?;
+                // Written unasked, from whatever the run had read: a reply
+                // to it is made knowing that.
+                let said = Message::assistant(thread, contact.text.clone());
+                vault.save_message(&Message { heard: true, ..said })?;
                 Some(thread)
             } else {
                 None

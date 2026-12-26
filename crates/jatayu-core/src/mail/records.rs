@@ -907,11 +907,20 @@ pub struct DraftAttachment {
 pub struct DraftServerCopy {
     pub mailbox: String,
     pub uid: u32,
+    /// The mailbox's `UIDVALIDITY` that `uid` was recorded under: the number
+    /// names this copy only while the mailbox is still numbered so. 0 when it
+    /// is not known.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub uid_validity: u32,
     /// That copy's own `Message-ID`, which finds it again in Gmail's Trash
     /// once it has been replaced. `None` for a copy recorded before this was
     /// kept, or one this app did not upload.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message_id: Option<String>,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 impl DraftServerCopy {

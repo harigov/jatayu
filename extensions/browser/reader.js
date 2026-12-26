@@ -9,8 +9,13 @@
 //
 // The loop runs only while all of this holds: there is a connection, the app
 // says it can ask (`"read"` in `can`), the person has turned on the switch in
-// Options, and the browser lets the extension into every site. Asking the
-// person about each site is the app's job, before it asks here.
+// Options, and the browser lets the extension into every site.
+//
+// Asking the person about each site is the app's job, before it asks here,
+// when the app is this computer's own and shows its own vault. For any other
+// connection this browser asks too, the first time for each site, and keeps
+// the sites they said yes to: a notification with two buttons where the
+// browser has them, else a small window (ask.html).
 //
 // Chrome stops a service worker that has made no extension call for thirty
 // seconds, so there is one before every round, the waiting on a page is done
@@ -19,8 +24,8 @@
 //
 // Uses `globalThis.JatayuBackground` (the config and the call), `ScreenTimeLib`
 // (lib.js: what the browser must allow), `JatayuAct` (actlib.js: where an
-// address leads), `JatayuPage` (our own files) and `JatayuUpdate` (no reload
-// while a page is open). Found on
+// address leads), `JatayuPage` (our own files), `JatayuProof` (which connection
+// this is) and `JatayuUpdate` (no reload while a page is open). Found on
 // `globalThis.JatayuReader`, and by the tests through node's `require`.
 
 (function (root, factory) {
@@ -35,6 +40,11 @@
   const SWITCH = "readRefusedPages"; // storage.local, off unless true
   const HELD = "readerTab"; // storage.session: {tab, window} we opened
   const REFUSED = "readerRefused"; // storage.session: when the app said no
+  // storage.local: {for: a connection's id, sites}, the yeses given here.
+  const AGREED = "readerSites";
+  // The app gives a page sixty seconds, so a no reaches it inside them.
+  const ASK_MS = 50 * 1000;
+  const ASK_POLL_MS = 500;
 
   // The app answers after twenty seconds with nothing wanted.
   const WANTED_MS = 35 * 1000;
@@ -81,6 +91,7 @@
     refused: "The site refused to show this page.",
     slow: "The page took too long to read.",
     unreadable: "The browser couldn’t read this page.",
+    no: "They didn’t allow their browser to open that page, so it wasn’t read.",
   };
 
   function fail(message) {
@@ -136,6 +147,9 @@
 
     let running = null;
     let swept = null;
+    // The question put to the person now, and how many there have been.
+    let question = null;
+    let questions = 0;
 
     // ----- Whether to ask at all ------------------------------------------
 
@@ -154,6 +168,154 @@
       if (session[REFUSED] && !(status.helloAt > session[REFUSED])) return null;
       return config;
     }
+
+    // ----- Asking here ----------------------------------------------------
+
+    function answered(id, yes) {
+      if (question && question.id === id && question.yes === undefined) {
+        question.yes = yes === true;
+      }
+    }
+
+    // A notification with the two answers; false where the browser has none,
+    // or has them turned off.
+    async function notify(asked) {
+      const api = ext().notifications;
+      if (!api) return false;
+      try {
+        if (
+          api.getPermissionLevel &&
+          (await api.getPermissionLevel()) !== "granted"
+        ) {
+          return false;
+        }
+        const icon = root.JatayuPage.ownFile("icons/icon-128.png");
+        await api.create(asked.id, {
+          type: "basic",
+          iconUrl: ext().runtime.getURL(icon),
+          title: `Read ${asked.site} for Jatayu?`,
+          message:
+            `${asked.server} wants to open a page on ${asked.site} in this ` +
+            "browser, signed in as you, and read it." +
+            (asked.url
+              ? ` The address may change something: ${asked.url}`
+              : ""),
+          buttons: [{ title: "Allow" }, { title: "Don’t allow" }],
+          requireInteraction: true,
+        });
+        asked.note = true;
+        return true;
+      } catch (_) {
+        return false; // A browser whose notifications take no buttons.
+      }
+    }
+
+    // The same question in a small window of its own.
+    async function openQuestion(asked) {
+      if (asked.window !== undefined) return;
+      const page = ext().runtime.getURL(root.JatayuPage.ownFile("ask.html"));
+      const wanted = {
+        url: `${page}?id=${encodeURIComponent(asked.id)}`,
+        type: "popup",
+        width: 420,
+        height: 360,
+      };
+      let made;
+      try {
+        made = await ext().windows.create({ ...wanted, focused: true });
+      } catch (_) {
+        // Firefox does not take `focused`.
+        made = await ext().windows.create(wanted);
+      }
+      asked.window = made.id;
+    }
+
+    async function takeDown(asked) {
+      try {
+        if (asked.note) await ext().notifications.clear(asked.id);
+      } catch (_) {
+        // Gone already.
+      }
+      try {
+        if (asked.window !== undefined) {
+          await ext().windows.remove(asked.window);
+        }
+      } catch (_) {
+        // Closed already.
+      }
+    }
+
+    // True for a yes within ASK_MS.
+    async function askHere(config, url, site, acting) {
+      const server = root.ScreenTimeLib.isLoopback(config.endpoint)
+        ? "The vault on another computer that Jatayu is showing"
+        : new URL(config.endpoint).host;
+      questions += 1;
+      const asked = {
+        id: `jatayu-read-${now()}-${questions}`,
+        site,
+        server,
+        url: acting ? url : "",
+        yes: undefined,
+      };
+      question = asked;
+      try {
+        if (!(await notify(asked))) await openQuestion(asked);
+        const end = now() + ASK_MS;
+        while (asked.yes === undefined && now() < end) {
+          try {
+            await ext().runtime.getPlatformInfo();
+          } catch (_) {
+            // Only there to keep the worker awake.
+          }
+          await sleep(ASK_POLL_MS);
+        }
+        return asked.yes === true;
+      } finally {
+        question = null;
+        await takeDown(asked);
+      }
+    }
+
+    // Throws unless `url` may be opened for this connection. This computer's
+    // own app has asked the person already. For any other vault the sites
+    // they agreed to are kept here, a new one is asked about, and an address
+    // that may change something is asked about every time.
+    async function agreed(config, url) {
+      const why = barred(url, config.endpoint);
+      if (why) throw fail(why);
+      if (await B().ownVault(config)) return;
+      const site = siteOf(url);
+      const connection = root.JatayuProof.connectionId(config.token);
+      const sites = async () => {
+        const kept = (await ext().storage.local.get(AGREED))[AGREED];
+        return kept && kept.for === connection ? kept.sites : [];
+      };
+      const acting = root.JatayuAct.actsAddress(url);
+      if (!acting && (await sites()).includes(site)) return;
+      if (!(await askHere(config, url, site, acting))) throw fail(SAY.no);
+      // A yes to an address that changes something is for that one time.
+      if (acting) return;
+      const kept = await sites();
+      await ext().storage.local.set({
+        [AGREED]: { for: connection, sites: [...kept, site] },
+      });
+    }
+
+    // What ask.html asks of the background, and tells it.
+    const handlers = {
+      async readerQuestion(msg) {
+        if (!question || question.id !== msg.id) {
+          return { ok: false, error: "That question has passed." };
+        }
+        const { site, server, url } = question;
+        return { ok: true, site, server, url };
+      },
+      async readerAnswer(msg) {
+        answered(msg.id, msg.yes);
+        return { ok: true };
+      },
+    };
 
     // ----- The tab --------------------------------------------------------
 
@@ -435,6 +597,10 @@
       try {
         // The switch may have gone off while the request was waiting.
         if (!(await ready())) throw fail(SAY.off);
+        await agreed(config, wanted.url);
+        // And again after a question, as may the connection.
+        const still = await ready();
+        if (!still || still.token !== config.token) throw fail(SAY.off);
         answer.page = await readPage(wanted.url, config.endpoint);
         answer.ok = true;
       } catch (error) {
@@ -513,10 +679,29 @@
       ext().storage.onChanged.addListener((changes, area) => {
         if (area === "local" && (changes[SWITCH] || changes.config)) wake();
       });
+      const notes = ext().notifications;
+      if (notes && notes.onButtonClicked) {
+        notes.onButtonClicked.addListener((id, button) =>
+          answered(id, button === 0),
+        );
+        // Pressed beside its buttons: the question in full. One put aside is
+        // left to run out.
+        notes.onClicked.addListener((id) => {
+          if (question && question.id === id) {
+            openQuestion(question).catch((e) => console.warn("reader:", e));
+          }
+        });
+      }
+      const closed = ext().windows && ext().windows.onRemoved;
+      if (closed) {
+        closed.addListener((id) => {
+          if (question && question.window === id) answered(question.id, false);
+        });
+      }
       wake();
     }
 
-    return { wake, listen };
+    return { wake, listen, handlers };
   }
 
   return { ...create(), create, barred, checking, SWITCH, SAY };

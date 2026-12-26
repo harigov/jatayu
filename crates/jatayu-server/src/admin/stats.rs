@@ -47,6 +47,7 @@ pub fn server_info(host: &Host) -> ServerInfo {
         name: host.name.clone(),
         version: env!("CARGO_PKG_VERSION").to_string(),
         protocol: jatayu_service::PROTOCOL,
+        min_protocol: Some(jatayu_service::MIN_PROTOCOL),
         started_at: started_at(),
     }
 }

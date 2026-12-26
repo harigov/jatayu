@@ -1002,7 +1002,7 @@ fn run_update_entry(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         // rather than silently done, because there is no undo and no way for
         // the model to know what it dropped: it was handed the body as
         // Markdown, in which an attachment is a link it cannot put back.
-        if !entry.body.blob_refs().is_empty() {
+        if entry.body.has_media() {
             return Err(Error::Invalid(
                 "this entry has photographs or files in it, and replacing its text would \
                  take them off the page. Edit it in the app, or say what to change and \

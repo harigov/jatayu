@@ -29,9 +29,13 @@ use std::collections::{BTreeSet, HashSet};
 /// here stays hidden. Answers (added, unmatched). Unmatched events are not
 /// stored -- the report says how many, and the medication screen offers to
 /// add one.
+///
+/// A dose's offset is the source's own when it says, else `zone`'s at the time
+/// it was due or taken.
 pub(crate) fn file_source_doses(
     health: &dyn HealthStore,
     key: &SecretKey,
+    zone: &TimeZone,
     doses: &[RawDose],
 ) -> Result<(u64, u64)> {
     if doses.is_empty() {
@@ -79,6 +83,14 @@ pub(crate) fn file_source_doses(
                     || held.amount != amount
                     || held.scheduled_at != raw.scheduled_at)
             {
+                // Times that have not moved keep the offset they were
+                // filed with, or the lack of one.
+                held.offset_min = match raw.offset_min.or(held.offset_min) {
+                    None if held.scheduled_at != raw.scheduled_at => {
+                        Some(schedule::offset_at(raw.scheduled_at.unwrap_or(held.at), zone))
+                    }
+                    kept => kept,
+                };
                 held.status = raw.status;
                 held.amount = amount;
                 held.scheduled_at = raw.scheduled_at;
@@ -92,6 +104,9 @@ pub(crate) fn file_source_doses(
             medication_id,
             scheduled_at: raw.scheduled_at,
             at: raw.at,
+            offset_min: raw
+                .offset_min
+                .or_else(|| Some(schedule::offset_at(raw.scheduled_at.unwrap_or(raw.at), zone))),
             status: raw.status,
             amount: raw.amount.filter(|a| a.is_finite() && *a > 0.0),
             origin: DoseOrigin::Source,
@@ -125,12 +140,15 @@ impl Vault {
     }
 
     /// Insert or update. A change of dose or strength on an existing one is
-    /// recorded in its `history` (dated today) if the caller did not.
+    /// recorded in its `history` (dated today) if the caller did not, and a
+    /// change of status or schedule in its `terms`, which are the vault's
+    /// alone: whatever the caller sent in them is not read.
     pub fn save_medication(&self, medication: &Medication) -> Result<Medication> {
         self.writable()?;
         let mut medication = medication.clone();
         clean_medication(&mut medication)?;
         let today = self.today();
+        let zone = self.zone();
         let saved = self.write_in(&self.gates.health, |u| {
             let health = health_of(u.store.as_ref())?;
             existing_conditions(health, &medication.condition_ids)?;
@@ -151,8 +169,12 @@ impl Vault {
                         });
                         medication.history.sort_by_key(|c| c.on);
                     }
+                    medication.terms = schedule::terms_after(&stored, &medication, today, &zone);
                 }
-                None => medication.created_at = now,
+                None => {
+                    medication.created_at = now;
+                    medication.terms = Vec::new();
+                }
             }
             medication.updated_at = now;
             health.put_medication(&medication)?;
@@ -243,8 +265,11 @@ impl Vault {
             (DoseStatus::Taken, Some(amount)) => Some(positive("a dose", amount)?),
             _ => None,
         };
+        if dose.offset_min.is_some_and(|m| m.unsigned_abs() > MAX_OFFSET_MIN) {
+            return Err(Error::Invalid("a time zone is at most 18 hours from UTC".into()));
+        }
         let zone = self.zone();
-        let dose_day = dose.at.to_zoned(zone).date();
+        let dose_day = dose.at.to_zoned(zone.clone()).date();
         let (saved, drew) = self.write_in(&self.gates.health, |u| {
             let health = health_of(u.store.as_ref())?;
             let Some(mut medication) = existing(health.get_medication(dose.medication_id))? else {
@@ -262,6 +287,16 @@ impl Vault {
             } else {
                 dose.created_at = now;
                 dose.key = String::new();
+            }
+            // A save that names no offset keeps the stored answer while the
+            // times are the same; otherwise it is the person's zone then.
+            if dose.offset_min.is_none() {
+                dose.offset_min = match &stored {
+                    Some(s) if s.at == dose.at && s.scheduled_at == dose.scheduled_at => {
+                        s.offset_min
+                    }
+                    _ => Some(schedule::offset_at(dose.scheduled_at.unwrap_or(dose.at), &zone)),
+                };
             }
             dose.updated_at = now;
             health.put_doses(std::slice::from_ref(&dose))?;
@@ -329,7 +364,7 @@ impl Vault {
         let zone = zone_of(tz, &self.zone())?;
         let now = Timestamp::now();
         let (start, end) = day_bounds(date, date, &zone);
-        let (from, to) = padded(start, end);
+        let (from, to) = dose_reach(start, end);
         self.with_health(|h| {
             let medications = h.list_medications()?;
             let doses = shown(h.doses(from, to, None)?);
@@ -413,7 +448,7 @@ pub(super) fn adherence_in(
         return Ok(Adherence::default());
     }
     let (start, end) = day_bounds(from, to, zone);
-    let (a, b) = padded(start, end);
+    let (a, b) = dose_reach(start, end);
     let ids: HashSet<MedicationId> = medications.iter().map(|m| m.id).collect();
     let doses: Vec<Dose> = shown(health.doses(a, b, None)?)
         .into_iter()
@@ -667,6 +702,7 @@ mod tests {
             stop_reason: String::new(),
             history: Vec::new(),
             dose_steps: Vec::new(),
+            terms: Vec::new(),
             condition_ids: Vec::new(),
             prescriber: String::new(),
             pharmacy: String::new(),
@@ -687,6 +723,7 @@ mod tests {
             aliases: Vec::new(),
             codes,
             at: "2026-11-10T08:00:00Z".parse().unwrap(),
+            offset_min: None,
             scheduled_at: None,
             status: DoseStatus::Taken,
             amount: None,

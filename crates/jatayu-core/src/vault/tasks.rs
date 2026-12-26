@@ -851,7 +851,8 @@ const SMALL_HOURS: i8 = 4;
 
 /// A task just marked done with a repeat writes its next occurrence as a new
 /// task, and drops the repeat from this one so saving it again cannot make a
-/// second copy. `None` when this is not that transition or the rule has no
+/// second copy. Both carry the [series](Task::series) they belong to, which
+/// starts at this task when it had none. `None` when this is not that transition or the rule has no
 /// next day. The new task starts fresh: no pins, deferrals or completion
 /// stamp, and what a session holds without how this one went. Its reminder
 /// moves with its due day, so a 9 am reminder stays a 9 am reminder; and a
@@ -883,6 +884,12 @@ fn materialise_repeat(task: &mut Task, stored: &Task, zone: &jiff::tz::TimeZone)
             completion.checked_add(jiff::Span::new().days(i64::from(*days))).ok()
         }
     }?;
+    // The first task of a repetition starts it, with its own due date. A later
+    // one passes on what it was given, a missing date included.
+    if task.series.is_none() {
+        task.series = Some(task.id);
+        task.series_start = task.due_date;
+    }
     let mut next_task = Task::new(task.title.clone());
     next_task.notes = task.notes.clone();
     next_task.project_id = task.project_id;
@@ -893,6 +900,8 @@ fn materialise_repeat(task: &mut Task, stored: &Task, zone: &jiff::tz::TimeZone)
     next_task.estimate_minutes = task.estimate_minutes;
     next_task.assignee = task.assignee;
     next_task.repeat = Some(repeat.clone());
+    next_task.series = task.series;
+    next_task.series_start = task.series_start;
     next_task.origin = TaskOrigin::Repeat;
     next_task.status = TaskStatus::Todo;
     next_task.due_date = Some(next);

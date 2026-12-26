@@ -23,7 +23,7 @@ use jatayu_core::store::meetings::{MeetingStore, RecordingQuery};
 use crate::conn::{Sql, SqlExt, ToValue, Value, Where};
 use crate::observations::forget_observation;
 use crate::record::{Record, upsert_stmt};
-use crate::{SqlStore, to_us, vals};
+use crate::{SqlStore, readable, to_us, vals};
 
 impl Record for Recording {
     const TABLE: &'static str = "recordings";
@@ -124,10 +124,11 @@ impl MeetingStore for SqlStore {
             &vals![note_id.to_string()],
         )?;
         let Some((id, sealed)) = rows.into_iter().next() else { return Ok(None) };
-        let id = id
+        let opened = id
             .parse::<TranscriptId>()
-            .map_err(|e| jatayu_core::error::Error::Invalid(e.to_string()))?;
-        Ok(Some(self.unseal(&transcript_aad(id), &sealed)?))
+            .map_err(|e| jatayu_core::error::Error::Invalid(e.to_string()))
+            .and_then(|parsed| self.unseal(&transcript_aad(parsed), &sealed));
+        readable("transcripts", &id, opened)
     }
 
     fn put_transcript(&self, transcript: &Transcript, projection: &Projection) -> Result<()> {

@@ -34,7 +34,7 @@ use crate::{SqlStore, vals};
 /// shape from any other account's, so folding the account in is what stops
 /// a row copied into a different account's name from opening as though it
 /// still belonged to the first.
-fn row_aad(account: &str, id: PackId) -> Vec<u8> {
+pub(crate) fn row_aad(account: &str, id: PackId) -> Vec<u8> {
     format!("jatayu.mailpack.row.v1:{account}:{id}").into_bytes()
 }
 
@@ -226,9 +226,8 @@ impl PackStore for SqlStore {
 #[cfg(test)]
 mod pinned_strings {
     //! Phase 0.1 of `docs/plans/architecture-refactor.md`. `row_aad` is
-    //! module-private -- narrower even than `pub(crate)` -- so this has to
-    //! live beside it rather than in `jatayu-core/tests/`, which cannot
-    //! see it at all, or even in some other file of this crate.
+    //! private to this crate, so this has to live here rather than in
+    //! `jatayu-core/tests/`, which cannot see it at all.
     use super::row_aad;
     use jatayu_core::id::PackId;
 

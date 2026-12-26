@@ -156,10 +156,9 @@ lol_html = "=3.0.1"
 # Files: what a photo or a video says about itself -- when it was taken, on
 # what, where, how big and how long -- read once when a file arrives and kept
 # in the catalog. See `files::meta`. Both pure Rust; kamadak-exif reads the
-# EXIF block of JPEG, TIFF, HEIF, PNG and WebP, mp4 the movie header of an
-# MP4 or a QuickTime file.
+# EXIF block of JPEG, TIFF, HEIF, PNG and WebP; the movie header of an MP4 or a
+# QuickTime file is read by hand there.
 kamadak-exif = "0.6"
-mp4 = "0.14"
 # And noticing when something else -- Syncthing, a file manager -- changes
 # the files folder, so the catalog follows without waiting for the next
 # rescan. See `files::watch`.
@@ -374,6 +373,8 @@ cc = { version = "1", optional = true }
 
 [dev-dependencies]
 base64 = "0.22"
+# `files::meta`'s tests build their films with its writer.
+mp4 = "0.14"
 # A test's own server speaks http, to `http::keyed_client` too.
 jatayu-service-base = { workspace = true, features = ["test-http"] }
 # The parse pool's tests run this program's own worker: `infer/parse_tests.rs`.

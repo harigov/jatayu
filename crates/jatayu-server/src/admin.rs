@@ -262,6 +262,12 @@ pub trait UserAdmin: Send + Sync + 'static {
     fn set_backup_key(&self, _code: &str, _tail: &str) -> CommandResult<wire::BackupKeyInfo> {
         Err(not_offered("setting the backup key"))
     }
+
+    /// Say where the server's backups go, how often and how many are kept, and
+    /// let the coordinator know.
+    fn save_backups(&self, _choice: wire::BackupChoice) -> CommandResult<()> {
+        Err(not_offered("choosing where backups go"))
+    }
 }
 
 /// The administrator's router. See the module doc for who may use it.
@@ -294,7 +300,7 @@ pub(crate) fn admin_routes(host: Arc<Host>) -> Router {
         .route("/models", get(get_models).put(save_models))
         .route("/models/key", put(set_model_key))
         .route("/models/key/{tier}", delete(clear_model_key))
-        .route("/backups", get(backups))
+        .route("/backups", get(backups).put(save_backups))
         .route("/backups/run", post(run_backup))
         .route("/usage", get(usage))
         .route("/limits", get(get_limits).put(set_limits))
@@ -721,6 +727,23 @@ async fn clear_model_key(State(host): State<Arc<Host>>, Path(tier): Path<String>
 
 async fn backups(State(host): State<Arc<Host>>) -> Response {
     answer(stats::backups(&host).await)
+}
+
+/// Say where the server's backups go.
+async fn save_backups(
+    State(host): State<Arc<Host>>,
+    Json(choice): Json<wire::BackupChoice>,
+) -> Response {
+    let outcome = async {
+        let admin = admin_of(&host)?;
+        // Writes the system vault, which may take a moment.
+        tokio::task::spawn_blocking(move || admin.save_backups(choice))
+            .await
+            .map_err(|e| CommandError::new(codes::INTERNAL, e.to_string()))??;
+        stats::backups(&host).await
+    }
+    .await;
+    answer(outcome)
 }
 
 #[derive(Deserialize, Default)]

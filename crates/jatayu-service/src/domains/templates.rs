@@ -66,7 +66,7 @@ async fn list_templates(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<Template>> {
-    svc.on_vault(move |vault| vault.templates()).await
+    svc.on_vault_listing(move |vault| vault.templates()).await
 }
 
 /// Mint a template without saving it. The id is the core's to allocate, for

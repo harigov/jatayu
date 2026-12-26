@@ -82,3 +82,13 @@ On the lock screen, press **Forgot your password?**, type your recovery code and
 ## A bar says Read-only
 
 Another window or the `jatayu` command has your vault open. Close that, then quit Jatayu and open it again.
+
+## Something is missing from a list
+
+An item that can’t be read is left out, and everything else opens as usual. Close Jatayu and run `jatayu check` to see which. To get it back, restore a copy made before it went missing. See [Backup](help:backup).
+
+## Jatayu says a newer version made this vault
+
+Update Jatayu on this computer. An older version doesn’t open a vault a newer one has used, so that nothing in it is lost.
+
+If it says Jatayu is open somewhere else in an older version, close that one, then quit this one and open it again.

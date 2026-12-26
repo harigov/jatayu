@@ -53,13 +53,15 @@ pub trait FolderAccess: Send + Sync + 'static {
         name: String,
     ) -> BoxFuture<'static, Result<Option<Bytes>, FolderError>>;
     /// The name of every file in the folder that starts with `prefix`
-    /// (empty for all of them), in no particular order. The folder is flat:
-    /// a name is matched as plain text, not as a path.
+    /// (empty for all of them), in no particular order, each with its length
+    /// where the folder says. The folder is flat: a name is matched as plain
+    /// text, not as a path. A folder that could not be read whole is an
+    /// error, never a shorter list.
     fn list(
         &self,
         uri: String,
         prefix: String,
-    ) -> BoxFuture<'static, Result<Vec<String>, FolderError>>;
+    ) -> BoxFuture<'static, Result<Vec<(String, Option<u64>)>, FolderError>>;
     /// Remove `name`; removing one that is not there is not an error.
     fn delete(&self, uri: String, name: String) -> BoxFuture<'static, Result<(), FolderError>>;
 }

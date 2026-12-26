@@ -326,7 +326,8 @@ async fn a_shared_server_says_nothing_of_any_vault_before_somebody_signs_in() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(
         hello,
-        json!({"name":"Shared","protocol":PROTOCOL,"fingerprint":"","locked":true,
+        json!({"name":"Shared","protocol":PROTOCOL,"minProtocol":jatayu_service::MIN_PROTOCOL,
+               "version":env!("CARGO_PKG_VERSION"),"fingerprint":"","locked":true,
                "pairing":false,"multiUser":true})
     );
 }
@@ -571,7 +572,9 @@ async fn a_personal_server_beside_a_shared_one_is_unchanged() {
     let (_, hello, _) = send(&server, "GET", "/v1/hello", None, Value::Null).await;
     assert_eq!(
         hello,
-        json!({"name":"Solo","protocol":PROTOCOL,"fingerprint":"","locked":true,"pairing":false}),
+        json!({"name":"Solo","protocol":PROTOCOL,"minProtocol":jatayu_service::MIN_PROTOCOL,
+               "version":env!("CARGO_PKG_VERSION"),"fingerprint":"","locked":true,
+               "pairing":false}),
     );
 
     let code = registry.new_pairing_code();

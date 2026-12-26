@@ -1498,11 +1498,14 @@ class HealthState {
   async logDose(medicationId: MedicationId, options: DoseOptions = {}): Promise<Dose | null> {
     if (!app.supportsHealth) return null
     const now = new Date().toISOString()
+    // Where the person is as they log it, at the time it answers for.
+    const answers = new Date(options.scheduledAt ?? options.at ?? now)
     const dose: Dose = {
       id: newId(),
       medicationId,
       scheduledAt: options.scheduledAt ?? null,
       at: options.at ?? now,
+      offsetMin: -answers.getTimezoneOffset(),
       status: options.status ?? 'taken',
       amount: options.amount ?? null,
       origin: 'manual',

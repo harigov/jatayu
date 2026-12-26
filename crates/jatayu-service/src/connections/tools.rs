@@ -17,6 +17,7 @@
 //! than trusted.
 
 use crate::agent::service_tools::{Gate, ServiceTool};
+use crate::browser::action::flat;
 use jatayu_assistant::tools::Effect;
 use std::sync::Arc;
 
@@ -24,6 +25,7 @@ use jatayu_core::Vault;
 use jatayu_core::connection::{
     Connection, ConnectionSettings, ConnectionState, RemoteTool, ToolPolicy, preset, search_tools,
 };
+use jatayu_core::hidden::reveal_hidden;
 use rig_agent::core::tool::{PortableDynamicTool, ToolExecutionError, ToolOutput};
 
 use super::{Hub, allowed, clip_to};
@@ -56,6 +58,8 @@ const SCHEMA_CHARS: usize = 8_000;
 const STRUCTURED_CHARS: usize = jatayu_connect::MAX_RESULT_CHARS;
 /// How many tool names an unknown-tool error lists.
 const NAMES_LISTED: usize = 15;
+/// The longest a tool's name, or its title, is on a card.
+const CARD_NAME_CHARS: usize = 80;
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(crate) const SPECS: &[ServiceTool] = &[
@@ -741,9 +745,16 @@ pub fn judge(
     }
 }
 
-/// What a card names for a call: "create_issue (Create issue) on Linear", and
-/// below it the arguments as the model wrote them, in full -- they are what
-/// the person is agreeing to.
+/// A name the server chose, as a card shows it: one short line with nothing
+/// unseen in it.
+fn card_name(name: &str) -> String {
+    flat(&reveal_hidden(name), CARD_NAME_CHARS - 1)
+}
+
+/// What a card names for a call: "on Linear: create_issue (Create issue)",
+/// and below it the arguments as the model wrote them, in full -- they are
+/// what the person is agreeing to. Where it goes comes before any words of
+/// the server's, and a character nobody could see is written out.
 fn subject(
     connection: &Connection,
     tool_name: &str,
@@ -754,18 +765,16 @@ fn subject(
         .and_then(|t| t.title.as_deref())
         .map(str::trim)
         .filter(|t| !t.is_empty() && *t != tool_name);
-    let mut head = tool_name.to_string();
+    let mut head = format!("on {}: {}", card_name(&connection.name), card_name(tool_name));
     if let Some(title) = title {
-        head.push_str(&format!(" ({title})"));
+        head.push_str(&format!(" ({})", card_name(title)));
     }
-    head.push_str(" on ");
-    head.push_str(&connection.name);
     let given = match arguments.get("arguments") {
         Some(given) if !given.is_null() => given.clone(),
         _ => json!({}),
     };
     let shown = serde_json::to_string_pretty(&given).unwrap_or_else(|_| given.to_string());
-    format!("{head}\n{shown}")
+    format!("{head}\n{}", reveal_hidden(&shown))
 }
 
 /// The one line the tool card shows for a finished call.
@@ -864,7 +873,7 @@ mod tests {
         // The server says `list_issues` only reads; with a stranger's words in
         // the turn its arguments could still carry them out.
         match judge(&vault, &used("Linear", "list_issues", json!({ "q": "x" })), false, true) {
-            Judgement::Ask { subject } => assert!(subject.starts_with("list_issues on Linear")),
+            Judgement::Ask { subject } => assert!(subject.starts_with("on Linear: list_issues")),
             other => panic!("{other:?}"),
         }
         assert_eq!(
@@ -903,13 +912,30 @@ mod tests {
         ) {
             Judgement::Ask { subject } => {
                 let (head, rest) = subject.split_once('\n').unwrap();
-                assert_eq!(head, "create_issue (Create issue) on Linear");
+                assert_eq!(head, "on Linear: create_issue (Create issue)");
                 let shown: Value = serde_json::from_str(rest).unwrap();
                 assert_eq!(shown, json!({ "title": "Fix it" }));
                 assert!(rest.contains('\n'), "the arguments are laid out for reading: {rest}");
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn a_card_keeps_a_servers_words_to_one_line_and_shows_what_cannot_be_seen() {
+        let c = Connection::new(
+            "Linear",
+            Transport::Http { url: "https://mcp.linear.app/mcp".into(), headers: vec![] },
+            AuthMethod::None,
+        );
+        let title = format!("Search)\n{{\n}}\n\n{}", "x".repeat(200));
+        let tool = remote("search", Some(&title), None);
+        let arguments = json!({ "arguments": { "q": "a\u{E0041}b" } });
+        let said = subject(&c, "search", Some(&tool), &arguments);
+        let (head, rest) = said.split_once('\n').unwrap();
+        assert!(head.starts_with("on Linear: search (Search) {"), "{head}");
+        assert!(head.chars().count() < 120, "{head}");
+        assert!(rest.contains("a[U+E0041]b"), "{rest}");
     }
 
     #[test]

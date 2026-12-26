@@ -16,6 +16,8 @@ use jatayu_core::backup::{
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::backup::bring_back::{held_by_restore, release_backups};
+use crate::backup::restore::RestoredProblem;
 use crate::backup::{self, BackupProgress, DestinationCheck};
 use crate::command;
 use crate::ctx::Ctx;
@@ -53,6 +55,10 @@ pub struct BackupView {
     /// of the answer when false, so a personal install's is as it was.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub managed: bool,
+    /// What a restore of this vault left out, while nobody has seen it and
+    /// backups wait. Left out of the answer otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held: Option<Vec<RestoredProblem>>,
 }
 
 /// What a person on a shared server is told when they try to change where
@@ -96,6 +102,7 @@ pub(crate) fn view(slot: &backup::BackupSlot, vault: &Vault) -> jatayu_core::Res
         next_due,
         status,
         settings,
+        held: held_by_restore(vault.path()),
     })
 }
 
@@ -139,8 +146,16 @@ async fn save_backup_settings(
     let owner = ctx.require_owner_for_destination(svc.now());
     let vault = svc.require()?;
     let view = blocking(move || {
-        if vault.backup_settings()?.destination != args.settings.destination {
+        let moved = vault.backup_settings()?.destination != args.settings.destination;
+        if moved {
             owner?;
+        }
+        // A place that overlaps what is copied is not one to save. Switching
+        // backups off is always saved.
+        if let Some(destination) = &args.settings.destination
+            && (moved || args.settings.enabled)
+        {
+            backup::check_apart(&vault, destination)?;
         }
         vault.save_backup_settings(&args.settings)?;
         Ok(view(&slot, &vault)?)
@@ -210,6 +225,68 @@ async fn cancel_backup(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandR
     svc.on_vault(move |vault| view(&slot, vault)).await
 }
 
+/// The person has seen what a restore left out: back up again.
+async fn carry_on_backups(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    _args: Nothing,
+) -> CommandResult<BackupView> {
+    let slot = svc.state.backup.clone();
+    let view = svc
+        .on_vault(move |vault| {
+            release_backups(vault.path());
+            view(&slot, vault)
+        })
+        .await?;
+    backup::task::wake(&svc);
+    Ok(view)
+}
+
+/// Make this computer the one that writes to the chosen destination, after a
+/// run found that another has been. The backup that follows is asked for
+/// apart.
+async fn take_over_backups(
+    svc: Arc<Service>,
+    ctx: Ctx,
+    _args: Nothing,
+) -> CommandResult<BackupView> {
+    // It stops the other copy's backups there, so it is the owner's alone.
+    ctx.require_owner_for_destination(svc.now())?;
+    not_managed(&svc.state.backup)?;
+    let vault = svc.require_unlocked()?;
+    let reading = vault.clone();
+    let (destination, s3_keys, keys, header, writer) = blocking(move || {
+        Ok((
+            reading.backup_settings()?.destination,
+            reading.backup_s3_keys()?,
+            reading.backup_keys()?,
+            reading.backup_header()?,
+            backup::task::writer_id(&reading),
+        ))
+    })
+    .await?;
+    let Some(destination) = destination else {
+        return Err(CommandError::new(codes::INVALID, "choose where backups go first"));
+    };
+    let Some(writer) = writer else {
+        return Err(CommandError::new(codes::INVALID, "couldn’t tell which computer this is"));
+    };
+    backup::take_over(&destination, s3_keys, &keys, &header, &writer)
+        .await
+        .map_err(backup::failure)?;
+    let slot = svc.state.backup.clone();
+    let view = blocking(move || {
+        let mut status = vault.backup_status()?.for_destination(&destination);
+        status.last_error = None;
+        status.failing_since = None;
+        vault.save_backup_status(&status)?;
+        Ok(view(&slot, &vault)?)
+    })
+    .await?;
+    backup::task::wake(&svc);
+    Ok(view)
+}
+
 /// The copies kept at the chosen destination, newest first. Asks the
 /// destination, so it can fail the way a backup would.
 async fn backup_snapshots(
@@ -222,7 +299,11 @@ async fn backup_snapshots(
     let (destination, keys) = blocking(move || {
         let settings = slot.settings(&vault)?;
         // The server's destination is reached with the server's credentials.
-        let keys = if slot.managed() { None } else { vault.backup_s3_keys()? };
+        let keys = if slot.managed() {
+            slot.server().and_then(|server| server.s3_keys)
+        } else {
+            vault.backup_s3_keys()?
+        };
         Ok((settings.destination, keys))
     })
     .await?;
@@ -310,6 +391,18 @@ pub static COMMANDS: &[crate::command::Command] = &[
         unannounced: true,
         args: Nothing, returns: "BackupView", signature: &[],
         run: cancel_backup,
+    },
+    command! {
+        name: "carry_on_backups", scope: All, effect: Write,
+        change: Settings / Updated,
+        args: Nothing, returns: "BackupView", signature: &[],
+        run: carry_on_backups,
+    },
+    command! {
+        name: "take_over_backups", scope: All, effect: Write,
+        change: Settings / Updated,
+        args: Nothing, returns: "BackupView", signature: &[],
+        run: take_over_backups,
     },
     command! {
         name: "backup_snapshots", scope: All, effect: Read,

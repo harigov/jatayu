@@ -459,6 +459,8 @@ impl Inner {
             settings,
             prefix: person_prefix(&user.to_string()),
             keys,
+            // Names their copies in a bucket reached with a stored key.
+            s3_keys: system.vault.backup_s3_keys().ok().flatten(),
             observer: None,
         })
     }

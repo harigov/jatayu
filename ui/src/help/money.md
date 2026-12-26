@@ -46,7 +46,11 @@ A sync can change the bank’s date, amount or description. It never changes you
 
 ## Budgets
 
-Under **Budget**, press **Set budget** beside a spending category and type a monthly amount. Transfers and income aren’t counted. Totals use your main currency only, the one most of your accounts use.
+Under **Budget**, press **Set budget** beside a spending category and type a monthly amount. Transfers and income aren’t counted.
+
+Budgets and totals are in your main currency only. It starts as the one most of your accounts use, and stays that once you set a budget. Change it in [Settings → Money](settings:money); budgets you have set are not converted.
+
+Money keeps ordinary currencies, not crypto. You can’t add or import a crypto account, and one your bank reports is left out.
 
 ## Subscriptions
 

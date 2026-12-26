@@ -1061,7 +1061,7 @@ contract.
   with only the title for private ones (mail, health, money, accounts; the
   default); or only "You have a new notification." Over Apple with a key of
   one's own, private words are never sent, whatever is chosen. An Android phone
-  shows the message or only that there is one.
+  has the same three, for what it posts itself as for what is pushed to it.
 - **Reminders and events with the computer off.** The iPhone app schedules the
   next three days of event reminders, and of task reminders that go to the
   phone, with iOS itself, and tells the computer which, so that they are not

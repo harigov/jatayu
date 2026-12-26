@@ -26,12 +26,13 @@ use jatayu_core::phonebook::{PhoneBook, Remembered};
 use jatayu_core::search::SearchScope;
 use jatayu_core::sitting::{SavedSession, SavedStep, SessionLook};
 use jatayu_core::store::BackendRegistry;
+use jatayu_core::store::bad_rows::{self, BadRow};
 use jatayu_core::store::calendars::{CalendarStore, EventQuery};
 use jatayu_core::store::conformance;
 use jatayu_core::store::library::LibraryStore;
 use jatayu_core::store::mail::{IngestMessage, MailStore, ThreadFilter};
 use jatayu_core::store::meetings::MeetingStore;
-use jatayu_core::store::notes::NoteStore;
+use jatayu_core::store::notes::{NoteQuery, NoteStore};
 use jatayu_core::store::observations::ObservationStore;
 use jatayu_core::store::routines::RoutineStore;
 use jatayu_core::store::secrets::SecretStore;
@@ -56,7 +57,8 @@ fn ctx(root: &Path, encrypted: bool) -> StoreContext {
     } else {
         Arc::new(NullCipher)
     };
-    StoreContext::new(root, cipher)
+    // As the process that holds the vault's write lock opens it.
+    StoreContext::new(root, cipher).exclusive(true)
 }
 
 /// A plain connection to the database file, for the handful of tests that
@@ -2334,7 +2336,12 @@ fn a_health_day(
                 source: 0,
                 offset_min: 0,
             }],
-            tombstones: vec![Tombstone { start: 1_800_000_060, secs: 0, value: value + 1.0 }],
+            tombstones: vec![Tombstone {
+                start: 1_800_000_060,
+                secs: 0,
+                value: value + 1.0,
+                source: Some(0),
+            }],
         },
         summary: SeriesSummary {
             metric: Some(Metric::BloodGlucose),
@@ -2376,6 +2383,7 @@ fn a_health_medication(name: &str) -> jatayu_core::health::Medication {
         stop_reason: "a reason nobody should see".into(),
         history: Vec::new(),
         dose_steps: Vec::new(),
+        terms: Vec::new(),
         condition_ids: Vec::new(),
         prescriber: "A prescriber nobody should see".into(),
         pharmacy: "A pharmacy nobody should see".into(),
@@ -2496,6 +2504,7 @@ fn the_database_file_contains_no_readable_health_data() {
             medication_id: medication.id,
             scheduled_at: None,
             at: now,
+            offset_min: None,
             status: DoseStatus::Taken,
             amount: Some(4_321.5),
             origin: DoseOrigin::Source,
@@ -2822,6 +2831,7 @@ fn deleting_a_medication_takes_its_doses_in_one_transaction() {
         medication_id: medication.id,
         scheduled_at: None,
         at: now,
+        offset_min: None,
         status: DoseStatus::Taken,
         amount: None,
         origin: DoseOrigin::Manual,
@@ -2840,4 +2850,95 @@ fn deleting_a_medication_takes_its_doses_in_one_transaction() {
     let count: i64 =
         raw(dir.path()).query_row("SELECT COUNT(*) FROM health_doses", [], |r| r.get(0)).unwrap();
     assert_eq!(count, 0, "the dose went with its medication without being opened");
+}
+
+#[test]
+fn a_row_that_cannot_be_read_is_left_out_only_where_asked_and_is_named() {
+    let dir = tempfile::tempdir().unwrap();
+    let j = Journal::new("Daily");
+    let kept = Entry::new(j.id, "UTC");
+    let broken = Entry::new(j.id, "UTC");
+    {
+        let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+        store.put_journal(&j).unwrap();
+        store.put_entry(&kept).unwrap();
+        store.put_entry(&broken).unwrap();
+        store.flush().unwrap();
+    }
+    raw(dir.path())
+        .execute("UPDATE entries SET data = x'00' WHERE id = ?1", [broken.id.to_string()])
+        .unwrap();
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+
+    assert_eq!(store.all_entries().unwrap_err().code(), "decrypt_failed");
+    let (read, left_out) = bad_rows::skipping(|| store.all_entries());
+    assert_eq!(read.unwrap().iter().map(|e| e.id).collect::<Vec<_>>(), [kept.id]);
+    let row = BadRow::new("entries", broken.id.to_string());
+    assert_eq!(left_out, std::slice::from_ref(&row));
+    assert_eq!(store.check_rows().unwrap(), [row]);
+}
+
+#[test]
+fn every_row_the_conformance_suite_writes_passes_the_row_check() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    conformance::run_all(&store);
+    assert_eq!(store.check_rows().unwrap(), Vec::new());
+}
+
+#[test]
+fn a_vault_with_one_record_it_cannot_read_still_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let registry = || {
+        let mut registry = BackendRegistry::new();
+        registry.register(SqliteFactory);
+        Arc::new(registry)
+    };
+    let (kept, broken) = {
+        let vault = Vault::create(dir.path(), VaultConfig::default(), registry()).unwrap();
+        let kept = Note::new("Kept");
+        let broken = Note::new("Broken");
+        vault.save_note(&kept, None).unwrap();
+        vault.save_note(&broken, None).unwrap();
+        vault.lock();
+        (kept.id, broken.id)
+    };
+    raw(&dir.path().join("store"))
+        .execute(
+            "UPDATE notes SET data = x'00', summary = x'00' WHERE id = ?1",
+            [broken.to_string()],
+        )
+        .unwrap();
+
+    let vault = Vault::open(dir.path(), registry()).unwrap();
+    vault.unlock(None).unwrap();
+
+    assert!(vault.notes(&NoteQuery::default()).is_err());
+    let (listed, left_out) = bad_rows::skipping(|| vault.notes(&NoteQuery::default()));
+    assert_eq!(listed.unwrap().iter().map(|n| n.id).collect::<Vec<_>>(), [kept]);
+    assert_eq!(left_out, [BadRow::new("notes", broken.to_string())]);
+    assert_eq!(vault.check_rows().unwrap(), left_out);
+}
+
+#[test]
+fn a_handle_without_the_write_lock_does_not_step_an_older_database() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(SqliteStore::open(ctx(dir.path(), true)).unwrap());
+    let version = || {
+        raw(dir.path()).pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap()
+    };
+    let reader = || ctx(dir.path(), true).exclusive(false);
+
+    // At this build's schema it opens as it always did.
+    drop(SqliteStore::open(reader()).unwrap());
+
+    raw(dir.path()).pragma_update(None, "user_version", SCHEMA_VERSION - 1).unwrap();
+    let Err(err) = SqliteStore::open(reader()) else {
+        panic!("an older schema must not be stepped by a handle that only reads");
+    };
+    assert_eq!(err.code(), "invalid");
+    assert_eq!(version(), SCHEMA_VERSION - 1);
+
+    drop(SqliteStore::open(ctx(dir.path(), true)).unwrap());
+    assert_eq!(version(), SCHEMA_VERSION);
 }

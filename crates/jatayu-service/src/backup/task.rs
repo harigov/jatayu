@@ -18,6 +18,7 @@
 //! looking at Settings. The next one that works says it is working again,
 //! under the same key, replacing the warning.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
@@ -27,7 +28,7 @@ use jatayu_core::backup::{BackupReport, BackupStatus};
 use jiff::{SignedDuration, Timestamp};
 use tokio::sync::watch;
 
-use super::{BackupError, Claim, Plan, Trigger};
+use super::{ANOTHER_WRITER, BackupError, Claim, Plan, Trigger};
 use crate::events::{Change, Kind, Level, Notification, Op};
 use crate::service::Service;
 use crate::supervisor::{Outcome, TaskResult};
@@ -47,6 +48,10 @@ const SETTLE_FIRST: Duration = Duration::from_secs(90);
 /// The notification's key, so a warning and the all-clear replace each
 /// other.
 const NOTICE_KEY: &str = "backup";
+
+/// In a vault's folder: which copy of the vault this is. Never part of a
+/// backup, so a restored vault has none and makes its own.
+pub(super) const WRITER_FILE: &str = "backup-writer";
 
 /// Look again now: the settings changed. Rings this person's scheduler only.
 pub fn wake(svc: &Service) {
@@ -104,8 +109,15 @@ fn is_due(vault: &Vault, slot: &super::BackupSlot) -> bool {
     let Some(destination) = &settings.destination else { return false };
     let Ok(status) = vault.backup_status() else { return false };
     let status = status.for_destination(destination);
-    super::next_due(&settings, &status).is_some_and(|due| due <= Timestamp::now())
-        && vault.supports_backup()
+    let scheduled = super::next_due(&settings, &status).is_some_and(|due| due <= Timestamp::now());
+    // A copy of the vault that has not written from here to a place it has
+    // backups at -- one just restored -- finds out at once, rather than a day
+    // later, whether another computer is writing there.
+    let new_here = settings.enabled
+        && status.has_used(destination)
+        && status.last_error.is_none()
+        && !vault.path().join(WRITER_FILE).exists();
+    (scheduled || new_here) && vault.supports_backup()
 }
 
 /// Start a backup of `vault`, in the background. Fails at once, with why,
@@ -242,28 +254,7 @@ fn plan(
         }
         let status = vault.backup_status()?.for_destination(&destination);
         let keys = vault.backup_keys()?;
-        // On a shared server the destination is the administrator's, reached
-        // with the server's own credentials -- the environment or a profile
-        // on that machine. A pasted key would have to sit in this person's
-        // vault, which the server's keys never do.
-        let s3_keys = if slot.managed() {
-            if matches!(
-                &destination,
-                jatayu_core::backup::Destination::S3 {
-                    credentials: jatayu_core::backup::S3Credentials::Stored,
-                    ..
-                }
-            ) {
-                return Err(BackupError::Refused(
-                    "the server’s backup destination must use the server’s own credentials, \
-                     not a stored access key"
-                        .into(),
-                ));
-            }
-            None
-        } else {
-            vault.backup_s3_keys()?
-        };
+        let s3_keys = vault.backup_s3_keys()?;
         Ok(Plan {
             destination: destination.clone(),
             keep: settings.keep,
@@ -280,9 +271,44 @@ fn plan(
             s3_keys,
             cache_dir: Some(cache_dir_for(vault, &keys.repository_id())),
             host: super::host_name(),
+            writer: writer_id(vault),
         })
     })();
     (Some(destination), planned)
+}
+
+/// Who this copy of `vault` on this computer is to a destination: an id kept
+/// for this installation, beside the manifests it keeps, and one kept in the
+/// vault's folder for this copy of it. Another computer, and a copy restored
+/// from a backup, are somebody else, and are asked before they write where
+/// another has been (see [`super::repo::claim`]). `None` when neither can be
+/// kept, which claims nothing.
+pub fn writer_id(vault: &Vault) -> Option<String> {
+    let machine = jatayu_vault::data_dir().join("backup-cache").join("writer");
+    let ids = kept_id(&machine).and_then(|m| Ok((m, kept_id(&vault.path().join(WRITER_FILE))?)));
+    match ids {
+        Ok((machine, copy)) => Some(format!("{machine}.{copy}")),
+        Err(e) => {
+            tracing::warn!(error = %e, "backup: could not tell which computer this is");
+            None
+        }
+    }
+}
+
+/// The random id kept in the file at `path`, made the first time.
+fn kept_id(path: &Path) -> std::io::Result<String> {
+    match std::fs::read_to_string(path) {
+        Ok(kept) if !kept.trim().is_empty() => return Ok(kept.trim().to_string()),
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e),
+    }
+    let id = uuid::Uuid::new_v4().simple().to_string();
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, &id)?;
+    Ok(id)
 }
 
 /// [`cache_dir`] for a person's vault: on a server, inside their own folder
@@ -395,17 +421,21 @@ fn record(
         Err(BackupError::Cancelled) => {}
         Err(e) => {
             let since = status.failing_since.unwrap_or(attempt);
+            // Another computer writing there does not pass by itself, so it
+            // is said at the first run it stops.
+            let elsewhere = e.to_string() == ANOTHER_WRITER;
             if trigger == Trigger::Schedule
-                && falling_behind(&svc.state.backup, vault, since)
+                && (elsewhere || falling_behind(&svc.state.backup, vault, since))
                 && !svc.state.backup.said.swap(true, Ordering::Relaxed)
             {
                 let last = status
                     .last_success
                     .map(|t| format!("The last one that worked was on {}.", t.strftime("%a %d %b")))
                     .unwrap_or_else(|| "None has worked yet.".into());
+                let why = if elsewhere { format!("{e}.") } else { e.to_string() };
                 svc.events().notify(
                     Notification::warning("Backups are not being made")
-                        .body(format!("{e} {last} See Settings \u{2192} Backup."))
+                        .body(format!("{why} {last} See Settings \u{2192} Backup."))
                         .for_user()
                         .key(NOTICE_KEY),
                 );

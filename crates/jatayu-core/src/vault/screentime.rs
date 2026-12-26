@@ -136,6 +136,7 @@ impl Vault {
             idle_minutes: settings.idle_minutes,
             keep_titles: settings.keep_titles,
             limits: settings.limits.unwrap_or_default(),
+            off: self.app_off("screentime"),
         })
     }
 

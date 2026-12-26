@@ -11,9 +11,14 @@
   // blocked -- the picture of it, which the tool keeps beside it, is shown
   // instead, so the reply is never an empty box. A page kept without a
   // picture, as some of Practice's are, is described in words instead.
+  //
+  // The app takes the network from every frame it holds. A browser tab has
+  // only the page's own policy, so there the picture is shown, and the page
+  // runs when it is asked for.
 
   import { onDestroy } from 'svelte'
   import { frameHeight, pageUrl } from '../../lib/assistant/infographic'
+  import { inShell } from '../../lib/platform'
   import Sheet from '../ui/Sheet.svelte'
 
   let {
@@ -44,6 +49,8 @@
   let loaded = $state(false)
   let failed = $state(false)
   let expanded = $state(false)
+  /** The page itself is wanted: at once in the app, on a press in a browser. */
+  let moving = $state(inShell)
 
   // No load event within eight seconds of coming into view: show the
   // picture instead. Counted from when it is seen, because the frame loads
@@ -51,7 +58,7 @@
   let timer: ReturnType<typeof setTimeout> | undefined
   onDestroy(() => clearTimeout(timer))
   $effect(() => {
-    if (!figure) return
+    if (!figure || !moving) return
     const watch = new IntersectionObserver((seen) => {
       if (!seen.some((entry) => entry.isIntersecting)) return
       watch.disconnect()
@@ -81,13 +88,13 @@
 </script>
 
 <figure class="infographic" bind:this={figure}>
-  {#if failed && stillSrc}
+  {#if (failed || !moving) && stillSrc}
     <button class="still" onclick={onpicture} disabled={!onpicture} {title}>
       <img src={stillSrc} alt={title} loading="lazy" />
     </button>
-  {:else if failed && alt}
+  {:else if (failed || !moving) && alt}
     <p class="words">{alt}</p>
-  {:else if !failed}
+  {:else if !failed && moving}
     <iframe
       bind:this={frame}
       {src}
@@ -99,9 +106,17 @@
       onload={() => (loaded = true)}
     ></iframe>
   {/if}
+  {#if !failed && !moving}
+    <div class="ask">
+      <button type="button" class="btn btn-sm btn-outline" onclick={() => (moving = true)}>
+        Show the moving version
+      </button>
+      <span>This runs a small program the assistant wrote.</span>
+    </div>
+  {/if}
   <figcaption class="bar">
     <span class="name">{title}</span>
-    {#if !failed}
+    {#if !failed && moving}
       <button type="button" class="btn btn-sm" onclick={() => (expanded = true)}>Open</button>
     {/if}
     {#if onpicture}
@@ -150,6 +165,15 @@
     padding: var(--sp-3);
     color: var(--fg-muted);
     overflow-wrap: anywhere;
+  }
+  .ask {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
+    font-size: var(--text-xs);
+    color: var(--fg-muted);
   }
   .bar {
     display: flex;

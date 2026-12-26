@@ -34,13 +34,25 @@
 //! [`MailError::Unsupported`], which the drain loop treats as the permanent
 //! failure it is.
 //!
+//! # A uid is only good under the `UIDVALIDITY` it was stored under
+//!
+//! Before anything acts on a stored uid -- moving, deleting, flagging,
+//! labelling -- the mailbox just selected has its `UIDVALIDITY` compared with
+//! the one that uid belongs to. When they differ the number may name another
+//! message, so nothing is done: the op fails with
+//! [`MailError::MailboxChanged`] and is retried once a sync pass has learnt
+//! the new numbering. A draft's own server copy carries its `UIDVALIDITY`
+//! with it, which no pass rewrites; such a copy is found again by its
+//! `Message-ID` instead. A value of 0 on either side is one nobody knows, and
+//! is not compared.
+//!
 //! # Errors: [`is_retryable`] is the whole story
 //!
-//! [`MailError`]'s own docs already say which of its four shapes means "try
-//! again" — only [`MailError::Network`] — and which mean the request itself,
-//! or the credential behind it, needs a person's attention. [`is_retryable`]
-//! is that one-line reading, named so the drain loop never has to
-//! re-derive it from the variant names by hand.
+//! [`MailError`]'s own docs already say which of its shapes mean "try
+//! again" — [`MailError::Network`] and [`MailError::MailboxChanged`] — and
+//! which mean the request itself, or the credential behind it, needs a
+//! person's attention. [`is_retryable`] is that one-line reading, named so
+//! the drain loop never has to re-derive it from the variant names by hand.
 
 use jatayu_core::id::{BlobId, DraftId, MailMessageId, MailboxId, ThreadId};
 use jatayu_core::mail::{
@@ -101,6 +113,10 @@ pub trait Lookups {
     /// [`OpKind::Move`] resolves its destination against, since a move can
     /// target any folder the account has, not only a special-use one.
     fn mailbox_name(&self, mailbox: MailboxId) -> Result<String>;
+
+    /// The `UIDVALIDITY` the stored uids of the mailbox named `mailbox`
+    /// belong to, or 0 when it is not known.
+    fn uidvalidity(&self, mailbox: &str) -> Result<u32>;
 
     /// What an arbitrary mailbox is for, or `None` once the vault no longer
     /// has it -- what a delete forever checks again when it runs, since it
@@ -165,6 +181,12 @@ pub trait Lookups {
     /// behind it sends a quote with its images left out rather than broken.
     fn remote_image_url(&self, _message: MailMessageId, _token: &str) -> Result<Option<String>> {
         Ok(None)
+    }
+
+    /// The `UIDVALIDITY` this draft's last copy was given its uid under, or
+    /// 0 when it was not recorded -- its mailbox's stored one is used then.
+    fn draft_server_copy_uidvalidity(&self, _id: DraftId) -> Result<u32> {
+        Ok(0)
     }
 
     /// The `Message-ID` of this draft's last copy on the server, when it is
@@ -266,14 +288,16 @@ pub enum Executed {
 }
 
 /// Whether `err` is worth trying again. Exactly
-/// [`MailError::Network`](crate::session::MailError::Network) — every other
-/// shape means the credential, the request, or what this crate asked the
-/// server for was wrong in a way that waiting does not fix. The drain loop
+/// [`MailError::Network`](crate::session::MailError::Network) and
+/// [`MailError::MailboxChanged`](crate::session::MailError::MailboxChanged),
+/// which a sync pass puts right — every other shape means the credential, the
+/// request, or what this crate asked the server for was wrong in a way that
+/// waiting does not fix. The drain loop
 /// (`jatayu-service`'s `outbox::drain_outbox`) is the only caller, and
 /// this is written here, beside [`execute`], rather than left for that
 /// module to re-derive from the variant names by hand.
 pub fn is_retryable(err: &MailError) -> bool {
-    matches!(err, MailError::Network(_))
+    matches!(err, MailError::Network(_) | MailError::MailboxChanged)
 }
 
 /// Run one [`Op`] against a live session, per its [`OpKind`]. See the
@@ -398,6 +422,27 @@ fn group_by_mailbox(locations: Vec<Located>) -> Vec<(String, UidSet)> {
     map.into_iter().collect()
 }
 
+// ---- selecting a mailbox to act by uid ----------------------------------
+
+/// Whether a uid stored under `stored` may name another message in a mailbox
+/// now numbered `now`. 0 is a `UIDVALIDITY` nobody knows.
+fn renumbered(stored: u32, now: u32) -> bool {
+    stored != 0 && now != 0 && stored != now
+}
+
+/// `SELECT` `mailbox` ahead of a command on its stored uids, refusing when
+/// they are not its numbering any more.
+async fn select_stored<S: MailSession, T: Sender, L: Lookups>(
+    ctx: &mut ExecContext<'_, S, T, L>,
+    mailbox: &str,
+) -> Result<()> {
+    let state = ctx.session.select(mailbox).await?;
+    if renumbered(ctx.lookups.uidvalidity(mailbox)?, state.uidvalidity) {
+        return Err(MailError::MailboxChanged);
+    }
+    Ok(())
+}
+
 // ---- flag and label changes --------------------------------------------
 
 async fn flags<S: MailSession, T: Sender, L: Lookups>(
@@ -407,7 +452,7 @@ async fn flags<S: MailSession, T: Sender, L: Lookups>(
     remove: Flags,
 ) -> Result<()> {
     for (mailbox, uids) in group_by_mailbox(locations(op, ctx, None).await?) {
-        ctx.session.select(&mailbox).await?;
+        select_stored(ctx, &mailbox).await?;
         ctx.session.store_flags(&uids, add, remove).await?;
     }
     Ok(())
@@ -434,7 +479,7 @@ async fn label_op<S: MailSession, T: Sender, L: Lookups>(
     }
     let labels = [label.to_string()];
     for (mailbox, uids) in group_by_mailbox(locations(op, ctx, None).await?) {
-        ctx.session.select(&mailbox).await?;
+        select_stored(ctx, &mailbox).await?;
         if add {
             ctx.session.store_gmail_labels(&uids, &labels, &[]).await?;
         } else {
@@ -554,7 +599,7 @@ pub async fn execute_relocations<S: MailSession, T: Sender, L: Lookups>(
     let mut carried: std::collections::HashSet<(String, Uid)> = std::collections::HashSet::new();
     let mut failure = None;
     'mailboxes: for (mailbox, uids) in by_mailbox {
-        if let Err(e) = ctx.session.select(&mailbox).await {
+        if let Err(e) = select_stored(ctx, &mailbox).await {
             failure = Some(e);
             break;
         }
@@ -970,11 +1015,21 @@ async fn remove_drafts_server_copy<S: MailSession, T: Sender, L: Lookups>(
     ctx: &mut ExecContext<'_, S, T, L>,
     id: DraftId,
 ) {
-    let Ok(Some(copy)) = ctx.lookups.draft_server_copy(id) else { return };
-    let message_id = ctx.lookups.draft_server_copy_message_id(id).ok().flatten();
-    if let Err(e) = delete_located(ctx, &copy, message_id.as_deref()).await {
+    if let Err(e) = delete_draft_copy(ctx, id).await {
         tracing::warn!(error = %e, draft = %id, "could not remove a draft's stale server copy");
     }
+}
+
+/// Take `id`'s last copy off the server. `false` when there is one and it
+/// could not be named, so it is left where it is.
+async fn delete_draft_copy<S: MailSession, T: Sender, L: Lookups>(
+    ctx: &mut ExecContext<'_, S, T, L>,
+    id: DraftId,
+) -> Result<bool> {
+    let Some(copy) = ctx.lookups.draft_server_copy(id)? else { return Ok(true) };
+    let uidvalidity = ctx.lookups.draft_server_copy_uidvalidity(id)?;
+    let message_id = ctx.lookups.draft_server_copy_message_id(id)?;
+    delete_located(ctx, &copy, uidvalidity, message_id.as_deref()).await
 }
 
 /// Take one copy of a draft off the server: what [`append_draft`] does to the
@@ -985,19 +1040,41 @@ async fn remove_drafts_server_copy<S: MailSession, T: Sender, L: Lookups>(
 /// account's default "when expunged" setting, archived into All Mail rather
 /// than deleted, so every autosave's old copy used to pile up as mail of its
 /// own. Trash empties itself after 30 days. Elsewhere it is deleted outright.
+///
+/// `uidvalidity` is the one the copy's uid was recorded under. When the
+/// mailbox is numbered another way now, the copy is looked for by its
+/// `Message-ID`, which every upload mints afresh; `false` when that finds
+/// nothing, and nothing was touched.
 async fn delete_located<S: MailSession, T: Sender, L: Lookups>(
     ctx: &mut ExecContext<'_, S, T, L>,
     located: &Located,
+    uidvalidity: u32,
     message_id: Option<&str>,
-) -> Result<()> {
-    ctx.session.select(&located.mailbox).await?;
-    let uids = UidSet::single(located.uid);
+) -> Result<bool> {
+    let state = ctx.session.select(&located.mailbox).await?;
+    let stored = match uidvalidity {
+        0 => ctx.lookups.uidvalidity(&located.mailbox)?,
+        recorded => recorded,
+    };
+    let uid = if renumbered(stored, state.uidvalidity) {
+        // Not the `uid:N` stand-in sync gives a message with no id of its own.
+        let Some(id) = message_id.filter(|id| !id.is_empty() && !id.starts_with("uid:")) else {
+            return Ok(false);
+        };
+        let Some(uid) = ctx.session.search_message_id(&located.mailbox, id).await? else {
+            return Ok(false);
+        };
+        uid
+    } else {
+        located.uid
+    };
+    let uids = UidSet::single(uid);
     if ctx.lookups.is_gmail()
         && let Some(trash) = ctx.lookups.special_use(MailboxRole::Trash)?
     {
         ctx.session.move_to(&uids, &trash).await?;
         purge_from_trash(ctx, &trash, message_id.into_iter().map(str::to_string).collect()).await;
-        return Ok(());
+        return Ok(true);
     }
     ctx.session.delete(&uids).await?;
     // Without `UIDPLUS` the delete only flagged it. In Drafts, what else is
@@ -1006,7 +1083,7 @@ async fn delete_located<S: MailSession, T: Sender, L: Lookups>(
     if !ctx.session.capabilities().uidplus {
         ctx.session.expunge().await?;
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Delete for good what a draft deletion just moved into Gmail's Trash, found
@@ -1049,9 +1126,7 @@ async fn discard_draft_op<S: MailSession, T: Sender, L: Lookups>(
     if !matches!(ctx.lookups.draft(id)?.state, DraftState::Discarded) {
         return Ok(());
     }
-    let Some(copy) = ctx.lookups.draft_server_copy(id)? else { return Ok(()) };
-    let message_id = ctx.lookups.draft_server_copy_message_id(id)?;
-    delete_located(ctx, &copy, message_id.as_deref()).await
+    delete_draft_copy(ctx, id).await.map(|_| ())
 }
 
 /// `APPEND` a fresh copy of the draft to the account's Drafts mailbox, then
@@ -1109,18 +1184,12 @@ async fn append_draft<S: MailSession, T: Sender, L: Lookups>(
     // Only now the old copy goes: deleted first, a failed upload left the
     // server with no copy of the draft at all. A copy that will not go is
     // left where it is, and said so.
-    let replaced = match ctx.lookups.draft_server_copy(id)? {
-        Some(old) => {
-            let old_id = ctx.lookups.draft_server_copy_message_id(id)?;
-            match delete_located(ctx, &old, old_id.as_deref()).await {
-                Ok(()) => true,
-                Err(e) => {
-                    tracing::warn!(error = %e, draft = %id, "could not remove a draft's previous copy");
-                    false
-                }
-            }
+    let replaced = match delete_draft_copy(ctx, id).await {
+        Ok(gone) => gone,
+        Err(e) => {
+            tracing::warn!(error = %e, draft = %id, "could not remove a draft's previous copy");
+            false
         }
-        None => true,
     };
     Ok(Executed::Appended { uid, message_id: Some(built.message_id), replaced })
 }
@@ -1157,6 +1226,9 @@ mod tests {
         /// An `APPEND` answered with no `APPENDUID`, as a server without
         /// `UIDPLUS` answers.
         no_append_uid: bool,
+        /// What each mailbox's `SELECT` says its `UIDVALIDITY` is; 0 for one
+        /// not named here.
+        uidvalidity: HashMap<String, u32>,
     }
 
     impl FakeSession {
@@ -1186,7 +1258,8 @@ mod tests {
                 return Err(err.clone());
             }
             self.selected = Some(mailbox.to_string());
-            Ok(MailboxState::default())
+            let uidvalidity = self.uidvalidity.get(mailbox).copied().unwrap_or(0);
+            Ok(MailboxState { uidvalidity, ..MailboxState::default() })
         }
 
         async fn changes_since(
@@ -1331,6 +1404,10 @@ mod tests {
         /// thread deleted locally after its op was queued does.
         gone: std::collections::HashSet<ThreadId>,
         message_locations: HashMap<MailMessageId, Vec<Located>>,
+        /// The `UIDVALIDITY` stored for each mailbox, and recorded with each
+        /// draft's copy; 0 for one not named here.
+        uidvalidity: HashMap<String, u32>,
+        copy_uidvalidity: HashMap<DraftId, u32>,
         /// `Message-ID`s by draft (its last copy) and by message.
         copy_ids: HashMap<DraftId, String>,
         message_ids: HashMap<MailMessageId, String>,
@@ -1351,6 +1428,8 @@ mod tests {
                 parents: HashMap::new(),
                 gone: std::collections::HashSet::new(),
                 message_locations: HashMap::new(),
+                uidvalidity: HashMap::new(),
+                copy_uidvalidity: HashMap::new(),
                 copy_ids: HashMap::new(),
                 message_ids: HashMap::new(),
                 sent: std::cell::RefCell::new(Vec::new()),
@@ -1424,6 +1503,10 @@ mod tests {
             Ok(self.mailbox_roles.get(&mailbox).copied())
         }
 
+        fn uidvalidity(&self, mailbox: &str) -> Result<u32> {
+            Ok(self.uidvalidity.get(mailbox).copied().unwrap_or(0))
+        }
+
         fn is_gmail(&self) -> bool {
             self.gmail
         }
@@ -1450,6 +1533,10 @@ mod tests {
 
         fn draft_server_copy_message_id(&self, id: DraftId) -> Result<Option<String>> {
             Ok(self.copy_ids.get(&id).cloned())
+        }
+
+        fn draft_server_copy_uidvalidity(&self, id: DraftId) -> Result<u32> {
+            Ok(self.copy_uidvalidity.get(&id).copied().unwrap_or(0))
         }
 
         fn message_id_header(&self, id: MailMessageId) -> Result<Option<String>> {
@@ -2635,11 +2722,119 @@ Original body.\r\n"
         assert!(session.calls.is_empty(), "{:?}", session.calls);
     }
 
+    // ---- a mailbox the server has renumbered ------------------------------
+
+    /// The vault's uids for `mailbox` are from `stored`; the server says `now`.
+    fn numbered(
+        mut lookups: FakeLookups,
+        mut session: FakeSession,
+        mailbox: &str,
+        stored: u32,
+        now: u32,
+    ) -> (FakeLookups, FakeSession) {
+        lookups.uidvalidity.insert(mailbox.to_string(), stored);
+        session.uidvalidity.insert(mailbox.to_string(), now);
+        (lookups, session)
+    }
+
+    #[tokio::test]
+    async fn nothing_is_done_by_uid_in_a_renumbered_mailbox() {
+        let account = AccountId::new();
+        let thread = ThreadId::new();
+        let message = MailMessageId::new();
+        let trash = MailboxId::new();
+        let cases = [
+            (false, op(account, OpKind::Trash, OpTarget::Thread(thread)), "INBOX"),
+            (false, op(account, OpKind::MarkRead, OpTarget::Thread(thread)), "INBOX"),
+            (
+                true,
+                op(account, OpKind::Label { label: "Work".into() }, OpTarget::Thread(thread)),
+                "INBOX",
+            ),
+            (false, forever(account, trash, thread, &[message]), "Trash"),
+        ];
+        for (gmail, op, mailbox) in cases {
+            let lookups = FakeLookups::new(gmail)
+                .with_thread(thread, vec![at("INBOX", 3)])
+                .with_message(message, vec![at("Trash", 3)])
+                .with_mailbox(trash, "Trash", MailboxRole::Trash)
+                .with_special_use(MailboxRole::Trash, "Trash");
+            let (lookups, mut session) = numbered(lookups, uidplus(), mailbox, 1, 2);
+            let sender = FakeSender::default();
+            let mut ctx = ExecContext { session: &mut session, sender: &sender, lookups: &lookups };
+
+            let err = execute(&op, &mut ctx).await.unwrap_err();
+            assert_eq!(err, MailError::MailboxChanged, "{:?}", op.kind);
+            assert!(is_retryable(&err));
+            assert_eq!(session.calls, [format!("select {mailbox}")], "{:?}", op.kind);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_uidvalidity_nobody_knows_is_not_compared() {
+        let account = AccountId::new();
+        let thread = ThreadId::new();
+        for (stored, now) in [(0, 2), (2, 0), (2, 2)] {
+            let lookups = FakeLookups::new(false).with_thread(thread, vec![at("INBOX", 3)]);
+            let (lookups, mut session) =
+                numbered(lookups, FakeSession::default(), "INBOX", stored, now);
+            let sender = FakeSender::default();
+            let mut ctx = ExecContext { session: &mut session, sender: &sender, lookups: &lookups };
+
+            execute(&op(account, OpKind::MarkRead, OpTarget::Thread(thread)), &mut ctx)
+                .await
+                .unwrap_or_else(|e| panic!("stored {stored}, now {now}: {e}"));
+            assert_eq!(session.calls.len(), 2, "{:?}", session.calls);
+        }
+    }
+
+    /// A draft's copy carries the numbering it was uploaded under, which no
+    /// sync pass rewrites: in a mailbox numbered another way it is found by
+    /// its `Message-ID`, or left alone. Either way the op is done.
+    #[tokio::test]
+    async fn a_draft_copy_in_a_renumbered_mailbox_is_found_by_its_message_id_or_left() {
+        let account = AccountId::new();
+        // Recorded with the copy, and -- for one recorded before that was
+        // kept -- the mailbox's own.
+        for (recorded, stored) in [(1, 2), (0, 1)] {
+            for found in [true, false] {
+                let mut draft = simple_draft(account);
+                draft.state = DraftState::Discarded;
+                let id = draft.id;
+                let mut lookups = FakeLookups::new(false).with_draft(draft);
+                lookups.server_copies.insert(id, at("Drafts", 4));
+                lookups.copy_ids.insert(id, "copy@example.com".to_string());
+                lookups.copy_uidvalidity.insert(id, recorded);
+                let (lookups, mut session) = numbered(lookups, uidplus(), "Drafts", stored, 2);
+                if found {
+                    session.found_message_ids.insert("copy@example.com".into(), 9);
+                }
+                let sender = FakeSender::default();
+                let mut ctx =
+                    ExecContext { session: &mut session, sender: &sender, lookups: &lookups };
+
+                execute(&op(account, OpKind::DiscardDraft, OpTarget::Draft(id)), &mut ctx)
+                    .await
+                    .unwrap();
+
+                let mut expected = vec![
+                    "select Drafts".to_string(),
+                    "search_message_id copy@example.com".to_string(),
+                ];
+                if found {
+                    expected.push("delete 9 on Some(\"Drafts\") (uidplus=true)".to_string());
+                }
+                assert_eq!(session.calls, expected, "recorded {recorded}, stored {stored}");
+            }
+        }
+    }
+
     // ---- retryability ---------------------------------------------------
 
     #[test]
-    fn only_network_errors_are_retryable() {
+    fn only_what_waiting_can_mend_is_retryable() {
         assert!(is_retryable(&MailError::Network("timeout".into())));
+        assert!(is_retryable(&MailError::MailboxChanged));
         assert!(!is_retryable(&MailError::Auth("bad password".into())));
         assert!(!is_retryable(&MailError::Protocol("bug".into())));
         assert!(!is_retryable(&MailError::Server("550".into())));

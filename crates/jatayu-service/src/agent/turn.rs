@@ -767,10 +767,18 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // turn, so it counts from the start of it, whatever the saved line says.
     // And so does a browser tab lent to it, which is a page it may read at
     // any moment -- and whose errors quote the page too.
+    //
+    // In a chat Jatayu writes in by itself, a line it wrote unasked counts
+    // too, one saved without `heard` among them.
     let earlier_words = follow_up.is_some()
         || page.is_some()
         || reach.tab.is_some()
-        || thread_heard_strangers(&thread);
+        || thread_heard_strangers(&thread)
+        || (vault.conversation(conversation).is_ok_and(|c| c.from_assistant)
+            && wrote_unasked(&thread));
+    // And whether something of the person's is already in it, which the page
+    // links, the browser and a lent tab are held to.
+    let read_before = thread_read_private(&thread);
     let tz = settings.zone();
     let (history, history_trimmed) =
         replay(&thread, asked.id, &tz, |a| shown_picture(&vault, a), |ids| files_line(&vault, ids));
@@ -899,9 +907,12 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
                 provenance.found(&link.url);
             }
             // A page this conversation's browser already has open is one this
-            // turn has, in effect, read: its links may be followed.
+            // turn has, in effect, read: where it is, on the first line, and
+            // the links on it, on the rest.
             if let Some(seen) = service.state.browser.seen(conversation) {
-                provenance.found(&seen);
+                let (at, links) = seen.split_once('\n').unwrap_or((seen.as_str(), ""));
+                provenance.found(at);
+                provenance.found_on_page(links);
             }
         }
     }
@@ -915,7 +926,11 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     let written_on = days_of(&thread, asked.id, &tz).remove(&asked.id);
     drop(thread);
 
-    let reply = VaultMessage::assistant(conversation, String::new());
+    let reply = VaultMessage {
+        // A follow-up is written from what a job found, asked by nobody.
+        heard: follow_up.is_some(),
+        ..VaultMessage::assistant(conversation, String::new())
+    };
     vault.save_message(&reply)?;
     (channel)(AgentEvent::Started { message_id: reply.id.to_string() });
 
@@ -992,6 +1007,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // there to go by is likewise settled once.
     let provenance = Arc::new(Mutex::new(provenance));
     let mail_read = Arc::new(AtomicBool::new(screen_quotes_mail || sees_pictures || earlier_words));
+    let private_read = Arc::new(AtomicBool::new(screen_quotes_mail || read_before));
     let asked_aloud = spoken && voice_approves;
     // A routine, a job and the turn that comes back with a job's answer are
     // not the person talking. Their words must not approve a save or a delete.
@@ -1015,7 +1031,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         spoken,
         typist: reach.typist.clone(),
         desk: reach.desk.clone(),
-        tab: reach.tab.clone(),
+        tab: reach.tab.clone().map(|tab| crate::tab::guarded(tab, private_read.clone())),
         typing: TypingRule {
             asked: asked_aloud,
             woken,
@@ -1211,6 +1227,8 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         asker: reach.asker.clone(),
         ledger: ledger.clone(),
         mail_read_this_turn: mail_read,
+        private_read,
+        page_links: Arc::default(),
         together: Arc::default(),
         provenance,
         safe_sites: Arc::new(Mutex::new(settings.safe_sites.clone())),

@@ -525,6 +525,10 @@ pub struct CollectorConfig {
     /// still reads.
     #[serde(default)]
     pub limits: Vec<SiteLimit>,
+    /// Screen time is switched off as an app in this vault, so a computer's
+    /// own collector records nothing. Left out while it is on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
 }
 
 /// A report's range and filter.

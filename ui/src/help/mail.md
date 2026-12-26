@@ -47,7 +47,9 @@ Turn on **Hold mail from new senders in the Screener** in [Settings → Mail](se
 
 ## Pictures in messages
 
-Pictures from the web stay hidden, which stops senders learning that you opened a message. Press **Show** for one message, or **Always from this sender**.
+Pictures from the web stay hidden, which stops senders learning that you opened a message. Press **Show** for one message, or **Always from this sender** or **Always from this domain**.
+
+**Show pictures from established companies** in [Settings → Mail](settings:sorting) is off in a new vault. With it on, pictures from well-known companies load by themselves, and the sender can tell that you opened the mail. Jatayu asks your AI provider about each company once, sending only its domain.
 
 ## What Jatayu does here
 
@@ -62,6 +64,8 @@ When you connect an account, Jatayu asks **Let Jatayu work with your mail?** Wit
 With a Fast model set up, suggested replies are written as mail arrives, so they’re there when you open the conversation. Choose whether they use your calendar, and your notes and tasks, in [Settings → Mail writing](settings:writing).
 
 Suggested replies learn how you write from the replies you send. To see, change or stop that, open [Settings → Memory](settings:memory) and choose **What Jatayu has learned**.
+
+When you ask Jatayu in a chat to tidy your mail, it does. If it has read something somebody else wrote and you didn’t ask, it shows a card before it moves mail to Trash or Spam, snoozes it, or files a sender. See [what it asks first](help:assistant#what-it-asks-first).
 
 Jatayu never sends a reply on its own; you press **Send**. Change these in [Settings → AI features](settings:ai) and [Settings → Mail writing](settings:writing). See [what leaves your computer](help:privacy#what-leaves-your-computer).
 
