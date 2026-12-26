@@ -29,6 +29,7 @@
 // not an exception anybody sees.
 
 import type {
+  ConversationId,
   AgentEvent,
   AgentMessage,
   Attachment,
@@ -1377,6 +1378,46 @@ export function threadGroups(threads: ConversationSummary[], now = new Date()): 
     else groups.push({ label, threads: [thread] })
   }
   return groups
+}
+
+// ── Deleting chats ────────────────────────────────────────────────────
+//
+// A deleted chat waits in Recently deleted, so it goes at once with an Undo.
+// A pinned one was kept on purpose, and is asked about first.
+
+/** What "All" picks: the chats listed by date. The ones above the dates, which
+ *  are the pinned ones and the one Jatayu writes in, are picked by hand. */
+export function pickedByAll(threads: ConversationSummary[], now = new Date()): ConversationId[] {
+  const own = ownThread(threads, now)
+  return threads.filter((t) => !t.pin && t.id !== own?.id).map((t) => t.id)
+}
+
+/** The rows from one to another in the order they are drawn, both among them;
+ *  only the second where the first is not there any more. */
+export function rowsBetween<Id>(order: readonly Id[], from: Id | null, to: Id): Id[] {
+  const a = from === null ? -1 : order.indexOf(from)
+  const b = order.indexOf(to)
+  if (a < 0 || b < 0) return [to]
+  return order.slice(Math.min(a, b), Math.max(a, b) + 1)
+}
+
+/** What to ask before deleting these, or `null` where nothing needs asking. */
+export function deleteQuestion(
+  threads: readonly ConversationSummary[],
+): { title: string; detail: string } | null {
+  const pinned = threads.filter((t) => t.pin)
+  if (pinned.length === 0) return null
+  const name = pinned[0]!.title || 'Untitled'
+  const which = pinned.length === 1 ? `“${name}” is pinned.` : `${pinned.length} are pinned.`
+  return threads.length === 1
+    ? {
+        title: 'Delete this chat?',
+        detail: `${which} It waits in Recently deleted. Notes and tasks made in it stay.`,
+      }
+    : {
+        title: `Delete ${threads.length} chats?`,
+        detail: `${which} They wait in Recently deleted. Notes and tasks made in them stay.`,
+      }
 }
 
 /**

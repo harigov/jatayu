@@ -27,8 +27,10 @@
 //! recorded, write-by-voice, something being read aloud and the talk key's
 //! conversation all come first, and it stops for them within half a second
 //! of their starting and listens again when they are done; so does another
-//! application's call, unless that is switched off. See
-//! `docs/plans/wake-word.md`.
+//! application's call, unless that is switched off. Nor does it listen while
+//! the vault is locked, or behind the computer's own locked screen
+//! ([`crate::screenlock`]), where whoever says the name need not be its owner.
+//! See `docs/plans/wake-word.md`.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -79,6 +81,11 @@ fn load_config() -> Config {
     kept.get_or_insert_with(|| crate::machine_config::load(FILE)).clone()
 }
 
+/// Whether the wake word is switched on, listening just now or not.
+pub(crate) fn enabled() -> bool {
+    load_config().enabled
+}
+
 // ---- deciding when to listen -------------------------------------------------
 
 /// How often whether to listen is looked at: how long something that wants
@@ -100,7 +107,12 @@ const RETRY_AFTER: Duration = Duration::from_secs(60);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Reason {
     Off,
+    /// The vault is.
     Locked,
+    /// This computer's screen is.
+    ScreenLocked,
+    /// Whether the screen is locked has not been asked yet.
+    Starting,
     /// Something of this application's has the microphone, or the speakers
     /// are reading something aloud that the microphone would hear.
     Busy,
@@ -116,6 +128,8 @@ enum Reason {
 struct Now {
     enabled: bool,
     unlocked: bool,
+    /// Whether the screen is locked, where that is known.
+    screen_locked: Option<bool>,
     busy: bool,
     talking: bool,
     pause_in_calls: bool,
@@ -128,6 +142,8 @@ fn reason(now: Now) -> Option<Reason> {
         Some(Reason::Off)
     } else if !now.unlocked {
         Some(Reason::Locked)
+    } else if now.screen_locked != Some(false) {
+        Some(if now.screen_locked.is_some() { Reason::ScreenLocked } else { Reason::Starting })
     } else if now.busy {
         Some(Reason::Busy)
     } else if now.talking {
@@ -146,11 +162,20 @@ fn hold_back(app: &AppHandle, config: &Config) -> Option<Reason> {
     reason(Now {
         enabled: config.enabled,
         unlocked: state.is_unlocked(),
+        screen_locked: crate::screenlock::seen(),
         busy,
         talking: crate::talk::is_talking(),
         pause_in_calls: config.pause_in_calls,
         others_have_microphone: app.state::<crate::micwatch::MicWatch>().others_using(),
     })
+}
+
+/// Whether to let go of the name just heard and what came after it: something
+/// has taken the microphone in the moment it took to hear it, and what was
+/// said was for that; or the screen is locked, which is asked now, since
+/// [`hold_back`] goes by an answer up to a second old.
+async fn too_late(app: &AppHandle) -> bool {
+    hold_back(app, &load_config()).is_some() || crate::screenlock::locked().await
 }
 
 /// Listening, and why not when it is not.
@@ -337,9 +362,7 @@ async fn listen_local(app: AppHandle, service: Arc<jatayu_service::service::Serv
         tokio::select! {
             heard = woken.recv() => {
                 let Some(Woken { rest }) = heard else { break };
-                // Something may have taken the microphone in the moment it
-                // took to hear the name: what was said was for that.
-                if hold_back(&app, &load_config()).is_some() {
+                if too_late(&app).await {
                     continue;
                 }
                 drop(engine);
@@ -549,9 +572,7 @@ async fn listen_remote(app: AppHandle) {
         tokio::select! {
             heard = woken.recv() => {
                 let Some((after, spoken)) = heard else { break };
-                // Something may have taken the microphone in the moment it
-                // took to hear the name: what was said was for that.
-                if hold_back(&app, &load_config()).is_some() {
+                if too_late(&app).await {
                     continue;
                 }
                 drop(engine);
@@ -592,6 +613,9 @@ pub struct WakeSettings {
     pub waiting: Option<&'static str>,
 }
 
+/// Switched on, and about to listen.
+const STARTING: &str = "Starting in a moment.";
+
 impl Reason {
     /// Why it is waiting, as Settings says it. `None` for being switched
     /// off, which the switch says.
@@ -599,6 +623,8 @@ impl Reason {
         match self {
             Reason::Off => None,
             Reason::Locked => Some("Not listening while the vault is locked."),
+            Reason::ScreenLocked => Some("Not listening while this computer is locked."),
+            Reason::Starting => Some(STARTING),
             Reason::Busy => Some("Waiting while the microphone is in use here."),
             Reason::Talking => Some("Waiting for the conversation to end."),
             Reason::Call => Some("Waiting while another application has the microphone."),
@@ -615,7 +641,7 @@ fn settings(app: &AppHandle) -> WakeSettings {
         && waiting.is_none()
         && listener.task.is_none()
         && settling(listener.unlocked_since, Instant::now());
-    let waiting = waiting.or(starting.then_some("Starting in a moment."));
+    let waiting = waiting.or(starting.then_some(STARTING));
     WakeSettings {
         enabled: config.enabled,
         name: NAME,
@@ -656,6 +682,11 @@ pub async fn set_wake_settings(
         stop(&mut listener);
         listener.problem = None;
         listener.retry_at = None;
+    }
+    if enabled {
+        // Nobody has been asking while it was off, and [`hold_back`] waits
+        // until somebody has.
+        crate::screenlock::locked().await;
     }
     look(&app);
     Ok(settings(&app))
@@ -702,7 +733,13 @@ mod tests {
     }
 
     fn free() -> Now {
-        Now { enabled: true, unlocked: true, pause_in_calls: true, ..Now::default() }
+        Now {
+            enabled: true,
+            unlocked: true,
+            screen_locked: Some(false),
+            pause_in_calls: true,
+            ..Now::default()
+        }
     }
 
     #[test]
@@ -712,6 +749,15 @@ mod tests {
         assert_eq!(reason(Now { unlocked: false, ..free() }), Some(Reason::Locked));
         assert_eq!(reason(Now { busy: true, ..free() }), Some(Reason::Busy));
         assert_eq!(reason(Now { talking: true, ..free() }), Some(Reason::Talking));
+    }
+
+    #[test]
+    fn it_never_listens_behind_a_locked_screen_however_open_the_vault_is() {
+        let locked = Now { screen_locked: Some(true), ..free() };
+        assert_eq!(reason(locked), Some(Reason::ScreenLocked));
+        assert_eq!(reason(Now { pause_in_calls: false, ..locked }), Some(Reason::ScreenLocked));
+        // Not known to be unlocked is not unlocked.
+        assert_eq!(reason(Now { screen_locked: None, ..free() }), Some(Reason::Starting));
     }
 
     #[test]

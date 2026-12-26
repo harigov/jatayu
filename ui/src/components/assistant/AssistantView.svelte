@@ -22,16 +22,18 @@
   import { lookOf } from '../../lib/assistant/companion'
   import { splitDigest } from '../../lib/assistant/dream'
   import { panels } from '../../lib/ui/panels.svelte'
-  import { details, phone } from '../../lib/phone/phone.svelte'
+  import { closesOnBack, details, phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { sidebar } from '../../lib/shell/sidebar.svelte'
-  import type { MenuItem } from '../../lib/ui/menu'
+  import { menu } from '../../lib/ui/menu.svelte'
+  import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import type { ConversationSummary } from '../../lib/types'
   import AssistantCompanion from './AssistantCompanion.svelte'
   import AssistantNav from './AssistantNav.svelte'
   import AssistantPanes from './AssistantPanes.svelte'
   import ChatPins from './ChatPins.svelte'
   import ChatThread from './ChatThread.svelte'
+  import DeleteChats from './DeleteChats.svelte'
   import PinChat from './PinChat.svelte'
   import RenameConversation from './RenameConversation.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -164,7 +166,48 @@
   // there belongs in an everyday one.
   onMount(() => {
     agent.left = false
-    return () => agent.leave()
+    return () => {
+      agent.leave()
+      // What was being picked in the list is done with too.
+      agent.stopSelecting()
+    }
+  })
+
+  // ── Deleting ────────────────────────────────────────────────────────
+
+  let deleting = $state<{ remove: (threads: ConversationSummary[]) => void } | null>(null)
+
+  /** What the ⋯ over a chat holds. Pinning, New and the settings have buttons
+   *  of their own beside it. */
+  function chatMenu(): MenuItem[] {
+    const chat = agent.current
+    if (!chat) return []
+    return tidyMenu([
+      { label: 'Rename chat…', icon: 'pencil', run: () => (renaming = true) },
+      !!chat.pin && {
+        label: 'Unpin',
+        icon: 'close',
+        run: () => void agent.unpinThread(chat.id),
+      },
+      SEP,
+      {
+        label: chat.pin ? 'Delete chat…' : 'Delete chat',
+        icon: 'trash',
+        danger: true,
+        disabled: !agent.canDelete(chat.id),
+        run: () => deleting?.remove([chat]),
+      },
+    ])
+  }
+
+  // A phone's back stops the picking before it leaves the list, and opening a
+  // chat ends it.
+  closesOnBack(
+    () => listing && agent.selecting,
+    () => agent.stopSelecting(),
+  )
+  $effect(() => {
+    if (phone.on && !listing) untrack(() => agent.stopSelecting())
   })
 
   /** A phone's switcher, under the chat's name: the buttons a desktop has. */
@@ -210,7 +253,27 @@
   } as const
 
   inTopBar(() => {
-    if (listing) return { title: agent.displayName, actions: [settings] }
+    if (listing) {
+      if (agent.selecting) {
+        return {
+          title: 'Select chats',
+          back: { label: 'Chats', run: () => agent.stopSelecting() },
+        }
+      }
+      return {
+        title: agent.displayName,
+        actions: [
+          agent.threads.length > 0 && {
+            id: 'select',
+            label: 'Select chats',
+            icon: 'check',
+            tucked: true,
+            run: () => agent.startSelecting(),
+          },
+          settings,
+        ],
+      }
+    }
     const back = {
       label: 'Chats',
       run: () => {
@@ -256,6 +319,15 @@
           run: () => void agent.unpinThread(pinnable.id),
         },
         { ...settings, tucked: true },
+        agent.current && {
+          id: 'delete',
+          label: agent.current.pin ? 'Delete chat…' : 'Delete chat',
+          icon: 'trash',
+          danger: true,
+          tucked: true,
+          disabled: !agent.canDelete(agent.current.id),
+          run: () => agent.current && deleting?.remove([agent.current]),
+        },
       ],
     }
   })
@@ -323,6 +395,15 @@
           size="large"
           onclick={() => panels.openSettings('assistant')}
         />
+        {#if agent.ready && !listing && pane === null && agent.current}
+          <IconButton
+            icon="more"
+            label="More for this chat"
+            size="large"
+            menu
+            onclick={(e: MouseEvent) => menu.show(e, chatMenu())}
+          />
+        {/if}
       </div>
     </header>
   {/if}
@@ -331,7 +412,7 @@
     <!-- The conversations, as the sidebar's drawer lists them: one list, in
          two places, so a row means the same in both. -->
     <div class="list">
-      <AssistantNav />
+      <AssistantNav page />
     </div>
   {:else if pane !== null}
     <!-- The same tabs Settings holds, drawn here beside the conversations. -->
@@ -393,6 +474,8 @@
 {#if pinning}
   <PinChat thread={pinning} onclose={() => (pinning = null)} />
 {/if}
+
+<DeleteChats bind:this={deleting} />
 
 <style>
   /* No background of its own: the raised surface every app sits on is
@@ -490,6 +573,7 @@
   /* ── A phone ────────────────────────────────────────────────────────
      The header is in the top bar: see `inTopBar`. */
   .list {
+    --side-ground: var(--surface);
     display: flex;
     flex: 1;
     flex-direction: column;

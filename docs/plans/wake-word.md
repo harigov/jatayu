@@ -5,8 +5,9 @@ so that I can speak to it and make it do work without having to press the
 shortcut … I could say 'Siri, type …'. I will continue adding more voice
 actions like this."
 
-Switched on in Settings → AI features → On this computer → Wake word, the
-microphone is listened to whenever nothing else needs it. Somebody who says
+Switched on in Settings → Keyboard & voice → Call by name, the microphone is
+listened to whenever nothing else needs it and the computer's screen is not
+locked. Somebody who says
 "Jatayu" and then what they want -- "Jatayu, type I won't be available
 tomorrow" -- gets the talk key's conversation (`panel.md`, "The talk key"),
 with what came after the name as its first turn: the card in the corner, the
@@ -39,7 +40,7 @@ the recogniser writes after the model has heard it.
 | --- | --- | --- |
 | Jatayu's own model | `jatayu_service::speech::spotter`, `assets/wakeword/jatayu.jww` | The trained spotter that hears the name: see "Jatayu's own model" below. |
 | Hearing the name | `jatayu_service::speech::wake` | `Service::wake_open()`: voice mode's detector and the spotter over the microphone (`wake::spawn_spotted`); only an utterance the spotter heard the name in is written down, by voice mode's recogniser, and `heard(transcript, names)` finds the name at its start and answers what came after it (`Woken { rest }`). Anything said without the name is dropped there: never sent, shown, logged or kept. Refused unless the chosen speech model is on this computer, and in a build without `speech`. A fresh detector every hour of audio (`FRESH_EVERY`), between utterances: Sherpa counts samples in an `i32`, which runs out after about 37 hours. |
-| When to listen | `jatayu-app/src/wake.rs` | A loop every 500 ms: `reason()` says why not to listen -- off, a remote vault, locked, something of ours has the microphone or is reading aloud (voice, capture, dictation and voice typing, Listen slots), a conversation going on (`talk::is_talking`), or another application on the microphone (`MicWatch::others_using`, the sound server's list as it is, not the call tracker's settled answer) unless "Stop listening during calls" is off. It never claims a slot, so it never refuses anyone the microphone. A refusal (no speech model, or one that is not on this computer, the microphone failing) is shown in Settings and tried again a minute later. The setting is read from its file once and kept in memory; switched off, nothing else is looked at. It looks at the microphone's filters every 15 s and starts again when one came or went. |
+| When to listen | `jatayu-app/src/wake.rs` | A loop every 500 ms: `reason()` says why not to listen -- off, the vault locked, the computer's screen locked (`screenlock`, below), something of ours has the microphone or is reading aloud (voice, capture, dictation and voice typing, Listen slots), a conversation going on (`talk::is_talking`), or another application on the microphone (`MicWatch::others_using`, the sound server's list as it is, not the call tracker's settled answer) unless "Stop listening during calls" is off. It never claims a slot, so it never refuses anyone the microphone. A refusal (no speech model, or one that is not on this computer, the microphone failing) is shown in Settings and tried again a minute later. The setting is read from its file once and kept in memory; switched off, nothing else is looked at. It looks at the microphone's filters every 15 s and starts again when one came or went. |
 | The conversation | `talk::wake(app, said)` | `Begin::Wake`: toggle posture, `Live::woke`, and once the session is open (`talk::opening`) `voice::shell_heard` hands it `VoiceInput::Spoken(said)`, or, for the name alone, `voice::shell_chime` asks it for `VoiceInput::Chime`. |
 | The sound | `voice::cue::listening_chime`, `audio::engine` | The session turns `VoiceInput::Chime` into `VoiceOutput::Chime` once it is listening; the transport plays the sound on the speaker (`AudioEngine::chime`, `PlaybackQueue::play_chime`). |
 | First turn | `voice::session`, `VoiceInput::Spoken` | A turn on the words, `Said { clear: true }`: heard while nothing of ours was playing. Ignored while a turn runs or anything is being said. |
@@ -186,6 +187,31 @@ no longer writes down everything the microphone hears.
   means they can share the microphone for that long, and the check is made
   again when the name is heard, so a name said in the first moment of voice
   typing is not acted on.
+- **Never while the computer is locked** (Dec 26 2026, from a report: "it
+  should never get activated when the system is locked"). It used to look only
+  at the vault, which stays open behind a locked screen so that briefs and
+  routines go on. So the microphone was open all night, and anybody in the room
+  could say the name and be answered from the vault. `jatayu-app/src/screenlock.rs`
+  asks `jatayu_focus::ScreenLock` once a second while the name is listened for
+  or a conversation is going on, and never otherwise. The wake word listens only
+  once it has been told the screen is open; the answer is asked for afresh when
+  the name is heard, before a conversation begins (`wake::too_late`), and again
+  just before its microphone opens (`voice::try_start`), so nothing that locks
+  in between is missed. `voice::begin` is the one door every spoken conversation
+  goes through, so the talk key and the window are refused too. A conversation
+  going on when the screen locks ends, and a press of the key after unlocking
+  carries it on. A phone is left alone: a call goes on with its screen off, as
+  calls do (`docs/mobile.md`).
+  What cannot be told is not taken for locked: a desktop whose locker says
+  nothing would otherwise lose the wake word for good. It is logged once.
+- **Which lock is asked.** On Linux, logind's `LockedHint`, which every
+  desktop's locker is meant to set, or KDE's own `ScreenSaver.GetActive`.
+  GNOME answers that too, but its answer is also yes to a screen that has only
+  gone dark, and a screen dark after five quiet minutes, with no lock, is just
+  when the name gets used: so it is asked only when logind has nothing to say.
+  macOS: the session dictionary. Windows: the session's own flag
+  (`WTSSessionInfoEx`), since the older test, that the input desktop is not
+  ours, is also true of a permission prompt.
 - **Calls.** While another application has the microphone it stops, by
   default, at once rather than after the four seconds the call tracker waits:
   what is said on a call is for the call.
@@ -256,5 +282,9 @@ really good karma, I think" did not. 12 of 12, after the tail above (11 before).
 - Media the webview plays (a podcast, a video) is not a reason to stop, as
   Listen's reading aloud is: it could be heard, and a name in it would wake
   the assistant.
+- A locker that never tells logind (a bare `swaylock`, some X11 lockers) is not
+  seen, nor is a second person's session put in front of this one on macOS. The
+  lock was tried on GNOME; KDE, macOS and Windows are written from their
+  documentation and compiled, not tried.
 - Not on macOS or Windows beyond what the shared code does; `MicWatch` is
   Linux only, so elsewhere calls do not stop it.

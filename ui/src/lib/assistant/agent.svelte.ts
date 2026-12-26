@@ -29,16 +29,22 @@ import {
   liveTurn,
   newestRegular,
   ownThread,
+  pickedByAll,
   pinnedThreads,
   replay,
+  rowsBetween,
   saidNow,
   settle,
   type Turn,
 } from './agent'
+import { plural } from '../format'
 import { registerApply } from '../live-apply'
 import { models } from '../models/models.svelte'
 import { pref } from '../prefs'
 import { app, handle, isLocked, quietly } from '../state.svelte'
+import { latest } from '../store/latest'
+import { notify } from '../ui/notify.svelte'
+import { VaultError } from '../types'
 import type {
   AgentEvent,
   AgentSettings,
@@ -60,6 +66,10 @@ const openPref = pref<boolean>(
   false,
   (v) => (v ? '1' : '0'),
 )
+
+/** How many everyday chats the list holds; the pinned ones come on top. All of
+ *  them while chats are being picked, so that "All" is all. */
+const LISTED = 50
 
 /** The last message in Jatayu's own chat that was on screen here. */
 const ownSeenPref = pref<string>('jatayu:own-chat-seen', (raw) => raw ?? '', '')
@@ -117,7 +127,10 @@ class AgentState {
     this.#words.flush()
     this.#opening += 1
     this.left = false
+    this.#listing.next()
     this.threads = []
+    this.selecting = false
+    this.clearChecked()
     this.conversationId = null
     this.turns = []
     this.settings = null
@@ -217,7 +230,7 @@ class AgentState {
     if (!this.supported) return
     try {
       ;[this.settings] = await Promise.all([api.agentSettings(), models.load()])
-      this.threads = await api.conversations(50)
+      await this.#readThreads()
       if (!this.conversationId) await this.openRegular()
     } catch (e) {
       if (isLocked(e)) return void (await handle(e))
@@ -227,18 +240,24 @@ class AgentState {
 
   /** Begin a thread. Not saved until something is said in it. */
   async startThread() {
-    if (this.busy) return
+    if (await this.#begin()) this.focusComposer()
+  }
+
+  /** A new thread on screen, with the caret left where it is. */
+  async #begin(): Promise<boolean> {
+    if (this.busy) return false
     const asked = ++this.#opening
     this.left = false
     try {
       const conversation = await api.newConversation()
-      if (asked !== this.#opening || this.busy) return
+      if (asked !== this.#opening || this.busy) return false
       this.conversationId = conversation.id
       this.turns = []
       this.error = null
-      this.focusComposer()
+      return true
     } catch (e) {
       await handle(e)
+      return false
     }
   }
 
@@ -402,14 +421,172 @@ class AgentState {
     }
   }
 
-  async deleteThread(id: ConversationId) {
+  // ── Deleting, one or many ───────────────────────────────────────────
+  //
+  // One chat and forty go the same way: off the list at once, into Recently
+  // deleted, with an Undo that brings all of them back.
+
+  /** Whether chats are being picked from the list. */
+  selecting = $state(false)
+  /** The chats picked. Replaced whole rather than changed in place. */
+  #checked = $state.raw<ReadonlySet<ConversationId>>(new Set())
+  /** The last one picked by itself: where a press with Shift picks from. */
+  #anchor: ConversationId | null = null
+
+  /** The chats picked that are still there, in the list's order. */
+  get checked(): ConversationSummary[] {
+    return this.threads.filter((t) => this.#checked.has(t.id))
+  }
+
+  isChecked(id: ConversationId): boolean {
+    return this.#checked.has(id)
+  }
+
+  /** Pick chats from the list, `id` the first of them. */
+  startSelecting(id?: ConversationId) {
+    this.selecting = true
+    if (id && !this.isChecked(id)) this.toggleChecked(id)
+    void this.refreshThreads()
+  }
+
+  /** Stop picking, and let go of what was picked. */
+  stopSelecting() {
+    if (!this.selecting) return
+    this.selecting = false
+    this.clearChecked()
+    void this.refreshThreads()
+  }
+
+  /** Pick a chat, or put it back. With `order`, the rows as they are drawn,
+   *  every one from the last pressed to this comes with it. */
+  toggleChecked(id: ConversationId, order?: readonly ConversationId[]) {
+    const next = new Set(this.#checked)
+    const pick = !next.has(id)
+    for (const one of order ? rowsBetween(order, this.#anchor, id) : [id]) {
+      if (!pick) next.delete(one)
+      else if (this.canDelete(one)) next.add(one)
+    }
+    this.#anchor = id
+    this.#checked = next
+  }
+
+  /** What "All" picks now. */
+  get checkable(): ConversationId[] {
+    return pickedByAll(this.threads).filter((id) => this.canDelete(id))
+  }
+
+  /** Pick every chat listed by date, beside what was picked above them. */
+  checkAll() {
+    this.#checked = new Set([...this.#checked, ...this.checkable])
+  }
+
+  clearChecked() {
+    this.#anchor = null
+    if (this.#checked.size > 0) this.#checked = new Set()
+  }
+
+  /** Whether a chat can be deleted now: not the one a reply is being written
+   *  in, nor the one being talked in. */
+  canDelete(id: ConversationId): boolean {
+    return id !== this.conversationId || !(this.busy || this.talking)
+  }
+
+  /**
+   * Delete chats, and offer them back. Where the one on screen is among them a
+   * new one is begun in its place first, so that nothing can be said into a
+   * chat that is going; `replaced` is called then. Undo opens it again unless
+   * `reopen` is false, for a phone that shows the list it was deleted from.
+   */
+  async deleteThreads(
+    ids: readonly ConversationId[],
+    { reopen = true, replaced }: { reopen?: boolean; replaced?: () => void } = {},
+  ): Promise<void> {
+    const wanted = ids.filter((id) => this.canDelete(id))
+    if (wanted.length === 0) return
+    const round = this.#round
+    const open = wanted.find((id) => id === this.conversationId) ?? null
+    if (open) {
+      if (!(await this.#begin())) return
+      replaced?.()
+    }
+
+    this.selecting = false
+    this.clearChecked()
+    this.#listing.next()
+    this.threads = this.threads.filter((t) => !wanted.includes(t.id))
+    let gone: ConversationId[] = []
     try {
-      await api.deleteConversation(id)
-      this.threads = this.threads.filter((t) => t.id !== id)
-      if (this.conversationId === id) await this.startThread()
+      gone = await this.#delete(wanted)
     } catch (e) {
       await handle(e)
     }
+    if (round !== this.#round) return
+    if (gone.length > 0) {
+      const left = wanted.length - gone.length
+      notify.info(gone.length === 1 ? 'Chat deleted' : `${plural(gone.length, 'chat')} deleted`, {
+        key: 'chats-deleted',
+        body:
+          left > 0
+            ? `${plural(left, 'chat')} couldn’t be deleted. Jatayu may be replying or talking there. Try again when it’s done.`
+            : undefined,
+        timeout: 10_000,
+        action: {
+          label: 'Undo',
+          run: () => void this.#putBack(gone, reopen ? open : null, round),
+        },
+      })
+    }
+    // Which also brings back any that could not be deleted, and the older ones
+    // there is room for now.
+    await this.refreshThreads()
+    if (open && reopen && !gone.includes(open)) await this.#openAgain(open)
+  }
+
+  async #delete(ids: ConversationId[]): Promise<ConversationId[]> {
+    try {
+      return await api.deleteConversations(ids)
+    } catch (e) {
+      // A server from before it could delete several at once.
+      if (!(e instanceof VaultError && e.code === 'unknown_command')) throw e
+    }
+    const gone: ConversationId[] = []
+    for (const id of ids) {
+      try {
+        await api.deleteConversation(id)
+      } catch (e) {
+        // One that went is still to be told of, and offered back. The rest
+        // would fail as this did: the connection went, or the vault locked.
+        if (gone.length === 0) throw e
+        break
+      }
+      gone.push(id)
+    }
+    return gone
+  }
+
+  /** Go back to the chat a new one was begun in place of, if nothing has been
+   *  started there. */
+  async #openAgain(id: ConversationId) {
+    if (this.turns.length === 0 && !this.composing && !this.talking) await this.openThread(id)
+  }
+
+  /** Take a delete back, and open `open` again if nothing has been started in
+   *  its place. */
+  async #putBack(ids: readonly ConversationId[], open: ConversationId | null, round: number) {
+    if (round !== this.#round) return
+    const wanted = new Set<string>(ids)
+    try {
+      // Newest first, so of a chat deleted twice it is the last that comes back.
+      for (const kept of await api.listTrash()) {
+        if (kept.kind !== 'conversation' || !wanted.delete(kept.recordId)) continue
+        await api.restoreTrash(kept.id)
+      }
+    } catch (e) {
+      await handle(e)
+    }
+    if (round !== this.#round) return
+    await this.refreshThreads()
+    if (open) await this.#openAgain(open)
   }
 
   /**
@@ -467,7 +644,7 @@ class AgentState {
         this.#fold(reply, event),
       )
       // The thread has a title now, and has moved to the top of the list.
-      this.threads = await api.conversations(50)
+      await this.#readThreads()
     } catch (e) {
       if (isLocked(e)) {
         await handle(e)
@@ -590,10 +767,19 @@ class AgentState {
     await this.refreshThreads()
   }
 
+  /** The reads of the list, so that an older one never lands over a newer. */
+  #listing = latest()
+
+  async #readThreads() {
+    const token = this.#listing.next()
+    const threads = await api.conversations(this.selecting ? undefined : LISTED)
+    if (this.#listing.isCurrent(token)) this.threads = threads
+  }
+
   /** Read the thread list again: a spoken turn gives a new thread its title. */
   async refreshThreads() {
     try {
-      this.threads = await api.conversations(50)
+      await this.#readThreads()
     } catch (e) {
       await quietly(e)
     }

@@ -2784,6 +2784,14 @@ sent what you said, and never the answer, which may quote your journal or your
 mail. You can rename a chat from its title, or its menu in the list, and a name
 you gave is never written over.
 
+**Delete a chat** from the ⋯ over it, or from its menu in the list. For many,
+**Select chats** turns the list into checkboxes; All is every everyday chat, and
+leaves out the pinned ones and From Jatayu unless they are picked by hand. They
+go at once, into Recently deleted, and one Undo brings them all back; a pinned
+chat is asked about first. A chat with a reply still being written, or one being
+talked in, from any window or phone, waits until that is over. More in
+[deleting-chats](plans/deleting-chats.md).
+
 **Pinned chats** are kept apart from the everyday ones for one subject, such as
 Fitness or Health. Pin a chat from the pin button over it, or from its menu in
 the list, with a name and an emoji; pins sit in a row of icon buttons over the
@@ -3804,6 +3812,14 @@ key in this computer's own keychain: as safe as your login here rather than as
 safe as your password, said plainly where the switch is, and off unless you
 turn it on. It exists for one reason — a laptop that rebooted at three has a
 seven o'clock brief to deliver.
+
+Neither of these is the lock of the computer itself. When the computer's own
+screen locks, the vault stays as it was, so briefs, mail and routines go on, and
+only talking stops: Jatayu does not listen for its name, no conversation begins
+from the key or the window, and one going on ends. Anybody can be standing at a
+locked screen, and a spoken question is answered aloud from the vault. A phone is
+the exception, since a call goes on with its screen off. See
+`jatayu-app/src/screenlock.rs`.
 
 The other half of the split is who counts as a person. `Vault::read` and
 `Vault::write` no longer defer the timeout themselves, because they cannot see

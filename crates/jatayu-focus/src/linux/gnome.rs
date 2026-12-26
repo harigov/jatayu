@@ -11,18 +11,16 @@
 //!   whose `GetIdletime` is the milliseconds since the last input -- the
 //!   same clock GNOME's own screen blanking runs on.
 //! - **Locked**: `org.gnome.ScreenSaver.GetActive`, which is true while the
-//!   Shell's lock screen (or its blanking shield) is up; logind's
-//!   `LockedHint` when the Shell does not answer, as during a restart.
+//!   Shell's lock screen (or its blanking shield) is up, or logind's
+//!   `LockedHint`. See [`lock`].
 
 use std::time::Duration;
 
-use super::{Bus, Logind};
+use super::{Bus, Logind, lock};
 use crate::{Backend, Error, Focused, Result, Watcher};
 
 const IDLE_MONITOR: &str = "org.gnome.Mutter.IdleMonitor";
 const IDLE_MONITOR_PATH: &str = "/org/gnome/Mutter/IdleMonitor/Core";
-const SCREEN_SAVER: &str = "org.gnome.ScreenSaver";
-const SCREEN_SAVER_PATH: &str = "/org/gnome/ScreenSaver";
 
 pub(crate) struct Gnome {
     session: Bus,
@@ -58,18 +56,6 @@ impl Watcher for Gnome {
     }
 
     fn locked(&mut self) -> Result<bool> {
-        match self.session.call_for::<_, bool>(
-            SCREEN_SAVER,
-            SCREEN_SAVER_PATH,
-            SCREEN_SAVER,
-            "GetActive",
-            &(),
-        ) {
-            Ok(active) => Ok(active),
-            Err(e) => {
-                tracing::debug!(error = %e, "GNOME's screen saver did not answer; asking logind");
-                self.logind.locked()
-            }
-        }
+        lock::away(lock::GNOME, &mut self.session, &mut self.logind)
     }
 }

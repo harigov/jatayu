@@ -11,8 +11,8 @@
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import type { ConversationSummary } from '../../lib/types'
-  import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import DeleteChats from './DeleteChats.svelte'
   import PinChat from './PinChat.svelte'
 
   let {
@@ -23,7 +23,7 @@
   } = $props()
 
   let changing = $state<ConversationSummary | null>(null)
-  let pendingDelete = $state<ConversationSummary | null>(null)
+  let deleting = $state<{ remove: (threads: ConversationSummary[]) => void } | null>(null)
 
   const own = $derived(agent.own)
   const shown = $derived(agent.pinned.length > 0 || own !== null)
@@ -45,16 +45,10 @@
         label: 'Delete chat…',
         icon: 'trash',
         danger: true,
-        disabled: agent.busy && thread.id === agent.conversationId,
-        run: () => (pendingDelete = thread),
+        disabled: !agent.canDelete(thread.id),
+        run: () => deleting?.remove([thread]),
       },
     ])
-  }
-
-  function remove() {
-    const thread = pendingDelete
-    pendingDelete = null
-    if (thread) void agent.deleteThread(thread.id)
   }
 </script>
 
@@ -105,17 +99,7 @@
   <PinChat thread={changing} onclose={() => (changing = null)} />
 {/if}
 
-{#if pendingDelete}
-  <ConfirmDialog
-    title="Delete this chat?"
-    detail={'“' +
-      (pendingDelete.title || 'Untitled') +
-      '” will be removed. Notes and tasks made in it stay. A chat waits in Recently deleted. The record of a routine or background run doesn’t.'}
-    confirmLabel="Delete chat"
-    onconfirm={remove}
-    oncancel={() => (pendingDelete = null)}
-  />
-{/if}
+<DeleteChats bind:this={deleting} />
 
 <style>
   /* One line that scrolls, so that many pins never push the header's own

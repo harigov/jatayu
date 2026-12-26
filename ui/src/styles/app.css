@@ -534,6 +534,23 @@ textarea.field-quiet {
   background: var(--bg-hover);
   color: var(--fg);
 }
+/* A word in the heading that puts back what it says: what the rows are
+   narrowed to, or "Done" while they are being picked. A word beside the round
+   buttons, since an icon for either would have to be learned. */
+.side-pick {
+  flex: none;
+  height: 22px;
+  padding: 0 var(--sp-2);
+  border-radius: 999px;
+  font-size: var(--text-xs);
+  font-weight: 500;
+  background: var(--bg-active);
+  color: var(--fg);
+  transition: background var(--fast) var(--ease);
+}
+.side-pick:hover {
+  background: var(--bg-hover);
+}
 .side-row {
   display: flex;
   align-items: center;
@@ -1581,10 +1598,15 @@ kbd {
   white-space: normal;
 }
 
-/* The sidebar's add buttons, at a finger's size. */
+/* The sidebar's add buttons, and a heading's word, at a finger's size. */
 [data-phone] .side-add {
   width: 36px;
   height: 36px;
+}
+
+[data-phone] .side-pick {
+  height: 36px;
+  padding: 0 var(--sp-3);
 }
 
 /* A line to add something by, which a phone keeps behind the top bar's +

@@ -144,6 +144,8 @@ mod remotes;
 #[cfg(desktop)]
 mod screen;
 #[cfg(desktop)]
+mod screenlock;
+#[cfg(desktop)]
 mod screentime;
 #[cfg(desktop)]
 mod sharing;

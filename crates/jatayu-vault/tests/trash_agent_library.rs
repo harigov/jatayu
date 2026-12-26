@@ -163,6 +163,38 @@ fn a_conversation_comes_back_with_its_messages() {
 }
 
 #[test]
+fn several_chats_go_at_once_and_each_comes_back_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let chats: Vec<_> = ["Beans", "Trains", "Taxes"]
+        .into_iter()
+        .map(|said| {
+            let chat = Conversation::new();
+            vault.save_conversation(&chat).unwrap();
+            vault.save_message(&Message::user(chat.id, said)).unwrap();
+            chat.id
+        })
+        .collect();
+    let never = Conversation::new().id;
+
+    // One asked for twice goes once, and one that is not there is not in the way.
+    let gone = vault.delete_conversations(&[chats[0], never, chats[2], chats[0]]).unwrap();
+    assert_eq!(gone, vec![chats[0], never, chats[2]]);
+    assert!(vault.conversation(chats[0]).is_err());
+    assert!(vault.conversation(chats[2]).is_err());
+    assert_eq!(vault.message_count(chats[1]).unwrap(), 1, "the one not asked for is untouched");
+
+    let kept = vault.trashed().unwrap();
+    assert_eq!(kept.len(), 2);
+    let taxes = kept.iter().find(|t| t.title == "Taxes").unwrap();
+    vault.restore_trashed(taxes.id).unwrap();
+    assert_eq!(vault.message_count(chats[2]).unwrap(), 1);
+    assert!(vault.conversation(chats[0]).is_err());
+
+    assert_eq!(vault.delete_conversations(&[]).unwrap(), vec![]);
+}
+
+#[test]
 fn a_routines_transcript_is_not_kept_when_the_routine_goes() {
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());

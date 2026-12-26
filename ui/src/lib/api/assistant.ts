@@ -99,6 +99,10 @@ export const assistantApi = {
 
   unpinConversation: (id: ConversationId) => call('unpinConversation', { id }),
 
+  /** Delete several chats, each into Recently deleted. Answers the ones that
+   *  are gone: one that could not be deleted is not among them. */
+  deleteConversations: (ids: ConversationId[]) => call('deleteConversations', { ids }),
+
   /** Mints an unsaved thread; the first message is what saves it. */
   newConversation: () => call('newConversation', {}),
 

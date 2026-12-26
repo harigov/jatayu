@@ -106,8 +106,13 @@ the end of the row is in that menu, and the same menu answers a right-click.
   is a row that is one button. An emoji or a picture goes in `leading`, a dot or
   a badge is a child. `current` says `aria-current` too; only the sidebars that
   said it before pass it. A row with controls of its own (a note with a
-  proposal on it, a calendar with its switch, a checkbox for picking sources)
-  writes itself.
+  proposal on it, a calendar with its switch) writes itself.
+- Rows being picked to act on many are `SidePickRow`, under a `SidePick`: one line
+  on their own edges, with a box for all, how many, and what can be done, given as
+  a bar's actions are (`TopBarAction`). It draws two as round icons and the rest in
+  a ⋯, what deletes among them unless that is all there is. Never filled, never a
+  card: it is a row. "Select …" in the heading's ⋯ starts it, a `.side-pick` "Done"
+  in the heading and `Esc` end it.
 - `<SideHead label="Shelves" add={{ label: 'New shelf', run }} />` is a heading
   and its add button. Other buttons are children, before it.
 - `<SideName bind:value placeholder="Shelf name" oncommit={…} oncancel={…} />`
@@ -222,22 +227,22 @@ the platform's for the chords.
 
 **In every list**
 
-| Key                        | Does                                                                                |
-| -------------------------- | ----------------------------------------------------------------------------------- |
-| `J` `K`, `↓` `↑`           | next and previous                                                                   |
-| `Enter`, `O`               | open it; in a note, an entry or a block already open, write in it                   |
-| `Esc`                      | back one step: out of the text, then the selection, then the open thing             |
-| `X`, `Ctrl/Cmd A`          | select it, select all (Files uses `Shift` and the arrows, as a file manager does)   |
-| `E`                        | done with it: archive a message, complete a task, mark a story read                  |
-| `S`                        | star, pin, favorite, save                                                           |
-| `#`, `Delete`, `Backspace` | delete                                                                              |
-| `H`                        | later: snooze, a due date, Up Next                                                  |
-| `L`, `V`                   | label it or say what it is; move it                                                 |
-| `B`                        | the other layout: the board, the covers, the grid, the month                        |
-| `P`                        | play it, or have it read aloud                                                      |
-| `Y`                        | sum it up                                                                           |
-| `R`                        | answer it, in Mail; elsewhere fetch again                                           |
-| `Z`, `Ctrl/Cmd Z`          | undo the last thing, while its Undo is offered                                      |
+| Key                        | Does                                                                              |
+| -------------------------- | --------------------------------------------------------------------------------- |
+| `J` `K`, `↓` `↑`           | next and previous                                                                 |
+| `Enter`, `O`               | open it; in a note, an entry or a block already open, write in it                 |
+| `Esc`                      | back one step: out of the text, then the selection, then the open thing           |
+| `X`, `Ctrl/Cmd A`          | select it, select all (Files uses `Shift` and the arrows, as a file manager does) |
+| `E`                        | done with it: archive a message, complete a task, mark a story read               |
+| `S`                        | star, pin, favorite, save                                                         |
+| `#`, `Delete`, `Backspace` | delete                                                                            |
+| `H`                        | later: snooze, a due date, Up Next                                                |
+| `L`, `V`                   | label it or say what it is; move it                                               |
+| `B`                        | the other layout: the board, the covers, the grid, the month                      |
+| `P`                        | play it, or have it read aloud                                                    |
+| `Y`                        | sum it up                                                                         |
+| `R`                        | answer it, in Mail; elsewhere fetch again                                         |
+| `Z`, `Ctrl/Cmd Z`          | undo the last thing, while its Undo is offered                                    |
 
 `C` presses the + on the page where there is one: a rule in Money's Rules, a meal
 in Nutrition. Elsewhere it starts what the app is for.

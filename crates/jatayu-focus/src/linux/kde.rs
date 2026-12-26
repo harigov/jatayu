@@ -49,7 +49,7 @@
 //! # Locked
 //!
 //! `org.freedesktop.ScreenSaver.GetActive`, which kscreenlocker answers
-//! with the lock screen's state; logind's `LockedHint` if it does not.
+//! with the lock screen's state, or logind's `LockedHint`. See `lock`.
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -59,7 +59,7 @@ use zbus::blocking::Connection;
 use zbus::message::Header;
 
 use super::wlroots::{Want, Wayland};
-use super::{Bus, CALL_TIMEOUT, DesktopNames, Logind, failed};
+use super::{Bus, CALL_TIMEOUT, DesktopNames, Logind, failed, lock};
 use crate::{Backend, Error, Focused, Result, Watcher};
 
 const KWIN: &str = "org.kde.KWin";
@@ -72,9 +72,6 @@ const PLUGIN: &str = "jatayu-focus";
 /// Where [`Receiver`] is served, and the interface the script calls.
 const OBJECT_PATH: &str = "/app/jatayu/Focus";
 const INTERFACE: &str = "app.jatayu.Focus";
-
-const SCREEN_SAVER: &str = "org.freedesktop.ScreenSaver";
-const SCREEN_SAVER_PATH: &str = "/ScreenSaver";
 
 const DBUS: &str = "org.freedesktop.DBus";
 const DBUS_PATH: &str = "/org/freedesktop/DBus";
@@ -428,9 +425,9 @@ impl Watcher for Kde {
         }
         // Milliseconds from KDE; see the module docs.
         let millis: u32 = self.calls.call_for(
-            SCREEN_SAVER,
-            SCREEN_SAVER_PATH,
-            SCREEN_SAVER,
+            lock::KDE.name,
+            lock::KDE.path,
+            lock::KDE.name,
             "GetSessionIdleTime",
             &(),
         )?;
@@ -438,19 +435,7 @@ impl Watcher for Kde {
     }
 
     fn locked(&mut self) -> Result<bool> {
-        match self.calls.call_for::<_, bool>(
-            SCREEN_SAVER,
-            SCREEN_SAVER_PATH,
-            SCREEN_SAVER,
-            "GetActive",
-            &(),
-        ) {
-            Ok(active) => Ok(active),
-            Err(e) => {
-                tracing::debug!(error = %e, "KDE's screen saver did not answer; asking logind");
-                self.logind.locked()
-            }
-        }
+        lock::away(lock::KDE, &mut self.calls, &mut self.logind)
     }
 }
 

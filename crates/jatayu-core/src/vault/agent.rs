@@ -412,6 +412,30 @@ impl Vault {
         self.remove_conversation(id)
     }
 
+    /// [`Vault::delete_conversation`] for several at once. Answers those that
+    /// are gone, in the order asked, one that was not there to begin with
+    /// among them. One that fails is left out and does not hold up the rest;
+    /// only when nothing could be deleted is why returned.
+    pub fn delete_conversations(&self, ids: &[ConversationId]) -> Result<Vec<ConversationId>> {
+        self.writable()?;
+        let mut seen = std::collections::HashSet::new();
+        let mut gone = Vec::with_capacity(ids.len());
+        let mut failed = None;
+        for &id in ids.iter().filter(|id| seen.insert(**id)) {
+            match self.delete_conversation(id) {
+                Ok(()) => gone.push(id),
+                Err(e) => {
+                    tracing::warn!(error = %e, %id, "a chat could not be deleted");
+                    failed.get_or_insert(e);
+                }
+            }
+        }
+        match failed {
+            Some(e) if gone.is_empty() => Err(e),
+            _ => Ok(gone),
+        }
+    }
+
     /// The delete itself, with no copy kept: what a routine's deletion does to
     /// its runs' transcripts, which are not the person's to get back.
     pub(super) fn remove_conversation(&self, id: ConversationId) -> Result<()> {

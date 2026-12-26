@@ -397,6 +397,12 @@ impl Service {
         id
     }
 
+    /// Whether a chat is in use from anywhere -- a window, a phone, the talk
+    /// key: a reply being written in it, or a voice session open in it.
+    pub(crate) fn chat_in_use(&self, chat: ConversationId) -> bool {
+        self.pending().is_running(chat) || self.open_voices().iter().any(|v| v.conversation == chat)
+    }
+
     /// Whether a voice session is open now, at this computer or on a call.
     pub fn voice_session_open(&self) -> bool {
         let mut voices = self.reach.voices.lock().unwrap();
@@ -532,8 +538,11 @@ pub(crate) fn is_quiet(settings: Option<&AgentSettings>, now: jiff::Timestamp) -
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ctx::Ctx;
+    use crate::error::codes;
     use crate::events::{EventSink, Reach};
     use jatayu_core::{Conversation, MessageRole, QuietHours, Vault};
+    use serde_json::json;
     use tokio::sync::mpsc::error::TryRecvError;
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
@@ -812,6 +821,32 @@ mod tests {
         let delivered = svc.deliver_update(gone).await;
         assert_eq!(delivered.sent_to, ["notification"]);
         assert_eq!(vault.messages(conversation.id).unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_chat_in_use_anywhere_is_not_deleted_and_the_others_are() {
+        let (svc, vault, _told, _dir) = with_vault();
+        let [talked, answered, idle] = std::array::from_fn(|_| {
+            let chat = Conversation::new();
+            vault.save_conversation(&chat).unwrap();
+            chat.id
+        });
+        let call = open_voice(&svc, talked);
+        let turn = svc.pending().start_turn(answered);
+        let several = "delete_conversations";
+        let ask = |name, args| svc.call(Ctx::local(), name, args);
+
+        let gone = ask(several, json!({ "ids": [talked, answered, idle] })).await.unwrap();
+        assert_eq!(gone, json!([idle]));
+        let refused = ask(several, json!({ "ids": [talked, answered] })).await.unwrap_err();
+        assert_eq!(refused.code, codes::BUSY);
+        let refused = ask("delete_conversation", json!({ "id": talked })).await.unwrap_err();
+        assert_eq!(refused.code, codes::BUSY);
+        assert!(vault.conversation(talked).is_ok() && vault.conversation(answered).is_ok());
+
+        drop((call, turn));
+        let gone = ask(several, json!({ "ids": [talked, answered] })).await.unwrap();
+        assert_eq!(gone, json!([talked, answered]));
     }
 
     #[tokio::test]

@@ -30,6 +30,13 @@ pub(super) async fn start_engine(
     AudioEngine::start(options, None, sink).await
 }
 
+/// A phone's lock keeps nobody from talking: a call is answered on the lock
+/// screen, and a conversation goes on with the phone in a pocket. See
+/// `docs/mobile.md`.
+pub(super) async fn screen_locked() -> bool {
+    false
+}
+
 /// Nothing waits for it on a phone.
 pub(super) fn screen_shared(_app: &AppHandle) {}
 

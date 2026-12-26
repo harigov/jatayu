@@ -6,12 +6,17 @@
 //!
 //! | backend   | focus                                         | idle                                   | locked                         |
 //! |-----------|-----------------------------------------------|----------------------------------------|--------------------------------|
-//! | Windows   | `GetForegroundWindow` → the process's exe     | `GetLastInputInfo`                     | the input desktop is not ours  |
+//! | Windows   | `GetForegroundWindow` → the process's exe     | `GetLastInputInfo`                     | the session's own flag, else the input desktop is not ours |
 //! | macOS     | `CGWindowListCopyWindowInfo`, frontmost layer-0 window's owner; bundle id from `NSRunningApplication` | `CGEventSourceSecondsSinceLastEventType` | `CGSessionCopyCurrentDictionary` |
 //! | X11       | `_NET_ACTIVE_WINDOW`, `WM_CLASS`, `_NET_WM_NAME` | the screensaver extension            | logind `LockedHint`            |
 //! | wlroots   | `zwlr_foreign_toplevel_manager_v1`, the `activated` toplevel | `ext_idle_notifier_v1`  | logind `LockedHint`            |
-//! | KDE       | a KWin script, loaded over D-Bus, calling back on `windowActivated` | `ext_idle_notifier_v1` on Wayland, `org.freedesktop.ScreenSaver` on X11 | `org.freedesktop.ScreenSaver.GetActive` |
-//! | GNOME     | none -- [`Error::NeedsExtension`]: Mutter tells nothing outside the Shell; the Shell extension in `extensions/gnome` reports instead | Mutter's `IdleMonitor` | `org.gnome.ScreenSaver.GetActive`, else logind `LockedHint` |
+//! | KDE       | a KWin script, loaded over D-Bus, calling back on `windowActivated` | `ext_idle_notifier_v1` on Wayland, `org.freedesktop.ScreenSaver` on X11 | `org.freedesktop.ScreenSaver.GetActive`, or logind `LockedHint` |
+//! | GNOME     | none -- [`Error::NeedsExtension`]: Mutter tells nothing outside the Shell; the Shell extension in `extensions/gnome` reports instead | Mutter's `IdleMonitor` | `org.gnome.ScreenSaver.GetActive`, or logind `LockedHint` |
+//!
+//! What only wants to know about the lock asks a [`ScreenLock`], which watches
+//! nothing: it works on GNOME, where a [`Watcher`] has no focus to give, and
+//! loads no script into KWin. It reads the same things, but goes by logind
+//! first on GNOME, whose own answer is also true of a screen gone dark.
 //!
 //! Every call is blocking and cheap enough to make every few seconds, and
 //! none panics. D-Bus calls give up after two seconds. A backend that needs
@@ -135,6 +140,31 @@ pub trait Watcher: Send {
 /// so call this on the thread that will use the watcher.
 pub fn detect() -> Box<dyn Watcher> {
     platform::detect()
+}
+
+/// Whether this computer's screen is locked, and nothing else.
+///
+/// For what must stop behind a lock whether or not focus is watched here.
+/// Making one asks nothing and never fails. The first call may take a moment,
+/// opening what it asks through; each is blocking, and gives up after a few
+/// seconds.
+pub struct ScreenLock(platform::Lock);
+
+impl ScreenLock {
+    pub fn new() -> Self {
+        Self(platform::Lock::new())
+    }
+
+    /// Is the screen locked? An error where this desktop gives no way to tell.
+    pub fn locked(&mut self) -> Result<bool> {
+        self.0.locked()
+    }
+}
+
+impl Default for ScreenLock {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// A watcher that can answer nothing, and says why.

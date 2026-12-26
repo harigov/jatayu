@@ -31,7 +31,7 @@ use std::sync::{Arc, Mutex};
 use jatayu_assistant::onscreen::OnScreen;
 use jatayu_core::ConversationId;
 use jatayu_service::agent::Typist;
-use jatayu_service::error::CommandResult;
+use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::voice::{VoiceEvent, VoiceInput, VoiceOutput};
 use tauri::{AppHandle, Manager, State};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
@@ -51,6 +51,8 @@ use crate::state::AppState;
 //   session that has it;
 // * `start_engine`, the audio devices started with whatever cleans the
 //   microphone: a phone runs the ordinary filter alone;
+// * `screen_locked`, whether the screen is locked in a way that keeps
+//   conversations from beginning: a computer's does, a phone's does not;
 // * `screen_shared`, telling whatever waits for what the window shows that it
 //   came.
 #[cfg(desktop)]
@@ -285,8 +287,9 @@ fn take_prelude() -> Vec<i16> {
 /// A window looking at a vault on another computer -- a phone always is --
 /// talks to that computer's session over its voice socket, with this
 /// machine's microphone and speakers. Refuses when a meeting is being
-/// recorded, when someone is dictating, and when there is a conversation
-/// already. Anything being listened to is stopped.
+/// recorded, when someone is dictating, when there is a conversation
+/// already, and behind a computer's locked screen. Anything being listened to
+/// is stopped.
 #[tauri::command]
 pub async fn voice_start(
     app: AppHandle,
@@ -333,6 +336,7 @@ async fn begin(
     on_screen: Option<serde_json::Value>,
     outlet: Outlet,
 ) -> CommandResult<()> {
+    refuse_if_screen_locked().await?;
     reserve(&state.floor())?;
     if let Some(VoiceHandle::Starting(held)) = state.voice().lock().unwrap().as_mut() {
         held.window = window;
@@ -348,6 +352,17 @@ async fn begin(
             Err(e)
         }
     }
+}
+
+/// Behind a computer's locked screen nobody begins a conversation, whichever
+/// way they try. See `crate::screenlock`.
+async fn refuse_if_screen_locked() -> CommandResult<()> {
+    if !shell::screen_locked().await {
+        return Ok(());
+    }
+    // What followed the wake word was for this conversation, not the next.
+    take_prelude();
+    Err(CommandError::new(codes::BUSY, "This computer is locked. Unlock it to talk to Jatayu."))
 }
 
 /// Everything `begin` does after reserving the slot, so that every early
@@ -420,6 +435,12 @@ async fn try_start(
             }
         })
     };
+    // Opening the session can take seconds, and the screen may have locked in
+    // them: asked again with the microphone about to open.
+    if let Err(e) = refuse_if_screen_locked().await {
+        let _ = input.send(VoiceInput::Stop);
+        return Err(e);
+    }
     let options =
         EngineOptions { microphone: true, speaker: true, echo_cancellation: true, recovers: true };
     let engine = match shell::start_engine(options, &state.session().as_session(), sink).await {
@@ -603,6 +624,13 @@ pub(crate) fn stop_shell(app: &AppHandle) -> bool {
     stop_if(app.state::<AppState>().voice(), |window| window.is_empty())
 }
 
+/// End the conversation there is, whoever started it. Returns at once, as
+/// [`stop_shell`] does. Whether there was one.
+#[cfg(desktop)]
+pub(crate) fn stop_any(app: &AppHandle) -> bool {
+    stop_if(app.state::<AppState>().voice(), |_| true)
+}
+
 /// Hand the conversation the talk key started what the person said before it
 /// opened -- the words after the wake word -- to be its first turn. Whether
 /// there was one.
@@ -675,8 +703,6 @@ pub async fn voice_set_screen(
 
 #[cfg(test)]
 mod tests {
-    use jatayu_service::error::codes;
-
     use super::*;
 
     fn slot() -> Mutex<Option<VoiceHandle>> {
