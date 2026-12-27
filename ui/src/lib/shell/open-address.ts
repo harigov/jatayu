@@ -91,6 +91,7 @@ const APP_OF_KEY: Readonly<Record<string, string | null>> = {
   mail: 'mail',
   'mail-new': 'mail',
   'mail-send': null,
+  'mail-ask': null,
   'mail-deadline': 'mail',
   reminder: 'todo',
   deadline: 'todo',
@@ -176,6 +177,7 @@ export function addressForKey(
     case 'mail':
       return item('mail', 'message:', id)
     case 'mail-send':
+    case 'mail-ask':
       return item('mail', 'draft:', id)
     // A deadline found in a mail is a task by the time it is told.
     case 'mail-deadline':

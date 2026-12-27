@@ -25,8 +25,9 @@
 // few seconds of the saved one to listen to before talking to it.
 
 import { endpointOf } from '../accounts/accounts'
-import { isLoopback } from '../assistant/agent'
 import { api } from '../api'
+import { needsNoKey } from './address'
+import { consentCovers, consentSentTo, consentStaysHere } from './consent'
 import { app, errorMessage, isLocked, quietly } from '../state.svelte'
 import type {
   DecisionBenchmark,
@@ -146,6 +147,28 @@ class ModelsState {
     return this.view?.acknowledgement ?? null
   }
 
+  /** Whether an account that agreed to `agreed` has agreed to what is asked
+   *  now. */
+  covers(agreed: string | null | undefined): boolean {
+    return consentCovers(agreed, this.acknowledgement)
+  }
+
+  /** Who mail is sent to, in the sentence somebody agrees to. */
+  get sentTo(): string {
+    return consentSentTo(this.acknowledgement, this.settings)
+  }
+
+  /** Whether mail is read where it is kept and sent nowhere. */
+  get staysHere(): boolean {
+    return consentStaysHere(this.acknowledgement, this.settings)
+  }
+
+  /** Whether there is a model to read mail with: the person's own Everyday
+   *  one, or a shared server's. */
+  get mailReady(): boolean {
+    return this.usable('medium') || this.serverOwns('medium')
+  }
+
   /** Whether a key is stored for the endpoint `config` points at. */
   hasKey(config: Pick<LLMConfig, 'baseUrl'>): boolean {
     return this.view?.keyed.includes(endpointOf(config.baseUrl)) ?? false
@@ -158,7 +181,7 @@ class ModelsState {
 
   /**
    * Whether `tier`'s work could be asked for right now: configured, named,
-   * and keyed unless the model is on this machine. Mirrors
+   * and keyed unless the model is on this machine or the home network. Mirrors
    * `Vault::model_access` -- Large answers with Medium when it is not set,
    * Small with nothing. If the two ever disagree the backend decides, and
    * says so.
@@ -168,7 +191,7 @@ class ModelsState {
     if (!s) return false
     const config = tier === 'large' ? (s.large ?? s.medium) : s[tier]
     if (!config || !config.model.trim()) return false
-    return this.hasKey(config) || isLoopback(config.baseUrl)
+    return this.hasKey(config) || needsNoKey(config.baseUrl)
   }
 
   /** Whether this vault's backend can hold them. Every backend that can
@@ -223,25 +246,25 @@ class ModelsState {
   /**
    * Read the list `endpoint` offers for `kind`, once. Only where it can work
    * without asking for a key: an address that has one stored, or one on this
-   * machine. A failure leaves the list empty and says nothing -- the name
+   * machine or the home network. A failure leaves the list empty and says nothing -- the name
    * field is free text either way -- and is tried again once a key is stored,
    * because that changes the question.
    */
   async ensureChoices(kind: ModelKind, endpoint: string | null) {
     if (!endpoint) return
-    const local = isLoopback(endpoint)
-    if (!local && !this.hasKeyAt(endpoint)) return
+    const keyless = needsNoKey(endpoint)
+    if (!keyless && !this.hasKeyAt(endpoint)) return
     const key = choiceKey(kind, endpoint)
-    const asked = `${key}|${local ? 'local' : 'keyed'}`
+    const asked = `${key}|${keyless ? 'keyless' : 'keyed'}`
     if (this.#asked.has(asked)) return
     this.#asked.add(asked)
     try {
       this.choices[key] = await api.listModels(kind, endpoint)
     } catch {
-      // A server on this machine may simply not be up yet, so it is asked
+      // A server of one's own may simply not be up yet, so it is asked
       // again next time; a provider that refused is not asked again until
       // its key changes.
-      if (local) this.#asked.delete(asked)
+      if (keyless) this.#asked.delete(asked)
     }
   }
 

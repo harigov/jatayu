@@ -20,6 +20,11 @@
     "address": "/?app=mail&item=draft%3A0193a1b2-7c00-7000-8000-000000000001"
   },
   {
+    "key": "mail-ask:0193a1b2-7c00-7000-8000-000000000001",
+    "domain": "mail",
+    "address": "/?app=mail&item=draft%3A0193a1b2-7c00-7000-8000-000000000001"
+  },
+  {
     "key": "mail-deadline:0193a1b2-7c00-7000-8000-000000000001",
     "domain": "tasks",
     "address": "/?app=todo&item=0193a1b2-7c00-7000-8000-000000000001"

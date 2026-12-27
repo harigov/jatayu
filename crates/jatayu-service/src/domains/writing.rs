@@ -756,7 +756,7 @@ async fn list_writing_assists(
     _ctx: Ctx,
     args: Assists,
 ) -> CommandResult<Vec<WritingAssist>> {
-    svc.on_vault(move |vault| vault.writing_assists(&args.query)).await
+    svc.on_vault_listing(move |vault| vault.writing_assists(&args.query)).await
 }
 
 pub static COMMANDS: &[crate::command::Command] = &[

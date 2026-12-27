@@ -70,7 +70,7 @@ pub struct StartResearch {
 }
 
 async fn list_jobs(svc: Arc<Service>, _ctx: Ctx, args: Jobs) -> CommandResult<Vec<Job>> {
-    svc.on_vault(move |vault| vault.jobs(&args.query)).await
+    svc.on_vault_listing(move |vault| vault.jobs(&args.query)).await
 }
 
 async fn get_job(svc: Arc<Service>, _ctx: Ctx, args: JobRef) -> CommandResult<Job> {

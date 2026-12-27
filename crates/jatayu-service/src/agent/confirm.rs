@@ -176,6 +176,11 @@ pub struct Reach {
     /// channel nobody is watching, and a local decision model is not waited
     /// on. Set for the reply to an answer on the panel.
     pub reply_is_the_view: bool,
+    /// The person's own words, for such a turn, whose prompt may hold more
+    /// than them: what they asked for in the writing popup, or answered on
+    /// the panel. Read for whether they asked for a change to their mail (see
+    /// `ConfirmGate::asked_to_clear_mail`), and for nothing else.
+    pub asked: Option<String>,
 }
 
 /// Confirmations waiting on a person, and the turns that could be stopped.
@@ -401,6 +406,8 @@ pub(super) struct ConfirmGate {
     /// that is not theirs, a call, and one the wake word opened.
     pub(super) move_request: Option<String>,
     pub(super) move_reply: Option<String>,
+    /// [`Reach::asked`].
+    pub(super) asked: Option<String>,
     /// The conversation was opened by the wake word: see [`Turn::woken`].
     pub(super) woken: bool,
     /// Whether there is anybody to ask.
@@ -470,13 +477,23 @@ pub(super) struct ConfirmGate {
     /// Set the moment a mail `Read` tool has returned content this turn --
     /// a stranger's writing is in the context from then on. Read by
     /// [`must_confirm_fetch`], where from then on an address the model put
-    /// together itself asks, and by the browser's judgement of a click. (Searches used to stop on it too; see
+    /// together itself asks, and, with [`Self::private_read`], by the
+    /// browser's judgement of a click. (Searches used to stop on it too; see
     /// [`must_confirm`] for why they no longer do.)
     /// A `bool` behind an `Arc` rather than a field on `Turn` itself,
     /// because this hook -- unlike `Turn` -- outlives no single tool call
     /// and has to be read and written from the same closures that read and
     /// write `ledger`.
     pub(super) mail_read_this_turn: Arc<AtomicBool>,
+    /// Set the moment something the person keeps, or can see, is in the
+    /// context ([`reads_private`]), from this turn or an earlier one of the
+    /// thread. From then on a page's own links are counted ([`PageLinks`]),
+    /// the browser asks before a click, and a lent tab asks before it is
+    /// used. Shared with the tab's tools, which run outside this hook.
+    pub(super) private_read: Arc<AtomicBool>,
+    /// The page links let through since [`Self::private_read`] was set. Never
+    /// held across an `await`.
+    pub(super) page_links: Arc<Mutex<PageLinks>>,
     /// Calls the person has already answered as part of one question about
     /// several -- see [`ConfirmGate::ask_together`]. Each is taken out as its
     /// call arrives, so a second identical call in a later step asks afresh.
@@ -715,8 +732,13 @@ pub(super) const ASK_TOGETHER_FROM: usize = 2;
 /// it. A send's whole text follows its line, indented, so what is agreed to
 /// is still all on screen.
 pub(super) fn together_subject(kind: &str, asked: &[(String, Value, String)]) -> String {
-    let what = if kind == "outward" { "to send or share" } else { "to delete" };
-    let mut out = format!("{} things {what}", asked.len());
+    let what = match kind {
+        "outward" => "things to send or share",
+        // Not only deletes: mail moved, snoozed or filed among them.
+        "mail" => "changes to check",
+        _ => "things to delete",
+    };
+    let mut out = format!("{} {what}", asked.len());
     for (name, _, shown) in asked {
         let mut verb = name.replace('_', " ");
         verb[..1].make_ascii_uppercase();
@@ -826,6 +848,57 @@ pub(super) struct Opening {
     /// asking -- [`AgentSettings::safe_sites`], and what the rule does with it
     /// is in [`must_confirm_fetch`].
     pub(super) safe_site: bool,
+    /// Whether it is a page's own link, after something of the person's was
+    /// read, and one more than opens unasked -- see [`PageLinks::past`].
+    pub(super) past_links: bool,
+}
+
+/// How many different addresses of one site that only a page wrote open
+/// without asking, in a turn that has read something of the person's.
+pub(super) const PAGE_LINKS_PER_SITE: usize = 3;
+/// The same, over every site together.
+pub(super) const PAGE_LINKS_PER_TURN: usize = 10;
+
+/// The addresses only a page wrote ([`Trust::OnPage`]) that have been let
+/// through since something of the person's was read, by site, and the sites
+/// they have said yes to for the rest of the turn.
+///
+/// Which of a page's links gets opened is the model's choice, and a page can
+/// write a link for each thing it wants to be told. A few are how anybody
+/// follows a page; more than that is asked about.
+#[derive(Debug, Default, Clone)]
+pub(super) struct PageLinks {
+    opened: HashMap<String, HashSet<String>>,
+    agreed: HashSet<String>,
+}
+
+impl PageLinks {
+    /// Whether `address` ([`webpage::same_address`]) on `site` is one more
+    /// than opens without asking: [`PAGE_LINKS_PER_SITE`] different ones on a
+    /// site and [`PAGE_LINKS_PER_TURN`] in all do. An address let through
+    /// already is not another one, and a site they said yes to has no limit.
+    pub(super) fn past(&self, site: &str, address: &str) -> bool {
+        if self.agreed.contains(site) {
+            return false;
+        }
+        let of_site = self.opened.get(site);
+        if of_site.is_some_and(|opened| opened.contains(address)) {
+            return false;
+        }
+        of_site.map_or(0, HashSet::len) >= PAGE_LINKS_PER_SITE
+            || self.opened.values().map(HashSet::len).sum::<usize>() >= PAGE_LINKS_PER_TURN
+    }
+
+    /// Record that a call opening `address` is going ahead. Within the limits
+    /// it is counted; past them only a yes can have let it through, and that
+    /// is a yes to the site's page links for the rest of the turn.
+    pub(super) fn let_through(&mut self, site: String, address: String) {
+        if self.past(&site, &address) {
+            self.agreed.insert(site);
+        } else if !self.agreed.contains(&site) {
+            self.opened.entry(site).or_default().insert(address);
+        }
+    }
 }
 
 /// [`must_confirm`]'s sibling for `read_web_page`: whether this address may
@@ -838,11 +911,14 @@ pub(super) struct Opening {
 /// or message has a way out of the vault. So the gate looks at where the
 /// address came from ([`webpage::Provenance`]) and what is in it:
 ///
-/// - **One the person gave, or a search or a page handed back,** opens --
-///   whatever has been read this turn. The model did not write it, so
-///   nothing of the vault can be in it. (It used to ask once mail had been
-///   read, in case the mail chose which known page to open; that choice
-///   carries next to nothing, and the asking was the bulk of the prompts.)
+/// - **One the person gave, a search handed back, or a page was read at,**
+///   opens, whatever has been read this turn. The model did not write it, so
+///   nothing of the vault can be in it.
+/// - **One only a page writes, in its text or its links** ([`Trust::OnPage`]),
+///   opens too while nothing of the person's has been read, and on a safe
+///   website. Once something has, the model's choice among a page's links can
+///   spell it out, so only the first few different ones open unasked
+///   (`past_links`, [`PageLinks`]), with somebody watching or not.
 /// - **One the model put together itself,** while the person is in the
 ///   conversation (`watched`): opens when it carries nothing that could be
 ///   data -- no query string, no long number, code or blob -- and nothing a
@@ -890,6 +966,7 @@ pub(super) fn must_confirm_fetch(
     }
     match open.trust {
         Trust::NotAnAddress | Trust::Seen => None,
+        Trust::OnPage => (open.past_links && !open.safe_site).then_some("fetch"),
         Trust::Unseen if open.safe_site => {
             (open.carries_data && (strangers || !watched)).then_some("fetch")
         }
@@ -1074,10 +1151,11 @@ pub(super) fn unattended_refusal(kind: &str, job: bool) -> &'static str {
         }
         ("fetch", false) => {
             "This page's address did not come from the routine's instructions, a \
-             search result or a page already read this run, and this is a scheduled \
-             run with nobody watching to confirm it, so it was not visited. Do not try \
-             it again or work around it; read only addresses you were given or found, \
-             exactly as they were written."
+             search result or a page already read this run, or many links written on \
+             pages have been opened already. This is a scheduled run with nobody \
+             watching to confirm it, so it was not visited. Do not try it again or work \
+             around it; read only addresses you were given or found, exactly as they \
+             were written."
         }
         ("type", false) => {
             "This types into a web page, which sends what is typed to that site, and this is \
@@ -1091,14 +1169,14 @@ pub(super) fn unattended_refusal(kind: &str, job: bool) -> &'static str {
              try it again or work around it; say in your report what you would have entered."
         }
         ("click", false) => {
-            "Mail has been read this run, so a click in the browser could be one the mail \
-             chose, and this is a scheduled run with nobody watching to confirm it, so it was \
-             not made. Do not try it again or work around it."
+            "Mail or something else of theirs has been read this run, so a click in the browser \
+             could send some of it somewhere, and this is a scheduled run with nobody watching \
+             to confirm it, so it was not made. Do not try it again or work around it."
         }
         ("click", true) => {
-            "Mail has been read this job, so a click in the browser could be one the mail \
-             chose, and this is a background job with nobody watching to confirm it, so it was \
-             not made. Do not try it again or work around it."
+            "Mail or something else of theirs has been read this job, so a click in the browser \
+             could send some of it somewhere, and this is a background job with nobody watching \
+             to confirm it, so it was not made. Do not try it again or work around it."
         }
         ("connection", false) => {
             "This acts in a connected service as the person, which they have not allowed \
@@ -1114,10 +1192,10 @@ pub(super) fn unattended_refusal(kind: &str, job: bool) -> &'static str {
         }
         ("fetch", true) => {
             "This page's address did not come from what they asked, a search result \
-             or a page already read this job, and this is a background job with nobody \
-             watching to confirm it, so it was not visited. Do not try it again or work \
-             around it; read only addresses you found in a search or on a page, exactly \
-             as they were written."
+             or a page already read this job, or many links written on pages have been \
+             opened already. This is a background job with nobody watching to confirm \
+             it, so it was not visited. Do not try it again or work around it; read only \
+             addresses you found in a search or on a page, exactly as they were written."
         }
         ("routine", false) => {
             "These instructions name an address that did not come from them, a search \
@@ -1172,6 +1250,17 @@ pub(super) fn unattended_refusal(kind: &str, job: bool) -> &'static str {
              person may do, and this is a background job with nobody watching, so it was not \
              sent. Do not try it again or work around it; say in your report what you would \
              have told the helper."
+        }
+        ("mail", false) => {
+            "Something a stranger wrote has been read this run, and the routine's instructions \
+             do not ask for this change to mail, so it was not made: this is a scheduled run \
+             with nobody watching to confirm it. Do not try it again or work around it. Say in \
+             your reply what you would have done and leave it to them."
+        }
+        ("mail", true) => {
+            "Something a stranger wrote has been read this job, and this is a background job \
+             with nobody watching to confirm a change to mail, so it was not made. Do not try \
+             it again or work around it; say in your report what you would have done."
         }
         (_, false) => {
             "This deletes something, and this is a scheduled run with nobody watching, \

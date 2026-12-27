@@ -80,7 +80,10 @@
     let res;
     try {
       res = await bg().call(config, "POST", path, body);
-    } catch (_) {
+    } catch (e) {
+      // Something else at the app's address, or a connection that was
+      // revoked, says so itself (proof.js).
+      if (root.JatayuProof.says(e)) throw e;
       throw new Error(P.unreachable(bg().where(config)));
     }
     if (!res.ok) {

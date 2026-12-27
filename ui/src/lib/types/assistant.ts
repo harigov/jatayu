@@ -178,18 +178,18 @@ export interface AgentSettings {
    * open links, apps and files, search a website in the browser, control
    * what is playing and the volume, switch Do Not Disturb, dark mode and
    * Night Light, lock the screen, copy, and set timers. Never from a chat, a
-   * routine or a job. Absent is on.
+   * routine or a job. Absent is off.
    */
   desktop?: boolean
   /**
    * Whether the assistant may take a picture of this computer's screen and
    * send it to the model when asked about what is on it. The picture is not
-   * kept. Only while `desktop` is on. Absent is on.
+   * kept. Only while `desktop` is on. Absent is off.
    */
   seeScreen?: boolean
   /**
    * Whether the assistant may use the mouse and keyboard in the person's
-   * apps. Only while `desktop` and `seeScreen` are on. Absent is on.
+   * apps. Only while `desktop` and `seeScreen` are on. Absent is off.
    */
   useComputer?: boolean
   /**
@@ -552,6 +552,9 @@ export interface AgentMessage {
   kits?: string[]
   /** Said aloud in a voice session rather than typed. Absent is typed. */
   spoken?: boolean
+  /** Written by nobody's asking: a later turn counts it as a stranger's
+   *  words. The interface does not read it. */
+  heard?: boolean
   /** The links and videos a `show_links` put in the conversation -- only ever
    *  on the `tool` message answering it. */
   links?: LinkCard[]
@@ -788,7 +791,10 @@ export interface LibrarySkillEntry {
  * about to be saved with instructions naming an address nobody gave -- its
  * runs would open it unasked. `'rewrite'` is a money rule, or a change to
  * more than twenty transactions, after a stranger's words -- a transfer's
- * memo, a mail -- were read this turn. `'connection'` is a tool on a connected
+ * memo, a mail -- were read this turn. `'mail'` is mail about to be moved to
+ * Trash or Spam or snoozed, or a sender's mail filed or screened, after a
+ * stranger's words and with nothing of the person's asking for it: the
+ * subject's first line names the mail or the sender. `'connection'` is a tool on a connected
  * MCP server (Slack, Linear, ...) that its policy says to ask about -- the
  * subject names the connection, the tool and the arguments in full. `'keep'`
  * is something that every later prompt, or a run nobody watches, would read
@@ -825,6 +831,7 @@ export const CONFIRM_KINDS = [
   'click',
   'routine',
   'rewrite',
+  'mail',
   'connection',
   'keep',
   'desktop',

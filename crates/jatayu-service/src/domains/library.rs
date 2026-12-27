@@ -178,7 +178,7 @@ async fn list_kinds(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResu
             tracing::warn!(error = %e, "could not seed the library");
         }
         let mut out = Vec::new();
-        for kind in vault.kinds()? {
+        for kind in jatayu_core::store::bad_rows::skipping(|| vault.kinds()).0? {
             // Two `COUNT(*)`s over clear index columns, so listing ten shelves
             // decrypts ten records and nothing else.
             let (items, open) = vault
@@ -226,7 +226,7 @@ async fn delete_kind(svc: Arc<Service>, _ctx: Ctx, args: KindRef) -> CommandResu
 }
 
 async fn list_items(svc: Arc<Service>, _ctx: Ctx, args: Items) -> CommandResult<Vec<Item>> {
-    svc.on_vault(move |vault| vault.items(&args.query)).await
+    svc.on_vault_listing(move |vault| vault.items(&args.query)).await
 }
 
 async fn get_item(svc: Arc<Service>, _ctx: Ctx, args: ItemRef) -> CommandResult<Item> {
@@ -411,7 +411,7 @@ async fn set_item_progress(svc: Arc<Service>, _ctx: Ctx, args: SetProgress) -> C
 
 async fn list_logs(svc: Arc<Service>, ctx: Ctx, args: Logs) -> CommandResult<Vec<LogEntry>> {
     let journal = ctx.holds(Scope::Journals);
-    let mut rows = svc.on_vault(move |vault| vault.logs(&args.query)).await?;
+    let mut rows = svc.on_vault_listing(move |vault| vault.logs(&args.query)).await?;
     // A catch-up the journal described keeps a few of its words; a client
     // given the library and not the journal does not get them this way.
     if !journal {

@@ -344,7 +344,7 @@ fn apply_update_note_args(args: &Args<'_>, mut note: Note) -> Result<Note> {
         // The same refusal `update_entry` makes, for the same reason: a body
         // arrives whole or not at all, and the model was handed Markdown, in
         // which a photograph is a link it cannot put back.
-        if !note.body.blob_refs().is_empty() {
+        if note.body.has_media() {
             return Err(Error::Invalid(
                 "this note has photographs or files in it, and replacing its text would \
                  take them off the page. Edit it in the app, or say what to change and \

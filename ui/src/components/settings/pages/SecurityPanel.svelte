@@ -6,7 +6,7 @@
   // code. A vault with no password has nothing to lock, and says so.
 
   import { onDestroy } from 'svelte'
-  import { api, isWeb, mobileShell } from '../../../lib/api'
+  import { api, isWeb, mobileShell, webAsksName } from '../../../lib/api'
   import { appLock, methodName } from '../../../lib/phone/applock.svelte'
   import { focusOnMount } from '../../../lib/ui/focus'
   import { keysLabel } from '../../../lib/ui/keys'
@@ -189,13 +189,22 @@
   let repeat = $state('')
   /** What happened to the password change, said in its own section. */
   let passwordNotice = $state<string | null>(null)
+  // A vault on another computer has other devices signed in to it. Signing
+  // them out is offered off on your own computer, and on where several people
+  // share one. This computer's own window has nothing to offer.
+  const hasOthers = $derived(!!app.remote || isWeb)
+  let signOutChosen = $state<boolean | null>(null)
+  const signOutOthers = $derived(signOutChosen ?? (app.onSharedServer || webAsksName()))
 
   async function changePassword(e: Event) {
     e.preventDefault()
     passwordNotice = null
     try {
       await api.changePassword(current, next)
+      // Said of the password first: signing the others out is its own step,
+      // and says so itself if it fails.
       passwordNotice = 'Password changed.'
+      if (hasOthers && signOutOthers) await app.signOutOtherDevices()
       current = ''
       next = ''
       repeat = ''
@@ -420,6 +429,22 @@
           {#if repeat && next !== repeat}The two new passwords don’t match.{/if}
         </p>
         <p>Older backups still open with your old password. If someone learned it, delete them.</p>
+        {#if hasOthers}
+          <label class="check-row others-out">
+            <input
+              type="checkbox"
+              checked={signOutOthers}
+              onchange={(e) => (signOutChosen = e.currentTarget.checked)}
+            />
+            <span>
+              <b>Sign out other devices</b>
+              <small
+                >Every other phone, computer and browser of yours has to connect again. Left signed
+                in, they need the new password after the computer holding your vault restarts.</small
+              >
+            </span>
+          </label>
+        {/if}
         <span class="set-buttons end">
           <button
             class="btn"
@@ -520,6 +545,9 @@
   }
   p {
     margin: 0;
+  }
+  :global([data-phone]) .others-out {
+    min-height: 44px;
   }
   /* The one sentence that says what staying open risks, set off from the plain
      description above it. */

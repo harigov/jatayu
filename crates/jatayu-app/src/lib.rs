@@ -170,6 +170,8 @@ mod voicetyping;
 mod wake;
 #[cfg(desktop)]
 mod web;
+// What no page in any window may do. See `webview_locks`.
+mod webview_locks;
 #[cfg(desktop)]
 mod windows;
 #[cfg(desktop)]

@@ -75,6 +75,13 @@ check(
     clientId: 'id',
   },
 )
+check(
+  'a bucket is edited without the service its name carries',
+  a.placeToEdit('s3://home/backups (https://r2.example.com)'),
+  's3://home/backups',
+)
+check('a folder is edited as it is named', a.placeToEdit('/mnt/old (2024)'), '/mnt/old (2024)')
+
 check('runBackups with a person', a.adminOps.runBackups('alma'), {
   op: 'runBackups',
   handle: 'alma',
@@ -129,6 +136,7 @@ const sample = {
   setModelKey: a.adminOps.setModelKey('medium', 'sk-secret'),
   clearModelKey: a.adminOps.clearModelKey('medium'),
   backups: a.adminOps.backups(),
+  saveBackups: a.adminOps.saveBackups({ to: '/srv/backups', everyHours: 24, keep: 7 }),
   usage: a.adminOps.usage(),
   serverSettings: a.adminOps.serverSettings(),
   saveServerSettings: null,

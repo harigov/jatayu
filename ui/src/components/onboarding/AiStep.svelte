@@ -8,7 +8,6 @@
   import { api } from '../../lib/api'
   import { app } from '../../lib/state.svelte'
   import { accounts } from '../../lib/accounts/accounts.svelte'
-  import { providersLabel, staysHere } from '../../lib/accounts/accounts'
   import { allowed } from '../../lib/accounts/new-account'
   import { models } from '../../lib/models/models.svelte'
   import type { Account, ModelSettings } from '../../lib/types'
@@ -162,8 +161,7 @@
   /** Mail that arrived before there was anybody to ask about it. */
   const waiting = $derived(
     accounts.list.filter(
-      (a) =>
-        a.services.mail && a.signedIn && a.assistantProviderAcknowledged !== models.acknowledgement,
+      (a) => a.services.mail && a.signedIn && !models.covers(a.assistantProviderAcknowledged),
     ),
   )
 
@@ -347,7 +345,7 @@
     next={{ label: 'Allow', run: allow, busy }}
     later={{ label: 'Don’t allow', run: () => work(async () => done()) }}
   >
-    <MailConsent sentTo={providersLabel(models.settings)} stays={staysHere(models.settings)} />
+    <MailConsent sentTo={models.sentTo} stays={models.staysHere} />
   </Stage>
 {:else}
   <Stage

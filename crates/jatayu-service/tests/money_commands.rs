@@ -152,6 +152,7 @@ async fn no_answer_from_any_command_carries_the_plaid_secret_or_a_banks_token() 
         ("money_cash_flow", json!({ "end": "2026-10", "months": 12 })),
         ("money_net_worth", json!({ "from": "2026-01-01", "to": "2026-12-31" })),
         ("money_recurring", json!({})),
+        ("money_currency", json!({})),
         ("preview_import", json!({ "content": CARD_CSV })),
     ] {
         answers.push((name, call(&svc, name, args).await));

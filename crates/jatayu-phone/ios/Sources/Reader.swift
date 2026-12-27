@@ -53,7 +53,9 @@ final class SiteReader {
   static let answerSeconds = 5.0
 
   /// Run in every frame before the page's own scripts: takes away what would
-  /// reach the network round the proxy, and the phone's location.
+  /// reach the network round the proxy, and the phone's location. `Pages.swift`
+  /// uses it too, and the same names are kept in `Reader.kt` and in the app's
+  /// own windows (`jatayu-app/src/webview_locks.rs`). Change them together.
   static let locks = """
     (() => {
       for (const name of ['RTCPeerConnection', 'webkitRTCPeerConnection', 'RTCDataChannel', 'WebTransport']) {

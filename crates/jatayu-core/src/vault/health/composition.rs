@@ -66,7 +66,7 @@ impl Vault {
         let checkin = self
             .list_body_checkins(None, Some(end))?
             .into_iter()
-            .filter_map(|checkin| checkin.body_fat_pct.map(|pct| (checkin.at, pct)))
+            .filter_map(|checkin| checkin.body_fat_reading())
             .max_by_key(|(at, _)| *at);
         let daily = self.health_daily(
             Metric::ActiveEnergy,

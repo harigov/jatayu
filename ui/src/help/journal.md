@@ -16,9 +16,11 @@ Press **T**, or **Today’s entry**. **C** makes another entry, **Enter** starts
 
 Choose **New journal** in the sidebar for a second one. **Kept by Jatayu** is where Jatayu writes its own.
 
-Photos and videos you add go to your Files folder on a computer, which other apps can read. To encrypt them, turn on **Journal** under **Encryption** in [Settings → Files](settings:files).
+In a new vault with a password, photos and videos you add are encrypted. Otherwise they go to your Files folder on a computer, which other apps can read. To encrypt them, turn on **Journal** under **Encryption** in [Settings → Files](settings:files), then press **Encrypt them** for those already there. One you attach from Files or a chat stays where it is.
 
 A YouTube link on a line of its own plays under it. The entry keeps only the link.
+
+An entry that says **Update Jatayu to edit this** was written by a newer version, or holds something this one can’t show. You see its words and can’t type in them. Changing its title or tags leaves the text as it is.
 
 ## Tracking a habit or a number
 

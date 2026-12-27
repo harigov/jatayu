@@ -297,6 +297,8 @@
           </div>
         </div>
 
+        {#if s.leftOut}<p class="left-out">{s.leftOut}</p>{/if}
+
         <ul class="accts">
           {#each accountsOf(s) as a (a.id)}
             {@render accountRow(a)}
@@ -567,6 +569,11 @@
     opacity: 0;
     transition: opacity var(--fast) var(--ease);
   }
+  .left-out {
+    padding-left: 28px;
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
+  }
   .empty-accts {
     padding: var(--sp-2) 0 0 28px;
     font-size: var(--text-sm);
@@ -642,6 +649,7 @@
   :global([data-phone]) .acct-sub {
     font-size: var(--text-sm);
   }
+  :global([data-phone]) .left-out,
   :global([data-phone]) .empty-accts {
     padding-left: 0;
   }

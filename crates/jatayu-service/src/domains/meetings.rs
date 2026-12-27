@@ -552,7 +552,7 @@ async fn list_recordings(
     _ctx: Ctx,
     args: ListRecordings,
 ) -> CommandResult<Vec<Recording>> {
-    svc.on_vault(move |vault| vault.recordings(&args.query)).await
+    svc.on_vault_listing(move |vault| vault.recordings(&args.query)).await
 }
 
 async fn get_recording(
@@ -660,7 +660,7 @@ async fn list_voiceprints(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<VoiceprintInfo>> {
-    svc.on_vault(move |vault| {
+    svc.on_vault_listing(move |vault| {
         Ok(vault.voiceprints()?.into_iter().map(VoiceprintInfo::from).collect())
     })
     .await

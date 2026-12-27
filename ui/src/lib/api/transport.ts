@@ -666,8 +666,11 @@ const PHONE_SHELL_COMMANDS = new Set([
   'reconnect_remote',
   'disconnect_remote',
   'forget_remote',
+  'set_lends_desk',
   'connect_remote_login',
   'enroll_remote',
+  'remote_can_recover',
+  'recover_remote',
   'enable_remote_unlock',
   'disable_remote_unlock',
   // How the server reaches this person after a restart, while their vault is

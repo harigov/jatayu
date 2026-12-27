@@ -40,11 +40,15 @@ Once Jatayu has learned what you don’t keep, some next steps aren’t suggeste
 
 A voice Jatayu can’t place appears as “Unknown 1”. Choose **Who is this?** to name it, and rewrite the summary if you like. **Match voices to names** in [Settings → Meetings](settings:meetings) recognizes people next time. It is off by default, and voiceprints stay in your vault.
 
+Deleting a voice there also removes it from past meetings, and **Delete all voices** removes every one. Switching matching off asks whether to do that too. The names you gave stay, and backups made before still hold the voices.
+
 The **Template** setting decides the note’s headings and what goes under each. **Words to spell right** in [Settings → Models](settings:models) helps with names and product words.
 
 ## Briefs before meetings
 
-With **Prepare a brief before each meeting with other people** on, you get the agenda, who’s coming and what you meant to raise, shown on the event in [Calendar](help:calendar). When Jatayu offers to take notes, the brief comes with the offer. You can also press **Prepare brief** on an event. It draws on your mail and notes. The web lookup of an organization sends only its name.
+With **Prepare a brief before each meeting with other people** on, you get the agenda, who’s coming and what you meant to raise, shown on the event in [Calendar](help:calendar). When Jatayu offers to take notes, the brief comes with the offer. You can also press **Prepare brief** on an event. It draws on your mail and notes.
+
+With **Look up organizations on the web** on as well, Jatayu searches for an organization you have nothing on, and sends only its name. It does this only while web search is on for Jatayu, in [Settings → Web search](settings:web).
 
 ## How you spoke
 

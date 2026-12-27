@@ -41,6 +41,7 @@ use crate::remote::{self, Remote};
 use crate::remotes;
 use crate::state::AppState;
 use jatayu_server::client::{Connection, RemoteClient};
+use jatayu_server::wire::RecoverRequest;
 
 // What differs between the desktop shell and the phone's, picked once.
 //
@@ -58,6 +59,8 @@ use jatayu_server::client::{Connection, RemoteClient};
 // * `refuse_own_click`, a confirmation the assistant's own hand pressed;
 // * `password_to_keep` and `unlocked_with`, the password that unlocked a
 //   vault in this process, which a phone keeps the key for;
+// * `locking`, the person's own Lock, on which a phone forgets that key,
+//   answering what must be held until the vault is locked;
 // * `disconnecting` and `disconnected`, what is done before and after the
 //   window stops looking at a computer, `disconnecting` answering what must
 //   be held until the connection is gone;
@@ -217,6 +220,7 @@ pub async fn call(
     crate::guard::confirm_call(webview.app_handle(), &session, &name, &args).await?;
     let ctx = shell::ctx_for(webview.label()).with_request_id(request_id);
     let password = shell::password_to_keep(&name, &args);
+    let _locking = shell::locking(webview.app_handle(), &state, &name, &args).await;
     let answer = session.call(ctx, &name, args).await;
     if answer.is_ok() && password.is_some() {
         shell::unlocked_with(webview.app_handle(), &state, password).await;
@@ -255,12 +259,16 @@ pub struct Connected {
 /// is one command: the two are not independent. A pairing that succeeded and a
 /// connection that then failed would leave a row in the picker whose token the
 /// user has no way to know is good.
+///
+/// `desktop` is the person's yes to Jatayu on that computer using this one;
+/// left out, it is a no. See [`set_lends_desk`].
 #[tauri::command]
 pub async fn connect_remote(
     app: tauri::AppHandle,
     state: State<'_, AppState>,
     link: String,
     password: Option<String>,
+    desktop: Option<bool>,
 ) -> CommandResult<Connected> {
     let invite = jatayu_server::pairing::parse(&link)
         .map_err(|message| CommandError::new("invalid", message))?;
@@ -270,8 +278,23 @@ pub async fn connect_remote(
         .unwrap_or_else(|_| "A computer".to_string());
     let password = password.filter(|p| !p.is_empty());
     let (client, token) = RemoteClient::pair(&invite, &device_name, password.as_deref()).await?;
-    remotes::remember(client.connection(), &token)?;
+    remember(&client, &token, desktop)?;
     attach(&app, &state, client).await
+}
+
+/// Keep a pairing just made, with what the person said about being used by it.
+fn remember(client: &RemoteClient, token: &str, lends: Option<bool>) -> CommandResult<()> {
+    let mut connection = client.connection().clone();
+    connection.lends_desk = Some(lends.unwrap_or(false));
+    remotes::remember(&connection, token)
+}
+
+/// Say whether Jatayu on the computer the connection `id` is to may use this
+/// one. Kept here and enforced here (`jatayu_server::client::DeskOffer`): the
+/// other computer is only ever told what follows from it.
+#[tauri::command]
+pub async fn set_lends_desk(id: String, on: bool) -> CommandResult<()> {
+    blocking(move || remotes::set_lends_desk(&id, on)).await
 }
 
 /// A link to a server, read for signing in or joining: a pairing link or an
@@ -296,9 +319,9 @@ async fn this_device_name() -> String {
 /// Sign in to a server holding several people's vaults, as `user`, and
 /// connect to that person's vault.
 ///
-/// `desktop` is whether this device lends its desk to the server (the
-/// assistant opening a link, typing where this keyboard has focus); a phone
-/// does not. The answer is [`connect_remote`]'s.
+/// `desktop` and the answer are [`connect_remote`]'s. A computer is paired as
+/// a desk either way, so that its panel is asked and its timers ring; what
+/// uses the computer waits for the person's yes.
 #[tauri::command]
 pub async fn connect_remote_login(
     app: tauri::AppHandle,
@@ -318,16 +341,10 @@ pub async fn connect_remote_login(
     // This device's earlier row for the same person on the same server, which
     // the server revokes once this sign-in succeeds.
     let replaces = remotes::previous_device(&invite.host, &invite.fingerprint, user);
-    let (client, token) = RemoteClient::login(
-        &invite,
-        user,
-        &password,
-        &device_name,
-        desktop.unwrap_or(!shell::MOBILE),
-        replaces,
-    )
-    .await?;
-    remotes::remember(client.connection(), &token)?;
+    let (client, token) =
+        RemoteClient::login(&invite, user, &password, &device_name, !shell::MOBILE, replaces)
+            .await?;
+    remember(&client, &token, desktop)?;
     attach(&app, &state, client).await
 }
 
@@ -373,11 +390,54 @@ pub async fn enroll_remote(
         code,
         &password,
         &device_name,
-        desktop.unwrap_or(!shell::MOBILE),
+        !shell::MOBILE,
         zone.as_deref(),
     )
     .await?;
-    remotes::remember(client.connection(), &token)?;
+    remember(&client, &token, desktop)?;
+    let connected = attach(&app, &state, client).await?;
+    Ok(EnrolledRemote { connected, recovery_code })
+}
+
+/// Whether the computer `link` names takes a new password set with the
+/// recovery code, for the sign-in form to offer it.
+#[tauri::command]
+pub async fn remote_can_recover(link: String) -> CommandResult<bool> {
+    RemoteClient::can_recover(&read_server_link(&link)?).await
+}
+
+/// Set a new password with the recovery code, from a device that is not
+/// paired, and connect. On a server holding one vault the link carries the
+/// pairing code too.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn recover_remote(
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+    link: String,
+    user: String,
+    code: String,
+    password: String,
+    desktop: Option<bool>,
+    sign_out_others: Option<bool>,
+) -> CommandResult<EnrolledRemote> {
+    let invite = read_server_link(&link)?;
+    let user = Some(user.trim()).filter(|u| !u.is_empty()).unwrap_or(&invite.user);
+    if code.trim().is_empty() || password.is_empty() {
+        return Err(CommandError::new("invalid", "enter your recovery code and a new password"));
+    }
+    let request = RecoverRequest {
+        user: Some(user.to_string()).filter(|u| !u.is_empty()),
+        code: code.trim().to_string(),
+        password,
+        device_name: this_device_name().await,
+        desktop: !shell::MOBILE,
+        pairing: None,
+        replaces: remotes::previous_device(&invite.host, &invite.fingerprint, user),
+        sign_out_others: sign_out_others.unwrap_or(false),
+    };
+    let (client, token, recovery_code) = RemoteClient::recover(&invite, request).await?;
+    remember(&client, &token, desktop)?;
     let connected = attach(&app, &state, client).await?;
     Ok(EnrolledRemote { connected, recovery_code })
 }
@@ -614,7 +674,7 @@ pub(crate) async fn attach(
 ) -> CommandResult<Connected> {
     let sink =
         state.sink().ok_or_else(|| CommandError::new("internal", "the window isn’t ready yet"))?;
-    let connection = client.connection().clone();
+    let connection = remotes::as_kept(client.connection().clone());
     shell::attaching(app, &connection.id).await;
     // Apps open in windows of their own close first, writing what was typed
     // in them to the vault they were looking at -- which `connect` is about
@@ -746,6 +806,9 @@ pub async fn send_message(
     files: Option<Vec<serde_json::Value>>,
     channel: tauri::ipc::Channel<AgentEvent>,
 ) -> CommandResult<()> {
+    // Their own message, sent from here: see `screen::answered_here`.
+    #[cfg(desktop)]
+    crate::screen::answered_here();
     let session = state.session().as_session();
     // A question the turn puts while the window that asked is out of sight
     // goes on the panel too, answered there as the window would answer it,

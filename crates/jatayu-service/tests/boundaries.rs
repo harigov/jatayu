@@ -35,6 +35,7 @@ const BELOW_SPEECH: &[&str] = &[
     "http",
     "pictures",
     "retry",
+    "scratch",
     "supervisor",
     "touched",
     // jatayu-service-infer and jatayu-service-engines.

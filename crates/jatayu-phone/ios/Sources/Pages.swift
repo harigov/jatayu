@@ -177,6 +177,9 @@ final class PageDrawer {
     config.defaultWebpagePreferences.allowsContentJavaScript = scripts
     config.websiteDataStore = .nonPersistent()
     config.userContentController.add(rules)
+    // Every frame starts without what a script could reach the network with.
+    config.userContentController.addUserScript(
+      WKUserScript(source: SiteReader.locks, injectionTime: .atDocumentStart, forMainFrameOnly: false))
     let webView = WKWebView(
       frame: CGRect(x: -20000, y: 0, width: width, height: height), configuration: config)
     webView.isUserInteractionEnabled = false

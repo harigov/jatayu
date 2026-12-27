@@ -20,7 +20,9 @@ device), a routine, a job (a project included), a dream or a brief. The app
 hands the service its `Desk` once, as it starts (`Service::set_desk`); a
 server or the command line has none, and so offers none of this.
 `TurnMeta::desk_here` is the one question `build` asks. Off entirely with
-`AgentSettings::desktop` (on by default).
+`AgentSettings::desktop` (off until somebody turns it on; setup asks). A desktop
+connected to a vault elsewhere also has to allow it there
+(`Connection::lends_desk`).
 
 ## The split
 

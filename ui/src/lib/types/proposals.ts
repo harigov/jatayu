@@ -50,8 +50,9 @@ export type ProposalPayload =
   | { type: 'replace'; record: ProposedRecord; expectedUpdatedAt: string }
   /** Remove a record. `id` is the record's own id. */
   | { type: 'delete'; kind: ProposalKind; id: string }
-  /** Send a mail draft the assistant already wrote. */
-  | { type: 'sendMail'; draftId: DraftId }
+  /** Send a mail draft that is already written. `fingerprint` is what it
+   *  said then; a suggestion saved without one has none. */
+  | { type: 'sendMail'; draftId: DraftId; fingerprint?: string }
 
 export const ABOUT_KINDS = [
   'task',

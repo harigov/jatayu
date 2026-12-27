@@ -250,3 +250,50 @@ fn materialising_a_repeat_is_not_a_deferral_and_batch_saves_do_it_too() {
         assert!(t.deferred_from.is_empty());
     }
 }
+
+#[test]
+fn three_occurrences_share_one_series_and_its_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let mut task = Task::new("Pay rent");
+    task.due_date = Some(date(2026, 10, 5));
+    task.repeat = Some(Repeat {
+        every: RepeatEvery::Calendar { rule: Recurrence::every(Frequency::Weekly) },
+        time: None,
+    });
+    v.save_task(&task).unwrap();
+    assert_eq!(v.task(task.id).unwrap().series, None, "a repeat alone starts nothing");
+
+    let mut current = task.id;
+    for day in [date(2026, 10, 5), date(2026, 10, 12)] {
+        let mut done = v.task(current).unwrap();
+        done.set_status(TaskStatus::Done);
+        done.completed_at = Some(on_day(&v, day));
+        v.save_task(&done).unwrap();
+        current = v
+            .tasks(&Default::default())
+            .unwrap()
+            .into_iter()
+            .find(|t| t.status.is_open())
+            .expect("the next occurrence is written")
+            .id;
+    }
+
+    let all = v.tasks(&Default::default()).unwrap();
+    assert_eq!(all.len(), 3);
+    for t in all {
+        assert_eq!(t.series, Some(task.id), "due {:?}", t.due_date);
+        assert_eq!(t.series_start, Some(date(2026, 10, 5)), "due {:?}", t.due_date);
+    }
+
+    // An older client saves the whole record without the two fields, and with
+    // the repeat taken off.
+    let mut stale = v.task(current).unwrap();
+    stale.series = None;
+    stale.series_start = None;
+    stale.repeat = None;
+    v.save_task(&stale).unwrap();
+    let stored = v.task(current).unwrap();
+    assert_eq!(stored.series, Some(task.id));
+    assert_eq!(stored.series_start, Some(date(2026, 10, 5)));
+}

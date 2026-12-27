@@ -724,9 +724,10 @@ pub async fn needs_reply(service: &Arc<Service>, thread_id: ThreadId) -> Command
     if reply_eligible(&account, &thread, &messages).is_none() {
         return Ok(false);
     }
-    let models =
-        vault.model_settings().map_err(|e| CommandError::new(codes::INVALID, e.to_string()))?;
-    mail_ai_allowed(&account, &models.acknowledgement_name(), MailAiFeature::Writing)
+    let asked = vault
+        .mail_acknowledgement(replies_tier(&vault)?)
+        .map_err(|e| CommandError::new(codes::INVALID, e.to_string()))?;
+    mail_ai_allowed(&account, &asked, MailAiFeature::Writing)
         .map_err(|r| refused(&account, MailAiFeature::Writing, r))?;
     let waits =
         crate::mail::followup::waits_on_reply(service, &vault, &account, &thread, &messages).await;
@@ -759,9 +760,10 @@ pub async fn suggest_replies(
 
     // Checked before the cache as well as at the request, so a cached answer
     // is never handed out for an account that has not agreed to this.
-    let models =
-        vault.model_settings().map_err(|e| CommandError::new(codes::INVALID, e.to_string()))?;
-    mail_ai_allowed(&account, &models.acknowledgement_name(), MailAiFeature::Writing)
+    let asked = vault
+        .mail_acknowledgement(replies_tier(&vault)?)
+        .map_err(|e| CommandError::new(codes::INVALID, e.to_string()))?;
+    mail_ai_allowed(&account, &asked, MailAiFeature::Writing)
         .map_err(|r| refused(&account, MailAiFeature::Writing, r))?;
 
     // A cached answer costs nothing -- checked before the rate limiter, not
@@ -851,13 +853,17 @@ pub async fn suggest_replies(
     Ok(replies)
 }
 
-/// The model the three replies are written by: the small one where there is one,
+/// The tier the three replies are written on: the small one where there is one,
 /// falling back to the medium one rather than refusing outright.
-pub(crate) fn replies_model(vault: &Vault, account: &Account) -> CommandResult<ModelAccess> {
+fn replies_tier(vault: &Vault) -> CommandResult<ModelTier> {
     let models =
         vault.model_settings().map_err(|e| CommandError::new(codes::INVALID, e.to_string()))?;
-    let tier = if models.small.is_some() { ModelTier::Small } else { ModelTier::Medium };
-    crate::mail::ai::mail_model(vault, account, MailAiFeature::Writing, tier)
+    Ok(if models.small.is_some() { ModelTier::Small } else { ModelTier::Medium })
+}
+
+/// The model the three replies are written by ([`replies_tier`]'s).
+pub(crate) fn replies_model(vault: &Vault, account: &Account) -> CommandResult<ModelAccess> {
+    crate::mail::ai::mail_model(vault, account, MailAiFeature::Writing, replies_tier(vault)?)
 }
 
 /// Ask for three replies to the newest message of `thread`, `messages` oldest first,
@@ -1099,9 +1105,10 @@ pub async fn draft_with_ai(
 
     // Refused before the rate limiter and the voice are spent on it; checked
     // again, against the model actually used, right before the request.
-    let models =
-        vault.model_settings().map_err(|e| CommandError::new(codes::INVALID, e.to_string()))?;
-    mail_ai_allowed(&account, &models.acknowledgement_name(), MailAiFeature::Writing)
+    let asked = vault
+        .mail_acknowledgement(ModelTier::Medium)
+        .map_err(|e| CommandError::new(codes::INVALID, e.to_string()))?;
+    mail_ai_allowed(&account, &asked, MailAiFeature::Writing)
         .map_err(|r| refused(&account, MailAiFeature::Writing, r))?;
 
     let origin = Origin::Assistant { conversation: format!("mail-write:{account_id}") };
@@ -1326,9 +1333,10 @@ pub async fn improve_writing(
 
     // Refused before the rate limiter and the voice are spent on it; checked
     // again, against the model actually used, right before the request.
-    let models =
-        vault.model_settings().map_err(|e| CommandError::new(codes::INVALID, e.to_string()))?;
-    mail_ai_allowed(&account, &models.acknowledgement_name(), MailAiFeature::Writing)
+    let asked = vault
+        .mail_acknowledgement(ModelTier::Medium)
+        .map_err(|e| CommandError::new(codes::INVALID, e.to_string()))?;
+    mail_ai_allowed(&account, &asked, MailAiFeature::Writing)
         .map_err(|r| refused(&account, MailAiFeature::Writing, r))?;
 
     let origin = Origin::Assistant { conversation: format!("mail-write:{account_id}") };

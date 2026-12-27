@@ -154,7 +154,7 @@ no longer writes down everything the microphone hears.
   numbers did not move.
 - **Not tried:** The owner's own voice and room, a real microphone, macOS,
   Windows and phones (the code is pure Rust and shared). Licences of what it was trained on: THIRD-PARTY-
-  NOTICES entry 69.
+  NOTICES entry 67.
 
 ## Decisions
 

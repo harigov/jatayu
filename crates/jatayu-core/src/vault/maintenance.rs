@@ -8,6 +8,7 @@ use crate::error::{Error, Result};
 use crate::id::BlobId;
 use crate::model::Entry;
 use crate::search::{SearchHit, SearchIndex, SearchScope};
+use crate::store::bad_rows::BadRow;
 use crate::store::{IntegrityJob, JournalStore, StoreStats};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -218,6 +219,13 @@ impl Vault {
         self.read(|u| u.store.check_integrity())
     }
 
+    /// Every record that will not open or decode: the table and id of each,
+    /// never anything in it. Empty when all of them read. See
+    /// [`JournalStore::check_rows`].
+    pub fn check_rows(&self) -> Result<Vec<BadRow>> {
+        self.read(|u| u.store.check_rows())
+    }
+
     /// Check `store`'s structure on a thread of its own, the first time this
     /// vault is unlocked.
     ///
@@ -367,16 +375,11 @@ impl Vault {
     }
 
     /// Rebuild the search index from storage. Useful after a bulk import.
+    ///
+    /// A record that cannot be read is left out of the index, as at unlock.
     pub fn reindex(&self) -> Result<usize> {
         self.write(|u| {
-            let notes = match u.store.notes() {
-                Some(n) => n.all_notes()?,
-                None => Vec::new(),
-            };
-            let entries = u.store.all_entries()?;
-            // See `super::meetings::transcript_texts`: a transcript is not
-            // reachable from `all_notes` alone.
-            let extras = super::meetings::transcript_texts(u.store.as_ref(), &notes)?;
+            let (notes, entries, extras) = super::index::read_for_index(u.store.as_ref())?;
             let index = SearchIndex::build_with_extras(&entries, &notes, &extras);
             let len = index.len();
             // Built here, not on a thread: whoever asked for this waits for
@@ -405,7 +408,7 @@ impl Vault {
         &self,
         f: impl FnOnce(&dyn JournalStore) -> Result<T>,
     ) -> Result<T> {
-        self.with_store_quiet(f)
+        crate::store::bad_rows::strictly(|| self.with_store_quiet(f))
     }
 
     /// [`Vault::with_store`] for a caller whose reads must agree with each

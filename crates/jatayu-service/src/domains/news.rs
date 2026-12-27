@@ -210,7 +210,7 @@ async fn list_news_sources(
     // What the Feed asks for first when it opens: the background tasks still
     // waiting out their first delay after an unlock start now.
     svc.listening.opened.now();
-    svc.on_vault(|vault| {
+    svc.on_vault_listing(|vault| {
         let mut summaries = vault.news_source_summaries()?;
         let letters = summaries
             .iter()

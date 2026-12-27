@@ -863,9 +863,9 @@ fn has_guests(ctx: &ToolContext<'_>, args: &Args<'_>) -> bool {
 }
 
 /// Whether an MCP client may make `calendar`'s server email people: only when
-/// the account's owner has let that client send. Nothing to ask of a calendar
-/// that is not an account's, or of a caller that is not an MCP client -- see
-/// [`super::mail::require_send_for_invitations`].
+/// the account's owner has let that client send without asking. Nothing to
+/// ask of a calendar that is not an account's, or of a caller that is not an
+/// MCP client -- see [`super::mail::require_send_for_invitations`].
 fn require_send(ctx: &ToolContext<'_>, calendar: CalendarId, tool: &str) -> Result<()> {
     let Some(account_id) = ctx.vault.calendar(calendar)?.origin.account_id() else {
         return Ok(());
@@ -1152,7 +1152,7 @@ fn run_update_event(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     }
     // An invitation, a change to a guest list and a change an invited guest is
     // told of all go out by the server in the person's name.
-    if notifies_anybody(ctx, args)
+    if (notifies_anybody(ctx, args) || !editable.draft.attendees.is_empty())
         && let Ok(event) = ctx.vault.event(id)
     {
         require_send(ctx, event.calendar_id, "update_event")?;

@@ -4,8 +4,9 @@
 
 use super::{PageLoadEvent, WebViewAttributes, RGBA};
 use crate::{
-  custom_protocol_workaround, inject_initialization_scripts::inject_scripts_into_html, Error,
-  RequestAsyncResponder, Result,
+  custom_protocol_workaround,
+  inject_initialization_scripts::{inject_scripts_into_html, keep_to_main_frame},
+  Error, RequestAsyncResponder, Result,
 };
 use crossbeam_channel::*;
 
@@ -241,6 +242,9 @@ impl InnerWebView {
         .insert(id.clone(), domain);
     }
 
+    // Before the two ways they reach a page part: added to the webview, or
+    // written into the HTML where it has no such call.
+    let initialization_scripts = keep_to_main_frame(initialization_scripts);
     let initialization_scripts_ = initialization_scripts.clone();
     REQUEST_HANDLER
       .lock()

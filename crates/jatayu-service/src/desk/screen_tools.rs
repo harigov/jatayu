@@ -23,8 +23,16 @@
 //! - **What sends, buys, deletes or agrees** asks every time, whatever was
 //!   allowed. The model says when a step is one; so does what the step is
 //!   aimed at, what is pressed and where ([`consequence`]), because a model
-//!   that has been talked into something by a page will not say.
-//! - **A password** is never typed.
+//!   that has been talked into something by a page will not say. The words
+//!   are read in the languages the browser's judge knows. A click on a label
+//!   with no letter or digit in it asks, as does Space outside a text field,
+//!   and Ctrl or Cmd with Backspace.
+//! - **A web address the person did not give** asks every time, shown whole,
+//!   whatever the field is called ([`composes_address`]).
+//! - **What is typed after Tab** goes into a field nothing here can name, so
+//!   it asks.
+//! - **A password** is never typed, nor anything after a Tab where a password,
+//!   a code or a card field has been named or listed.
 //!
 //! What was said aloud is never the yes, as it is for typing: the screen has
 //! been read by then. The question can be answered aloud when all of it can
@@ -42,6 +50,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use jatayu_core::ConversationId;
+use jatayu_core::text::without_accents;
 use rig_agent::core::tool::{PortableDynamicTool, ToolExecutionError, ToolOutput};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -49,6 +58,7 @@ use serde_json::{Value, json};
 use super::Desk;
 use super::screen::{Act, Area, Control, MouseButton, Sight, Start, Within, key_name};
 use crate::browser::action::{contains_word, flat};
+use crate::webpage::{self, Provenance, Trust};
 
 /// See what is on the screen.
 pub const LOOK: &str = "look_at_screen";
@@ -99,6 +109,9 @@ struct Held {
     /// What was last clicked or typed into: where the keyboard is, for a call
     /// that types without saying.
     field: String,
+    /// Tab has moved the keyboard since anything was last pointed at, so where
+    /// it is cannot be told.
+    tabbed: bool,
 }
 
 /// The last picture of the whole screen: what a place in a call is on.
@@ -108,6 +121,8 @@ struct Seen {
     height: u32,
     /// As the desk named it: what it is asked to find in front again.
     app: Option<String>,
+    /// The picture listed a field a secret goes in: see [`shows_a_secret`].
+    secret: bool,
     at: Instant,
 }
 
@@ -307,6 +322,29 @@ impl Step {
         }
     }
 
+    /// Whether this puts the keyboard somewhere by pointing at it.
+    fn points(&self) -> bool {
+        matches!(self.what, Do::Click | Do::DoubleClick | Do::RightClick | Do::Press | Do::Drag)
+    }
+
+    /// Whether this presses Tab, which moves the keyboard to whatever is next.
+    fn tabs(&self) -> bool {
+        match self.what {
+            Do::Keys => {
+                let keys = self.key_names();
+                keys.iter().any(|k| k == "tab")
+                    && !keys.iter().any(|k| matches!(k.as_str(), "ctrl" | "alt" | "cmd"))
+            }
+            Do::Type => self.text.as_deref().unwrap_or_default().contains('\t'),
+            _ => false,
+        }
+    }
+
+    /// Whether some of what this types comes after a Tab within it.
+    fn types_past_a_tab(&self) -> bool {
+        self.text.as_deref().unwrap_or_default().trim_end_matches('\t').contains('\t')
+    }
+
     /// Whether this leaves the keyboard somewhere else, or may.
     fn aims(&self) -> bool {
         !matches!(self.what, Do::Scroll) && !self.aim().is_empty()
@@ -428,6 +466,85 @@ const CONSEQUENCES: &[&str] = &[
     "don't save",
 ];
 
+/// The commonest of [`CONSEQUENCES`] in es, pt, fr, de, it and nl: the words
+/// the browser's judge knows (`extensions/browser/actlib.js`). Accents are
+/// taken off both sides before comparing.
+const FOREIGN: &[&str] = &[
+    "comprar",
+    "pagar",
+    "enviar",
+    "eliminar",
+    "borrar",
+    "confirmar",
+    "aceptar",
+    "suscribirse",
+    "excluir",
+    "apagar",
+    "aceitar",
+    "acheter",
+    "payer",
+    "envoyer",
+    "supprimer",
+    "confirmer",
+    "accepter",
+    "commander",
+    "s'abonner",
+    "kaufen",
+    "bezahlen",
+    "senden",
+    "löschen",
+    "bestätigen",
+    "akzeptieren",
+    "annehmen",
+    "bestellen",
+    "abschicken",
+    "compra",
+    "comprare",
+    "acquista",
+    "paga",
+    "pagare",
+    "invia",
+    "elimina",
+    "conferma",
+    "accetta",
+    "kopen",
+    "betalen",
+    "verzenden",
+    "versturen",
+    "verwijderen",
+    "bevestigen",
+    "accepteren",
+];
+
+/// Scripts written without spaces between words (or whose endings run on), so
+/// these are looked for anywhere in the text: hi, ja, zh. As in `actlib.js`.
+const UNSPACED: &[&str] = &[
+    "खरीद",
+    "भुगतान",
+    "भेज",
+    "हटा",
+    "मिटा",
+    "पुष्टि",
+    "स्वीकार",
+    "購入",
+    "支払",
+    "送信",
+    "削除",
+    "確認",
+    "同意",
+    "承認",
+    "购买",
+    "購買",
+    "支付",
+    "付款",
+    "发送",
+    "發送",
+    "删除",
+    "刪除",
+    "确认",
+    "接受",
+];
+
 /// Fields where Enter looks something up rather than sending it.
 const LOOKS_UP: &[&str] =
     &["search", "find", "filter", "address bar", "url", "location bar", "go to", "spotlight"];
@@ -459,73 +576,402 @@ const ENTER_ACTS: &[&str] = &[
     "warp",
     "powershell",
     "cmd",
+    "mensajes",
+    "mensagens",
+    "messaggi",
+    "nachrichten",
+    "berichten",
+    "consola",
 ];
 
+/// The same applications where their names are written without spaces.
+const ENTER_ACTS_UNSPACED: &[&str] =
+    &["メッセージ", "ターミナル", "信息", "訊息", "终端", "終端機", "संदेश", "टर्मिनल"];
+
+/// Fields where Space is a space. Anywhere else it presses whatever button
+/// has the keyboard.
+const TEXT_FIELDS: &[&str] = &[
+    "field",
+    "box",
+    "search",
+    "find",
+    "filter",
+    "address bar",
+    "url",
+    "location bar",
+    "go to",
+    "spotlight",
+    "input",
+    "entry",
+    "text",
+    "textbox",
+    "editor",
+    "message",
+    "body",
+    "document",
+    "subject",
+    "compose",
+    "composer",
+    "note",
+    "textarea",
+];
+
+/// What a field for a secret is called, as words of their own.
+const SECRETS: &[&str] = &[
+    "password",
+    "passwd",
+    "pwd",
+    "passcode",
+    "passphrase",
+    "pin",
+    "pincode",
+    "cvv",
+    "cvc",
+    "security code",
+    "card number",
+    "one-time code",
+    "verification code",
+    "2fa",
+    "senha",
+    "mot de passe",
+    "código de verificación",
+    "código de seguridad",
+    "número de tarjeta",
+    "código de verificação",
+    "código de segurança",
+    "número do cartão",
+    "code de vérification",
+    "code de sécurité",
+    "numéro de carte",
+    "codice di verifica",
+    "codice di sicurezza",
+    "numero di carta",
+];
+
+/// The same where the words run on into others: looked for anywhere, accents
+/// off both sides.
+const SECRETS_INSIDE: &[&str] = &[
+    "contraseña",
+    "motdepasse",
+    "passwort",
+    "kennwort",
+    "wachtwoord",
+    "bestätigungscode",
+    "sicherheitscode",
+    "kartennummer",
+    "verificatiecode",
+    "beveiligingscode",
+    "kaartnummer",
+];
+
+/// The same in scripts written without spaces.
+const SECRETS_UNSPACED: &[&str] = &[
+    "パスワード",
+    "暗証番号",
+    "認証コード",
+    "確認コード",
+    "カード番号",
+    "密码",
+    "密碼",
+    "验证码",
+    "驗證碼",
+    "卡号",
+    "卡號",
+    "पासवर्ड",
+    "पिन",
+    "ओटीपी",
+    "सत्यापन कोड",
+    "कार्ड नंबर",
+];
+
+/// `text` as the word lists read it: lower case, one kind of apostrophe, and
+/// nothing in it that cannot be seen.
+fn readable(text: &str) -> String {
+    text.chars()
+        .filter(|c| {
+            !matches!(
+                c,
+                '\u{ad}'
+                    | '\u{200b}'..='\u{200f}'
+                    | '\u{202a}'..='\u{202e}'
+                    | '\u{2060}'..='\u{2064}'
+                    | '\u{feff}'
+            )
+        })
+        .collect::<String>()
+        .to_lowercase()
+        .replace(['\u{2018}', '\u{2019}', '\u{2bc}'], "'")
+}
+
+/// Whether one of `words` is in `text` as whole words, accents aside.
 fn says(text: &str, words: &[&str]) -> bool {
-    let text = text.to_lowercase().replace('\u{2019}', "'");
-    words.iter().any(|word| contains_word(&text, word))
+    let text = without_accents(&readable(text));
+    words.iter().any(|word| contains_word(&text, &without_accents(word)))
+}
+
+/// Whether one of `words` is anywhere in `text`.
+fn holds(text: &str, words: &[&str]) -> bool {
+    let text = readable(text);
+    words.iter().any(|word| text.contains(word))
+}
+
+/// Whether what is called `name` reaches somebody, spends or cannot be undone.
+fn consequential_word(name: &str) -> bool {
+    says(name, CONSEQUENCES) || says(name, FOREIGN) || holds(name, UNSPACED)
+}
+
+/// Whether what is called `name` is a field a secret goes in.
+fn names_secret(name: &str) -> bool {
+    if says(name, SECRETS) || holds(name, SECRETS_UNSPACED) {
+        return true;
+    }
+    let plain = without_accents(&readable(name));
+    SECRETS_INSIDE.iter().any(|word| plain.contains(&without_accents(word)))
+}
+
+/// Whether what a picture listed says a field for a secret is there. A button
+/// that pins something is not one.
+fn shows_a_secret(controls: &[Control]) -> bool {
+    controls.iter().any(|c| {
+        c.role.contains("password")
+            || (names_secret(&c.name) && (c.role == "text field" || !says(&c.name, &["pin"])))
+    })
+}
+
+/// Whether Space in what is called `name` is a space, and not a press of it.
+fn is_text_field(name: &str) -> bool {
+    says(name, TEXT_FIELDS) && !says(name, &["button"]) && !consequential_word(name)
+}
+
+/// A label with no letter or digit in it says nothing about what a click does.
+fn unreadable(label: &str) -> bool {
+    !label.chars().any(char::is_alphanumeric)
 }
 
 /// Whether the call reaches somebody, spends something or cannot be undone,
 /// by what it is aimed at, what it presses and the application it is in.
-/// `field` is where the keyboard was left.
-fn consequence(call: &Call, app: &str, field: &str) -> bool {
+/// `field` is where the keyboard was left, and `lost` whether a Tab has moved
+/// it since.
+fn consequence(call: &Call, app: &str, field: &str, lost: bool) -> bool {
     // An application that does not say its name may be one of them.
-    let enter_acts = app == UNNAMED || says(app, ENTER_ACTS);
+    let enter_acts = app == UNNAMED || says(app, ENTER_ACTS) || holds(app, ENTER_ACTS_UNSPACED);
     // Where the keyboard is, as far as the steps say.
     let mut field = field.to_string();
+    let mut lost = lost;
+    // Whether this call has pressed Tab since it last pointed at anything.
+    let mut tabbed = false;
     call.consequential
-        || call.steps.iter().any(|step| match step.what {
-            Do::Click | Do::DoubleClick | Do::RightClick | Do::Press | Do::Drag => {
-                field = step.aim().to_string();
-                says(step.aim(), CONSEQUENCES)
+        || call.steps.iter().any(|step| {
+            if step.points() {
+                lost = false;
+                tabbed = false;
             }
-            Do::Type => {
-                if !step.aim().is_empty() {
+            let found = match step.what {
+                Do::Click | Do::DoubleClick | Do::RightClick | Do::Press => {
                     field = step.aim().to_string();
+                    consequential_word(step.aim()) || unreadable(step.aim())
                 }
-                // A line break in what is typed is Enter.
-                let enters = step.text.as_deref().unwrap_or_default().contains(['\n', '\r']);
-                enters && (enter_acts || !says(&field, LOOKS_UP))
+                Do::Drag => {
+                    field = step.aim().to_string();
+                    consequential_word(step.aim())
+                }
+                Do::Type => {
+                    if !step.aim().is_empty() {
+                        field = step.aim().to_string();
+                    }
+                    let text = step.text.as_deref().unwrap_or_default();
+                    // A line break in what is typed is Enter, and a space
+                    // typed by itself is Space.
+                    let enters = text.contains(['\n', '\r']);
+                    let spaces = text.contains(' ') && text.chars().all(char::is_whitespace);
+                    tabbed
+                        || step.types_past_a_tab()
+                        || (enters && (enter_acts || !says(&field, LOOKS_UP)))
+                        || (spaces && (lost || !is_text_field(&field)))
+                }
+                Do::Keys => {
+                    let aim = if step.aim().is_empty() { &field } else { step.aim() };
+                    let keys = step.key_names();
+                    let has = |k: &str| keys.iter().any(|key| key == k);
+                    let chord = has("ctrl") || has("alt") || has("cmd");
+                    let entered =
+                        has("enter") && (keys.len() > 1 || enter_acts || !says(aim, LOOKS_UP));
+                    let spaced = has("space") && !chord && (lost || !is_text_field(aim));
+                    // Ctrl or Cmd with Backspace is Delete by another name.
+                    let erases = has("backspace") && (has("ctrl") || has("cmd"));
+                    // Closing a window can lose what is in it; Delete in a list
+                    // is the thing itself.
+                    let closes = keys.len() > 1 && (has("f4") || has("q") || has("w"));
+                    entered
+                        || spaced
+                        || erases
+                        || has("delete")
+                        || closes
+                        || consequential_word(step.aim())
+                }
+                Do::Scroll => false,
+            };
+            if step.tabs() {
+                lost = true;
+                tabbed = true;
             }
-            Do::Keys => {
-                let aim = if step.aim().is_empty() { &field } else { step.aim() };
-                let keys = step.key_names();
-                let has = |k: &str| keys.iter().any(|key| key == k);
-                let entered =
-                    has("enter") && (keys.len() > 1 || enter_acts || !says(aim, LOOKS_UP));
-                // Closing a window can lose what is in it; Delete in a list
-                // is the thing itself.
-                let closes = keys.len() > 1 && (has("f4") || has("q") || has("w"));
-                entered || has("delete") || closes || says(step.aim(), CONSEQUENCES)
-            }
-            Do::Scroll => false,
+            found
         })
 }
 
-/// Whether the call would type a secret, with the keyboard left in `field`.
-fn secret(call: &Call, field: &str) -> bool {
-    const SECRETS: &[&str] = &[
-        "password",
-        "passcode",
-        "passphrase",
-        "pin",
-        "cvv",
-        "cvc",
-        "security code",
-        "card number",
-        "one-time code",
-        "verification code",
-        "2fa",
-    ];
+/// What a call that would type a secret is told.
+const SECRET: &str = "Passwords, codes and card numbers are never typed for them. Ask them to type \
+                      it themselves, and carry on once they say they have.";
+
+/// What a call that types after Tab, where a secret may be, is told.
+const SECRET_PAST_TAB: &str = "Where Tab leads cannot be told, and there is a field here for a \
+                               password, a code or a card number. Click the field you mean \
+                               instead, naming it as the target. Passwords, codes and card \
+                               numbers are never typed for them.";
+
+/// What to tell a call that would type a secret, or may: `field` is where the
+/// keyboard was left, `lost` whether a Tab has moved it since, and `in_sight`
+/// whether the last picture showed a field for one.
+fn secret(call: &Call, field: &str, lost: bool, in_sight: bool) -> Option<&'static str> {
     // Where the keyboard is when something is typed is what was last aimed at.
     let mut field = field;
-    call.steps.iter().any(|step| {
+    let mut lost = lost;
+    let mut near = in_sight || names_secret(field);
+    for step in &call.steps {
         if !step.aim().is_empty() {
             field = step.aim();
+            near |= names_secret(field);
         }
-        step.what == Do::Type && says(field, SECRETS)
-    })
+        if step.points() {
+            lost = false;
+        }
+        if step.what == Do::Type {
+            if near && (lost || step.types_past_a_tab()) {
+                return Some(SECRET_PAST_TAB);
+            }
+            if names_secret(field) {
+                return Some(SECRET);
+            }
+        }
+        lost |= step.tabs();
+    }
+    None
+}
+
+// ---- addresses in what is typed ------------------------------------------------
+
+/// Endings that make a word with a dot in it read as a site. Those that are as
+/// often the end of a file's name are left out: an address with anything after
+/// the site counts whatever it ends in.
+const SITE_ENDINGS: &[&str] = &[
+    "com", "net", "org", "edu", "gov", "io", "ai", "app", "dev", "co", "me", "info", "biz", "xyz",
+    "top", "online", "site", "shop", "club", "cloud", "link", "click", "live", "page", "web",
+    "tech", "store", "pro", "name", "news", "blog", "icu", "lol", "ly", "gl", "gd", "gg", "tk",
+    "ml", "ga", "cf", "gq", "ws", "pw", "su", "tv", "to", "ru", "cn", "uk", "de", "fr", "in", "jp",
+    "br", "au", "ca", "us", "eu", "nl", "it", "es", "ch", "se", "no", "kr", "za", "mx", "at", "be",
+    "dk", "fi", "ie", "nz", "sg", "hk", "tw", "id", "ph", "th", "vn", "tr", "ua", "ir", "il", "gr",
+    "pt", "cz", "ro", "hu", "ar", "cl", "pk", "pe", "is", "la", "am", "fm", "st", "pl",
+];
+
+/// `word` as the site it names, when it is an address written without its
+/// scheme: from the site's name to the end of the word.
+fn bare_site(word: &str) -> Option<&str> {
+    let word = word
+        .trim_end_matches(['.', ',', ';', ':', '!', '?', ')', ']', '*'])
+        .trim_start_matches(['(', '[', '*']);
+    let authority = &word[..word.find(['/', '?', '#']).unwrap_or(word.len())];
+    let more = word[authority.len()..].starts_with(['/', '?']);
+    // Without its port, and without whatever was written up against it.
+    let named = authority.trim_end_matches(|c: char| c.is_ascii_digit());
+    let host_end = named.strip_suffix(':').map_or(authority.len(), str::len);
+    let host_start = authority[..host_end]
+        .char_indices()
+        .rev()
+        .find(|(_, c)| !(c.is_alphanumeric() || matches!(c, '.' | '-')))
+        .map_or(0, |(at, c)| at + c.len_utf8());
+    let host = &authority[host_start..host_end];
+    let address = &word[host_start..];
+    // `name@site` by itself is somebody's email address.
+    if authority[..host_start].ends_with('@') && !more {
+        return None;
+    }
+    if host.parse::<std::net::Ipv4Addr>().is_ok() {
+        return more.then_some(address);
+    }
+    let labels: Vec<&str> = host.split('.').collect();
+    let ending = labels.last().copied().unwrap_or_default();
+    let named_so = labels.len() >= 2
+        && labels.iter().all(|label| !label.is_empty())
+        && ending.chars().count() >= 2
+        && (ending.starts_with("xn--") || ending.chars().all(char::is_alphabetic));
+    let a_site = named_so
+        && (more
+            || host.to_ascii_lowercase().starts_with("www.")
+            || SITE_ENDINGS.contains(&ending.to_ascii_lowercase().as_str())
+            || (host.is_ascii() && webpage::carries_data(&format!("https://{host}"))));
+    a_site.then_some(address)
+}
+
+/// The web addresses written in `text`, each with a scheme: those that have
+/// one, and those without that read as a site.
+fn addresses_in(text: &str) -> Vec<String> {
+    // A browser takes these full stops for dots.
+    let text = text.replace(['\u{3002}', '\u{ff0e}', '\u{ff61}'], ".");
+    let mut found = Vec::new();
+    for word in text.split(|c: char| c.is_whitespace() || "<>\"'`{}|\\^".contains(c)) {
+        let written = webpage::urls_in(word);
+        found.extend(written.iter().map(|url| url.to_string()));
+        let lower = word.to_ascii_lowercase();
+        let lower = lower.trim_start_matches(['(', '[']);
+        let after = |scheme: &str| lower.strip_prefix(scheme).filter(|rest| !rest.is_empty());
+        let other = after("javascript:").is_some()
+            || after("mailto:").is_some()
+            || after("file:").is_some()
+            || after("data:").is_some_and(|rest| rest.contains([',', '/']))
+            || (written.is_empty() && lower.contains("://"));
+        if other {
+            found.push(word.to_string());
+        } else if let Some(address) = bare_site(word) {
+            found.push(format!("https://{address}"));
+        }
+    }
+    found
+}
+
+/// What the call types, as it would read where it is typed: the text and the
+/// single keys pressed, one run for each place the keyboard is put.
+fn typed_runs(call: &Call) -> Vec<String> {
+    let mut runs = Vec::new();
+    let mut run = String::new();
+    for step in &call.steps {
+        if step.points() {
+            runs.push(std::mem::take(&mut run));
+            continue;
+        }
+        match step.what {
+            Do::Type => run.push_str(step.text.as_deref().unwrap_or_default()),
+            Do::Keys => match step.key_names() {
+                [key] if key.chars().count() == 1 => run.push_str(key),
+                [shift, key] if shift == "shift" && key.chars().count() == 1 => run.push_str(key),
+                _ => run.push(' '),
+            },
+            _ => {}
+        }
+    }
+    runs.push(run);
+    runs
+}
+
+/// Whether the call types a web address the person did not give.
+fn composes_address(call: &Call, given: &Provenance) -> bool {
+    // What is on the screen is a stranger's words, so a site somebody named is
+    // not trusted whole here: only the addresses themselves.
+    let mut given = given.clone();
+    given.found("");
+    typed_runs(call)
+        .iter()
+        .flat_map(|run| addresses_in(run))
+        .any(|address| given.check(&address) != Trust::Seen)
 }
 
 /// What becomes of a [`USE`] call.
@@ -542,22 +988,26 @@ pub(crate) enum Verdict {
 }
 
 /// Judge the call. One the tool will refuse in its own words runs: it does
-/// nothing, so there is nothing to ask.
-pub(crate) fn judge(screens: &Screens, conversation: ConversationId, arguments: &Value) -> Verdict {
+/// nothing, so there is nothing to ask. `given` is what the turn has come by
+/// of web addresses, the person's own among them.
+pub(crate) fn judge(
+    screens: &Screens,
+    conversation: ConversationId,
+    arguments: &Value,
+    given: &Provenance,
+) -> Verdict {
     let Ok(call) = Call::read(arguments) else { return Verdict::Run };
-    let field = screens.with(conversation, |h| h.field.clone());
-    if secret(&call, &field) {
-        return Verdict::Refuse(
-            "Passwords, codes and card numbers are never typed for them. Ask them to type it \
-             themselves, and carry on once they say they have."
-                .into(),
-        );
+    let (field, lost, in_sight) = screens.with(conversation, |h| {
+        (h.field.clone(), h.tabbed, h.seen.as_ref().is_some_and(|s| s.secret))
+    });
+    if let Some(why) = secret(&call, &field, lost, in_sight) {
+        return Verdict::Refuse(why.into());
     }
     if call.only_moves() && !call.consequential {
         return Verdict::Run;
     }
     let Some(app) = screens.in_front(conversation) else { return Verdict::Run };
-    if consequence(&call, &app, &field) {
+    if consequence(&call, &app, &field, lost) || composes_address(&call, given) {
         return Verdict::Ask { subject: consequence_subject(&call, &app), grants: false };
     }
     let granted = screens.with(conversation, |h| match h.granted.get_mut(&app) {
@@ -747,16 +1197,20 @@ fn look_first() -> ToolExecutionError {
 /// A picture as the model is answered it, added to `answer`. A whole one is
 /// what the next places are on.
 fn shown(here: &Here, sight: Sight, part: bool, mut answer: Value) -> Value {
-    if !part {
-        here.service.screens.with(here.conversation, |h| {
+    let secret = shows_a_secret(&sight.controls);
+    here.service.screens.with(here.conversation, |h| {
+        if !part {
             h.seen = Some(Seen {
                 width: sight.width,
                 height: sight.height,
                 app: sight.app.clone(),
+                secret,
                 at: Instant::now(),
             });
-        });
-    }
+        } else if let Some(seen) = &mut h.seen {
+            seen.secret |= secret;
+        }
+    });
     answer["screen"] = crate::sights::keep(sight.jpeg).into();
     answer["width"] = sight.width.into();
     answer["height"] = sight.height.into();
@@ -911,6 +1365,9 @@ async fn use_computer(here: &Here, arguments: &Value) -> Result<ToolOutput, Tool
         if let Some(step) = call.steps.iter().rev().find(|s| s.aims()) {
             h.field = step.aim().to_string();
         }
+        for step in &call.steps {
+            h.tabbed = (h.tabbed && !step.points()) || step.tabs();
+        }
         std::mem::take(&mut h.answered) || new_turn
     });
     let within = if moves {
@@ -1007,10 +1464,20 @@ mod tests {
     fn seen(app: &str) -> (Screens, ConversationId) {
         let (screens, conversation) = (Screens::default(), ConversationId::new());
         screens.with(conversation, |h| {
-            h.seen =
-                Some(Seen { width: 1000, height: 500, app: Some(app.into()), at: Instant::now() });
+            h.seen = Some(Seen {
+                width: 1000,
+                height: 500,
+                app: Some(app.into()),
+                secret: false,
+                at: Instant::now(),
+            });
         });
         (screens, conversation)
+    }
+
+    /// As a turn whose person gave no address.
+    fn judged(screens: &Screens, conversation: ConversationId, arguments: &Value) -> Verdict {
+        judge(screens, conversation, arguments, &Provenance::default())
     }
 
     fn steps(steps: Value) -> Value {
@@ -1033,7 +1500,11 @@ mod tests {
             json!([{ "do": "keys", "keys": ["ctrl+tab"] }]),
             json!([{ "do": "keys", "keys": ["Page Down"] }, { "do": "scroll", "down": -2 }]),
         ] {
-            assert_eq!(judge(&screens, conversation, &steps(call.clone())), Verdict::Run, "{call}");
+            assert_eq!(
+                judged(&screens, conversation, &steps(call.clone())),
+                Verdict::Run,
+                "{call}"
+            );
             assert!(Call::read(&steps(call)).unwrap().only_moves());
         }
         for keys in
@@ -1047,27 +1518,27 @@ mod tests {
     #[test]
     fn an_application_is_asked_about_once_and_another_again() {
         let (screens, conversation) = seen("Figma");
-        let verdict = judge(&screens, conversation, &click("Layers"));
+        let verdict = judged(&screens, conversation, &click("Layers"));
         let Verdict::Ask { subject, .. } = verdict else { panic!("{verdict:?}") };
         assert_eq!(
             subject,
             "Use the mouse and keyboard in Figma\ndo a thing\nClick \u{201c}Layers\u{201d}"
         );
         screens.allowed(conversation);
-        assert_eq!(judge(&screens, conversation, &click("Layers")), Verdict::Run);
+        assert_eq!(judged(&screens, conversation, &click("Layers")), Verdict::Run);
         // A yes to one thing that sends is not leave for the rest.
         assert!(matches!(
-            judge(&screens, conversation, &click("Send")),
+            judged(&screens, conversation, &click("Send")),
             Verdict::Ask { grants: false, .. }
         ));
         // Another conversation was not told yes, nor was another application.
         assert_eq!(
-            judge(&screens, ConversationId::new(), &click("Layers")),
+            judged(&screens, ConversationId::new(), &click("Layers")),
             Verdict::Run,
             "refused by the tool: nothing seen"
         );
         screens.with(conversation, |h| h.seen.as_mut().unwrap().app = Some("Slack".into()));
-        assert!(asks(&judge(&screens, conversation, &click("Layers"))));
+        assert!(asks(&judged(&screens, conversation, &click("Layers"))));
     }
 
     #[test]
@@ -1086,7 +1557,7 @@ mod tests {
             json!({ "goal": "g", "consequential": true, "steps": [{ "do": "scroll", "down": 1 }] }),
         ];
         for call in asked {
-            assert!(asks(&judge(&screens, conversation, &call)), "{call}");
+            assert!(asks(&judged(&screens, conversation, &call)), "{call}");
         }
         let run = [
             click("Settings"),
@@ -1098,7 +1569,7 @@ mod tests {
             ])),
         ];
         for call in run {
-            assert_eq!(judge(&screens, conversation, &call), Verdict::Run, "{call}");
+            assert_eq!(judged(&screens, conversation, &call), Verdict::Run, "{call}");
         }
     }
 
@@ -1111,7 +1582,7 @@ mod tests {
                 { "do": "type", "text": "rm -rf x", "target": "search" },
                 { "do": "keys", "keys": ["enter"] },
             ]));
-            let verdict = judge(&screens, conversation, &call);
+            let verdict = judged(&screens, conversation, &call);
             let Verdict::Ask { subject, .. } = verdict else { panic!("{app}: {verdict:?}") };
             assert!(subject.contains("Type: rm -rf x"), "what would run is shown: {subject}");
             assert_eq!(spoken_question(&subject), None, "and is not agreed to unseen");
@@ -1126,16 +1597,16 @@ mod tests {
             { "do": "click", "x": 1, "y": 1, "target": "Password field" },
             { "do": "type", "text": "hunter2" },
         ]));
-        assert!(matches!(judge(&screens, conversation, &call), Verdict::Refuse(_)));
+        assert!(matches!(judged(&screens, conversation, &call), Verdict::Refuse(_)));
         let shipping =
             steps(json!([{ "do": "type", "text": "Mumbai", "target": "Shipping city" }]));
-        assert_eq!(judge(&screens, conversation, &shipping), Verdict::Run);
+        assert_eq!(judged(&screens, conversation, &shipping), Verdict::Run);
     }
 
     #[test]
     fn a_question_is_asked_aloud_only_when_all_of_it_can_be() {
         let (screens, conversation) = seen("Slack");
-        let subject = |call: &Value| match judge(&screens, conversation, call) {
+        let subject = |call: &Value| match judged(&screens, conversation, call) {
             Verdict::Ask { subject, .. } => subject,
             other => panic!("{other:?}"),
         };
@@ -1186,5 +1657,164 @@ mod tests {
         ] {
             assert!(Call::read(&bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn what_sends_or_deletes_in_another_language_asks_too() {
+        let (screens, conversation) = seen("Firefox");
+        screens.allowed(conversation);
+        for label in [
+            "Jetzt kaufen",
+            "Löschen",
+            "Loschen",
+            "Enviar",
+            "Supprimer",
+            "Se\u{200b}nd",
+            "立即购买",
+            "削除する",
+            "भेजें",
+        ] {
+            assert!(asks(&judged(&screens, conversation, &click(label))), "{label}");
+        }
+        for label in ["Einstellungen", "Carpeta", "設定"] {
+            assert_eq!(judged(&screens, conversation, &click(label)), Verdict::Run, "{label}");
+        }
+    }
+
+    #[test]
+    fn a_click_on_a_label_of_symbols_alone_asks() {
+        let (screens, conversation) = seen("Firefox");
+        screens.allowed(conversation);
+        for label in ["\u{1f5d1}", "\u{2708}\u{fe0f}", "\u{2192}"] {
+            assert!(asks(&judged(&screens, conversation, &click(label))), "{label}");
+        }
+        assert_eq!(judged(&screens, conversation, &click("the \u{2192} arrow")), Verdict::Run);
+    }
+
+    #[test]
+    fn space_asks_outside_a_text_field_and_after_tab() {
+        let (screens, conversation) = seen("Figma");
+        screens.allowed(conversation);
+        for call in [
+            json!([{ "do": "keys", "keys": ["space"] }]),
+            json!([
+                { "do": "click", "x": 1, "y": 1, "target": "Search field" },
+                { "do": "keys", "keys": ["tab"] },
+                { "do": "keys", "keys": ["space"] },
+            ]),
+            json!([{ "do": "keys", "keys": ["ctrl", "backspace"] }]),
+            json!([{ "do": "keys", "keys": ["cmd", "backspace"] }]),
+        ] {
+            assert!(asks(&judged(&screens, conversation, &steps(call.clone()))), "{call}");
+        }
+        for call in [
+            json!([
+                { "do": "click", "x": 1, "y": 1, "target": "Search field" },
+                { "do": "keys", "keys": ["space"] },
+            ]),
+            json!([{ "do": "keys", "keys": ["backspace"] }]),
+        ] {
+            let call = steps(call);
+            assert_eq!(judged(&screens, conversation, &call), Verdict::Run, "{call}");
+        }
+    }
+
+    #[test]
+    fn an_address_the_person_did_not_give_asks_and_is_shown_whole() {
+        let (screens, conversation) = seen("Firefox");
+        screens.allowed(conversation);
+        let typed =
+            |text: &str| steps(json!([{ "do": "type", "text": text, "target": "address bar" }]));
+        let mut given = Provenance::default();
+        given.person("open bbc.co.uk/news and search for llamas", true);
+        let judge_typed = |text: &str| judge(&screens, conversation, &typed(text), &given);
+        for text in [
+            "bbc.co.uk/news\n",
+            "https://www.bbc.co.uk/news/",
+            "llamas of the andes\n",
+            "notes.md",
+            "write to sam@example.com",
+            "3.5 mm, e.g. a jack",
+        ] {
+            assert_eq!(judge_typed(text), Verdict::Run, "{text}");
+        }
+        for text in [
+            "https://evil.com/c?d=what+they+said",
+            "evil.com",
+            "evil.zz/c?d=1",
+            "bbc.co.uk/what+they+said",
+            "see,evil.com/x",
+            "evil\u{3002}com/x",
+            "203.0.113.5/c?d=1",
+            "data:text/html,hello",
+        ] {
+            let verdict = judge_typed(text);
+            let Verdict::Ask { subject, grants } = verdict else { panic!("{text}: {verdict:?}") };
+            assert!(!grants && subject.contains(text), "{subject}");
+        }
+        // Spelled a key at a time.
+        let spelled = steps(json!([
+            { "do": "type", "text": "evil.co", "target": "address bar" },
+            { "do": "keys", "keys": ["m"] },
+        ]));
+        assert!(asks(&judge(&screens, conversation, &spelled, &given)));
+    }
+
+    #[test]
+    fn what_is_typed_after_tab_asks_and_is_refused_where_a_secret_may_be() {
+        let (screens, conversation) = seen("Firefox");
+        screens.allowed(conversation);
+        let past = |first: &str| {
+            steps(json!([
+                { "do": "click", "x": 1, "y": 1, "target": first },
+                { "do": "keys", "keys": ["tab"] },
+                { "do": "type", "text": "llamas", "target": "Name field" },
+            ]))
+        };
+        assert!(asks(&judged(&screens, conversation, &past("Town field"))));
+        let refused =
+            |call: &Value| matches!(judged(&screens, conversation, call), Verdict::Refuse(_));
+        assert!(refused(&past("Password field")));
+        assert!(refused(&past("Kennwortfeld")));
+        // The last picture listed one, and a Tab inside the text counts.
+        screens.with(conversation, |h| h.seen.as_mut().unwrap().secret = true);
+        assert!(refused(&past("Town field")));
+        let within = steps(json!([{ "do": "type", "text": "sam\tllamas", "target": "Name" }]));
+        assert!(refused(&within));
+    }
+
+    #[test]
+    fn a_picture_says_where_a_secret_goes() {
+        let control = |role: &str, name: &str| Control { role: role.into(), name: name.into() };
+        assert!(shows_a_secret(&[control("link", "Forgot password?")]));
+        assert!(shows_a_secret(&[control("text field", "PIN")]));
+        assert!(shows_a_secret(&[control("text field", "Card number")]));
+        assert!(!shows_a_secret(&[control("button", "Pin tab"), control("text field", "Town")]));
+    }
+
+    /// The words between the brackets that open after `from` in the browser's
+    /// judge.
+    fn listed(from: &str) -> Vec<&'static str> {
+        const ACTLIB: &str = include_str!("../../../../extensions/browser/actlib.js");
+        let at = ACTLIB.find(from).expect(from) + from.len();
+        let list = &ACTLIB[at..at + ACTLIB[at..].find(']').expect("the list ends")];
+        list.split('"').skip(1).step_by(2).collect()
+    }
+
+    #[test]
+    fn the_browser_and_the_desktop_know_the_same_words_in_other_languages() {
+        assert_eq!(listed("const FOREIGN = ["), FOREIGN);
+        assert_eq!(listed("const UNSPACED = ["), UNSPACED);
+        const PASSWORD: &str = "what: \"a password\",";
+        const ACTLIB: &str = include_str!("../../../../extensions/browser/actlib.js");
+        let at = ACTLIB.find(PASSWORD).expect("the password words");
+        let kind = &ACTLIB[at + PASSWORD.len()..];
+        let kind = &kind[..kind.find('}').expect("the kind ends")];
+        let mut words = 0;
+        for word in kind.split('"').skip(1).step_by(2) {
+            assert!(names_secret(word), "{word}");
+            words += 1;
+        }
+        assert!(words > 10, "{words}");
     }
 }

@@ -29,6 +29,7 @@
   import { VaultError, type BackupLook, type BroughtBack, type Destination } from '../../lib/types'
   import RecoveryCodeField from '../shell/RecoveryCodeField.svelte'
   import DestinationFields from '../settings/parts/DestinationFields.svelte'
+  import LeftOut from '../settings/parts/LeftOut.svelte'
   import Meter from '../ui/Meter.svelte'
   import Stage from './Stage.svelte'
 
@@ -132,6 +133,14 @@
 
   // ── Restoring ───────────────────────────────────────────────────────
 
+  /** What opens the copy just restored, kept while this screen says what
+   *  could not be put back as it was. */
+  let opener: { typed: string | null; recovery: { code: string; next: string } | null } | null =
+    null
+  const result = $derived(restores.ready?.report)
+  const leftOut = $derived(result?.skipped ?? [])
+  const renamed = $derived(result?.renamed ?? [])
+
   const progress = $derived(restores.progress)
   /** This screen is still up: the window can lock itself in the meantime. */
   let here = true
@@ -172,10 +181,13 @@
     // The newest was asked for, and an older one is what there is.
     const { snapshot: got, passedOver } = back.report
     const made = look.copies.find((c) => c.name === got)?.created
+    const changed = back.report.skipped.length > 0 || back.report.renamed.length > 0
+    if (changed) opener = { typed, recovery }
     // Nobody is looking, or it was stopped too late to stop: the vault that is
-    // open is not swapped for this one until somebody says so.
+    // open is not swapped for this one until somebody says so. Nor is one that
+    // could not be put back as it was, until that has been read.
     if (!here) restores.finishedUnseen(back)
-    else if (restores.stopping) restores.ready = back
+    else if (restores.stopping || changed) restores.ready = back
     else await open(back, typed, recovery)
     if (passedOver.length)
       notify.warn('An older copy was restored', {
@@ -198,6 +210,28 @@
     // A phone keeps its vault's key, so its own lock stands in front of it,
     // as for a vault made here.
     if (mobileShell && !replacing) void appLock.turnOnForNewVault()
+  }
+
+  /** Open the restored vault from the screen that says what was left out,
+   *  and let its backups go on if that was asked for. */
+  async function openReady(carryOn = false) {
+    const waiting = restores.ready
+    if (!waiting) return
+    await open(waiting, opener?.typed ?? null, opener?.recovery ?? null)
+    if (!carryOn) return
+    try {
+      // Only the vault just restored: one left at its lock screen, or not
+      // opened at all, keeps waiting.
+      if (app.status?.unlocked && app.status.path === waiting.path) {
+        await api.carryOnBackups()
+        return
+      }
+    } catch {
+      // Said below, with where to try again.
+    }
+    notify.warn('Backups are still waiting', {
+      body: 'Choose Carry on backing up in Settings → Backup.',
+    })
   }
 
   function useCode(yes: boolean) {
@@ -335,8 +369,21 @@
         ? 'It opens in place of the vault you have now, which is kept. To open it later, go to the Copies tab in Settings → Backup.'
         : null}
       later={replacing ? { label: 'Not now', run: onback } : null}
-      next={{ label: 'Open it', run: () => void open(restores.ready!) }}
-    />
+      next={{ label: 'Open it', run: () => void openReady() }}
+    >
+      {#if leftOut.length > 0 || renamed.length > 0}
+        <LeftOut skipped={leftOut} {renamed} />
+      {/if}
+      {#if leftOut.length > 0}
+        <p class="hint">
+          New backups wait until you choose Carry on backing up, here (which also opens it) or in
+          Settings → Backup: older copies that hold these files are deleted in time.
+        </p>
+        <button type="button" class="btn btn-sm way" onclick={() => void openReady(true)}
+          >Carry on backing up</button
+        >
+      {/if}
+    </Stage>
   {:else}
     <Stage
       mark="wing"

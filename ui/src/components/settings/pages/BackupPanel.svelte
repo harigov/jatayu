@@ -24,6 +24,7 @@
   import { api, isWeb, mobileShell } from '../../../lib/api'
   import { backup } from '../../../lib/settings/backup.svelte'
   import {
+    ANOTHER_WRITER,
     FREQUENCY_CHOICES,
     MAX_KEEP,
     destinationUrl,
@@ -34,6 +35,7 @@
     phaseLabel,
     progressNote,
     progressValue,
+    reachesBackTo,
     reportDetail,
     reportSummary,
     sameSettings,
@@ -55,6 +57,7 @@
   import Loading from '../../ui/Loading.svelte'
   import DestinationFields from '../parts/DestinationFields.svelte'
   import RemoteNote from '../parts/RemoteNote.svelte'
+  import RestoreHeld from '../parts/RestoreHeld.svelte'
   import ChoiceRow from '../ChoiceRow.svelte'
   import FactRow from '../FactRow.svelte'
   import PickRow from '../PickRow.svelte'
@@ -231,6 +234,18 @@
     }
   }
 
+  async function takeOver() {
+    statusNotice = null
+    starting = true
+    try {
+      await backup.takeOver()
+    } catch (e) {
+      statusNotice = sentence(errorMessage(e))
+    } finally {
+      starting = false
+    }
+  }
+
   async function stop() {
     statusNotice = null
     try {
@@ -294,6 +309,10 @@
   })
 </script>
 
+{#if view?.held}
+  <div class="held"><RestoreHeld files={view.held} /></div>
+{/if}
+
 {#if !view && backup.error}
   <p class="hint">Can’t load backups. {backup.error}</p>
 {:else if !view || !draft}
@@ -326,6 +345,9 @@
             Not yet
           {/if}
         </FactRow>
+        {#if report?.oldest}
+          <FactRow label="Copies go back to" value={reachesBackTo(report.oldest)} />
+        {/if}
         {#if report}
           <FactRow label="Uploaded" value="{reportSummary(report)} · {reportDetail(report)}" />
         {/if}
@@ -348,7 +370,28 @@
           </p>
         {/if}
 
-        {#if status.lastError}
+        {#if status.lastError === ANOTHER_WRITER}
+          <!-- Nothing is sent until somebody says which of the two goes on. -->
+          <div class="set-pad">
+            <div class="error failing" role="alert">
+              <b>Another computer is backing up to this place</b>
+              <span>
+                Backups from here are paused. If this is the vault you use now, take them over; the
+                other computer is then the one that stops.
+              </span>
+            </div>
+          </div>
+          <div class="set-pad set-buttons">
+            <button
+              type="button"
+              class="btn btn-primary"
+              disabled={starting || !!running}
+              onclick={() => void takeOver()}
+            >
+              Take over these backups
+            </button>
+          </div>
+        {:else if status.lastError}
           <div class="set-pad">
             <div class="error failing" role="alert">
               <b>
@@ -477,7 +520,7 @@
       <SettingRow
         label="Keep the last"
         for="backup-keep"
-        info="Older copies are deleted. Data that newer copies still use is kept."
+        info="Older copies are deleted, and data that newer copies still use is kept. Pressing Back up now never removes the newest copy from any of the last seven days."
       >
         <input
           id="backup-keep"
@@ -620,6 +663,9 @@
 {/if}
 
 <style>
+  .held {
+    margin-bottom: var(--sp-8);
+  }
   .mono {
     font-family: var(--font-mono);
   }

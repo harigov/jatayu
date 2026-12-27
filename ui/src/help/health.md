@@ -36,7 +36,7 @@ In **Training**, press **Start workout**, add exercises and log each set. Finish
 
 To follow a workout set by set, with rests timed and the next weight worked out, press **Start** under **Saved workouts**. That opens a [session](help:sessions), which is logged when you finish it. The pencil beside a saved workout changes it.
 
-On the body card, **Add photos** opens a body check-in. Your AI provider estimates body fat and sizes from the photos, and you correct them before saving. **Enter it myself** skips the estimate. **Add a scan report** reads a DEXA or similar report.
+On the body card, **Add photos** opens a body check-in. Your AI provider estimates body fat and sizes from the photos, and you correct them before saving. **Enter it myself** skips the estimate. **Add a scan report** reads a DEXA or similar report. A body fat carried on from an earlier check-in keeps that day, so a newer scale reading or scan counts ahead of it.
 
 ## Logging meals and mood
 
@@ -55,6 +55,8 @@ In **Mind**, log a mood, meditation or an ache. Two short questionnaires for dep
 ## Medications and conditions
 
 Add each medication under **Medications** with its times. Jatayu reminds you, and you press **Taken** or **Skip**. Timing rules you add, such as an empty stomach, are checked afterwards and shown as notes. To keep a medication’s history, set it to **Stopped** instead of deleting it.
+
+A change to a medication’s times, or pausing it, counts from that day on: earlier days are judged by what was true then, so a week paused isn’t a week missed. A dose you took stays taken when you travel to another time zone.
 
 **Conditions** can start from a plan for type 1 diabetes, type 2 diabetes or an underactive thyroid. You review its targets and tests before anything is added. **Prepare for a visit**, on a condition, writes a page for your next appointment. Read it before you share it.
 

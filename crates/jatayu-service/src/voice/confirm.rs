@@ -278,6 +278,134 @@ fn words_for(kind: &str) -> Option<&'static [&'static str]> {
     }
 }
 
+/// Words that ask for mail to go or to be put out of sight: thrown away,
+/// junked, snoozed, filed, or its sender blocked. Whole words only, as for
+/// [`REMOVING`].
+const CLEARING_MAIL: &[&str] = &[
+    "delete",
+    "deletes",
+    "deleted",
+    "deleting",
+    "remove",
+    "removes",
+    "removed",
+    "removing",
+    "trash",
+    "trashes",
+    "trashed",
+    "trashing",
+    "bin",
+    "bins",
+    "binned",
+    "binning",
+    "rid",
+    "archive",
+    "archives",
+    "archived",
+    "archiving",
+    "junk",
+    "junked",
+    "junking",
+    "spam",
+    "clean",
+    "cleans",
+    "cleaned",
+    "cleaning",
+    "cleanup",
+    "tidy",
+    "tidies",
+    "tidied",
+    "tidying",
+    "clear",
+    "clears",
+    "cleared",
+    "clearing",
+    "move",
+    "moves",
+    "moved",
+    "moving",
+    "file",
+    "files",
+    "filed",
+    "filing",
+    "snooze",
+    "snoozes",
+    "snoozed",
+    "snoozing",
+    "block",
+    "blocks",
+    "blocked",
+    "blocking",
+    "unsubscribe",
+    "unsubscribes",
+    "unsubscribed",
+    "unsubscribing",
+];
+
+/// Words that ask for a sender the Screener is holding to be let through.
+const LETTING_THROUGH: &[&str] =
+    &["allow", "allowed", "allowing", "approve", "accept", "keep", "screen", "unblock"];
+
+/// Words that ask for senders, or their mail, to be put in their places.
+const FILING_MAIL: &[&str] = &[
+    "sort",
+    "sorts",
+    "sorted",
+    "sorting",
+    "organise",
+    "organises",
+    "organised",
+    "organising",
+    "organize",
+    "organizes",
+    "organized",
+    "organizing",
+    "categorise",
+    "categorises",
+    "categorised",
+    "categorising",
+    "categorize",
+    "categorizes",
+    "categorized",
+    "categorizing",
+    "category",
+    "categories",
+    "label",
+    "labels",
+    "labelled",
+    "labeled",
+    "group",
+    "put",
+    "puts",
+    "screen",
+    "screens",
+    "screening",
+];
+
+/// Whether `text` asks for mail to be cleared away -- see [`CLEARING_MAIL`].
+/// `who` is [`WhoAsked::Person`] for what somebody said this turn, and
+/// [`WhoAsked::Assistant`] for a routine's instructions and for what the
+/// assistant offered to do, either of which may open with a question word.
+pub fn asks_to_clear_mail(text: &str, who: WhoAsked) -> bool {
+    // "Do a tidy of my inbox" opens with "do" and is no question.
+    let opening = words(text);
+    let who = match (opening.first().map(String::as_str), opening.get(1).map(String::as_str)) {
+        (Some("do"), Some("a" | "some")) => WhoAsked::Assistant,
+        _ => who,
+    };
+    text_asks(text, CLEARING_MAIL, who)
+}
+
+/// [`asks_to_clear_mail`] for letting a sender through.
+pub fn asks_to_let_through(text: &str, who: WhoAsked) -> bool {
+    text_asks(text, LETTING_THROUGH, who)
+}
+
+/// [`asks_to_clear_mail`] for deciding where a sender's mail goes.
+pub fn asks_to_file(text: &str, who: WhoAsked) -> bool {
+    text_asks(text, FILING_MAIL, who)
+}
+
 /// Whose words `text` is. A person's message that opens as a question is not
 /// a request; the assistant's previous reply often is a question, and still is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -535,6 +663,36 @@ pub fn approval_line(fallback: &str, kind: &str, subject: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clearing_mail_is_asked_for_in_words_of_its_own() {
+        for said in [
+            "Trash the newsletters",
+            "Can you tidy my inbox?",
+            "Do a clean up of my mail",
+            "Snooze that until Monday",
+            "Unsubscribe me from those",
+            "Get rid of the receipts",
+        ] {
+            assert!(asks_to_clear_mail(said, WhoAsked::Person), "{said}");
+        }
+        for said in [
+            "Summarise my mail",
+            "What did I delete?",
+            "Read it but don't delete anything",
+            "Which of these mention Dropbox?",
+        ] {
+            assert!(!asks_to_clear_mail(said, WhoAsked::Person), "{said}");
+        }
+        assert!(asks_to_clear_mail("Shall I archive these?", WhoAsked::Assistant));
+        assert!(asks_to_let_through("Let Sam in: allow them", WhoAsked::Person));
+        assert!(!asks_to_let_through("Summarise my mail", WhoAsked::Person));
+        for said in ["Sort new senders into my categories", "Put receipts under Finance"] {
+            assert!(asks_to_file(said, WhoAsked::Assistant), "{said}");
+            assert!(!asks_to_clear_mail(said, WhoAsked::Assistant), "{said}");
+        }
+        assert!(!asks_to_file("Summarise my mail", WhoAsked::Assistant));
+    }
 
     #[test]
     fn short_agreement_is_a_yes() {

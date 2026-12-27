@@ -20,9 +20,13 @@ Your computer holds the only copy of your vault until you set up a backup. A bac
 
 Backups run while your vault is open on this computer. A missed one runs once the computer is awake and the vault is unlocked.
 
+**Last backup** says how far back the copies go. Jatayu keeps the number you chose, and pressing **Back up now** never removes the newest copy from any of the last seven days.
+
+A folder for backups has to be apart from your Files folder, the vault and Jatayu’s settings folder. One computer at a time backs up to a place. If another has been, backups from here stop and say **Another computer is backing up to this place**: press **Take over these backups** if this is the vault you use now. A vault you have just restored asks the same.
+
 A copy opens with your vault’s password, or its [recovery code](help:privacy), so keep both somewhere other than this computer. After you change the password, the next backup changes it for every copy. A vault with no password makes backups that anyone can read. A copy includes your Files folder, but not downloaded models or the mail search index.
 
-On a phone that keeps its own vault, copies go to a folder on the phone (Android) or to Amazon S3. On a shared server, the administrator chooses where backups go. A vault kept on a database server isn’t backed up from here.
+On a phone that keeps its own vault, copies go to a folder on the phone (Android) or to Amazon S3. Android’s own backup and phone-to-phone copy leave Jatayu out, so to move to a new Android phone, restore a copy from here. A folder on the old phone has to be copied to the new one first. On a shared server, the administrator chooses where backups go. A vault kept on a database server isn’t backed up from here.
 
 ## Restoring a copy
 
@@ -36,6 +40,16 @@ The restored vault opens in place of the one you have now, with everything as it
 The vault you had before isn’t deleted, so both take up space. To return to it, open the **Copies** tab again and press **Go back to it…**, or press **Open another vault** on the lock screen. Each vault opens with its own password. Every vault you restore or leave stays listed there.
 
 You restore on the computer or phone that holds the vault, not in a browser or on one that’s connected to it.
+
+If a copy was made by a newer Jatayu, the restore stops and asks you to update first.
+
+Mail that was waiting to be sent when the copy was made is not sent: it is back in Drafts, and Jatayu tells you once. Mail you were deleting at that moment is left where it is.
+
+### When a file can’t be restored
+
+One file that can’t be written, because of its name or a missing or damaged piece, doesn’t stop the restore. Jatayu lists what it left out before you open the vault. A file whose name this computer can’t tell from another, or can’t use, may get a new name, and the list says which.
+
+After files were left out, new backups wait, because they wouldn’t hold those files and older copies are deleted in time. Look at the list, restore an older copy first if you need one of the files, then press **Carry on backing up**. It is also at the top of [Settings → Backup](settings:backup).
 
 ## Moving to a new computer
 

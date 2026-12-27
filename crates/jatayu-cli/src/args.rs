@@ -161,6 +161,13 @@ pub enum Command {
         /// when none is saved yet; the page can change it.
         #[arg(long, value_name = "HOST", env = "JATAYU_PUBLIC_ADDRESS")]
         public_address: Option<String>,
+        /// With `--multi-user`: the address of a reverse proxy in front of
+        /// this server, or several with commas between. From these, and no
+        /// others, the last address in `X-Forwarded-For` is taken as who is
+        /// calling, so that wrong passwords are counted against that person
+        /// and not against the proxy.
+        #[arg(long, value_name = "ADDR", env = "JATAYU_TRUSTED_PROXY", value_delimiter = ',')]
+        trusted_proxy: Vec<String>,
     },
     /// Let another program's model use this vault, over stdio.
     ///
@@ -222,6 +229,14 @@ pub enum Command {
         #[arg(long)]
         link_only: bool,
     },
+    /// The devices paired with a vault being served, and removing one.
+    ///
+    /// Asks whatever is serving the vault -- the desktop app with sharing on,
+    /// or `jatayu serve` -- and opens no vault itself. With `--user`, one
+    /// person's devices on a server holding several people's vaults, found by
+    /// `--root`.
+    #[command(subcommand)]
+    Devices(DevicesCmd),
     /// The people on a server holding several people's vaults.
     ///
     /// Talks to the running server over the administrator's socket when there
@@ -431,6 +446,28 @@ pub struct LocationArgs {
 }
 
 #[derive(Subcommand, Debug)]
+pub enum DevicesCmd {
+    /// Each paired device: its name, what it is, when it was last used and
+    /// its id.
+    List {
+        /// On a server holding several people's vaults, the person whose
+        /// devices these are, by their sign-in name.
+        #[arg(long, value_name = "NAME")]
+        user: Option<String>,
+    },
+    /// Unpair a device, and the keyboard it set up. It has to be connected
+    /// again.
+    Remove {
+        /// The device's name, or its id from `devices list`.
+        device: String,
+        /// On a server holding several people's vaults, the person whose
+        /// device this is, by their sign-in name.
+        #[arg(long, value_name = "NAME")]
+        user: Option<String>,
+    },
+}
+
+#[derive(Subcommand, Debug)]
 pub enum BackupsCmd {
     /// Where backups go, how often, and how the last one went.
     Status,
@@ -447,6 +484,10 @@ pub enum BackupsCmd {
         /// Leave this computer's settings out of the copy.
         #[arg(long)]
         no_config: bool,
+        /// Back up there even though another computer has been doing it, and
+        /// be the one that does from now on.
+        #[arg(long)]
+        take_over: bool,
         #[command(flatten)]
         location: LocationArgs,
     },
@@ -549,9 +590,10 @@ pub enum UsersCmd {
         /// `HOST:PORT`. Defaults to this machine's first network address.
         #[arg(long, value_name = "HOST")]
         host: Option<String>,
-        /// The port the server answers on, when `--host` names none.
-        #[arg(long, default_value_t = jatayu_server::DEFAULT_PORT)]
-        port: u16,
+        /// The port the server answers on, when `--host` names none. Without
+        /// it, 7397, or 443 for a `--host` given with `--no-tls`.
+        #[arg(long)]
+        port: Option<u16>,
         /// The server answers without TLS (a reverse proxy holds the
         /// certificate): the link then pins nothing.
         #[arg(long)]
@@ -717,6 +759,9 @@ pub enum AdminCmd {
     /// opened.
     #[command(subcommand)]
     BackupKey(BackupKeyCmd),
+    /// Where the server's backups go, how often and how many are kept.
+    #[command(subcommand)]
+    Backup(AdminBackupCmd),
     /// The server's backups of everybody: how they are doing, one now,
     /// whether they are whole. Needs no person's key or password.
     #[command(subcommand)]
@@ -755,6 +800,9 @@ pub enum AdminCmd {
     /// The system vault and the server's settings come back from the
     /// `_server` copy, then each person in the directory from their own.
     /// Asks for the system vault's passphrase.
+    ///
+    /// On Postgres, where somebody's schema already has tables, say what to
+    /// do with them: `--replace-database` or `--keep-database`.
     RestoreServer {
         /// Where the backups are: a folder, `s3://bucket/prefix` or
         /// `gs://bucket/prefix`.
@@ -767,6 +815,14 @@ pub enum AdminCmd {
         /// system vault cannot give it.
         #[arg(long, value_name = "CODE", env = "JATAYU_BACKUP_CODE", hide_env_values = true)]
         backup_code: Option<String>,
+        /// Load the backups' copy of each person's database over the tables
+        /// there now, which are dumped first and kept.
+        #[arg(long, conflicts_with = "keep_database")]
+        replace_database: bool,
+        /// Leave the database as it is, and keep the backups' copy of it
+        /// beside each person's vault.
+        #[arg(long)]
+        keep_database: bool,
         #[command(flatten)]
         location: LocationArgs,
     },
@@ -782,6 +838,32 @@ pub enum BackupKeyCmd {
     /// the end of the code has been typed back. Backups wait for this.
     Init,
     /// Show the code again. Asks for the system vault's passphrase.
+    Show,
+}
+
+#[derive(Subcommand, Debug)]
+pub enum AdminBackupCmd {
+    /// Say where everybody's backups go and switch them on. Needs the server
+    /// running and its system vault unlocked.
+    ///
+    /// For a bucket, the access key comes from `AWS_ACCESS_KEY_ID` and
+    /// `AWS_SECRET_ACCESS_KEY`, or is asked for, and is kept in the system
+    /// vault. It goes to the server over its own socket only.
+    Set {
+        /// A folder's path, `s3://bucket/prefix` or `gs://bucket/prefix`.
+        /// Not inside the server's own state directory.
+        #[arg(long, value_name = "DEST")]
+        to: String,
+        /// How often, in hours: 1, 6, 24 or 168. As it was, by default.
+        #[arg(long, value_name = "HOURS")]
+        every_hours: Option<u32>,
+        /// How many copies of each person to keep. As it was, by default.
+        #[arg(long)]
+        keep: Option<u32>,
+        #[command(flatten)]
+        location: LocationArgs,
+    },
+    /// Where the server's backups go, and when each person's last one ran.
     Show,
 }
 

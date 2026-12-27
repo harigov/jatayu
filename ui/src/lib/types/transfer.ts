@@ -28,6 +28,8 @@ export interface ArchiveManifest {
   vault: string
   media: boolean
   parts: ArchivePart[]
+  /** Records the export could not read, and so left out. */
+  leftOut?: string[]
 }
 
 export interface ArchivePart {

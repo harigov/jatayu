@@ -5,8 +5,21 @@ use std::io;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
+// Of these systems only a Mac records where a file came from.
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::mark_from_internet;
+
+#[cfg(not(target_os = "macos"))]
+pub fn mark_from_internet(_path: &Path) -> io::Result<()> {
+    Ok(())
+}
+
 /// A Mac's disk does; a Linux one does not.
 pub const CASE_INSENSITIVE: bool = cfg!(target_os = "macos");
+
+pub const WINDOWS_NAMES: bool = false;
 
 pub fn owner_only(options: &mut OpenOptions) -> &mut OpenOptions {
     options.mode(0o600)

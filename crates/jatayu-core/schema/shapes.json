@@ -1,0 +1,35 @@
+{
+  "digest": "d62f58599a06adb3efa2d0fe2bcb950d4e0a1c11c353a9cce307ebd01a7a5d10",
+  "editor": {
+    "marks": [
+      "bold",
+      "code",
+      "highlight",
+      "italic",
+      "link",
+      "strike",
+      "underline"
+    ],
+    "nodes": [
+      "blockquote",
+      "bulletList",
+      "codeBlock",
+      "doc",
+      "hardBreak",
+      "heading",
+      "horizontalRule",
+      "listItem",
+      "media",
+      "orderedList",
+      "paragraph",
+      "table",
+      "tableCell",
+      "tableHeader",
+      "tableRow",
+      "taskItem",
+      "taskList",
+      "text"
+    ]
+  },
+  "schemaVersion": 19
+}

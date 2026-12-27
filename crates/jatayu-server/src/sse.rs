@@ -42,6 +42,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use futures::stream::Stream;
 use jatayu_service::ctx::Scope;
 use jatayu_service::events::{Change, EventSink, MeetingOffer, Notification};
+use std::pin::Pin;
 use std::time::Duration;
 use tokio::sync::broadcast;
 
@@ -156,42 +157,68 @@ impl Broadcaster {
             .keep_alive(KeepAlive::new().interval(KEEPALIVE))
     }
 
+    /// [`Broadcaster::stream`], ending once `end` finishes -- for a paired
+    /// device, whose stream must not outlast its place on the device list.
+    /// Ordered as [`Broadcaster::stream_until`] is.
+    ///
+    /// `end` is part of the stream rather than a task beside it, so it goes
+    /// when the client does, and nothing is left waiting each time one
+    /// reconnects.
+    pub fn stream_while<E: Future<Output = ()> + Send + 'static>(
+        &self,
+        me: String,
+        scopes: Vec<Scope>,
+        end: E,
+    ) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>> + use<E>> {
+        Sse::new(self.events_while(me, scopes, Box::pin(end)))
+            .keep_alive(KeepAlive::new().interval(KEEPALIVE))
+    }
+
     fn events_until(
         &self,
         me: String,
         scopes: Vec<Scope>,
-        until: tokio::sync::watch::Receiver<bool>,
+        mut until: tokio::sync::watch::Receiver<bool>,
+    ) -> impl Stream<Item = Result<Event, std::convert::Infallible>> + use<> {
+        let end = async move {
+            let _ = until.wait_for(|ended| *ended).await;
+        };
+        self.events_while(me, scopes, Box::pin(end))
+    }
+
+    fn events_while(
+        &self,
+        me: String,
+        scopes: Vec<Scope>,
+        end: Pin<Box<dyn Future<Output = ()> + Send>>,
     ) -> impl Stream<Item = Result<Event, std::convert::Infallible>> + use<> {
         let rx = self.tx.subscribe();
-        futures::stream::unfold(
-            (rx, until, me, scopes),
-            |(mut rx, mut until, me, scopes)| async move {
-                loop {
-                    let next = tokio::select! {
-                        // Biased, events first: anything already in the channel
-                        // when the session ends still goes out.
-                        biased;
-                        received = rx.recv() => received,
-                        _ = until.wait_for(|ended| *ended) => return None,
-                    };
-                    match next {
-                        Ok(event) => {
-                            if event.origin().is_some_and(|origin| origin == me)
-                                || !is_for(&scopes, &event)
-                            {
-                                continue;
-                            }
-                            return Some((Ok(encode(&event)), (rx, until, me, scopes)));
+        futures::stream::unfold((rx, end, me, scopes), |(mut rx, mut end, me, scopes)| async move {
+            loop {
+                let next = tokio::select! {
+                    // Biased, events first: anything already in the channel
+                    // when the session ends still goes out.
+                    biased;
+                    received = rx.recv() => received,
+                    () = &mut end => return None,
+                };
+                match next {
+                    Ok(event) => {
+                        if event.origin().is_some_and(|origin| origin == me)
+                            || !is_for(&scopes, &event)
+                        {
+                            continue;
                         }
-                        Err(broadcast::error::RecvError::Lagged(n)) => {
-                            let sse = Event::default().event("lagged").data(n.to_string());
-                            return Some((Ok(sse), (rx, until, me, scopes)));
-                        }
-                        Err(broadcast::error::RecvError::Closed) => return None,
+                        return Some((Ok(encode(&event)), (rx, end, me, scopes)));
                     }
+                    Err(broadcast::error::RecvError::Lagged(n)) => {
+                        let sse = Event::default().event("lagged").data(n.to_string());
+                        return Some((Ok(sse), (rx, end, me, scopes)));
+                    }
+                    Err(broadcast::error::RecvError::Closed) => return None,
                 }
-            },
-        )
+            }
+        })
     }
 
     fn events(

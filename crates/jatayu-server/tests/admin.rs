@@ -538,20 +538,19 @@ async fn the_current_token_is_marked_and_revoking_it_needs_force() {
 #[tokio::test]
 async fn an_address_that_sends_too_many_wrong_tokens_is_turned_away_for_a_while() {
     let w = world(None);
+    let wrong = || {
+        send_to(admin_router(w.host.clone()), "GET", "/v1/admin/users", Some("wrong"), Value::Null)
+    };
     for _ in 0..10 {
-        let (status, _, _) = send_to(
-            admin_router(w.host.clone()),
-            "GET",
-            "/v1/admin/users",
-            Some("wrong"),
-            Value::Null,
-        )
-        .await;
+        let (status, _, _) = wrong().await;
         assert_eq!(status, StatusCode::UNAUTHORIZED);
     }
-    let (status, body, _) = admin(&w, "GET", "/v1/admin/users", Value::Null).await;
+    let (status, body, _) = wrong().await;
     assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
     assert_eq!(body["code"], "too_many_attempts");
+    // The administrator's own token is admitted all the same.
+    let (status, _, _) = admin(&w, "GET", "/v1/admin/users", Value::Null).await;
+    assert_eq!(status, StatusCode::OK);
 }
 
 fn system_vault(dir: &std::path::Path) -> SystemVault {

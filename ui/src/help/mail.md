@@ -33,6 +33,8 @@ After archiving, snoozing, trashing, blocking or marking spam you have ten secon
 
 Press **C** for a new message. Drafts save as you type. After **Send** you have five seconds to **Undo**.
 
+A message that another AI tool asked to send waits as a draft, with **Send** and **Dismiss** under it, until you choose. If the tool changes it afterwards, you are asked to look again.
+
 **Send later** offers times such as **Tomorrow morning**, or **Pick date and time…**. Waiting messages are listed under **Scheduled** in the account’s folders, where you can edit or cancel them. A message that couldn’t be sent waits in the **Outbox** with **Try now**, **Edit** and **Discard**.
 
 ## Screening new senders
@@ -47,7 +49,9 @@ Turn on **Hold mail from new senders in the Screener** in [Settings → Mail](se
 
 ## Pictures in messages
 
-Pictures from the web stay hidden, which stops senders learning that you opened a message. Press **Show** for one message, or **Always from this sender**.
+Pictures from the web stay hidden, which stops senders learning that you opened a message. Press **Show** for one message, or **Always from this sender** or **Always from this domain**.
+
+**Show pictures from established companies** in [Settings → Mail](settings:sorting) is off in a new vault. With it on, pictures from well-known companies load by themselves, and the sender can tell that you opened the mail. Jatayu asks your AI provider about each company once, sending only its domain.
 
 ## What Jatayu does here
 
@@ -62,6 +66,8 @@ When you connect an account, Jatayu asks **Let Jatayu work with your mail?** Wit
 With a Fast model set up, suggested replies are written as mail arrives, so they’re there when you open the conversation. Choose whether they use your calendar, and your notes and tasks, in [Settings → Mail writing](settings:writing).
 
 Suggested replies learn how you write from the replies you send. To see, change or stop that, open [Settings → Memory](settings:memory) and choose **What Jatayu has learned**.
+
+When you ask Jatayu in a chat to tidy your mail, it does. If it has read something somebody else wrote and you didn’t ask, it shows a card before it moves mail to Trash or Spam, snoozes it, or files a sender. See [what it asks first](help:assistant#what-it-asks-first).
 
 Jatayu never sends a reply on its own; you press **Send**. Change these in [Settings → AI features](settings:ai) and [Settings → Mail writing](settings:writing). See [what leaves your computer](help:privacy#what-leaves-your-computer).
 

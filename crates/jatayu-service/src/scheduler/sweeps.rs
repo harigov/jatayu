@@ -214,7 +214,7 @@ fn sweep_proposals(vault: &Vault, now: Timestamp) -> bool {
             Vec::new()
         });
     for mut proposal in pending {
-        let Payload::SendMail { draft_id } = &proposal.payload else { continue };
+        let Payload::SendMail { draft_id, .. } = &proposal.payload else { continue };
         let draft_id = *draft_id;
         let stale = match vault.draft(draft_id) {
             Ok(draft) => !matches!(draft.state, jatayu_core::mail::DraftState::Editing),

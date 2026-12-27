@@ -51,6 +51,10 @@
 		A1B2C3D4E5F60718293A4B07 /* UIKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = E0020820A77747CC67793937 /* UIKit.framework */; };
 		A1B2C3D4E5F60718293A4B08 /* WebKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B8B1E74048CEE1BE7F99E741 /* WebKit.framework */; };
 		A1B2C3D4E5F60718293A4B09 /* Security.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 50085673477F8415F757E8A4 /* Security.framework */; };
+		9AC0000000000000000000B1 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9AC0000000000000000000A1 /* PrivacyInfo.xcprivacy */; };
+		9AC0000000000000000000B2 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9AC0000000000000000000A2 /* PrivacyInfo.xcprivacy */; };
+		9AC0000000000000000000B3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9AC0000000000000000000A3 /* PrivacyInfo.xcprivacy */; };
+		9AC0000000000000000000B4 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 9AC0000000000000000000A4 /* PrivacyInfo.xcprivacy */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -368,6 +372,10 @@
 		A1B2C3D4E5F60718293A4B15 /* KeyboardViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardViewController.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B16 /* KeyboardShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../../../../jatayu-phone/ios/Sources/KeyboardShared.swift"; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B18 /* CryptoKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = CryptoKit.framework; path = System/Library/Frameworks/CryptoKit.framework; sourceTree = SDKROOT; };
+		9AC0000000000000000000A1 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		9AC0000000000000000000A2 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		9AC0000000000000000000A3 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
+		9AC0000000000000000000A4 /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -820,6 +828,7 @@
 		8F5F0EDA3F7BCE5F0B16F3B2 /* jatayu-app_iOS */ = {
 			isa = PBXGroup;
 			children = (
+				9AC0000000000000000000A1 /* PrivacyInfo.xcprivacy */,
 				82386BF13DB9582997E48A23 /* Info.plist */,
 				F2561DEAC06687E9DB39AF2E /* jatayu-app_iOS.entitlements */,
 			);
@@ -901,6 +910,7 @@
 		A1B2C3D4E5F60718293A4B19 /* JatayuKeyboard */ = {
 			isa = PBXGroup;
 			children = (
+				9AC0000000000000000000A4 /* PrivacyInfo.xcprivacy */,
 				A1B2C3D4E5F60718293A4B12 /* Info.plist */,
 				A1B2C3D4E5F60718293A4B13 /* JatayuKeyboard.entitlements */,
 				A1B2C3D4E5F60718293A4B14 /* KeyboardClient.swift */,
@@ -916,6 +926,7 @@
 		A3FFA34CADE673C6927DD1C9 /* JatayuLive */ = {
 			isa = PBXGroup;
 			children = (
+				9AC0000000000000000000A3 /* PrivacyInfo.xcprivacy */,
 				3EDBEF20A4A2E5E427EE17CF /* Info.plist */,
 				C68C9B3BCC36CB666002D0FA /* JatayuLiveBundle.swift */,
 				97BDE93696E0681EAC2D4D8F /* LiveVoiceWidget.swift */,
@@ -956,6 +967,7 @@
 		B15DA77A27D76F95665A5969 /* NotificationService */ = {
 			isa = PBXGroup;
 			children = (
+				9AC0000000000000000000A2 /* PrivacyInfo.xcprivacy */,
 				3AAA7B5CF57D5EAD4D947C0D /* Info.plist */,
 				50D4677C84773A12739B3488 /* NotificationService.entitlements */,
 				95733F0F970E19FC7848B81B /* NotificationService.swift */,
@@ -1220,6 +1232,7 @@
 			buildConfigurationList = E0D177B44DF2E7AD5B00E7BF /* Build configuration list for PBXNativeTarget "NotificationService" */;
 			buildPhases = (
 				243DC103A82091A145B6350D /* Sources */,
+				9AC0000000000000000000C2 /* Resources */,
 				75FA113E5B742C347D80C958 /* Version from the app */,
 			);
 			buildRules = (
@@ -1262,6 +1275,7 @@
 			buildConfigurationList = 190E348AF6380CFFA1CA7D0B /* Build configuration list for PBXNativeTarget "JatayuLive" */;
 			buildPhases = (
 				7BF9F2706FAE438D17ED4C33 /* Sources */,
+				9AC0000000000000000000C3 /* Resources */,
 				982E47D3DEA75AE063D1ABA3 /* Frameworks */,
 				91B863C11581C87D66BB41AE /* Version from the app */,
 			);
@@ -1281,6 +1295,7 @@
 			buildConfigurationList = A1B2C3D4E5F60718293A4B27 /* Build configuration list for PBXNativeTarget "JatayuKeyboard" */;
 			buildPhases = (
 				A1B2C3D4E5F60718293A4B21 /* Sources */,
+				9AC0000000000000000000C4 /* Resources */,
 				A1B2C3D4E5F60718293A4B22 /* Frameworks */,
 				A1B2C3D4E5F60718293A4B23 /* Version from the app */,
 			);
@@ -1342,9 +1357,34 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9AC0000000000000000000B1 /* PrivacyInfo.xcprivacy in Resources */,
 				9A4DC591337DB7FC1FB95E10 /* Assets.xcassets in Resources */,
 				F9802FB096A7991CE552E47F /* LaunchScreen.storyboard in Resources */,
 				2EA4705896DA40316DF66CA3 /* assets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9AC0000000000000000000C2 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9AC0000000000000000000B2 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9AC0000000000000000000C3 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9AC0000000000000000000B3 /* PrivacyInfo.xcprivacy in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9AC0000000000000000000C4 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9AC0000000000000000000B4 /* PrivacyInfo.xcprivacy in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

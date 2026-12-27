@@ -97,6 +97,7 @@ pub mod crypto;
 pub mod deadline;
 pub mod documents;
 pub mod domain;
+pub mod editor_names;
 pub mod error;
 pub mod experiment;
 pub mod files;
@@ -169,6 +170,7 @@ pub mod vouch;
 pub mod weather;
 pub mod websearch;
 pub mod writing;
+pub mod xml;
 pub mod zone;
 
 pub use account::{

@@ -19,7 +19,9 @@
 //! and this module knows when its own last was: input later than that is the
 //! person's. So before each thing it does it looks, and stops when they have
 //! touched anything -- see [`touched_since`]. [`Act`]s that follow an answer
-//! they were just asked for are excused, since the answer was a click.
+//! they were just asked for are excused, since the answer was a click. A
+//! screen lent to another computer excuses one only when this computer saw
+//! that answer itself ([`answered_here`]).
 //!
 //! # Its own windows
 //!
@@ -121,6 +123,8 @@ pub(crate) struct Screen {
     uses: Arc<AtomicU64>,
     /// Counts stops: acts begun before the latest go no further.
     stops: Arc<AtomicU64>,
+    /// Worked by another computer's assistant.
+    lent: bool,
 }
 
 struct Inner {
@@ -140,7 +144,13 @@ impl Screen {
             inner: Arc::new(tokio::sync::Mutex::new(inner)),
             uses: Arc::default(),
             stops: Arc::default(),
+            lent: false,
         }
+    }
+
+    /// This screen as lent to another computer.
+    pub(crate) fn lent(self) -> Self {
+        Self { lent: true, ..self }
     }
 
     /// What can be done here: whether the screen can be seen, and whether
@@ -205,7 +215,10 @@ impl Screen {
         let stopped = || self.stops.load(Ordering::Acquire) != stops;
         let mut inner = self.inner.lock().await;
         let asked = inner.hand.take().await?;
-        if start.answered || asked {
+        // Another computer saying they have just answered is not enough to
+        // forget that the mouse moved: this one has to have seen it.
+        let answered = start.answered && (!self.lent || take_answer(inner.acted));
+        if answered || asked {
             inner.acted = None;
         }
         let _moving = Moving::begin();
@@ -213,7 +226,7 @@ impl Screen {
         // Their yes may have been in Jatayu's own window, which is then what is
         // in front: a click goes where it was meant to all the same, and
         // brings the application back.
-        let from_ours = start.answered && self.own_window_focused();
+        let from_ours = answered && self.own_window_focused();
         for (nth, act) in acts.iter().enumerate() {
             if stopped() {
                 result = Err(STOPPED.to_string());
@@ -473,6 +486,32 @@ fn idle() -> Option<Duration> {
     if exact { watcher.idle().ok() } else { None }
 }
 
+// ---- what they have said here -----------------------------------------------
+
+/// When the person last answered or asked something at this computer -- a yes
+/// on a card or in a window, a message sent, the talk key -- and no lent screen
+/// has used it yet.
+static ANSWERED: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// The person has just answered or asked, here. Not counted while the hand
+/// moves: that press may be its own.
+pub(crate) fn answered_here() {
+    if !acting() {
+        *ANSWERED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
+    }
+}
+
+/// Use up their last answer here, and say whether it excuses what they touched
+/// since the hand last moved at `moved`.
+fn take_answer(moved: Option<Instant>) -> bool {
+    excuses(ANSWERED.lock().unwrap_or_else(|e| e.into_inner()).take(), moved)
+}
+
+/// An answer excuses a touch when it came after the hand's last move.
+fn excuses(answered: Option<Instant>, moved: Option<Instant>) -> bool {
+    answered.is_some_and(|at| moved.is_none_or(|moved| at > moved))
+}
+
 // ---- its own windows -------------------------------------------------------
 
 /// How long after the hand's last move an answer is still taken for its own.
@@ -668,6 +707,17 @@ mod tests {
         assert!(!touched_since(ms(1000), ms(950)), "near enough to be its own");
         assert!(!touched_since(ms(1000), ms(60_000)), "its own does not count here");
         assert!(touched_since(ms(5000), ms(200)), "they moved the mouse just now");
+    }
+
+    #[test]
+    fn only_an_answer_since_the_hand_last_moved_excuses_a_touch() {
+        let moved = Instant::now();
+        let later = moved + Duration::from_secs(1);
+        assert!(excuses(Some(later), Some(moved)));
+        assert!(excuses(Some(moved), None), "the hand has not moved");
+        assert!(!excuses(Some(moved), Some(later)), "an answer from before");
+        assert!(!excuses(None, Some(moved)), "none seen here");
+        assert!(!excuses(None, None));
     }
 
     #[test]

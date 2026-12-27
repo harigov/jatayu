@@ -48,7 +48,7 @@
 //! date -- so turning ten thousand old stories into tombstones decrypts none
 //! of them. Its `created_us` is the story's `fetched_at`: when it first
 //! arrived, which is what [`story_by_key`](NewsStore::story_by_key) means by
-//! "the first one's row".
+//! "the first one's row". Expiry never deletes a tombstone.
 //!
 //! # A story's files
 //!
@@ -89,7 +89,6 @@ use jatayu_core::id::{BlobId, ConsumptionId, MailMessageId, NewsSourceId, QueueE
 use jatayu_core::news::{
     ConsumedQuery, Consumption, ContentRef, EpisodeTopics, ExpireReport, ExpiryRule, FeedSettings,
     FetchState, NewsSource, QueueEntry, Rank, Retention, SourceCount, Story, StoryBody, StoryFiles,
-    TOMBSTONE_DAYS,
 };
 use jatayu_core::record::RecordKind;
 use jatayu_core::store::news::{
@@ -884,22 +883,9 @@ impl NewsStore for SqlStore {
             report.expired += self.tombstone_source(source, keep, &spare, now_us)?;
         }
 
-        // Then the tombstones that have outlived their purpose. By the date
-        // the story was published, which is all a tombstone still knows.
-        let cutoff = now_us.saturating_sub(i64::from(TOMBSTONE_DAYS) * DAY_US);
-        let mut conn = self.write();
-        let mut tx = conn.begin()?;
-        tx.execute(
-            "DELETE FROM news_bodies WHERE story_id IN
-                (SELECT id FROM news_stories WHERE expired = ?1 AND published_us < ?2)",
-            &vals![true, cutoff],
-        )?;
-        let removed = tx.execute(
-            "DELETE FROM news_stories WHERE expired = ?1 AND published_us < ?2",
-            &vals![true, cutoff],
-        )?;
-        tx.commit()?;
-        report.removed = u32::try_from(removed).unwrap_or(u32::MAX);
+        // Tombstones stay until their source goes. An item with no date of
+        // its own is only known to be old news by its tombstone, for as long
+        // as the feed lists it, and a tombstone is a small row.
         Ok(report)
     }
 

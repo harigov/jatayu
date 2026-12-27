@@ -8,6 +8,8 @@
 //
 //   ?backup=none     nowhere chosen yet
 //   ?backup=failing  the disk has been unplugged for two days
+//   ?backup=elsewhere  another computer is writing to the same place
+//   ?backup=held     a restore left files out, and nobody has said go on
 //   ?backup=server   a vault whose database is on a server
 //   ?backup=plain    a vault with no password
 //
@@ -27,6 +29,7 @@
 // `hasKeys` remembers that it happened. Nothing here can read a key back,
 // which is the promise the real service makes too.
 
+import { ANOTHER_WRITER } from '../settings/backup'
 import { BACKUP_FREQUENCIES, VaultError } from '../types'
 import type {
   BackupLook,
@@ -39,6 +42,7 @@ import type {
   Destination,
   DestinationCheck,
   OtherVault,
+  RestoredProblem,
   SnapshotInfo,
 } from '../types'
 
@@ -77,6 +81,7 @@ interface MockBackups {
   hasKeys: boolean
   supported: boolean
   encrypted: boolean
+  held?: RestoredProblem[]
 }
 
 let state: MockBackups | null = null
@@ -114,7 +119,7 @@ function seed(): MockBackups {
     ...base.status,
     lastAttempt: iso(last - 3 * 60_000),
     lastSuccess: iso(last),
-    lastReport: report(base.copies[0]!.name, 172, 1),
+    lastReport: { ...report(base.copies[0]!.name, 172, 1), oldest: base.copies.at(-1)!.created },
   }
   if (variant === 'failing') {
     base.status = {
@@ -123,6 +128,20 @@ function seed(): MockBackups {
       lastError: `${PICKED_FOLDER} is not there -- if it is on a disk, is the disk plugged in?`,
       failingSince: iso(now - 2 * DAY),
     }
+  }
+  if (variant === 'elsewhere') {
+    base.status = {
+      ...base.status,
+      lastAttempt: iso(now - 40 * 60_000),
+      lastError: ANOTHER_WRITER,
+      failingSince: iso(now - 40 * 60_000),
+    }
+  }
+  if (variant === 'held') {
+    base.held = [
+      { path: 'Trips/Kyoto/IMG_2041.jpg', why: 'a piece of it is missing from the copy' },
+      { path: 'store/media/3f/9c41', why: 'a piece of it is damaged in the copy' },
+    ]
   }
   return base
 }
@@ -315,7 +334,10 @@ function finish(m: MockBackups, run: Running, now: number) {
     lastSuccess: iso(now),
     lastError: null,
     failingSince: null,
-    lastReport: report(made.name, (now - run.started) / 1000, removed),
+    lastReport: {
+      ...report(made.name, (now - run.started) / 1000, removed),
+      oldest: m.copies.at(-1)?.created,
+    },
   }
 }
 
@@ -344,6 +366,7 @@ function view(m: MockBackups): BackupView {
     supported: m.supported,
     encrypted: m.encrypted,
     configDir: CONFIG_DIR,
+    ...(m.held ? { held: m.held } : {}),
   })
 }
 
@@ -442,6 +465,8 @@ function restoreFrom(args: Record<string, unknown>): Promise<BroughtBack> {
               filesFolder: '/Users/you/Jatayu',
               filesFolderRestored: 212,
               filesFolderKept: 0,
+              skipped: [],
+              renamed: [],
             },
           })
         }),
@@ -477,6 +502,8 @@ export const MOCK_BACKUP_COMMANDS: ReadonlySet<string> = new Set([
   'clear_backup_keys',
   'run_backup',
   'cancel_backup',
+  'carry_on_backups',
+  'take_over_backups',
   'backup_snapshots',
   'check_backup_destination',
 ])
@@ -508,6 +535,15 @@ export function mockBackup(cmd: string, args: Record<string, unknown>): unknown 
   const m = current()
   switch (cmd) {
     case 'backup_settings':
+      return view(m)
+
+    case 'carry_on_backups':
+      m.held = undefined
+      return view(m)
+
+    case 'take_over_backups':
+      m.status.lastError = null
+      m.status.failingSince = null
       return view(m)
 
     case 'save_backup_settings': {

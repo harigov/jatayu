@@ -59,6 +59,10 @@ export interface AgentMailAccess {
   remove: boolean
   archive: boolean
   send: boolean
+  /** With `send` on, other tools send without the person approving it. Read
+   *  for `mcpAccess` only. Optional because an account saved before the
+   *  choice existed answers without it, and asks first. */
+  sendUnasked?: boolean
 }
 
 export type AgentCallerKind = 'assistant' | 'mcp'

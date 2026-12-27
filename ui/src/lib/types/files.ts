@@ -159,6 +159,9 @@ export interface FilesSettings {
   /** On a server of several people, folders made but still empty: kept in
    *  the sealed settings, since no directory is made for them. Read-only. */
   emptyFolders?: string[]
+  /** Whether the person has said if pictures and recordings may be read by a
+   *  model by themselves. False only in a new vault, until Files has asked. */
+  readingAsked: boolean
 }
 
 export type FolderState =
@@ -345,6 +348,55 @@ export interface FilesStatus {
    *  server holding several people's vaults): there is no "keep in folder"
    *  choice to offer. Absent from an older server. */
   sealsEverything?: boolean
+  /** The journal’s and the notes’ files that are still ordinary files. This
+   *  and the three below are absent from an older server. */
+  plain?: PlainFiles
+  /** How encrypting them is going, or went, since Jatayu was started. */
+  sealing?: Sealing | null
+  /** Where a picture and a recording would be sent to be read. */
+  readers?: Readers
+  /** What there is to ask about reading, until `readingAsked` is set. */
+  unread?: UnreadMedia
+}
+
+/** One origin’s files that are not encrypted: those in the folder, and those
+ *  in Recently deleted. */
+export interface PlainCount {
+  present: number
+  trashed: number
+}
+
+export interface PlainFiles {
+  journal: PlainCount
+  notes: PlainCount
+}
+
+/** `seal_origin_files` as it goes, or as it ended. */
+export interface Sealing {
+  running: boolean
+  total: number
+  done: number
+  /** Not in the folder, so there was nothing to encrypt. */
+  missing: number
+  failed: number
+}
+
+/** What reads a picture, or a recording. */
+export interface Reader {
+  /** The model is on the computer that keeps the vault. */
+  local: boolean
+  /** The address what is read is sent to; empty when it is not sent. */
+  endpoint: string
+}
+
+export interface Readers {
+  pictures: Reader | null
+  recordings: Reader | null
+}
+
+export interface UnreadMedia {
+  pictures: boolean
+  recordings: boolean
 }
 
 /** `get_file`. */

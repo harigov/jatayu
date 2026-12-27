@@ -36,6 +36,7 @@ import type {
   AdminUser,
   AdminWhoami,
   BackupKeyInfo,
+  BackupChoice,
   BackupOverview,
   Invited,
   NewBackupKey,
@@ -578,6 +579,20 @@ class AdminState {
       if (!info) return false
       this.backupKey = info
       await this.loadBackups()
+      return true
+    } finally {
+      this.busy = false
+    }
+  }
+
+  /** Say where everybody's backups go. The server's answer replaces the view. */
+  async saveBackups(choice: BackupChoice): Promise<boolean> {
+    this.busy = true
+    try {
+      const view = await this.#send<BackupOverview>(adminOps.saveBackups(choice))
+      if (!view) return false
+      this.backups = view
+      this.error = null
       return true
     } finally {
       this.busy = false

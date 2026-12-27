@@ -27,6 +27,7 @@
   import EmptyState from '../ui/EmptyState.svelte'
   import Loading from '../ui/Loading.svelte'
   import EntryCalendar from './EntryCalendar.svelte'
+  import SealOffer from '../files/SealOffer.svelte'
   import Icon from '../ui/Icon.svelte'
   import ListBar from '../ui/ListBar.svelte'
   import VirtualList from '../ui/VirtualList.svelte'
@@ -362,6 +363,8 @@
 
 <section class="list">
   <ListBar spec={listSpec} />
+
+  <SealOffer origin="journal" />
 
   <!-- Hidden while searching: results are ranked by relevance across every
        month, so a calendar of one of them would be answering a question

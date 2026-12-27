@@ -375,7 +375,7 @@ fn plan_for(u: &Unlocked, journal: JournalId, wanted: &EntryPlan) -> Result<Opti
 /// Markdown cannot carry a photograph back into the page, so a page that has
 /// one is not rewritten from it.
 fn refuse_with_files(entry: &Entry) -> Result<()> {
-    if entry.body.blob_refs().is_empty() && entry.body.file_refs().is_empty() {
+    if !entry.body.has_media() {
         return Ok(());
     }
     Err(Error::Invalid(

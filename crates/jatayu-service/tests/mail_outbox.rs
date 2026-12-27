@@ -147,6 +147,8 @@ struct FakeSession {
     /// Runs in the middle of an `APPEND` -- what a test uses to have something
     /// else happen while one is on its way to the server.
     during_append: Option<Box<dyn FnMut() + Send>>,
+    /// What every `SELECT` says the mailbox's `UIDVALIDITY` is.
+    uidvalidity: u32,
 }
 
 impl FakeSession {
@@ -167,7 +169,7 @@ impl MailSession for FakeSession {
         self.take_failure()?;
         self.selected = Some(mailbox.to_string());
         self.calls.push(format!("select {mailbox}"));
-        Ok(MailboxState::default())
+        Ok(MailboxState { uidvalidity: self.uidvalidity, ..MailboxState::default() })
     }
     async fn changes_since(&mut self, _c: &SyncCursor, _k: &UidSet) -> SessionResult<Changes> {
         Ok(Changes::default())
@@ -711,6 +713,35 @@ async fn undo_send_works_inside_the_window_and_refuses_past_it() {
     assert_eq!(d["state"]["type"].as_str(), Some("queued"), "past the window, the send stands");
 }
 
+/// A restored vault's outbox is as old as the copy: a drain sets it aside
+/// before it sends anything, whether or not the unlock managed to.
+#[tokio::test]
+async fn a_drain_sends_nothing_a_restored_copy_still_had_waiting() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let vault = svc.get().unwrap();
+    let mut session = FakeSession::default();
+    let sender = FakeSender::default();
+    let mut draft = call(&svc, "new_draft", json!({ "account": account })).await;
+    draft["to"] = json!([{ "name": "", "email": "bob@example.com" }]);
+    call(&svc, "save_draft", json!({ "draft": draft.clone() })).await;
+    let id: DraftId = draft["id"].as_str().unwrap().parse().unwrap();
+    let past = Timestamp::now() - SignedDuration::from_secs(1);
+
+    vault.queue_draft_send(id, past, Origin::Person).unwrap();
+    let marker = vault.path().join("restored-outbox");
+    std::fs::write(&marker, "true").unwrap();
+    drain_outbox(&svc, account, &mut session, &sender).await.unwrap();
+    assert_eq!(*sender.sent.lock().unwrap(), 0);
+    assert_eq!(vault.draft(id).unwrap().state, DraftState::Editing);
+    assert!(!marker.exists());
+
+    // Sent again on purpose, it goes.
+    vault.queue_draft_send(id, past, Origin::Person).unwrap();
+    drain_outbox(&svc, account, &mut session, &sender).await.unwrap();
+    assert_eq!(*sender.sent.lock().unwrap(), 1);
+}
+
 /// Finding 4's other half: `save_draft` -- what the compose window's own
 /// save goes through, `Origin::Person` always -- clears
 /// `Draft::recipients_changed_by`, even when this particular save never
@@ -1224,6 +1255,27 @@ async fn a_first_retry_backs_off_thirty_seconds_not_sixty() {
         waited >= SignedDuration::from_secs(25) && waited < SignedDuration::from_secs(45),
         "the first retry must back off about thirty seconds, not sixty: waited {waited:?}"
     );
+}
+
+// ---- a mailbox the server has renumbered -----------------------------------
+
+#[tokio::test]
+async fn a_move_from_a_renumbered_mailbox_is_retried_having_touched_nothing() {
+    let (svc, _dir) = service();
+    let account = seed_account(&svc);
+    let inbox = seed_mailbox(&svc, account, "INBOX", MailboxRole::Inbox);
+    seed_mailbox(&svc, account, "Archive", MailboxRole::Archive);
+    let thread = seed_message(&svc, account, inbox, 1);
+    let vault = svc.get().unwrap();
+    let mut stored = vault.mailbox(inbox).unwrap();
+    stored.uidvalidity = 1;
+    vault.save_mailbox(&stored).unwrap();
+    call(&svc, "archive", json!({ "threads": [thread] })).await;
+
+    let mut session = FakeSession { uidvalidity: 2, ..Default::default() };
+    let report = drain_outbox(&svc, account, &mut session, &FakeSender::default()).await.unwrap();
+    assert_eq!((report.retried, report.done, report.failed), (1, 0, 0), "{report:?}");
+    assert_eq!(session.calls, ["select INBOX"]);
 }
 
 // ---- a draft's server copy: preserved by autosave, removed by send/discard -
@@ -2101,7 +2153,12 @@ async fn a_drafts_copy_filed_at_another_uid_is_still_its_own() {
     vault
         .with_draft(draft_id, |d| {
             let message_id = Some(header.clone());
-            d.server_copy = Some(DraftServerCopy { mailbox: "Drafts".into(), uid: 7, message_id });
+            d.server_copy = Some(DraftServerCopy {
+                mailbox: "Drafts".into(),
+                uid: 7,
+                uid_validity: 0,
+                message_id,
+            });
             true
         })
         .unwrap();
@@ -2187,7 +2244,12 @@ async fn every_copy_of_the_draft_being_written_is_its_own_not_a_card_of_its_own(
     vault
         .with_draft(reply.id, |d| {
             let message_id = Some(format!("bb{mark}@example.com"));
-            d.server_copy = Some(DraftServerCopy { mailbox: "Drafts".into(), uid: 2, message_id });
+            d.server_copy = Some(DraftServerCopy {
+                mailbox: "Drafts".into(),
+                uid: 2,
+                uid_validity: 0,
+                message_id,
+            });
             true
         })
         .unwrap();
@@ -2255,7 +2317,12 @@ async fn a_replaced_copy_filed_under_a_label_leaves_the_thread_at_once() {
     vault
         .with_draft(reply.id, |d| {
             let message_id = Some(header.to_string());
-            d.server_copy = Some(DraftServerCopy { mailbox: "Drafts".into(), uid: 7, message_id });
+            d.server_copy = Some(DraftServerCopy {
+                mailbox: "Drafts".into(),
+                uid: 7,
+                uid_validity: 0,
+                message_id,
+            });
             true
         })
         .unwrap();

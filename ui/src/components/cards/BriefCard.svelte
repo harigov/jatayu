@@ -95,7 +95,7 @@
            as the asterisks it was written with. `renderMarkdown` escapes
            before it marks anything up. -->
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-      <div class="brief-headline">{@html renderMarkdown(b.headline)}</div>
+      <div class="brief-headline">{@html renderMarkdown(b.headline, { linkHosts: true })}</div>
       {@const day = b.digest.sections.includes('schedule')}
       <BriefStats digest={b.digest} compact clashes={!day} />
       {#if day}<BriefTimeline digest={b.digest} compact />{/if}

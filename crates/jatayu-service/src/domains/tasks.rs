@@ -140,7 +140,7 @@ async fn list_projects(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<Project>> {
-    svc.on_vault(move |vault| vault.projects()).await
+    svc.on_vault_listing(move |vault| vault.projects()).await
 }
 
 async fn new_project(svc: Arc<Service>, _ctx: Ctx, args: Named) -> CommandResult<Project> {
@@ -161,7 +161,7 @@ async fn delete_project(svc: Arc<Service>, _ctx: Ctx, args: ProjectRef) -> Comma
 }
 
 async fn list_tasks(svc: Arc<Service>, _ctx: Ctx, args: Tasks) -> CommandResult<Vec<Task>> {
-    svc.on_vault(move |vault| vault.tasks(&args.query)).await
+    svc.on_vault_listing(move |vault| vault.tasks(&args.query)).await
 }
 
 async fn get_task(svc: Arc<Service>, _ctx: Ctx, args: TaskRef) -> CommandResult<Task> {
@@ -201,7 +201,7 @@ async fn delete_task(svc: Arc<Service>, _ctx: Ctx, args: TaskRef) -> CommandResu
 }
 
 async fn list_blocks(svc: Arc<Service>, _ctx: Ctx, args: Blocks) -> CommandResult<Vec<TimeBlock>> {
-    svc.on_vault(move |vault| vault.blocks(&args.query)).await
+    svc.on_vault_listing(move |vault| vault.blocks(&args.query)).await
 }
 
 /// Mint a block of time, without saving it.

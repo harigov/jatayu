@@ -150,7 +150,12 @@ tracing = "0.1"
 # on Wayland now and then left it 52 pixels short each way -- once for every
 # start, now that windows open at the size they had. Goes when upstream does
 # all four.
+#
+# mail-parser 0.11.9 reads mail inside mail as deep as the sender wrote it.
+# `vendor/mail-parser` stops at 64 (its CHANGELOG says how). Goes when upstream
+# limits it.
 [patch.crates-io]
+mail-parser = { path = "vendor/mail-parser" }
 sherpa-onnx = { path = "vendor/sherpa-onnx" }
 tao = { path = "vendor/tao" }
 wry = { path = "vendor/wry" }

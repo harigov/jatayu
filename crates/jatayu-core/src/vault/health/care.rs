@@ -96,6 +96,10 @@ const MAX_OFFSET_MIN: u16 = 18 * 60;
 const MARGIN_SECS: i64 = 12 * 3600;
 /// A target with no window reads the latest day with a value this far back.
 const LATEST_LOOKBACK_DAYS: i64 = 14;
+/// How much further doses are read than [`MARGIN_SECS`] when they are matched
+/// with due times: a dose counts on the local day and time it had where it was
+/// logged, which can be a day away from its instant in the zone asked about.
+const ZONE_REACH_SECS: i64 = 26 * 3600;
 /// How far back a condition's adherence and alerts look, in days.
 const ADHERENCE_DAYS: i64 = 30;
 const ALERT_DAYS: i64 = 7;
@@ -220,6 +224,13 @@ fn day_bounds(from: Date, to: Date, zone: &TimeZone) -> (Timestamp, Timestamp) {
 fn padded(start: Timestamp, end: Timestamp) -> (Timestamp, Timestamp) {
     let margin = SignedDuration::from_secs(MARGIN_SECS);
     (start.checked_sub(margin).unwrap_or(start), end.checked_add(margin).unwrap_or(end))
+}
+
+/// The instants to read doses between for the due times of `start..end`.
+fn dose_reach(start: Timestamp, end: Timestamp) -> (Timestamp, Timestamp) {
+    let (a, b) = padded(start, end);
+    let reach = SignedDuration::from_secs(ZONE_REACH_SECS);
+    (a.checked_sub(reach).unwrap_or(a), b.checked_add(reach).unwrap_or(b))
 }
 
 fn days_before(date: Date, days: i64) -> Date {

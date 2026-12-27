@@ -69,6 +69,7 @@ const CONFIRMED = new Set<string>([
   'clearModelKey',
   'saveServerSettings',
   'setBackupKey',
+  'saveBackups',
   'setRegistration',
   'clearRegistration',
 ])

@@ -68,6 +68,11 @@ impl File {
             .into_iter()
             .partition(|c| c.id == connection.id || same_server(c, connection));
         self.connections = kept;
+        let mut connection = connection.clone();
+        if connection.lends_desk.is_none() {
+            let same = stale.iter().find(|c| c.id == connection.id);
+            connection.lends_desk = same.and_then(|c| c.lends_desk);
+        }
         self.connections.push(connection.clone());
         for old in stale.iter().filter(|c| c.id != connection.id) {
             self.trusts_login.remove(&old.id);
@@ -276,6 +281,41 @@ pub fn set_trusts_login(id: &str, on: bool) -> CommandResult<()> {
     if changed { write(&file) } else { Ok(()) }
 }
 
+// ---- being used by the other computer -------------------------------------------
+//
+// Jatayu on the computer holding the vault can open apps here, see this screen
+// and use its mouse and keyboard only when the person at *this* computer has
+// said so. The answer is kept on the connection's row, so it goes when the
+// pairing does, and it is read where the request arrives: the other computer's
+// word for it counts for nothing.
+
+/// Whether the person lets Jatayu on the connection `id` use this computer.
+/// Never asked is a no.
+#[cfg_attr(mobile, allow(dead_code))] // A phone has no desk to lend.
+pub fn lends_desk(id: &str) -> bool {
+    read().connections.iter().any(|c| c.id == id && c.lends_desk == Some(true))
+}
+
+/// Keep the person's answer for the connection `id`.
+pub fn set_lends_desk(id: &str, on: bool) -> CommandResult<()> {
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let mut file = read();
+    let Some(connection) = file.connections.iter_mut().find(|c| c.id == id) else {
+        return Err(CommandError::new("not_found", "this computer isn’t paired with that vault"));
+    };
+    connection.lends_desk = Some(on);
+    write(&file)
+}
+
+/// `connection` with the answer as it is kept now: a client holds the row as it
+/// was when it connected.
+pub fn as_kept(mut connection: Connection) -> Connection {
+    if let Some(kept) = list().into_iter().find(|c| c.id == connection.id) {
+        connection.lends_desk = kept.lends_desk;
+    }
+    connection
+}
+
 // ---- the administrator's token --------------------------------------------------
 //
 // On a server holding several people's vaults the administrator may use the
@@ -335,6 +375,7 @@ mod tests {
             cert_pem: String::new(),
             paired: jiff::Timestamp::UNIX_EPOCH,
             user: String::new(),
+            lends_desk: None,
         }
     }
 
@@ -430,6 +471,34 @@ mod tests {
         // Nothing new appears in the file while nobody has turned it on.
         let written = serde_json::to_value(&file).unwrap();
         assert!(written.get("trusts_login").is_none());
+    }
+
+    #[test]
+    fn being_used_is_asked_again_of_a_new_pairing_and_kept_for_the_same_one() {
+        let mut file = File::default();
+        let mut a = paired("a", "Journal", "10.0.0.2:7397", "ab12");
+        a.lends_desk = Some(true);
+        file.pair(&a);
+
+        // The same pairing kept again, by something that carries no answer.
+        file.pair(&paired("a", "Journal", "10.0.0.2:7397", "ab12"));
+        assert_eq!(file.connections[0].lends_desk, Some(true));
+
+        // Paired again, it is another device there, and is asked again.
+        file.pair(&paired("b", "Journal", "10.0.0.2:7397", "ab12"));
+        assert_eq!(file.connections.len(), 1);
+        assert_eq!(file.connections[0].lends_desk, None);
+    }
+
+    #[test]
+    fn a_connection_saved_before_the_question_was_never_asked() {
+        let old = r#"{ "connections": [ { "id": "a", "name": "Journal",
+            "host": "10.0.0.2:7397", "fingerprint": "ab12", "certPem": "",
+            "paired": "2026-01-01T00:00:00Z" } ] }"#;
+        let file: File = serde_json::from_str(old).unwrap();
+        assert_eq!(file.connections[0].lends_desk, None);
+        let written = serde_json::to_value(&file).unwrap();
+        assert!(written["connections"][0].get("lendsDesk").is_none());
     }
 
     #[test]

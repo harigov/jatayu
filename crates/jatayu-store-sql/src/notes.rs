@@ -31,7 +31,7 @@ use jatayu_core::template::Template;
 use crate::conn::{SqlExt, ToValue, Value};
 use crate::purpose::{forget_purposes, set_purpose};
 use crate::record::Record;
-use crate::{SqlStore, to_us, vals};
+use crate::{SqlStore, readable, to_us, vals};
 
 impl Record for Note {
     const TABLE: &'static str = "notes";
@@ -86,8 +86,10 @@ impl NoteStore for SqlStore {
             .records("SELECT id, summary FROM notes ORDER BY pinned DESC, updated_us DESC", &[])?;
         let mut out = Vec::with_capacity(rows.len());
         for (id, sealed) in rows {
-            let id = NoteId::parse(&id).map_err(|e| Error::Invalid(e.to_string()))?;
-            out.push(self.unseal::<NoteSummary>(&note_aad(id), &sealed)?);
+            let opened = NoteId::parse(&id)
+                .map_err(|e| Error::Invalid(e.to_string()))
+                .and_then(|parsed| self.unseal::<NoteSummary>(&note_aad(parsed), &sealed));
+            out.extend(readable("notes", &id, opened)?);
         }
         Ok(query.apply(out))
     }

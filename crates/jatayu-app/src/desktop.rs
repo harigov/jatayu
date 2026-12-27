@@ -12,7 +12,7 @@ use crate::{
     askcard, browserext, clipboard, commands, desk, device_speech, dictation, events, files, frame,
     health, hotkey, listen, meeting, microphone, micwatch, mirror, navigation, notice, oauth_catch,
     offers, overlay, panel, player, protocol, remote, screenlock, screentime, transfer, tray,
-    updates, voice, voicetyping, wake, windows, writing,
+    updates, voice, voicetyping, wake, webview_locks, windows, writing,
 };
 
 mod os;
@@ -49,7 +49,8 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // Where it was when the app last ran. See `windows::keep`.
     let put = tauri::async_runtime::block_on(windows::keep::place_for(&handle, MAIN_WINDOW));
     config.center &= !windows::keep::places(put.as_ref(), &handle);
-    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    let builder =
+        webview_locks::window(tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?);
     let main = frame::frame(windows::keep::build(builder, put.as_ref(), &handle))
         // Never anywhere but the interface itself -- see `navigation`.
         .on_navigation(navigation::guard(navigation::dev_url(app.handle())))
@@ -329,6 +330,8 @@ pub fn run() {
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // Every frame of every window. See `webview_locks`.
+        .plugin(webview_locks::plugin())
         // Registered for the *webview's* sake. The shell never posts through
         // it -- see `events.rs` for why the routing decision lives on one
         // side of the bridge only.
@@ -399,11 +402,14 @@ pub fn run() {
             commands::connect_remote,
             commands::connect_remote_login,
             commands::enroll_remote,
+            commands::remote_can_recover,
+            commands::recover_remote,
             commands::enable_remote_unlock,
             commands::disable_remote_unlock,
             commands::reconnect_remote,
             commands::disconnect_remote,
             commands::forget_remote,
+            commands::set_lends_desk,
             // When the server restarts: how it reaches this person while their
             // vault is locked. The server answers these itself.
             commands::get_wake_contact,
@@ -590,6 +596,12 @@ pub fn run() {
             // outlast the app. See `remote::copies`.
             if matches!(event, tauri::RunEvent::Exit) {
                 remote::copies::wipe_all();
+                // Nor do the copies decrypted here to be read or listened to.
+                if let Some(state) = app.try_state::<AppState>()
+                    && let Some(service) = state.local_service()
+                {
+                    service.clear_working_copies();
+                }
                 updates::closed(app);
             }
             os::on_run_event(app, &event);

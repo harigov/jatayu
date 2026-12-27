@@ -38,9 +38,12 @@
 //! person's guessing never locks another out and a stranger cannot lock the
 //! owner out from somewhere else.
 
+mod recover;
+
 use crate::auth::Registry;
 use crate::sse::Broadcaster;
 use crate::wire::{EnrollRequest, Enrolled, LoginRequest, Paired};
+use axum::http::HeaderMap;
 use jatayu_core::id::UserId;
 use jatayu_service::ctx::{Caller, Ctx, Scope};
 use jatayu_service::error::{CommandError, CommandResult, codes};
@@ -576,6 +579,12 @@ pub struct Host {
     sign_in_cost: SignInCost,
     /// Wrong administrator's tokens, by address.
     admin_tries: Throttle,
+    /// Wrong passphrases and setup codes at the Server page, by address:
+    /// counted apart, so that neither door closes the other.
+    page_tries: Throttle,
+    /// The proxies whose word on who is calling is taken, when the server was
+    /// told of any.
+    trusted_proxies: std::sync::OnceLock<Vec<IpAddr>>,
     /// What the administrator's listing has already measured.
     admin_cache: crate::admin::stats::AdminCache,
     /// The sender of restart notices, when the server was set up with one.
@@ -636,6 +645,8 @@ impl Host {
             person_tries: PersonBackoff::new(),
             sign_in_cost: SignInCost::new(),
             admin_tries: Throttle::new(ADMIN_FAILURES, ADMIN_HOLD),
+            page_tries: Throttle::new(ADMIN_FAILURES, ADMIN_HOLD),
+            trusted_proxies: std::sync::OnceLock::new(),
             admin_cache: crate::admin::stats::AdminCache::default(),
             notifier: std::sync::OnceLock::new(),
             admin_site: std::sync::OnceLock::new(),
@@ -646,6 +657,52 @@ impl Host {
     /// walk a person's folders on every look.
     pub fn admin_cache(&self) -> &crate::admin::stats::AdminCache {
         &self.admin_cache
+    }
+
+    /// Trust `proxies` to say who is calling, once, before the listener
+    /// starts. A second call is ignored. With none, as by default, a request
+    /// is counted against the address that connected, whatever it says.
+    pub fn set_trusted_proxies(&self, proxies: Vec<IpAddr>) {
+        let proxies = proxies.into_iter().map(|ip| ip.to_canonical()).collect();
+        let _ = self.trusted_proxies.set(proxies);
+    }
+
+    /// Whom a request from `peer` is counted against: the peer itself, or,
+    /// from a trusted proxy, the last address in `X-Forwarded-For`, which is
+    /// the one that proxy added.
+    pub fn client_address(&self, peer: Option<IpAddr>, headers: &HeaderMap) -> Option<IpAddr> {
+        let peer = peer?;
+        let trusted = self
+            .trusted_proxies
+            .get()
+            .is_some_and(|proxies| proxies.contains(&peer.to_canonical()));
+        if !trusted {
+            return Some(peer);
+        }
+        let added = headers
+            .get_all("x-forwarded-for")
+            .iter()
+            .next_back()
+            .and_then(|value| value.to_str().ok())
+            .and_then(|list| list.rsplit(',').next())
+            .and_then(|hop| hop.trim().parse().ok());
+        Some(added.unwrap_or(peer))
+    }
+
+    /// Is `source` turned away from the Server page for too many wrong
+    /// passphrases?
+    pub(crate) fn page_turned_away(&self, source: Option<IpAddr>) -> bool {
+        self.page_tries.locked(&source_label(source), Instant::now())
+    }
+
+    /// `source` got the Server page's passphrase or setup code wrong.
+    pub(crate) fn page_failed(&self, source: Option<IpAddr>) {
+        self.page_tries.failed(&source_label(source), Instant::now());
+    }
+
+    /// `source` got it right: its count of wrong ones starts again.
+    pub(crate) fn page_ok(&self, source: Option<IpAddr>) {
+        self.page_tries.succeeded(&source_label(source));
     }
 
     /// Is `source` turned away from the administrator's routes for sending
@@ -1383,6 +1440,41 @@ mod tests {
         }
         assert!(host.admin_turned_away(Some(here)));
         assert!(!host.admin_turned_away(Some(there)), "another address was turned away");
+    }
+
+    #[test]
+    fn wrong_passphrases_at_the_page_do_not_close_the_door_to_tokens() {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = Arc::new(Registry::open(dir.path().join("devices.json")).unwrap());
+        let host = Host::bare("x".into(), HostMode::Multi, registry, None);
+        let here: IpAddr = "10.0.0.1".parse().unwrap();
+        for _ in 0..ADMIN_FAILURES {
+            host.page_failed(Some(here));
+        }
+        assert!(host.page_turned_away(Some(here)));
+        assert!(!host.admin_turned_away(Some(here)));
+    }
+
+    #[test]
+    fn only_a_trusted_proxy_is_believed_about_who_is_calling() {
+        let dir = tempfile::tempdir().unwrap();
+        let registry = Arc::new(Registry::open(dir.path().join("devices.json")).unwrap());
+        let host = Host::bare("x".into(), HostMode::Multi, registry, None);
+        let proxy: IpAddr = "172.18.0.1".parse().unwrap();
+        let other: IpAddr = "172.18.0.9".parse().unwrap();
+        let client: IpAddr = "203.0.113.7".parse().unwrap();
+        let mut headers = HeaderMap::new();
+        headers.append("x-forwarded-for", "198.51.100.1".parse().unwrap());
+        headers.append("x-forwarded-for", "198.51.100.2, 203.0.113.7".parse().unwrap());
+        assert_eq!(host.client_address(Some(proxy), &headers), Some(proxy), "none is trusted");
+        host.set_trusted_proxies(vec![proxy]);
+        assert_eq!(host.client_address(Some(proxy), &headers), Some(client));
+        assert_eq!(host.client_address(Some(other), &headers), Some(other));
+        assert_eq!(host.client_address(Some(proxy), &HeaderMap::new()), Some(proxy));
+        assert_eq!(host.client_address(None, &headers), None);
+        // As a listener on both families sees an IPv4 proxy.
+        let mapped: IpAddr = "::ffff:172.18.0.1".parse().unwrap();
+        assert_eq!(host.client_address(Some(mapped), &headers), Some(client));
     }
 
     #[test]

@@ -121,6 +121,29 @@ fn rewriting_needs_the_current_version_so_a_persons_edit_is_not_lost() {
 }
 
 #[test]
+fn a_plan_with_a_picture_kept_in_files_is_not_rewritten() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let first = write(&v, Period::Week, MONDAY, "Rest.");
+    let pictured = person_saves(&v, first, |e| {
+        e.body = jatayu_core::RichDoc(json!({ "type": "doc", "content": [
+            { "type": "media",
+              "attrs": { "file": jatayu_core::FileId::new().to_string(), "kind": "image" } },
+        ]}));
+    });
+    let rewrite =
+        PeriodPlanText { expect: Some(pictured.updated_at), ..text(Period::Week, MONDAY, "Run.") };
+
+    let err = v.write_period_plan(rewrite, "UTC").unwrap_err();
+    assert!(err.to_string().contains("photographs"), "{err}");
+    let err = v
+        .review_period_plan(pictured.id, "Ran.", date(2026, 9, 13), pictured.updated_at)
+        .unwrap_err();
+    assert!(err.to_string().contains("photographs"), "{err}");
+    assert_eq!(v.entry(pictured.id).unwrap().body, pictured.body);
+}
+
+#[test]
 fn a_save_of_the_page_keeps_the_stored_mark() {
     let dir = tempfile::tempdir().unwrap();
     let v = vault(dir.path());

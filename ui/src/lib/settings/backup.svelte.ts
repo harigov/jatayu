@@ -131,6 +131,17 @@ class BackupState {
     this.#take(await api.cancelBackup())
   }
 
+  /** Be the computer that backs up to this place, and do it now. */
+  async takeOver() {
+    this.#take(await api.takeOverBackups())
+    this.#take(await api.runBackup())
+  }
+
+  /** The files a restore left out have been seen: back up again. */
+  async carryOn() {
+    this.#take(await api.carryOnBackups())
+  }
+
   /** The copies kept at the saved destination, newest first. */
   snapshots(): Promise<SnapshotInfo[]> {
     return api.backupSnapshots()

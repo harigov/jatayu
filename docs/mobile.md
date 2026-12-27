@@ -21,8 +21,8 @@ already did (`crates/jatayu-app/src/remote.rs`).
 
 **Its own vault.** The service runs inside the app, and the vault lives in
 the app's data folder. The models come from one OpenRouter account, connected
-in one tap. Every request to OpenRouter asks it to use only providers that do
-not keep or train on what they are sent, and there is no switch for that.
+in one tap. Every request to OpenRouter but speech asks it to use only providers
+that say they do not collect your data, and there is no switch for that.
 Mail is added with an app password (Gmail, iCloud, Yahoo) for now. A site
 that refuses a plain request is opened out of sight in the phone's own web view
 and read (iOS 17 or later; `docs/plans/phone-own-vault.md`). Background
@@ -1061,7 +1061,7 @@ contract.
   with only the title for private ones (mail, health, money, accounts; the
   default); or only "You have a new notification." Over Apple with a key of
   one's own, private words are never sent, whatever is chosen. An Android phone
-  shows the message or only that there is one.
+  has the same three, for what it posts itself as for what is pushed to it.
 - **Reminders and events with the computer off.** The iPhone app schedules the
   next three days of event reminders, and of task reminders that go to the
   phone, with iOS itself, and tells the computer which, so that they are not

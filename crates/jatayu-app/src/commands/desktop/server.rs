@@ -176,6 +176,7 @@ mod tests {
             cert_pem: String::new(),
             paired: jiff::Timestamp::UNIX_EPOCH,
             user: "admin".into(),
+            lends_desk: None,
         }
     }
 

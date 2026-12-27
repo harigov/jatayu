@@ -34,7 +34,7 @@
 //! - **Expiry leaves a tombstone.** An expired story keeps its row -- id,
 //!   source, key, date -- with its sealed content cleared and its body
 //!   deleted, and is never listed or counted again. A saved story never
-//!   expires. A tombstone older than [`TOMBSTONE_DAYS`] is deleted outright.
+//!   expires. Expiry never deletes a tombstone: it goes with its source.
 //! - **A story's files are written only by [`NewsStore::set_story_files`].**
 //!   [`NewsStore::update_story`] keeps whatever [`Story::files`] the stored
 //!   copy has, whatever the record passed in says -- a refresh holding a copy
@@ -55,8 +55,6 @@
 //!   [`Consumption`]: what was read is remembered after the source is gone.
 //! - **One consumption per thing,** keyed by [`ContentRef::key`] in the
 //!   clear, as a queue entry and a rank are.
-//!
-//! [`TOMBSTONE_DAYS`]: crate::news::TOMBSTONE_DAYS
 
 use crate::error::{Error, Result};
 use crate::id::{BlobId, ConsumptionId, MailMessageId, NewsSourceId, QueueEntryId, StoryId};
@@ -263,9 +261,8 @@ pub trait NewsStore: Send + Sync {
     /// decrypts nothing. Sources with no stories may be absent.
     fn counts(&self) -> Result<Vec<SourceCount>>;
 
-    /// Turn stories older than their source's retention into tombstones, and
-    /// delete tombstones older than [`crate::news::TOMBSTONE_DAYS`]. A source
-    /// with no rule in `rules` gets [`crate::news::Retention::default`].
+    /// Turn stories older than their source's retention into tombstones. A
+    /// source with no rule in `rules` gets [`crate::news::Retention::default`].
     /// Saved stories are never expired.
     fn expire(&self, rules: &[ExpiryRule], now: Timestamp) -> Result<ExpireReport>;
 

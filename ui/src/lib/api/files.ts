@@ -69,6 +69,8 @@ export const filesApi = {
   deleteFilesForever: (ids: FileId[]) => call('deleteFilesForever', { ids }),
   forgetMissingFiles: (ids: FileId[]) => call('forgetMissingFiles', { ids }),
   setFileEncrypted: (id: FileId, encrypted: boolean) => call('setFileEncrypted', { id, encrypted }),
+  /** Encrypt what these origins left as ordinary files, and what they add. */
+  sealOriginFiles: (origins: FileOrigin[]) => call('sealOriginFiles', { origins }),
   /** A film's poster frame, drawn here: a JPEG or PNG, base64. */
   setFileThumbnail: (id: FileId, image: string) => call('setFileThumbnail', { id, image }),
   deleteAlbum: (id: AlbumId) => call('deleteAlbum', { id }),

@@ -22,7 +22,7 @@ Setting up a server takes a terminal. The server is the `jatayu` program, which 
 
 A server you start with Docker is set up from a web page instead. Its first screen asks for a setup code and a passphrase of at least 12 characters. Keep that passphrase: it can’t be recovered.
 
-Before backups can run, the administrator makes a backup key, on the web page or with `jatayu admin backup-key init` (with the same `--root`). It is shown once, and nothing can be restored without it.
+Before backups can run, the administrator makes a backup key, on the web page or with `jatayu admin backup-key init` (with the same `--root`). It is shown once, and nothing can be restored without it. Then choose where they go, on the same page or with `jatayu admin backup set --to …`: a folder outside the server’s own, best on another disk, or a bucket.
 
 ## Managing it
 
@@ -30,7 +30,7 @@ The administrator opens [Settings → Server](settings:server) in the desktop ap
 
 - **People**: invite, turn a person off or on, or remove them.
 - **Shared models**: AI models everyone uses unless they choose their own.
-- **Backups**: run one now and see each person’s last copy.
+- **Backups**: choose where they go, run one now and see each person’s last copy.
 - **Server** and **Sign-in**: the address people reach it at, and one Google or Microsoft registration for everyone.
 - **Usage**: this month’s counts of requests and tokens, never what was asked.
 
@@ -40,7 +40,7 @@ The administrator opens [Settings → Server](settings:server) in the desktop ap
 2. Give a sign-in name, a name to show, how many days the code works and the server’s address.
 3. Press **Create invitation** and send them the code, link or QR code. It is shown once.
 
-They install Jatayu, choose **I already use Jatayu**, then **On another computer** (on a phone, **Connect to my computer**), and paste the link, or pick **join with an invitation** and type the code. They choose a password and get a recovery code.
+They install Jatayu, choose **I already use Jatayu**, then **On another computer** (on a phone, **Connect to my computer**), and paste the link, or pick **join with an invitation** and type the code. They choose a password and get a recovery code. Jatayu on the server can use their computer only if they check the box that says so as they connect.
 
 **Remove…** signs a person out and removes them from the server. Their files stay on disk until somebody deletes the folder.
 

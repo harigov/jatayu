@@ -2393,10 +2393,13 @@ function timesOn(times: string[], date: string): number[] {
 /** When `med` is due on `date`, in order. Nothing for one not active, as
  *  needed, not started yet or stopped before `date`. */
 function dueTimes(med: Medication, date: string): number[] {
-  if (med.status !== 'active') return []
+  // The term in force that day says, where the medicine has any.
+  const terms = med.terms ?? []
+  const term = [...terms].reverse().find((t) => t.from <= date) ?? terms[0]
+  if ((term?.status ?? med.status) !== 'active') return []
   if (med.started && date < med.started) return []
   if (med.stopped && date > med.stopped) return []
-  const s = med.schedule
+  const s = term?.schedule ?? med.schedule
   if (s.type === 'asNeeded') return []
   if (s.type === 'weekly') {
     const weekday = ((startOfDay(date).getDay() + 6) % 7) + 1
@@ -4405,6 +4408,28 @@ function needId(record: { id?: unknown } | undefined, what: string): void {
     throw invalid(`A ${what} needs an id.`)
 }
 
+/** The terms of `before` once saved as `next` today, as the vault writes them. */
+function termsAfter(before: Medication, next: Medication): Medication['terms'] {
+  const same =
+    before.status === next.status &&
+    JSON.stringify(before.schedule) === JSON.stringify(next.schedule)
+  if (same) return before.terms
+  const held = before.terms?.length
+    ? before.terms
+    : [
+        {
+          from: before.started ?? isoDate(new Date(before.createdAt)),
+          status: before.status,
+          schedule: before.schedule,
+        },
+      ]
+  const past = held.filter((t) => t.from < TODAY)
+  // The first term stands for every day before it.
+  const first = held[0]
+  if (past.length === 0 && first) past.push({ ...first, from: addDays(TODAY, -1) })
+  return [...past, { from: TODAY, status: next.status, schedule: next.schedule }]
+}
+
 function saveMedication(input: Medication): Medication {
   needId(input, 'medication')
   const med = wire(input)
@@ -4432,6 +4457,7 @@ function saveMedication(input: Medication): Medication {
   med.doseSteps = [...(med.doseSteps ?? [])]
     .filter((step) => step.on > TODAY)
     .sort((a, b) => a.on.localeCompare(b.on))
+  med.terms = before ? termsAfter(before, med) : []
   med.updatedAt = now
   if (!before) med.createdAt = now
   return upsert(medications, med)
@@ -4447,6 +4473,7 @@ function logDose(input: Dose): Dose {
     throw invalid('A missed dose is written by the reminders, not by hand.')
   const fresh = !doses.some((d) => d.id === dose.id)
   const now = new Date().toISOString()
+  dose.offsetMin ??= -new Date(dose.scheduledAt ?? dose.at).getTimezoneOffset()
   dose.updatedAt = now
   if (fresh) dose.createdAt = now
   upsert(doses, dose)
@@ -5084,6 +5111,7 @@ function estimateBodyCheckin(photos: CheckinPhoto[]): BodyEstimate {
   const bodyFatPct = prior?.bodyFatPct != null ? round(Math.max(2, prior.bodyFatPct - 0.5), 1) : 20
   return {
     bodyFatPct,
+    bodyFatFrom: { type: 'model', name: 'Sample model' },
     sizes,
     summary: prior
       ? 'Arms and shoulders look a little fuller than last time, and the waist a touch leaner.'
@@ -5119,6 +5147,10 @@ function saveBodyCheckin(input: BodyCheckin): BodyCheckin {
   checkin.summary = (checkin.summary ?? '').trim()
   checkin.note = (checkin.note ?? '').trim()
   const before = bodyCheckins.find((c) => c.id === checkin.id)
+  // Where the number came from stays with it while it is unchanged.
+  if (checkin.bodyFatPct == null) checkin.bodyFatFrom = null
+  else if (!checkin.bodyFatFrom && before?.bodyFatPct === checkin.bodyFatPct)
+    checkin.bodyFatFrom = before.bodyFatFrom
   const now = new Date().toISOString()
   if (before) {
     const kept = new Set(photos.map((p) => p.file))

@@ -333,7 +333,7 @@
         <span class="dim">{relativeTime(last.at)}</span>
       </p>
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-      <div class="said">{@html renderMarkdown(last.text)}</div>
+      <div class="said">{@html renderMarkdown(last.text, { linkHosts: true })}</div>
       {#if sentToText(last)}<p class="sent">{sentToText(last)}</p>{/if}
     </div>
     {#if earlier.length > 0}
@@ -343,7 +343,7 @@
             <li>
               <p class="when"><span class="dim">{relativeTime(update.at)}</span></p>
               <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-              <div class="said">{@html renderMarkdown(update.text)}</div>
+              <div class="said">{@html renderMarkdown(update.text, { linkHosts: true })}</div>
               {#if sentToText(update)}<p class="sent">{sentToText(update)}</p>{/if}
             </li>
           {/each}

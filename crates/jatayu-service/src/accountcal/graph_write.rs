@@ -59,6 +59,10 @@
 //! so "does not repeat" on a whole series is refused in words rather than
 //! sent and silently ignored.
 //!
+//! A change or a delete meant for one occurrence reads the event first and is
+//! refused when it turns out to be the master: the master's id stands for
+//! every occurrence, and Graph would act on all of them.
+//!
 //! # Which failure is which
 //!
 //! The same as `google_write.rs`: a 401 is the credential
@@ -147,6 +151,19 @@ impl WireEvent {
 
     fn repeats(&self) -> bool {
         self.series().is_some() || self.kind.as_deref().is_some_and(|k| k != "singleInstance")
+    }
+
+    /// An error when this is a series master, for a write meant for one
+    /// occurrence.
+    fn refuse_master(&self) -> CommandResult<()> {
+        if self.kind.as_deref() == Some("seriesMaster") {
+            return Err(CommandError::new(
+                codes::INVALID,
+                "Outlook gave only the whole series here. Choose “All events”, or change this \
+                 one in Outlook.",
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -305,6 +322,9 @@ pub(super) async fn update(
     // what its body, location and guests already are are the server's to
     // say, not the vault's.
     let item = get_event(api, &event.uid, &token).await?;
+    if scope == EventScope::Occurrence {
+        item.refuse_master()?;
+    }
     let repeats = item.repeats();
 
     let Some(series) = item.series().filter(|_| scope == EventScope::Series) else {
@@ -370,13 +390,17 @@ pub(super) async fn delete(
 ) -> CommandResult<()> {
     let base: &str = &api.base;
     let token = api.bearer(svc, vault, account).await?;
+    let item = match get_event(api, &event.uid, &token).await {
+        Ok(item) => item,
+        Err(e) if e.code == codes::NOT_FOUND => return Ok(()),
+        Err(e) => return Err(e),
+    };
     let id = match scope {
-        EventScope::Occurrence => event.uid.clone(),
-        EventScope::Series => match get_event(api, &event.uid, &token).await {
-            Ok(item) => item.series().unwrap_or_else(|| event.uid.clone()),
-            Err(e) if e.code == codes::NOT_FOUND => return Ok(()),
-            Err(e) => return Err(e),
-        },
+        EventScope::Occurrence => {
+            item.refuse_master()?;
+            event.uid.clone()
+        }
+        EventScope::Series => item.series().unwrap_or_else(|| event.uid.clone()),
     };
     match api.send(Method::DELETE, &event_url(base, &id), &token, None).await {
         Ok(_) => Ok(()),
@@ -1358,6 +1382,9 @@ mod tests {
                 json!({"id": "inst-1", "type": "occurrence", "seriesMasterId": "master-1"}),
             ),
             ("DELETE", "/me/events/master-1") => (StatusCode::NO_CONTENT, Value::Null),
+            ("GET", "/me/events/gone-2") => {
+                (StatusCode::OK, json!({"id": "gone-2", "type": "singleInstance"}))
+            }
             _ => (
                 StatusCode::NOT_FOUND,
                 json!({"error": {"code": "ErrorItemNotFound",
@@ -1367,7 +1394,12 @@ mod tests {
         .await;
         let s = signed_in(&base);
 
-        for (uid, scope) in [("inst-1", EventScope::Series), ("gone-1", EventScope::Occurrence)] {
+        // `gone-1` is missing when it is read, `gone-2` only when it is deleted.
+        for (uid, scope) in [
+            ("inst-1", EventScope::Series),
+            ("gone-1", EventScope::Occurrence),
+            ("gone-2", EventScope::Occurrence),
+        ] {
             let event = occurrence(&s.calendar, uid);
             delete(&GRAPH.at(&base), &s.svc, &s.vault, &s.account, &event, scope)
                 .await
@@ -1379,8 +1411,66 @@ mod tests {
             seen.iter().filter(|r| r.method == "DELETE").map(|r| r.path.as_str()).collect();
         assert_eq!(
             deletes,
-            vec!["/me/events/master-1", "/me/events/gone-1"],
+            vec!["/me/events/master-1", "/me/events/gone-2"],
             "the series goes through its master; a 404 is already gone"
+        );
+    }
+
+    #[tokio::test]
+    async fn deleting_one_occurrence_deletes_that_occurrences_own_id() {
+        let (base, seen) = mock(|method, path| match (method, path) {
+            ("GET", "/me/events/inst-1") => (
+                StatusCode::OK,
+                json!({"id": "inst-1", "type": "occurrence", "seriesMasterId": "master-1"}),
+            ),
+            ("DELETE", "/me/events/inst-1") => (StatusCode::NO_CONTENT, Value::Null),
+            _ => (StatusCode::NOT_FOUND, Value::Null),
+        })
+        .await;
+        let s = signed_in(&base);
+        let event = occurrence(&s.calendar, "inst-1");
+
+        delete(&GRAPH.at(&base), &s.svc, &s.vault, &s.account, &event, EventScope::Occurrence)
+            .await
+            .expect("deleted");
+
+        let seen = seen.lock().unwrap().clone();
+        let deletes: Vec<&str> =
+            seen.iter().filter(|r| r.method == "DELETE").map(|r| r.path.as_str()).collect();
+        assert_eq!(deletes, vec!["/me/events/inst-1"]);
+    }
+
+    #[tokio::test]
+    async fn one_occurrence_of_a_series_master_is_refused_and_nothing_is_written() {
+        let (base, seen) = mock(|method, path| match (method, path) {
+            ("GET", "/me/events/master-1") => {
+                (StatusCode::OK, json!({"id": "master-1", "type": "seriesMaster"}))
+            }
+            _ => (StatusCode::OK, json!({})),
+        })
+        .await;
+        let s = signed_in(&base);
+        let event = occurrence(&s.calendar, "master-1");
+        let api = GRAPH.at(&base);
+
+        let deleted =
+            delete(&api, &s.svc, &s.vault, &s.account, &event, EventScope::Occurrence).await;
+        let moved = draft("2026-10-12T10:30:00-07:00", "2026-10-12T11:00:00-07:00");
+        let changed =
+            update(&api, &s.svc, &s.vault, &s.account, &event, &moved, EventScope::Occurrence)
+                .await;
+
+        for err in [deleted.unwrap_err(), changed.unwrap_err()] {
+            assert_eq!(err.code, codes::INVALID);
+            assert_eq!(
+                err.message,
+                "Outlook gave only the whole series here. Choose “All events”, or change this \
+                 one in Outlook."
+            );
+        }
+        assert!(
+            seen.lock().unwrap().iter().all(|r| r.method == "GET"),
+            "no DELETE and no PATCH was sent"
         );
     }
 
@@ -1560,7 +1650,7 @@ mod tests {
                 codes::NETWORK,
                 "Microsoft Graph refused this request: this account cannot read that calendar",
             ),
-            (410, codes::CONFLICT, "Microsoft Graph’s delta link has expired"),
+            (410, codes::NETWORK, "Microsoft Graph answered 410"),
             (500, codes::NETWORK, "Microsoft Graph answered 500"),
             (
                 429,

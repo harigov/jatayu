@@ -33,7 +33,7 @@ use crate::agent::aftermath::{Door, carry_out, change_of_direct_call, follow_ups
 use crate::command;
 use crate::ctx::{Caller, Ctx};
 use crate::error::{CommandError, CommandResult, codes};
-use crate::events::{Change, Kind};
+use crate::events::{Change, Kind, Op};
 use crate::service::{PROTOCOL, Service, blocking};
 use jatayu_assistant::tools::{self, Caller as ToolCaller};
 use jatayu_core::model::local_date_in;
@@ -436,6 +436,22 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
             });
         let mut result = result.map_err(CommandError::from)?;
         crate::websearch::settle_cover(&vault, cover, &mut result);
+        // A send the person has to approve: the suggestion is on screen at
+        // once, and they are asked.
+        if args.name == "send_draft" && result["action"] == "proposed" {
+            svc.events().changed(Change {
+                kind: Kind::Proposal,
+                op: Op::Created,
+                id: None,
+                ids: Vec::new(),
+                origin: origin.clone(),
+            });
+            let id: Option<jatayu_core::id::DraftId> =
+                args.arguments["draft_id"].as_str().and_then(|id| id.trim().parse().ok());
+            if let Some(draft) = id.and_then(|id| vault.draft(id).ok()) {
+                crate::notices::sending::ask_about_send(&svc, &draft);
+            }
+        }
         // See `change_of_direct_call`'s own doc: this is `run_tool`'s
         // equivalent of the `change:` a row in `command::COMMANDS` declares
         // for itself, for the one row -- this one -- whose actual effect

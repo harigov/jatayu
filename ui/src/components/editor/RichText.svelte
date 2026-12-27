@@ -13,6 +13,11 @@
   // before touching either: one is why the pane comes back with a working
   // caret after being unmounted, and the other is why typing does not throw
   // the caret away on every autosave.
+  //
+  // A document this copy cannot hold whole (`unknown-parts.ts`) is shown as
+  // its words, read-only, and nothing reads it back: the getter is retired,
+  // `oneditor` answers `null`, and no file is taken. The record keeps the
+  // document it has while its title and tags are saved.
   import { mount, onDestroy, unmount, untrack } from 'svelte'
   import { Editor } from '@tiptap/core'
   import type { EditorView } from '@tiptap/pm/view'
@@ -30,6 +35,7 @@
   import { Media } from '../../lib/editor/media-node'
   import { MarkdownClipboard } from '../../lib/editor/markdown-clipboard'
   import { VideoLinks } from '../../lib/editor/video-links'
+  import { openDocument } from '../../lib/editor/unknown-parts'
   import { app } from '../../lib/state.svelte'
   import { api } from '../../lib/api'
   import { lookupFiles, whyNotAdded } from '../../lib/files/file-lookup'
@@ -37,6 +43,7 @@
   import { notify } from '../../lib/ui/notify.svelte'
   import type { Attachment, FileEntry, FileId, MediaKind, RichDoc } from '../../lib/types'
   import FileViewer from '../files/FileViewer.svelte'
+  import Icon from '../ui/Icon.svelte'
   import VideoLink from '../video/VideoLink.svelte'
 
   interface Props {
@@ -83,7 +90,8 @@
     /** The file currently being written to the vault, for a status bar. */
     onstoring?: (filename: string | null) => void
     /**
-     * The live editor, or `null` when there is none.
+     * The live editor, or `null` when there is none or its document is not
+     * to be written in.
      *
      * Handed back so the caller can put the toolbar where it belongs. It is
      * *not* rendered here: the toolbar is a fixed bar at the top of the pane,
@@ -110,6 +118,8 @@
 
   let host = $state<HTMLDivElement>()
   let editor = $state<Editor | null>(null)
+  /** The document on screen is only the words of the stored one. */
+  let held = $state(false)
   /** Guards against the programmatic `setContent` echoing back as an edit. */
   let loading = false
   /** Which record the ProseMirror document currently holds. */
@@ -184,7 +194,7 @@
       // it per keystroke walked the whole document every character and was
       // most of the typing latency on a long entry.
       onUpdate: () => {
-        if (loading || docId === null) return
+        if (loading || held || docId === null) return
         onedit()
         app.touch()
         scheduleWordCount()
@@ -263,7 +273,7 @@
    */
   function insertFiles(files: File[]): boolean {
     const target = docId
-    if (!files.length || !editor || target === null) return false
+    if (!files.length || !editor || held || target === null) return false
     const ed = editor
     if (app.supportsFiles) return insertCatalogued(files, target, ed)
     void (async () => {
@@ -412,11 +422,13 @@
   $effect(() => {
     const el = host
     if (!el) return
-    const ed = build(el)
+    // Untracked, so that the element is all this is keyed on. Building reads
+    // the placeholder, and an editor rebuilt because that changed would save
+    // the words it held into whichever record had just been opened.
+    const ed = untrack(() => build(el))
     editor = ed
     oneditor?.(ed)
     loadedId = null
-    bindBody(() => ed.getJSON() as RichDoc)
     return () => {
       // Capture the document while the view is still alive. If the pane is
       // going away because nothing is open, `syncBody` is a no-op; it can
@@ -443,7 +455,8 @@
   // stopped responding. Reading only the id is what keeps it to real swaps.
   $effect(() => {
     const id = docId
-    if (!editor) return
+    const ed = editor
+    if (!ed) return
     if (id === null) {
       loadedId = null
       return
@@ -452,12 +465,31 @@
     loadedId = id
     // Untracked: reading the document must not subscribe this effect to
     // every node in it.
-    const body = untrack(() => doc())
-    loading = true
-    editor.commands.setContent(body as never, { emitUpdate: false })
-    onwords?.(editor.storage.characterCount.words())
-    loading = false
+    untrack(() => show(ed, doc()))
   })
+
+  /** Put a record's document in the editor, and say whether it may be written in. */
+  function show(ed: Editor, body: RichDoc | undefined) {
+    // Nothing is read back while one document gives way to another.
+    bindBody(null)
+    const opened = openDocument(ed.schema, body)
+    held = !opened.whole
+    loading = true
+    // Before the content: a caption asks as it is drawn whether it may be
+    // typed in.
+    ed.setEditable(opened.whole, false)
+    // Changing documents is not an edit: undo must not bring one record's
+    // words into another.
+    ed.chain()
+      .setMeta('addToHistory', false)
+      .setContent(opened.content as never, { emitUpdate: false })
+      .run()
+    onwords?.(ed.storage.characterCount.words())
+    loading = false
+    if (opened.whole) bindBody(() => ed.getJSON() as RichDoc)
+    // With no editor the toolbar, templates and a rewrite have nowhere to write.
+    oneditor?.(opened.whole ? ed : null)
+  }
 
   onDestroy(() => {
     if (wordTimer) clearTimeout(wordTimer)
@@ -466,6 +498,16 @@
     syncBody()
   })
 </script>
+
+{#if held}
+  <p class="held" role="status">
+    <Icon name="alert" size={14} />
+    <span>
+      Update Jatayu to edit this. It was written by a newer version, or holds something this one
+      can’t show.
+    </span>
+  </p>
+{/if}
 
 <div class="prose" bind:this={host}></div>
 
@@ -485,6 +527,20 @@
     font-variant-numeric: proportional-nums lining-nums;
     outline: none;
     -webkit-user-modify: read-write-plaintext-only;
+  }
+  /* The line above would let a document that is not to be typed in be typed
+     in all the same. */
+  .prose :global(.ed-content[contenteditable='false']) {
+    -webkit-user-modify: read-only;
+  }
+  .held {
+    display: flex;
+    align-items: baseline;
+    gap: var(--sp-2);
+    margin: 0 0 var(--sp-3);
+    font-family: var(--font-ui);
+    font-size: var(--text-sm);
+    color: var(--fg-subtle);
   }
   /* The gap between blocks, in ems of the prose size, so it tracks the
      line height rather than being a fixed number of pixels. A third of a

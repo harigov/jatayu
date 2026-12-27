@@ -199,7 +199,7 @@ async fn list_calendars(
 ) -> CommandResult<Vec<CalendarInfo>> {
     let vault = svc.require()?;
     blocking(move || {
-        let calendars = vault.calendars()?;
+        let calendars = jatayu_core::store::bad_rows::skipping(|| vault.calendars()).0?;
         // Only read when some calendar is an account's -- a vault of feeds
         // alone has no accounts to decrypt, and a backend without the
         // accounts domain at all must still list its calendars.
@@ -382,7 +382,7 @@ async fn delete_calendar(svc: Arc<Service>, _ctx: Ctx, args: CalendarRef) -> Com
 }
 
 async fn list_events(svc: Arc<Service>, _ctx: Ctx, args: Events) -> CommandResult<Vec<Event>> {
-    svc.on_vault(move |vault| vault.events(&args.query)).await
+    svc.on_vault_listing(move |vault| vault.events(&args.query)).await
 }
 
 async fn get_event(svc: Arc<Service>, _ctx: Ctx, args: EventRef) -> CommandResult<Event> {

@@ -189,6 +189,11 @@ pub struct StockBook {
     /// exported. Empty when none was given.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub results_contact: String,
+    /// The currency Money's budgets and totals are counted in
+    /// ([`crate::money::report::counted_in`]). `None` is the one most
+    /// accounts are in. Kept here as the one record of Money's own settings.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub main_currency: Option<String>,
 }
 
 /// One day's closing price, in ten-thousandths, adjusted for splits.

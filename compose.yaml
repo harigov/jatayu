@@ -8,7 +8,18 @@ services:
     # To build the image from this checkout instead:
     # build: .
     ports: ["7397:7397"]
+    # Behind a reverse proxy that holds a real certificate, use these two
+    # lines instead: the port is then open to this computer alone, and the
+    # server answers plain http. See "Behind a reverse proxy" in README.md.
+    # ports: ["127.0.0.1:7397:7397"]
+    # command: ["--no-tls"]
     volumes: ["jatayu:/srv/jatayu"]
+    # Somewhere for backups to go. A folder on the same volume, or the same
+    # disk, protects nothing when it fails: mount another disk. Use this line
+    # instead of the one above, make ./backups and let the server write it
+    # (`sudo chown 10001:10001 backups`), then choose it with
+    # `docker compose exec -it jatayu jatayu admin backup set --to /backups`.
+    # volumes: ["jatayu:/srv/jatayu", "./backups:/backups"]
     # Scratch and the administrator's socket, in memory.
     tmpfs:
       - /run/jatayu:mode=0700,uid=10001,gid=10001
@@ -34,6 +45,11 @@ services:
     #   # it, the address you open the page at is used. Can be changed on the
     #   # Server page.
     #   JATAYU_PUBLIC_ADDRESS: jatayu.example.com:7397
+    #   #
+    #   # Behind a reverse proxy: the address the server sees the proxy at,
+    #   # so that wrong passwords are counted against each person's own
+    #   # address. Leave it out otherwise.
+    #   JATAYU_TRUSTED_PROXY: 172.18.0.1
     #   #
     #   # With --profile postgres: new people's vaults go in this database, one
     #   # schema each. The password comes from a `.env` file beside this one

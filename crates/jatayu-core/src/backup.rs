@@ -379,6 +379,144 @@ fn walk(
     Ok(())
 }
 
+/// What the computer a copy is restored onto takes as the name of a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NameRules {
+    /// Windows's refusals apply: see [`part_is_safe`].
+    pub windows: bool,
+    /// `A.txt` and `a.txt` are one file.
+    pub case_insensitive: bool,
+}
+
+impl NameRules {
+    /// This computer's.
+    pub fn here() -> Self {
+        Self {
+            windows: jatayu_os::file::WINDOWS_NAMES,
+            case_insensitive: jatayu_os::file::CASE_INSENSITIVE,
+        }
+    }
+}
+
+/// The longest name, in bytes, a numbered name is cut to.
+const NAME_LIMIT: usize = 255;
+
+/// Characters Windows does not take in a name; `\` and `:` would make it a
+/// path or a drive.
+fn windows_bad(c: char) -> bool {
+    c.is_control() || "<>:\"|?*\\".contains(c)
+}
+
+/// Whether Windows keeps `name` for a device, whatever follows its first dot.
+fn windows_device(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or(name).trim_end_matches(' ').to_ascii_uppercase();
+    matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL" | "CONIN$" | "CONOUT$")
+        || stem.strip_prefix("COM").or_else(|| stem.strip_prefix("LPT")).is_some_and(|port| {
+            matches!(
+                port,
+                "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" | "¹" | "²" | "³"
+            )
+        })
+}
+
+/// Whether `part` is the name of one file or folder: a single step down from
+/// the folder it is in, and on Windows a name it keeps as it is.
+pub fn part_is_safe(part: &str, windows: bool) -> bool {
+    let mut components = std::path::Path::new(part).components();
+    let one = matches!(components.next(), Some(std::path::Component::Normal(c)) if c == part)
+        && components.next().is_none();
+    one && !part.contains('\0')
+        && !(windows
+            && (part.contains(windows_bad) || part.ends_with(['.', ' ']) || windows_device(part)))
+}
+
+/// `part` made a name [`part_is_safe`] takes; `None` for one that names
+/// nothing.
+fn safe_part(part: &str, windows: bool) -> Option<String> {
+    if matches!(part, "" | "." | "..") {
+        return None;
+    }
+    let mut name: String = part
+        .chars()
+        .map(|c| if c == '\0' || (windows && windows_bad(c)) { '_' } else { c })
+        .collect();
+    if windows {
+        let kept = name.trim_end_matches(['.', ' ']).len();
+        let cut = name.len() - kept;
+        name.truncate(kept);
+        name.extend(std::iter::repeat_n('_', cut));
+        if windows_device(&name) {
+            name.insert(0, '_');
+        }
+    }
+    Some(name)
+}
+
+/// `name` with a number on it, before a file's extension: `a (2).txt`.
+fn numbered(name: &str, n: u32, file: bool) -> String {
+    let (stem, extension) = match name.rfind('.') {
+        Some(dot) if file && dot > 0 && name.len() - dot <= 16 => name.split_at(dot),
+        _ => (name, ""),
+    };
+    let end = format!(" ({n}){extension}");
+    let mut stem = stem.to_string();
+    while stem.len() + end.len() > NAME_LIMIT && stem.pop().is_some() {}
+    stem + &end
+}
+
+/// Where each of `paths` -- relative, `/` between the parts -- is put on a
+/// computer with `rules`, in the same order. A path that fits stays as it is;
+/// one with a name the computer cannot keep, or that it would take for another
+/// already in the list, gets a name of its own. `None` for one that is not a
+/// path to a file under a folder at all.
+pub fn restored_names(paths: &[&str], rules: NameRules) -> Vec<Option<String>> {
+    let fold = |path: &str| {
+        if rules.case_insensitive {
+            use unicode_normalization::UnicodeNormalization;
+            path.nfc().collect::<String>().to_lowercase()
+        } else {
+            path.to_string()
+        }
+    };
+    // What is taken: a folded path, the name it is spelled with, and whether
+    // it is a folder.
+    let mut taken: std::collections::HashMap<String, (String, bool)> = Default::default();
+    let mut out = vec![None; paths.len()];
+    // Names that need no change go first, so that none of them loses its own
+    // to one that does.
+    let fits = |path: &str| path.split('/').all(|part| part_is_safe(part, rules.windows));
+    let (first, then): (Vec<usize>, Vec<usize>) = (0..paths.len()).partition(|&i| fits(paths[i]));
+    for i in first.into_iter().chain(then) {
+        let parts: Vec<&str> = paths[i].split('/').collect();
+        let Some(parts) =
+            parts.iter().map(|p| safe_part(p, rules.windows)).collect::<Option<Vec<_>>>()
+        else {
+            continue;
+        };
+        let mut placed = String::new();
+        for (at, part) in parts.iter().enumerate() {
+            let file = at + 1 == parts.len();
+            let mut n = 1;
+            placed = loop {
+                let name = if n == 1 { part.clone() } else { numbered(part, n, file) };
+                let path =
+                    if placed.is_empty() { name.clone() } else { format!("{placed}/{name}") };
+                match taken.get(&fold(&path)) {
+                    None => {
+                        taken.insert(fold(&path), (path.clone(), !file));
+                        break path;
+                    }
+                    // A folder already there under this name is the same one.
+                    Some((spelled, true)) if !file => break spelled.clone(),
+                    Some(_) => n += 1,
+                }
+            };
+        }
+        out[i] = Some(placed);
+    }
+    out
+}
+
 /// A file's modification time in nanoseconds since the epoch, where the
 /// platform says.
 pub fn modified_ns(meta: &std::fs::Metadata) -> Option<i64> {
@@ -683,5 +821,47 @@ mod tests {
     fn a_vault_keyed_backup_has_no_sealed_header() {
         assert!(keys(1).seal_header(b"x").is_err());
         assert!(keys(1).open_header(b"x").is_err());
+    }
+
+    #[test]
+    fn a_name_is_one_step_down_and_windows_keeps_fewer() {
+        for name in ["a.jpg", ".hidden", "a b (1)", "console.log"] {
+            assert!(part_is_safe(name, false) && part_is_safe(name, true), "{name:?}");
+        }
+        for name in ["", ".", "..", "a/b", "/a", "a/", "a\0b"] {
+            assert!(!part_is_safe(name, false), "{name:?}");
+        }
+        for name in ["a\\b", "C:", "a:b", "what?", "name.", "name ", "CON", "nul.txt", "Com1 .log"]
+        {
+            assert!(part_is_safe(name, false), "{name:?}");
+            assert!(!part_is_safe(name, true), "{name:?}");
+        }
+    }
+
+    #[test]
+    fn a_name_that_cannot_be_kept_gets_one_of_its_own() {
+        let windows = NameRules { windows: true, case_insensitive: true };
+        let names = restored_names(&["a_b.txt", "a:b.txt", "CON/x.", "../y", "/z"], windows);
+        assert_eq!(
+            names,
+            [
+                Some("a_b.txt".to_string()),
+                Some("a_b (2).txt".to_string()),
+                Some("_CON/x_".to_string()),
+                None,
+                None,
+            ]
+        );
+    }
+
+    #[test]
+    fn names_that_differ_only_in_case_are_kept_apart_where_the_disk_takes_them_for_one() {
+        let paths = ["Photos/a.jpg", "photos/A.jpg", "photos/b.jpg"];
+        let folding = NameRules { windows: false, case_insensitive: true };
+        let exact = NameRules { windows: false, case_insensitive: false };
+        let names: Vec<_> = restored_names(&paths, folding).into_iter().flatten().collect();
+        assert_eq!(names, ["Photos/a.jpg", "Photos/A (2).jpg", "Photos/b.jpg"]);
+        let names: Vec<_> = restored_names(&paths, exact).into_iter().flatten().collect();
+        assert_eq!(names, paths);
     }
 }

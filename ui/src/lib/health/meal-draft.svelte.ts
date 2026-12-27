@@ -15,7 +15,6 @@
 //      is the vault's to deal with.
 //   4. An answer that comes after Cancel, or after another question, is nobody's.
 
-import { providersLabel, staysHere } from '../accounts/accounts'
 import { api } from '../api'
 import { agent } from '../assistant/agent.svelte'
 import { errorMessage } from '../errors'
@@ -163,9 +162,7 @@ export class MealDraft {
 
   /** Where an estimate goes, said beside what asks for one. */
   get sends(): string {
-    return staysHere(models.settings)
-      ? 'Stays on this computer.'
-      : `Jatayu sends this to ${providersLabel(models.settings)}.`
+    return models.staysHere ? 'Stays on this computer.' : `Jatayu sends this to ${models.sentTo}.`
   }
 
   /** Something to save: foods, or what was said and shown. */

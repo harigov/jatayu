@@ -610,6 +610,11 @@ pub fn key(
         watch_for_release(app, &mut inner);
         return;
     }
+    if pressed {
+        // Their own key, not the mouse being taken back: see
+        // `screen::answered_here`.
+        crate::screen::answered_here();
+    }
     edge_happened(app, inner, edge, now, releases);
 }
 

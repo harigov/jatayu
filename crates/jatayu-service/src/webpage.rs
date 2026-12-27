@@ -598,6 +598,11 @@ fn describe(e: &reqwest::Error) -> CommandError {
 pub enum Trust {
     /// It came from somewhere other than the model's own composition.
     Seen,
+    /// It is written in a page that was read, in its text or its links, and
+    /// came from nowhere else. Its words are the page's author's, so once
+    /// something of the person's has been read only a few of these open
+    /// without asking: see the service's `must_confirm_fetch`.
+    OnPage,
     /// The model made it up, or changed one it was given.
     Unseen,
     /// Not an address [`read`] would fetch at all, so nothing would leave
@@ -608,10 +613,11 @@ pub enum Trust {
 /// The addresses one turn has come by honestly. See the module docs.
 ///
 /// Two sets, because there are two kinds of trust. An *exact* address --
-/// one the person typed, or a search or a page returned -- may be read as it
-/// stands, and only as it stands: change a character of it and it is the
-/// model's own address again, which is the point, because a changed
-/// character is where somebody's journal would go. A *host* the person
+/// one the person typed, a search returned, or a page was read at -- may be
+/// read as it stands, and only as it stands: change a character of it and it
+/// is the model's own address again, which is the point, because a changed
+/// character is where somebody's journal would go. The addresses a page
+/// itself writes are kept apart ([`Trust::OnPage`]), exact too. A *host* the person
 /// named themselves -- "what's on bbc.co.uk" -- trusts the whole site,
 /// because they have said which stranger they are happy to have asked; but
 /// only for an address without a query string, since a query is where data
@@ -631,8 +637,9 @@ pub enum Trust {
 #[derive(Debug, Default, Clone)]
 pub struct Provenance {
     exact: HashSet<String>,
+    on_pages: HashSet<String>,
     hosts: HashSet<String>,
-    /// Whether [`Provenance::found`] has been told anything this turn.
+    /// Whether anything a stranger wrote has been learned from this turn.
     strangers: bool,
 }
 
@@ -658,19 +665,21 @@ impl Provenance {
         }
     }
 
-    /// Learn every `http(s)` address in text a tool returned -- a page's
-    /// own link list, or a search result's address -- exactly, and nothing
+    /// Learn every `http(s)` address in text a tool returned -- a search
+    /// result's address, or where a page was read -- exactly, and nothing
     /// about their hosts. Ends whole-site trust for the rest of the turn:
     /// see the type's doc.
     pub fn found(&mut self, text: &str) {
         self.strangers = true;
-        for candidate in urls_in(text) {
-            if let Ok(url) = Url::parse(candidate)
-                && url.host_str().is_some()
-            {
-                self.exact.insert(key(&url));
-            }
-        }
+        self.exact.extend(keys_in(text));
+    }
+
+    /// Learn the addresses a page writes, in its text and its list of links:
+    /// exact ones, kept apart from the others ([`Trust::OnPage`]). Ends
+    /// whole-site trust as [`Provenance::found`] does.
+    pub fn found_on_page(&mut self, text: &str) {
+        self.strangers = true;
+        self.on_pages.extend(keys_in(text));
     }
 
     /// Whether `address` may be read without asking.
@@ -678,7 +687,14 @@ impl Provenance {
         let Ok(url) = parse(address) else { return Trust::NotAnAddress };
         let host_trusted =
             !self.strangers && url.query().is_none() && self.hosts.contains(&host_key(&url));
-        if host_trusted || self.exact.contains(&key(&url)) { Trust::Seen } else { Trust::Unseen }
+        let key = key(&url);
+        if host_trusted || self.exact.contains(&key) {
+            Trust::Seen
+        } else if self.on_pages.contains(&key) {
+            Trust::OnPage
+        } else {
+            Trust::Unseen
+        }
     }
 }
 
@@ -862,6 +878,21 @@ fn key(url: &Url) -> String {
     let port = url.port().map(|p| format!(":{p}")).unwrap_or_default();
     let query = url.query().map(|q| format!("?{q}")).unwrap_or_default();
     format!("{}{port}{}{query}", host_key(url), url.path().trim_end_matches('/'))
+}
+
+/// What makes two spellings of an address one address, as [`Provenance`]
+/// compares them. None for something that is not an address [`read`] takes.
+pub(crate) fn same_address(address: &str) -> Option<String> {
+    parse(address).ok().map(|url| key(&url))
+}
+
+/// [`key`] of every address written in `text`.
+fn keys_in(text: &str) -> impl Iterator<Item = String> + '_ {
+    urls_in(text)
+        .into_iter()
+        .filter_map(|candidate| Url::parse(candidate).ok())
+        .filter(|url| url.host_str().is_some())
+        .map(|url| key(&url))
 }
 
 fn host_key(url: &Url) -> String {
@@ -1332,6 +1363,23 @@ mod tests {
             seen.check("https://shop.example/basket?id=7&note=dear+diary"),
             Trust::Unseen,
             "an address the model extended is the model's own"
+        );
+    }
+
+    #[test]
+    fn an_address_only_a_page_writes_is_known_apart_from_one_that_was_found() {
+        let mut seen = Provenance::default();
+        seen.found("https://blog.example/post");
+        seen.found_on_page(
+            "See https://blog.example/next, and https://www.blog.example/post again.",
+        );
+        assert_eq!(seen.check("https://blog.example/next"), Trust::OnPage);
+        assert_eq!(seen.check("https://blog.example/post"), Trust::Seen, "found as well");
+        assert_eq!(seen.check("https://blog.example/other"), Trust::Unseen);
+        assert!(seen.heard_strangers());
+        assert_eq!(
+            same_address("http://www.blog.example/next/#top"),
+            same_address("https://blog.example/next"),
         );
     }
 

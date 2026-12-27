@@ -28,13 +28,29 @@
 <script lang="ts">
   import { app } from '../../lib/state.svelte'
   import { live } from '../../lib/live.svelte'
-  import { mobileShell } from '../../lib/api'
+  import { hasShell, isMock, mobileShell } from '../../lib/api'
   import { updates } from '../../lib/shell/updates.svelte'
+  import { pinned } from '../../lib/shell/appwindow'
+  import { lendAsk, lendable } from '../../lib/settings/lending'
 
   const readOnly = $derived(app.status?.writable === false)
   // The computer's own name for the vault where it is known; failing that, a
   // plain "your computer", which is true of a browser on web access too.
   const computer = $derived(app.remote?.name ?? app.status?.name ?? 'your computer')
+  // A connection nobody has said yes or no for: asked in the main window,
+  // where the answer would change anything.
+  const unsaid = $derived(
+    ((hasShell && !mobileShell) || isMock) && !pinned && app.remote?.lendsDesk === undefined
+      ? app.remote
+      : null,
+  )
+  let mayLend = $state<string | null>(null)
+  $effect(() => {
+    const id = unsaid?.id
+    if (!id) return
+    void lendable().then((yes) => (mayLend = yes ? id : null))
+  })
+  const unasked = $derived(unsaid && unsaid.id === mayLend ? unsaid : null)
 </script>
 
 {#if !live.reachable}
@@ -42,6 +58,18 @@
     <div class="text">
       <strong>Can’t reach {computer}.</strong>
       <span>You’re seeing what was last loaded. It updates when the connection is back.</span>
+    </div>
+  </div>
+{/if}
+
+{#if unasked}
+  <div class="notice readonly" role="status">
+    <div class="text"><span>{lendAsk(unasked.name)}</span></div>
+    <div class="actions">
+      <button class="btn" onclick={() => app.setLendsDesk(unasked.id, false)}>Keep off</button>
+      <button class="btn btn-outline" onclick={() => app.setLendsDesk(unasked.id, true)}>
+        Allow
+      </button>
     </div>
   </div>
 {/if}

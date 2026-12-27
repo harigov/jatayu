@@ -162,8 +162,11 @@ export function withChosen<T>(items: readonly T[], item: T, chosen: boolean): T[
   return chosen ? [...rest, item] : rest
 }
 
+/** One of the six switches of `AgentMailAccess`. */
+export type AccessSwitch = Exclude<keyof AgentMailAccess, 'sendUnasked'>
+
 /** The six things a caller can be let do, in the order the grid draws them. */
-export const PERMISSIONS: { key: keyof AgentMailAccess; label: string }[] = [
+export const PERMISSIONS: { key: AccessSwitch; label: string }[] = [
   { key: 'read', label: 'Read' },
   { key: 'draft', label: 'Draft' },
   { key: 'edit', label: 'Edit' },
@@ -171,6 +174,29 @@ export const PERMISSIONS: { key: keyof AgentMailAccess; label: string }[] = [
   { key: 'archive', label: 'Archive' },
   { key: 'send', label: 'Send' },
 ]
+
+/** What another tool may do about sending from an account. */
+export type ToolSending = 'off' | 'ask' | 'unasked'
+
+export const TOOL_SENDING: { value: ToolSending; label: string; note?: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'ask', label: 'Ask me first' },
+  {
+    value: 'unasked',
+    label: 'Send without asking',
+    note: 'Mail and invitations leave in your name without a question.',
+  },
+]
+
+/** A box ticked with no choice made asks first. */
+export function toolSending(access: AgentMailAccess): ToolSending {
+  if (!access.send) return 'off'
+  return access.sendUnasked ? 'unasked' : 'ask'
+}
+
+export function withToolSending(access: AgentMailAccess, sending: ToolSending): AgentMailAccess {
+  return { ...access, send: sending !== 'off', sendUnasked: sending === 'unasked' }
+}
 
 /** What `begin_oauth_sign_in` takes. */
 export interface SignInArgs {
@@ -258,10 +284,7 @@ export function statusLabel(status: AccountStatus): StatusLabel {
 }
 
 /** Which permissions differ between two grids, in the order the grid draws them. */
-export function diffAccess(
-  before: AgentMailAccess,
-  after: AgentMailAccess,
-): (keyof AgentMailAccess)[] {
+export function diffAccess(before: AgentMailAccess, after: AgentMailAccess): AccessSwitch[] {
   return PERMISSIONS.map((p) => p.key).filter((key) => before[key] !== after[key])
 }
 

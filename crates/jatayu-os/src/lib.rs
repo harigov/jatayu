@@ -8,7 +8,7 @@
 //! in that system's own file:
 //!
 //! - [`file`]: who may read a file, whether it can be run, which names are
-//!   allowed, where the user's cache is;
+//!   allowed, where it came from, where the user's cache is;
 //! - [`process`]: how a child is started and ended, whether a process is
 //!   still running, what this one is;
 //! - [`machine`]: what the computer has;

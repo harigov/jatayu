@@ -2,25 +2,29 @@
 //! what a narrow token is turned away from.
 
 use super::*;
+use crate::wire::{Gap, caller_gap};
 
 /// Where a request came from, when the listener knows: the address of the
-/// peer of a TLS connection, which is what throttles are keyed by. `None`
+/// peer of a connection, or what a trusted proxy says it was
+/// ([`Host::client_address`]), which is what throttles are keyed by. `None`
 /// over the socket, in a test that calls the router directly, and for
 /// anything else that never had one.
 pub(super) struct Source(pub(super) Option<std::net::IpAddr>);
 
-impl<S: Send + Sync> FromRequestParts<S> for Source {
+impl FromRequestParts<(Arc<Server>, Transport)> for Source {
     type Rejection = std::convert::Infallible;
 
     async fn from_request_parts(
         parts: &mut axum::http::request::Parts,
-        _: &S,
+        (server, _): &(Arc<Server>, Transport),
     ) -> Result<Self, Self::Rejection> {
-        Ok(Source(parts.extensions.get::<ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip())))
+        let peer = parts.extensions.get::<ConnectInfo<std::net::SocketAddr>>().map(|c| c.0.ip());
+        Ok(Source(server.host.client_address(peer, &parts.headers)))
     }
 }
 
-/// Refuse a client built against a different command table.
+/// Refuse a client too far from this build to work with it
+/// ([`crate::wire::speaks`]).
 ///
 /// The message is read on the other device, so it is worded from there and
 /// says which side is behind. This version's own client says it itself
@@ -35,24 +39,28 @@ pub(super) fn check_protocol(headers: &HeaderMap) -> Result<(), Failure> {
         )
         .into());
     };
-    match raw.parse::<u32>() {
-        Ok(n) if n == PROTOCOL => Ok(()),
-        Ok(theirs) => {
-            tracing::info!(theirs, ours = PROTOCOL, "refused a client of another protocol");
-            Err(CommandError::new(
-                "protocol",
-                if theirs < PROTOCOL {
-                    "this copy of Jatayu is older than the one on the computer holding your \
-                     vault. Update Jatayu on this device, then try again."
-                } else {
-                    "the computer holding your vault has an older version of Jatayu than this \
-                     one. Update Jatayu there, then try again."
-                },
-            )
-            .into())
+    let behind = match caller_gap(headers) {
+        Some(Gap::None) => return Ok(()),
+        Some(gap) => gap,
+        None => {
+            return Err(
+                CommandError::new("protocol", "the protocol header was not a number").into()
+            );
         }
-        Err(_) => Err(CommandError::new("protocol", "the protocol header was not a number").into()),
-    }
+    };
+    tracing::info!(theirs = %raw, ours = PROTOCOL, "refused a client too far from this build");
+    Err(CommandError::new(
+        "protocol",
+        // The gap is as this server sees it: `There` is the client's.
+        if behind == Gap::There {
+            "this copy of Jatayu is older than the one on the computer holding your \
+             vault. Update Jatayu on this device, then try again."
+        } else {
+            "the computer holding your vault has an older version of Jatayu than this \
+             one. Update Jatayu there, then try again."
+        },
+    )
+    .into())
 }
 
 /// The caller of an app route: the protocol header first, then the token.

@@ -6,7 +6,7 @@ app: assistant
 settings: assistant, activity, skills
 order: 1
 related: ai-models, routines, memory, privacy
-words: ai, chatbot, chat, delete, clear, history, bulk, select, video, youtube, link, shopping, product, ask, agent, copilot, chatgpt, siri, dreaming, proactive, undo, approve, permission, skills, soul, pin, pinned, emoji
+words: ai, chatbot, chat, chart, infographic, delete, clear, history, bulk, select, video, youtube, link, shopping, product, ask, agent, copilot, chatgpt, siri, dreaming, proactive, undo, approve, permission, skills, soul, pin, pinned, emoji
 ---
 
 Assistant is where you ask Jatayu for things in your own words. It can look across your apps, answer, and make changes for you. It needs an [AI provider](help:ai-models) and **Use Assistant** turned on in [Settings → Assistant](settings:assistant).
@@ -46,7 +46,9 @@ Keep a chat for one subject, such as fitness or health, apart from your everyday
 
 It reads and changes things in your apps: tasks, events, notes, the Library and more. It reads mail only for accounts you allow. It searches the web only when **Let Jatayu use the web** is on in [Settings → Web search](settings:web).
 
-It can show you what it finds. Ask “How do I tie a bowline?” or “Which pan should I buy?” and it may add a video or links to its reply. Press play to watch a video in the chat. Prices are from the day you asked.
+It can show you what it finds. Ask “How do I tie a bowline?” or “Which pan should I buy?” and it may add a video or links to its reply. Press play to watch a video in the chat. Prices are from the day you asked. After a link whose words don’t say where it goes, the site is written in brackets.
+
+It can also draw a chart you can explore, as a small page it writes. In the app, that page can’t reach the internet. In a browser you see its picture first: press **Show the moving version** to run the page.
 
 For something longer, ask Jatayu to research it or to watch for a change. It works on while you do other things. See [Routines and background work](help:routines#background-work).
 
@@ -56,15 +58,24 @@ Jatayu stops and shows a card before it:
 
 - sends a message or anything else to another person
 - deletes something, while **Ask before deleting anything** is on
+- moves mail to Trash or Spam, snoozes it, or files or screens a sender, once it has read something somebody else wrote, unless you asked for that
+- files a sender under a category that moves mail to Trash or keeps it out of the Inbox
 - types into a web page, or opens an address it put together that could carry your information
+- clicks or presses a key in its browser, or opens more than a few of the links written on a page, once it has read something of yours, such as a note or a mail
 - starts using your mouse and keyboard in an app
 - uses a tool of a connected service that is set to **Ask**
+
+Searching never asks, and neither does opening an address you typed or a search result.
+
+Other AI tools you connect have their own choice about sending mail; see [letting other AI tools use Jatayu](help:connections#letting-other-ai-tools-use-jatayu).
+
+In the browser’s side panel, once it has read something of yours, the extension asks before it does anything on a site but look at it. It asks once for each site in a chat.
 
 Your own time is different. Jatayu schedules and moves your tasks, reminders, time blocks and events with nobody else in them without asking, then tells you what is when. If you’d rather have another time, say so. What it scheduled or moved on its own, such as overnight, comes as one notification, and each change has **Undo** in [What Jatayu did](settings:activity).
 
 When your own message asked for it, Jatayu may delete something you can restore, or move an event, without a card. So may a request you speak at your computer to change tasks, events, notes or the Library. These shortcuts stop once it has read something written by somebody else, such as a mail, except for moving an event you name. After that, it also asks before it starts research or a watch. It usually asks for a watch on a connected service, because it looks at the service first.
 
-On a card, **Don’t** refuses. **Later**, where offered, saves it as a suggestion.
+On a card, **Don’t** refuses. **Later**, where offered, saves it as a suggestion. When what it asks about is too long for a phone notification, the notification says how much is left out and offers no **Yes**. With **Later** you can read it all in Jatayu. Without it, ask again in a chat, where the card shows everything.
 
 ## Needs you
 
@@ -107,7 +118,7 @@ To turn it all off, switch off **Use Assistant**. **As you work** helpers have t
 Only for accounts where you have allowed it, in [Settings → Accounts](settings:accounts).
 
 **Can it control my computer?**
-Only on the computer you’re asking from, and never from a routine. The switches are under **Computer** in [Settings → Assistant](settings:assistant).
+Only once you turn it on, only on the computer you’re asking from, and never from a routine. Setup asks, and the switches are under **This computer** in [Settings → Assistant](settings:assistant). They are off until then. A computer connected to a vault elsewhere is asked about on that computer.
 
 **Where do deleted chats go?**
 To [Recently deleted](settings:trash), one or many. Notes and tasks made in the chat stay.

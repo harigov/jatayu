@@ -5,13 +5,15 @@
   // not do: a gold spark where the row's own mark would be, the reason under
   // it, and two answers on the row itself. What the record *looks like* is the
   // caller's business -- pass `children` to draw a task with the task row's
-  // own formatting; leave it out and the caption is drawn. See
-  // docs/plans/dreaming.md.
+  // own formatting; leave it out and the caption is drawn. A message to be
+  // sent has no tick: its row opens the draft in the composer, where its
+  // recipients and words are read and it is sent. See docs/plans/dreaming.md.
 
   import type { Snippet } from 'svelte'
   import { slide } from 'svelte/transition'
   import { menu } from '../../lib/ui/menu.svelte'
   import { choose } from '../../lib/library/keepintouch'
+  import { openRecord } from '../../lib/shell/open-record'
   import { leaving } from '../../lib/ui/leaving'
   import { declineItems, proposals, recordAs } from '../../lib/assistant/proposals.svelte'
   import type { DeclineReason, Proposal } from '../../lib/types'
@@ -51,6 +53,15 @@
   const reasons = Symbol('decline reasons')
   const choosing = $derived(menu.owner === reasons)
   const busy = $derived(proposals.isBusy(proposal.id))
+
+  const draftId = $derived(proposal.payload.type === 'sendMail' ? proposal.payload.draftId : null)
+
+  function openDraft(e: Event) {
+    e.stopPropagation()
+    if (draftId) void openRecord('mail', `draft:${draftId}`)
+  }
+
+  const open = $derived(draftId ? openDraft : onopen)
 
   /** What was just answered here, for how the row goes: a yes is seen as a
    *  tick first. `null` again if it could not be kept. */
@@ -113,8 +124,8 @@
     </span>
   {/if}
   <div class="body">
-    {#if onopen}
-      <button class="open" onclick={onopen} aria-label="Open suggestion: {proposal.caption}">
+    {#if open}
+      <button class="open" onclick={open} aria-label="Open suggestion: {proposal.caption}">
         {#if children}{@render children()}{:else}{proposal.caption}{/if}
       </button>
     {:else}
@@ -143,9 +154,15 @@
         {c.name}
       </button>
     {:else}
-      <button class="yes" disabled={busy} onclick={accept} aria-label="Accept suggestion">
-        <Icon name="tick" size={compact ? 13 : 15} />
-      </button>
+      {#if draftId}
+        <button class="yes" onclick={openDraft} aria-label="Open the draft to check and send it">
+          <Icon name="eye" size={compact ? 13 : 15} />
+        </button>
+      {:else}
+        <button class="yes" disabled={busy} onclick={accept} aria-label="Accept suggestion">
+          <Icon name="tick" size={compact ? 13 : 15} />
+        </button>
+      {/if}
     {/each}
     <button
       class="no"

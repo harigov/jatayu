@@ -3,6 +3,9 @@ that signed it. The private half was not kept. Read by the tests in
 `src/updates/manifest.rs`, so that what the workflow's tools write and what the
 app reads cannot drift apart.
 
+`other.pub` is a second public key that signed nothing, for the tests of the
+spare. It does not need remaking.
+
 To remake both, from the top of the repository:
 
 ```sh

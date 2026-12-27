@@ -88,10 +88,18 @@ class Folders(private val context: Context) {
     }
   }
 
-  /** The names of the files that start with `prefix`. Lists the folder afresh. */
+  /**
+   * The names of the files that start with `prefix`, each with its length
+   * when the provider says. Lists the folder afresh.
+   */
   @Synchronized
-  fun list(uri: String, prefix: String): List<String> = reach {
-    relist(Uri.parse(uri)).keys.filter { it.startsWith(prefix) }
+  fun list(uri: String, prefix: String): List<Pair<String, Long?>> = reach {
+    val sizes = HashMap<String, Long>()
+    val names = relist(Uri.parse(uri), sizes).keys.filter { it.startsWith(prefix) }
+    // Some providers answer 0 or -1 for a length they do not know. An empty
+    // file is only empty where others have a length.
+    val told = sizes.values.any { it > 0 }
+    names.map { name -> name to sizes[name]?.takeIf { told && it >= 0 } }
   }
 
   /** Remove the file called `name`; no error when there is none. */
@@ -130,23 +138,43 @@ class Folders(private val context: Context) {
   private fun ids(tree: Uri): HashMap<String, String> =
     known[tree.toString()] ?: relist(tree)
 
-  /** List `tree` and remember what it holds. */
-  private fun relist(tree: Uri): HashMap<String, String> {
+  /**
+   * List `tree` and remember what it holds, filling `sizes` with the lengths
+   * the provider gives. A listing is whole or it fails: no answer, or one
+   * still being fetched, must not read as a folder with nothing (or less) in
+   * it, since a backup would then take what is there for gone.
+   */
+  private fun relist(tree: Uri, sizes: MutableMap<String, Long>? = null): HashMap<String, String> {
     val kids = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
-    val found = HashMap<String, String>()
     val columns = arrayOf(
       DocumentsContract.Document.COLUMN_DOCUMENT_ID,
       DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+      DocumentsContract.Document.COLUMN_SIZE,
     )
-    resolver.query(kids, columns, null, null, null)?.use { c ->
-      while (c.moveToNext()) {
-        val id = c.getString(0) ?: continue
-        val display = c.getString(1) ?: continue
-        found[display] = id
+    for (attempt in 1..LIST_TRIES) {
+      val found = HashMap<String, String>()
+      sizes?.clear()
+      val whole = resolver.query(kids, columns, null, null, null)?.use { c ->
+        c.extras?.getString(DocumentsContract.EXTRA_ERROR)?.let { throw IOException(it) }
+        if (c.extras?.getBoolean(DocumentsContract.EXTRA_LOADING, false) == true) {
+          false
+        } else {
+          while (c.moveToNext()) {
+            val id = c.getString(0) ?: continue
+            val display = c.getString(1) ?: continue
+            found[display] = id
+            if (!c.isNull(2)) sizes?.put(display, c.getLong(2))
+          }
+          true
+        }
+      } ?: false
+      if (whole) {
+        known[tree.toString()] = found
+        return found
       }
+      if (attempt < LIST_TRIES) Thread.sleep(LIST_WAIT_MS)
     }
-    known[tree.toString()] = found
-    return found
+    throw IOException("The folder’s list of files didn’t load. Check the connection, then try again.")
   }
 
   /** Run `block`, saying plainly when the permission to the folder has gone. */
@@ -161,6 +189,10 @@ class Folders(private val context: Context) {
   }
 
   companion object {
+    /** How often, and how far apart, a listing still loading is asked for. */
+    private const val LIST_TRIES = 30
+    private const val LIST_WAIT_MS = 1000L
+
     const val LOST = "Jatayu can no longer reach that folder. Choose the folder again in Settings → Backup."
   }
 }

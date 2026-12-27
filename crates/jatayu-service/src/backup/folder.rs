@@ -143,6 +143,11 @@ impl FolderTarget {
     }
 
     pub async fn list(&self, prefix: &str) -> TargetResult<Vec<String>> {
+        Ok(self.list_sized(prefix).await?.into_iter().map(|(name, _)| name).collect())
+    }
+
+    /// [`FolderTarget::list`], with how long each file is.
+    pub async fn list_sized(&self, prefix: &str) -> TargetResult<Vec<(String, Option<u64>)>> {
         let root = self.root.clone();
         let prefix = prefix.to_string();
         blocking(move || {
@@ -159,7 +164,7 @@ impl FolderTarget {
             if start.is_dir() {
                 walk(&start, dir_part, &mut out).map_err(|e| io_error(&root, &start, e))?;
             }
-            out.retain(|name| name.starts_with(&prefix));
+            out.retain(|(name, _)| name.starts_with(&prefix));
             Ok(out)
         })
         .await
@@ -177,7 +182,7 @@ impl FolderTarget {
     }
 }
 
-fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) -> std::io::Result<()> {
+fn walk(dir: &Path, prefix: &str, out: &mut Vec<(String, Option<u64>)>) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let entry = entry?;
         let Some(name) = entry.file_name().to_str().map(str::to_string) else { continue };
@@ -189,7 +194,7 @@ fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) -> std::io::Result<()> 
         if kind.is_dir() {
             walk(&entry.path(), &full, out)?;
         } else if kind.is_file() {
-            out.push(full);
+            out.push((full, entry.metadata().ok().map(|m| m.len())));
         }
     }
     Ok(())

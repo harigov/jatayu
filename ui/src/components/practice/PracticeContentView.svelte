@@ -30,7 +30,7 @@
     compact?: boolean
   } = $props()
 
-  const html = $derived(renderMarkdown(content.text))
+  const html = $derived(renderMarkdown(content.text, { linkHosts: true }))
   const media = $derived(content.media ?? [])
 
   /** The files the media names, once asked after. One that was asked after

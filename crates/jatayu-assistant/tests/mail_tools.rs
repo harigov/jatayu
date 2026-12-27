@@ -25,12 +25,13 @@ use jatayu_assistant::tools::{self, Caller, Effect, ToolContext};
 use jatayu_core::account::{Account, AgentCaller, AgentMailAccess, Provider};
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, PackId, ThreadId};
 use jatayu_core::mail::{
-    Address, AttendeeResponse, Body, Category, CategoryNotify, CategorySource, Invite,
+    Address, AttendeeResponse, Body, Category, CategoryNotify, CategorySource, DraftState, Invite,
     InviteAttendee, InviteMethod, Mailbox, MailboxRole, Message, MessageFlags, Origin, SortedBy,
 };
 use jatayu_core::packstore::PackRef;
+use jatayu_core::proposal::ProposalKind;
 use jatayu_core::store::mail::IngestMessage;
-use jatayu_core::{ConversationId, Vault};
+use jatayu_core::{ConversationId, ProposalQuery, Vault};
 use support::{TODAY, vault};
 
 // ---- fixtures -------------------------------------------------------------
@@ -526,11 +527,63 @@ fn send_draft_is_refused_for_an_account_with_send_off_and_permitted_once_it_is_o
 
     let mut allowed = account.clone();
     allowed.mcp_access.send = true;
+    allowed.mcp_access.send_unasked = true;
     v.save_account(&allowed).unwrap();
     let out = tools::dispatch(&ctx, "send_draft", &serde_json::json!({ "draft_id": draft_id }))
         .expect("send is now permitted");
     assert_eq!(out["action"], "queued to send");
     assert!(out["note"].as_str().unwrap_or_default().contains("undo window"));
+}
+
+#[test]
+fn mcp_asked_about_first_has_its_send_suggested_and_not_made() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let mut account = seed_account(&v, true);
+    account.mcp_access.send = true;
+    v.save_account(&account).unwrap();
+    let ctx = ctx(&v, Some(Caller::Mcp { client: "claude".into() }), None);
+
+    let drafted = tools::dispatch(
+        &ctx,
+        "draft_message",
+        &serde_json::json!({
+            "account_id": account.id.to_string(),
+            "to": ["friend@example.com"],
+            "subject": "hello",
+            "body_html": "<p>hi</p>",
+        }),
+    )
+    .unwrap();
+    let draft_id = drafted["id"].as_str().unwrap().to_string();
+    let send = serde_json::json!({ "draft_id": draft_id });
+    let waiting = || v.proposals(&ProposalQuery::pending_of(ProposalKind::Mail)).unwrap();
+
+    let out = tools::dispatch(&ctx, "send_draft", &send).unwrap();
+    assert_eq!(
+        out,
+        serde_json::json!({
+            "action": "proposed",
+            "note": "Not sent. The person has to approve it in Jatayu.",
+        })
+    );
+    assert!(matches!(v.draft(draft_id.parse().unwrap()).unwrap().state, DraftState::Editing));
+    let first = waiting();
+    assert_eq!(first.len(), 1);
+
+    tools::dispatch(&ctx, "send_draft", &send).unwrap();
+    assert_eq!(waiting()[0].id, first[0].id, "asking again adds nothing");
+
+    tools::dispatch(
+        &ctx,
+        "update_draft",
+        &serde_json::json!({ "draft_id": draft_id, "subject": "hello again" }),
+    )
+    .unwrap();
+    tools::dispatch(&ctx, "send_draft", &send).unwrap();
+    let after = waiting();
+    assert_eq!(after.len(), 1, "a changed draft replaces what was suggested");
+    assert_ne!(after[0].id, first[0].id);
 }
 
 /// Finding 4: the confirmation card `send_draft` shows before it is queued
@@ -693,6 +746,16 @@ fn respond_to_invite_is_refused_for_an_account_with_send_off_and_permitted_once_
 
     let mut allowed = account.clone();
     allowed.mcp_access.send = true;
+    v.save_account(&allowed).unwrap();
+    let err = tools::dispatch(
+        &ctx,
+        "respond_to_invite",
+        &serde_json::json!({ "message_id": message_id.to_string(), "response": "accepted" }),
+    )
+    .unwrap_err();
+    assert!(err.to_string().contains("Do this in Jatayu"), "asked first: {err}");
+
+    allowed.mcp_access.send_unasked = true;
     v.save_account(&allowed).unwrap();
     let out = tools::dispatch(
         &ctx,
@@ -936,6 +999,67 @@ fn delete_mail_category_refuses_the_last_of_a_kind_and_deletes_another() {
     tools::dispatch(&plain, "delete_mail_category", &serde_json::json!({ "id": "pitches" }))
         .expect("Other still has another category, so Pitches can go");
     assert!(v.mail_sorting().unwrap().by_id("pitches").is_none());
+}
+
+#[test]
+fn filing_a_sender_where_mail_is_hidden_is_destructive_and_says_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let account = seed_account(&v, true);
+    let plain = ctx(&v, None, None);
+    let filed = serde_json::json!({
+        "account_id": account.id.to_string(),
+        "sender": "dana@example.com",
+        "category": "People",
+    });
+    let let_in = serde_json::json!({
+        "account_id": account.id.to_string(),
+        "email": "dana@example.com",
+        "verdict": "allow",
+        "category": "people",
+    });
+    assert_eq!(tools::effect_for(&plain, "file_mail_from", &filed), Some(Effect::Write));
+    assert_eq!(tools::effect_for(&plain, "screen_sender", &let_in), Some(Effect::Write));
+
+    let mut sorting = v.mail_sorting().unwrap();
+    let people = sorting.categories.iter_mut().find(|c| c.id == "people").unwrap();
+    people.settings.trash_after_days = Some(3);
+    v.save_mail_sorting(&sorting).unwrap();
+
+    assert_eq!(tools::effect_for(&plain, "file_mail_from", &filed), Some(Effect::Destructive));
+    assert_eq!(tools::effect_for(&plain, "screen_sender", &let_in), Some(Effect::Destructive));
+    let card = tools::describe(&plain, "file_mail_from", &filed).expect("a card for filing");
+    assert_eq!(
+        card,
+        "Mail from dana@example.com\nFiled under People\nMail there moves to Trash after 3 days"
+    );
+}
+
+#[test]
+fn the_card_for_a_change_to_a_thread_names_it_and_where_it_goes() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let account = seed_account(&v, true);
+    let inbox = seed_mailbox(&v, account.id, MailboxRole::Inbox);
+    let thread_id = ingest_eml(&v, account.id, inbox, 1, fixture("injection_visible_plea"));
+    let plain = ctx(&v, None, None);
+    let (thread, _) = v.thread(thread_id).unwrap();
+
+    let id = thread_id.to_string();
+    for (name, arguments, ends) in [
+        ("trash_thread", serde_json::json!({ "thread_id": id }), "Moves to Trash"),
+        ("move_thread", serde_json::json!({ "thread_id": id, "to": "spam" }), "Moves to Spam"),
+        (
+            "snooze_thread",
+            serde_json::json!({ "thread_id": id, "until": "2026-09-15T08:00:00Z" }),
+            "Hidden until Tue, 15 Sep 2026 08:00",
+        ),
+    ] {
+        let card = tools::describe(&plain, name, &arguments).expect("a card");
+        let (first, rest) = card.split_once('\n').expect("two lines");
+        assert!(first.contains(thread.subject.trim()), "{card}");
+        assert_eq!(rest, ends, "{name}");
+    }
 }
 
 #[test]

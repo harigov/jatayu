@@ -749,7 +749,9 @@ impl Session {
     pub fn connection(&self) -> Option<Connection> {
         match self {
             Session::Local(_) => None,
-            Session::Remote(remote) => Some(remote.client.connection().clone()),
+            Session::Remote(remote) => {
+                Some(crate::remotes::as_kept(remote.client.connection().clone()))
+            }
         }
     }
 }

@@ -552,8 +552,17 @@ pub fn net_worth(
     points
 }
 
-/// The currency most of the visible accounts are in -- what reports and
-/// budgets are counted in. `"USD"` when there are no accounts.
+/// The currency reports, budgets and rule amounts are counted in: the one
+/// kept for the vault, else the [`main_currency`] of its accounts.
+pub fn counted_in(kept: Option<&str>, accounts: &[BankAccount]) -> String {
+    match kept {
+        Some(code) => code.to_string(),
+        None => main_currency(accounts),
+    }
+}
+
+/// The currency most of the visible accounts are in -- what a vault counts in
+/// until one is kept ([`counted_in`]). `"USD"` when there are no accounts.
 pub fn main_currency(accounts: &[BankAccount]) -> String {
     use std::collections::BTreeMap;
     let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
@@ -929,6 +938,15 @@ mod tests {
         ];
         assert_eq!(main_currency(&accounts), "GBP");
         assert_eq!(main_currency(&[]), "USD");
+    }
+
+    #[test]
+    fn a_kept_currency_holds_whatever_the_accounts_become() {
+        let euros = BankAccount::manual("a", AccountKind::Cash, "EUR");
+        let accounts = [checking(), euros];
+        assert_eq!(counted_in(None, &accounts), "EUR", "a tie goes to the first code");
+        assert_eq!(counted_in(Some("USD"), &accounts), "USD");
+        assert_eq!(counted_in(Some("JPY"), &[]), "JPY");
     }
 
     #[test]

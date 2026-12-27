@@ -34,6 +34,7 @@
 //! minute.
 
 mod multi;
+mod own;
 pub use multi::Authenticated;
 
 use crate::host::{Host, UserRuntime};
@@ -377,6 +378,9 @@ pub struct Registry {
     /// more and never less. Dropped when the device is revoked. See
     /// [`Registry::record_proof`].
     proofs: Mutex<HashMap<String, jiff::Timestamp>>,
+    /// Where signed-in browsers are held, by each listener that answers
+    /// them. See [`Registry::sign_out_others`].
+    browsers: Mutex<Vec<std::sync::Weak<crate::web::session::Sessions>>>,
 }
 
 /// May a token actually be granted this scope?
@@ -450,6 +454,7 @@ impl Registry {
             unlock_waiting: Mutex::new(std::collections::HashSet::new()),
             last_seen_write_pending: AtomicBool::new(false),
             proofs: Mutex::new(HashMap::new()),
+            browsers: Mutex::new(Vec::new()),
         })
     }
 
@@ -488,6 +493,12 @@ impl Registry {
             &jatayu_core::fsutil::unique_tag(),
         )
         .map_err(|e| CommandError::new("io", e.to_string()))
+    }
+
+    /// Fail now if a device could not be written down: asked before something
+    /// that cannot be done twice, and ends in pairing one.
+    pub(crate) fn can_pair(&self) -> CommandResult<()> {
+        self.save_locked(&lock(&self.devices))
     }
 
     pub fn devices(&self) -> Vec<DeviceInfo> {
@@ -1382,6 +1393,12 @@ impl Registry {
             return Err(CommandError::new(jatayu_service::error::codes::FORBIDDEN, refusal));
         }
         Ok(ctx)
+    }
+
+    /// The kept hash of every device's token, for a hello that shows which
+    /// connections this registry holds (see [`crate::screentime`]).
+    pub(crate) fn token_hashes(&self) -> Vec<String> {
+        lock(&self.devices).iter().map(|device| device.token_hash.clone()).collect()
     }
 }
 

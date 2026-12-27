@@ -346,6 +346,48 @@ pub fn keep_current(schema: &str, file: &Path) -> Result<Option<PathBuf>, Backup
     }
 }
 
+/// Whether `schema` has tables now: what a restore into it would replace.
+pub fn holds_tables(schema: &str) -> Result<bool, BackupError> {
+    let connection = Connection::from_environment()?;
+    let mut command = Command::new("psql");
+    command
+        .args(count_tables_args(schema, connection.dbname())?)
+        .envs(connection.env())
+        // A database that does not answer is said rather than waited for.
+        .env("PGCONNECT_TIMEOUT", "30")
+        .stdin(Stdio::null());
+    let out = command.output().map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            BackupError::Refused(MISSING_CLIENT.into())
+        } else {
+            BackupError::Refused(format!("psql could not start: {e}"))
+        }
+    })?;
+    if !out.status.success() {
+        let said = String::from_utf8_lossy(&out.stderr);
+        return Err(BackupError::Refused(format!("psql failed ({}): {}", out.status, said.trim())));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).trim() != "0")
+}
+
+/// The arguments of `psql` counting the tables in `schema`, a household one.
+fn count_tables_args(schema: &str, dbname: &str) -> Result<Vec<OsString>, BackupError> {
+    check_schema(schema)?;
+    let mut dbname_arg = OsString::from("--dbname=");
+    dbname_arg.push(dbname);
+    Ok(vec![
+        "--no-psqlrc".into(),
+        "--no-password".into(),
+        "-A".into(),
+        "-t".into(),
+        "-v".into(),
+        "ON_ERROR_STOP=1".into(),
+        dbname_arg,
+        "-c".into(),
+        format!("SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = '{schema}'").into(),
+    ])
+}
+
 /// Whether a dump is whole, as far as `pg_restore --list` can tell without a
 /// database: it reads the dump's table of contents. For a restore drill.
 pub fn check_dump(file: &Path) -> Result<(), BackupError> {
@@ -493,6 +535,15 @@ mod tests {
         for bad in ["jatayu_x", "public", "jatayu_0\"; DROP SCHEMA x; --", ""] {
             assert!(create_schema_args(bad, "household").is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn only_a_persons_schema_is_counted_and_with_no_password_given() {
+        let schema = format!("jatayu_{:032x}", 0xabcdu32);
+        let args = count_tables_args(&schema, "household").unwrap();
+        assert!(args.iter().all(|a| !a.to_string_lossy().contains("s3cr")));
+        assert!(args.last().unwrap().to_string_lossy().contains(&format!("'{schema}'")));
+        assert!(count_tables_args("x' OR '1'='1", "household").is_err());
     }
 
     #[test]

@@ -44,6 +44,11 @@ async fn dispatch(inner: &Arc<Inner>, op: Value) -> std::result::Result<Value, S
             inner.backup_key_show(text(&op, "passphrase")?.to_string()).await
         }
         Some("backups_status") => inner.backups_status(),
+        Some("backup_set") => {
+            let choice = serde_json::from_value::<BackupChoice>(op.clone())
+                .map_err(|_| "that was not a request")?;
+            inner.backup_destination_set(choice)
+        }
         Some("backups_run") => inner.backups_run(op.get("handle").and_then(Value::as_str)),
         Some("restore_begin") => inner.restore_begin(text(&op, "handle")?).await,
         Some("restore_end") => inner.restore_end(text(&op, "handle")?),

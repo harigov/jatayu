@@ -85,16 +85,22 @@ pub(super) async fn serve_page(
     };
     match read_file(session, route, None).await {
         Ok(part) if part.mime.eq_ignore_ascii_case("text/html") && !part.plan.partial => {
+            // Held to the same as a page made now, however long it has been
+            // kept and whichever computer keeps it.
+            let text = String::from_utf8_lossy(&part.bytes);
+            let Ok(page) = jatayu_service::host::pages::without_outside(&text) else {
+                return error(StatusCode::INTERNAL_SERVER_ERROR, "couldn’t read the page");
+            };
             Response::builder()
                 .status(StatusCode::OK)
                 .header(header::CONTENT_TYPE, "text/html; charset=utf-8")
-                .header(header::CONTENT_LENGTH, part.bytes.len().to_string())
+                .header(header::CONTENT_LENGTH, page.len().to_string())
                 .header(
                     header::CACHE_CONTROL,
                     jatayu_server::routes::file_cache_control(part.current),
                 )
                 .header(header::REFERRER_POLICY, "no-referrer")
-                .body(part.bytes)
+                .body(page.into_bytes())
                 .unwrap_or_else(|_| {
                     error(StatusCode::INTERNAL_SERVER_ERROR, "couldn’t build a response")
                 })

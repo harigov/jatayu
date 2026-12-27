@@ -16,10 +16,11 @@ stubBrowser({
   location: true,
 })
 
-const { modules, close } = await load(
-  ['/src/components/settings/parts/SharePanel.svelte', '/src/lib/format.ts', '/src/lib/time.ts'],
-  { svelte: true },
-)
+const { modules, close } = await load([
+  '/src/lib/settings/devices.ts',
+  '/src/lib/format.ts',
+  '/src/lib/time.ts',
+])
 const [{ lastUsed }, { friendlyDate }, { isoDate }] = modules
 
 // Nanoseconds and all, which is how the server writes one.

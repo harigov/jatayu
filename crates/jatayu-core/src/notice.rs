@@ -48,7 +48,8 @@ pub use route::{
 pub use sources::{SOURCES, SourceInfo, app_for_key, source, source_for_key, urgency_for};
 use words::contains_words;
 pub use words::{
-    away_digest, clip, mail_text, normalize_words, own_words, plain, spoken_line, sure_enough,
+    away_digest, clip, clip_saying_how_much, mail_text, normalize_words, own_words, plain,
+    spoken_line, sure_enough,
 };
 
 /// The most notices the log keeps; the oldest go first.

@@ -6,9 +6,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use jatayu_core::backup::Destination;
+use jatayu_core::files::{FileOrigin, FileStorage, ImportOptions};
 use jatayu_core::note::Note;
 use jatayu_core::{Vault, VaultConfig};
-use jatayu_service::backup::bring_back::{BringBack, OpenVault, bring_back, look, settle_files};
+use jatayu_service::backup::bring_back::{
+    BringBack, OpenVault, bring_back, held_by_restore, look, release_backups, settle_files,
+};
 use jatayu_service::backup::target::Target;
 use jatayu_service::backup::{self, BackupError, Plan, Progress};
 
@@ -40,6 +43,7 @@ async fn back_up(vault: &Arc<Vault>, to: &Path, files: bool, first: bool) -> Str
         s3_keys: None,
         cache_dir: None,
         host: "test-host".into(),
+        writer: None,
     };
     backup::run(vault.clone(), plan, Progress::new(true)).await.unwrap().snapshot
 }
@@ -141,7 +145,7 @@ async fn files_go_to_the_open_vaults_folder_only_when_it_is_the_same_vault() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_restore_that_fails_among_the_files_leaves_the_folder_as_it_was() {
+async fn a_file_that_cannot_be_fetched_costs_that_file_and_holds_the_backups() {
     let (home, dest, data) =
         (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let folders = tempfile::tempdir().unwrap();
@@ -168,25 +172,38 @@ async fn a_restore_that_fails_among_the_files_leaves_the_folder_as_it_was() {
     }
     std::fs::remove_file(&pieces.iter().max().unwrap().1).unwrap();
 
-    let names = |dir: &Path| {
-        let mut names: Vec<_> =
-            std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name()).collect();
-        names.sort();
-        names
-    };
-    let before = names(&theirs);
     let target = Target::folder(dest.path());
     let mut ask = with_password(PASSWORD);
-    let fresh = folders.path().join("Jatayu");
-    ask.usual_files = Some(fresh.clone());
-    // Into a folder made for it, and into the one in use.
-    assert!(bring_back(&target, ask.clone(), data.path(), &Progress::new(true)).await.is_err());
-    assert!(!fresh.exists());
     ask.usual_files = Some(theirs.clone());
-    assert!(bring_back(&target, ask, data.path(), &Progress::new(true)).await.is_err());
-    assert_eq!(names(&theirs), before);
-    assert_eq!(names(&theirs.join(".jatayu/tmp")), Vec::<std::ffi::OsString>::new());
-    assert_eq!(names(data.path()), Vec::<std::ffi::OsString>::new());
+    let back = bring_back(&target, ask, data.path(), &Progress::new(true)).await.unwrap();
+    let skipped: Vec<&str> = back.report.skipped.iter().map(|s| s.path.as_str()).collect();
+    assert_eq!(skipped, ["b.bin"]);
+    assert_eq!(back.report.files_folder_restored, 1);
+    assert_eq!(std::fs::read(theirs.join("a.txt")).unwrap(), b"small");
+    assert!(!theirs.join("b.bin").exists());
+    assert_eq!(std::fs::read_dir(theirs.join(".jatayu/tmp")).unwrap().count(), 0);
+
+    assert_eq!(held_by_restore(&back.path), Some(back.report.skipped.clone()));
+    release_backups(&back.path);
+    assert_eq!(held_by_restore(&back.path), None);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn records_follow_a_file_the_restore_gave_another_name() {
+    let (home, folders) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let v = vault(home.path(), Some(PASSWORD));
+    v.set_up_files_folder(Some(&folders.path().join("Files"))).unwrap();
+    let options = ImportOptions { encrypted: Some(false), ..ImportOptions::new(FileOrigin::Files) };
+    let file = v.import_bytes(b"x", "a.txt", &options).unwrap();
+    let FileStorage::Plain { path: was } = file.storage else { panic!("kept in the folder") };
+    let now = was.replace("a.txt", "a (2).txt");
+    let note = serde_json::json!([{ "from": was, "to": now }]);
+    let notes = v.path().join("restored-renames.json");
+    std::fs::write(&notes, serde_json::to_vec(&note).unwrap()).unwrap();
+
+    settle_files(&v);
+    assert_eq!(v.file(file.id).unwrap().name, "a (2).txt");
+    assert!(!notes.exists());
 }
 
 #[tokio::test(flavor = "multi_thread")]

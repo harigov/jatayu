@@ -23,8 +23,11 @@
 // Why one manifest, three outputs: Chrome wants `background.service_worker`
 // and `side_panel`; Firefox wants `background.scripts` and `sidebar_action`
 // and does not know the `sidePanel` permission; each warns or refuses what
-// it does not know. extensions/browser/manifest.json carries the union and
-// this script takes each browser's share of it.
+// it does not know. Only Chrome is asked for `notifications`: the question
+// reader.js asks there has two buttons, which Firefox's notifications cannot
+// carry and Safari has none of, so both use the extension's own window.
+// extensions/browser/manifest.json carries the union and this script takes
+// each browser's share of it.
 //
 // ---- Safari: what was kept and dropped, and why -------------------------
 // Safari 17/18 on macOS runs Safari Web Extensions, converted to an app by
@@ -125,7 +128,7 @@ function manifestFor(browser, base) {
     if (!scripts?.length) fail("manifest.json has no background.scripts");
     m.background = { scripts };
     delete m.side_panel;
-    m.permissions = without("sidePanel");
+    m.permissions = without("sidePanel", "notifications");
     // Firefox runs the shortcut for the sidebar through its own key; the
     // sidebar_action stays as the contract has it.
   } else {
@@ -134,7 +137,7 @@ function manifestFor(browser, base) {
     delete m.side_panel;
     delete m.sidebar_action;
     delete m.browser_specific_settings;
-    m.permissions = without("sidePanel", "idle");
+    m.permissions = without("sidePanel", "idle", "notifications");
     // Safari has no downloads API: it asks before a site's first one itself.
     delete m.optional_permissions;
   }

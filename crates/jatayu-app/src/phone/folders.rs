@@ -83,7 +83,7 @@ impl FolderAccess for PhoneFolders {
         &self,
         uri: String,
         prefix: String,
-    ) -> BoxFuture<'static, Result<Vec<String>, FolderError>> {
+    ) -> BoxFuture<'static, Result<Vec<(String, Option<u64>)>, FolderError>> {
         let app = self.app.clone();
         Box::pin(async move {
             ask(&app, Some(NATIVE_LIMIT), move |app| async move {

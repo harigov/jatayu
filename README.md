@@ -10,7 +10,7 @@ https://github.com/user-attachments/assets/a8d50b7c-cfbe-44e7-a051-aed9b2603351
   <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.deb"><img src="docs/assets/download-linux.svg" alt="Download for Linux (.deb)" height="60"></a>
 </p>
 <p align="center"><sub>
-  macOS 12+ on Apple silicon · Windows x64, also as an
+  macOS 12+ on Apple silicon · Windows x64 (alpha), also as an
   <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64_en-US.msi">.msi</a> ·
   Linux x86_64 with glibc 2.38+, also as an
   <a href="https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x86_64.rpm">.rpm</a> or
@@ -30,7 +30,7 @@ Jatayu keeps your journal, notes, tasks, mail, calendar, library, feeds,
 money, screen time, files, health and practice in one place, on your own
 computer. An assistant works across all of it: in every app it opens beside
 what you are looking at, and it writes morning, evening and weekly briefs. It
-is a desktop app for macOS, Windows and Linux, built from a Rust core, a
+is a desktop app for macOS, Windows (alpha) and Linux, built from a Rust core, a
 [Tauri 2](https://tauri.app) shell and a Svelte interface.
 
 - **Private and encrypted.** The vault is sealed under a key that only your
@@ -46,13 +46,16 @@ is a desktop app for macOS, Windows and Linux, built from a Rust core, a
 > **Status: beta.** Expect rough edges, and expect things to change between
 > releases. **Back up your vault**
 > before you rely on it, with Settings → Backup (see
-> [Backups and restore](#backups-and-restore)).
+> [Backups and restore](#backups-and-restore)). The Windows app is alpha, and
+> the iPhone and Android apps are coming soon.
 
 This README is for people who want to **self-host** Jatayu or **work on it**.
 If you only want to use it, start with the project website (its source is in
 [`site/`](site/)). For *why* things are built the way they are, read
 [`docs/design.md`](docs/design.md) and the per-feature notes in
 [`docs/plans/`](docs/plans/). Jatayu is MIT-licensed: see [Licence](#licence).
+The project's [privacy policy](https://getjatayu.app/privacy/) and
+[terms](https://getjatayu.app/terms/) are on the website.
 
 **Words used here:**
 
@@ -131,7 +134,7 @@ it by name is trained on that word.
 - **Meeting notes** are desktop only. When a calendar call with other
   attendees starts, the app asks before recording. It transcribes locally or
   with your provider and deletes the audio once the note is written.
-- **From elsewhere:** the iPhone and Android apps, with notifications and
+- **From elsewhere:** the iPhone and Android apps (coming soon), with notifications and
   voice calls ([From your phone and by email](#from-your-phone-and-by-email)),
   and MCP connections to services such as Slack, Linear or GitHub
   ([MCP](#mcp-agents-in-and-connections-out)).
@@ -148,7 +151,7 @@ by hand; the version is in each release's title.
 | Platform | Download | Notes |
 |---|---|---|
 | macOS 12 or later, **Apple silicon only** | [`.dmg`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_aarch64.dmg) | No Intel build |
-| Windows, **x64 only** | [`-setup.exe`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64-setup.exe) · [`.msi`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64_en-US.msi) | Downloads WebView2 during install if it is missing |
+| Windows (alpha), **x64 only** | [`-setup.exe`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64-setup.exe) · [`.msi`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x64_en-US.msi) | Downloads WebView2 during install if it is missing |
 | Linux, **x86_64 only**, glibc 2.38 or newer (Ubuntu 24.04, Debian 13, Fedora 39 or newer) | [`.deb`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.deb) · [`.rpm`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_x86_64.rpm) · [`.AppImage`](https://github.com/harigov/jatayu/releases/latest/download/Jatayu_amd64.AppImage) | Needs the runtime libraries below |
 
 Each release carries every installer twice, with the same bytes: under the
@@ -156,8 +159,8 @@ name these links use, and under a name with the version in it. If a link
 fails, take the installer from the Releases page or build from source (see
 [Building](#building)).
 
-There are no ARM builds for Linux or Windows, and the phone apps are not
-released (see [Phones](#phones)). On Linux, the `.deb` depends on
+There are no ARM builds for Linux or Windows, and the phone apps are coming
+soon: they are not released yet (see [Phones](#phones)). On Linux, the `.deb` depends on
 `libwebkit2gtk-4.1-0`, `libgtk-3-0`, `libayatana-appindicator3-1`,
 `libvulkan1`, PipeWire (`libpipewire-0.3-0`) and ALSA (`libasound2`). The
 `.rpm` depends on `webkit2gtk4.1`, `gtk3`, `vulkan-loader`, `pipewire-libs`
@@ -274,10 +277,10 @@ your computer's password on the way. A copy built from source is only told of
 the release. Turn the daily look off in the same place.
 
 To update an earlier version, or by hand, back up and install the new release
-over the old one. A 1.0 vault is format 2 with schema
-version 1, and a build refuses a vault it does not understand, so
-**downgrades are not supported**: an older build refuses a vault a newer one
-has touched. A server you built is updated by rebuilding it: see
+over the old one. A 1.0 vault is format 2, its database
+records which schema version wrote it, and a build refuses a vault it does not
+understand, so **downgrades are not supported**: an older build refuses a vault
+a newer one has touched. A server you built is updated by rebuilding it: see
 [Updating a server you built](#updating-a-server-you-built).
 
 1.0 cannot open vaults or restore backups made before 1.0. Point new backups
@@ -312,15 +315,23 @@ docker compose logs jatayu                         # the one-time setup code
 ```
 
 1. **First run.** Open `https://<host>:7397/`. The certificate is the
-   server's own, so the browser warns once; accept it, or put a reverse proxy
-   with a real certificate in front and add `--no-tls` to the container's
-   command. Enter the setup code, choose an **administrator's passphrase**
-   (it opens the system vault; there is no reset), and check the **public
-   address**: the one phones and other computers use to reach the server. It
-   defaults to the address you opened the page at, and every invitation uses
-   it. Set `JATAYU_PUBLIC_ADDRESS` in `compose.yaml` to fix it up front.
+   server's own, so the browser warns once; accept it, or put [a reverse
+   proxy](#behind-a-reverse-proxy) with a real certificate in front. Enter the
+   setup code, choose an **administrator's passphrase** (it opens the system
+   vault; there is no reset), and check the **public address**: the one phones
+   and other computers use to reach the server. It defaults to the address you
+   opened the page at, and every invitation uses it. Set `JATAYU_PUBLIC_ADDRESS` in `compose.yaml` to fix it up front.
 2. **Make the backup key.** The page shows a code once. Write it down: backups
-   do not start without it, and restoring needs it.
+   do not start without it, and restoring needs it. Then choose where backups
+   go, on the Server page or with
+   `docker compose exec -it jatayu jatayu admin backup set --to DEST`
+   (`--every-hours 1|6|24|168`, `--keep N`; `admin backup show` reads it back).
+   A folder on the same disk protects nothing when the disk fails. For another
+   disk, mount it at `/backups` as `compose.yaml` shows and use
+   `--to /backups`. For a bucket, pass its keys in:
+   `docker compose exec -it -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY jatayu jatayu admin backup set --to s3://bucket/jatayu`
+   (`--region` or `--endpoint` if the bucket needs them). The keys are kept in
+   the system vault.
 3. **Invite people.** On the Server page, add a person. Each person joins from
    the app by opening the link or scanning the QR code, and chooses their own
    password.
@@ -334,6 +345,12 @@ docker compose logs jatayu                         # the one-time setup code
 5. **Home network addresses.** The server reaches public addresses only. To let
    people use a model server or calendar on your network (an Ollama or
    Nextcloud beside it), list its address, range or name on the Server page.
+
+**A model of your own on your network** may be reached over plain `http://`:
+a private IP address, a name with no dot (a compose service, as in
+`http://ollama:11434/v1`), or a name ending `.local`, `.lan`, `.home.arpa` or
+`.internal`. It needs no key, and what is sent to it is not encrypted on the
+way. `localhost` there means the container, not the machine it runs on.
 
 Backups, restarts and updates behave as in [A household
 server](#a-household-server); the administrator's `jatayu` commands run inside
@@ -371,20 +388,70 @@ A Docker secret is a plain file on the host: anyone who can read it can open
 the system vault. People's own vaults still wait for their devices.
 
 **Build the image yourself:** `docker build -t jatayu-server .` (and `build: .`
-in `compose.yaml`). **Upgrade:** `docker compose pull && docker compose up -d`;
-update the apps to the same release.
+in `compose.yaml`). **Upgrade:** `docker compose pull && docker compose up -d`.
+The apps [need not be updated at the same time](#updating-a-server-you-built).
+
+#### Behind a reverse proxy
+
+A proxy on the same machine can hold a real certificate and pass requests on.
+
+1. In `compose.yaml`, publish to this machine only, with
+   `ports: ["127.0.0.1:7397:7397"]` in place of the line there, and add
+   `command: ["--no-tls"]`. The server then answers plain `http://`. Without
+   Docker: `serve --multi-user --no-tls --listen 127.0.0.1`.
+2. Point the proxy at `http://127.0.0.1:7397`. It must pass the `Host` header
+   on unchanged, add the client to `X-Forwarded-For` and allow WebSockets.
+   Caddy does all of that as it comes; in nginx, set them, turn
+   `proxy_buffering` off and raise `client_max_body_size`.
+3. Tell the server which address the proxy calls from, with
+   `JATAYU_TRUSTED_PROXY` (or `--trusted-proxy`; several are separated by
+   commas). For a proxy on the Docker host that is usually the network's
+   gateway:
+   `docker network inspect jatayu_default -f '{{(index .IPAM.Config 0).Gateway}}'`.
+   Wrong passwords are then counted against each person's own address. Without
+   it everybody shares the proxy's, and one person's mistakes make all of them
+   wait. Name only a proxy you run: the server believes what it says about who
+   is calling.
+4. Set the public address (`JATAYU_PUBLIC_ADDRESS`, or the Server page) to the
+   proxy's name. With no port, invitations use `https://` on 443.
+
+The certificate must be publicly trusted, because links made this way pin
+nothing. A device connected before the change pinned the server's own
+certificate, so connect it again.
+
+#### Restoring a server in Docker
+
+On a new machine, or after the volume is lost. The volume must be empty: a
+restore never writes over a server that is there. Stop the server, run the
+restore in a one-off container on the same volume, then start again.
+
+```sh
+docker compose stop jatayu
+docker compose run --rm \
+  -e AWS_ACCESS_KEY_ID -e AWS_SECRET_ACCESS_KEY \
+  --entrypoint jatayu jatayu \
+  admin restore-server --from s3://bucket/jatayu --into /srv/jatayu
+docker compose up -d
+```
+
+It asks for the system vault's passphrase. Add `--region` or `--endpoint` if
+your bucket needs them. For backups in a folder, leave out the two `-e`
+options, add `-v /path/to/backups:/backups:ro` after `--rm` (user 10001 must be
+able to read it) and use `--from /backups`. With Postgres, start the database
+first (`docker compose --profile postgres up -d postgres`) and keep
+`JATAYU_DATABASE_URL` set in `compose.yaml`. If the database already holds
+people's tables, the restore stops and asks for `--replace-database` (dumps what
+is there first) or `--keep-database`.
 
 **What is in the image.** Everything the server runs beside itself:
 
 - **Chromium**, for the assistant's browser and for printing PDFs and
   drawings, with fonts.
 - **Local models** (`--features decisions`).
-- **Node and uv**, for connections that start a program with `npx` or `uvx`.
 - **`pg_dump`**.
 
 What the server downloads goes on the volume, under `machine/`, so an update
-does not fetch it again. This covers models, voices, the picture engine and
-uvx's Python.
+does not fetch it again. This covers models, voices and the picture engine.
 
 **Chromium's sandbox.** Chromium is never run without its sandbox, and the
 sandbox makes namespaces that Docker's default seccomp profile refuses.
@@ -402,6 +469,11 @@ out.
 
 **Left out:**
 
+- **Connections that start a program** (`npx`, `uvx`). A container is a
+  household server, which refuses them, whoever asks. Use a connection that
+  goes over the network.
+- **Browser access over Tailscale.** The container has no Tailscale and does
+  not serve the app to browsers. The page on 7397 is for administration only.
 - **arm64.** The pinned sherpa-onnx archive is x64 only.
 - **Being found on the local network.** mDNS does not cross Docker's bridge.
   Links and QR codes work, or use `network_mode: host`.
@@ -415,8 +487,8 @@ out.
 | Headless server, one vault | `jatayu serve` | `7397`, TLS | the server, while the vault is unlocked |
 | Household server | `jatayu serve --multi-user --root DIR` (Unix only) | `7397`, TLS | each vault is sealed under its owner's key and opened only when that person signs in |
 
-Any of these can also serve the interface to browsers on your tailnet
-([Browser access](#browser-access-over-tailscale)), and any vault can keep its
+Any of these but the Docker image can also serve the interface to browsers on
+your tailnet ([Browser access](#browser-access-over-tailscale)), and any vault can keep its
 records on [Postgres](#a-vault-on-postgres). Phones are clients of a desktop
 that shares its vault or of a server; they keep no copy.
 
@@ -473,31 +545,28 @@ The common case: a Linux machine at home serves one vault, and your laptop
 
 1. **Build and install the binary** on the server
    ([above](#get-the-jatayu-binary)).
-2. **Configure the assistant before you serve.** A computer paired from
-   `serve --pair` is trusted like a phone. It can use everything, but it
-   cannot change where data is sent: model endpoints and keys, the backup
-   destination and its keys, and the server an existing mail account or
-   connection points at. The server
-   refuses each, saying it can be changed only from "a computer of your
-   own". So set the vault up in the desktop app on the laptop first, and
-   configure these there. The backup destination travels with the vault and
-   the server keeps using it, so a bucket is simplest. Then press **Back up
-   now** in Settings → Backup.
-   If you want the apps but no assistant or backups, skip this and make
-   an empty vault in step 4 with
-   `jatayu --vault /srv/jatayu/vault init --name "Home"`.
+2. **Choose what the server starts with.** To bring a vault you already use,
+   make a backup of it in the desktop app: Settings → Backup, **Back up now**.
+   The destination travels with the vault and the server keeps using it, so a
+   bucket is simplest. To start afresh, there is nothing to do yet: step 4
+   makes the vault, and you set it up from the laptop once it is connected.
 3. **Make a folder** owned by the account that will run the server (not
    root: the assistant's browser tool refuses to start as root):
    `sudo install -d -o "$USER" -m 700 /srv/jatayu`
 4. **Put the vault there**, from the backup:
    `jatayu restore <backup> /srv/jatayu/vault --files-to /srv/jatayu/files`
-   (`<backup>` is the bucket URL or a folder you copied across).
+   (`<backup>` is the bucket URL or a folder you copied across). Or make a new
+   one: `jatayu --vault /srv/jatayu/vault init --name "Home"`.
 5. **Open the firewall** for TCP 7397 (for example
    `sudo ufw allow 7397/tcp`). Being found on the local network also needs
    mDNS (UDP 5353).
-6. **Pair the laptop.** Run `jatayu --vault /srv/jatayu/vault serve --pair`.
-   It prints a pairing link and a QR code, good once for five minutes. On the
-   laptop, open the command palette, choose **Use a vault on another
+6. **Pair the laptop.** Run `jatayu --vault /srv/jatayu/vault serve`, and in
+   a second terminal `jatayu --vault /srv/jatayu/vault pair --desktop`. It
+   prints a pairing link and a QR code, good once for five minutes.
+   `--desktop` pairs the laptop as a computer of your own: after asking for the
+   vault's password again, it can change where data is sent (model endpoints
+   and keys, the backup destination, an account's server). A phone, paired
+   without it, cannot. On the laptop, open the command palette, choose **Use a vault on another
    computer**, paste the link and enter the vault's password (on a fresh
    install, use the first screen's **Connect to an existing one**). The link
    alone adds nothing: the server checks the password before it adds the
@@ -508,7 +577,7 @@ The common case: a Linux machine at home serves one vault, and your laptop
    unlocks it.
 8. **Pair more devices** while it runs: `jatayu --vault /srv/jatayu/vault
    pair`, as the account running the service, prints a fresh link and QR
-   code.
+   code. Add `--desktop` for another computer of yours.
 
 ### Serve one vault
 
@@ -540,7 +609,8 @@ jatayu --vault /srv/jatayu/vault pair           # another link, from a server al
   unused.
 - **Behind a reverse proxy,** use `--no-tls`. The link then pins nothing, and
   clients require HTTPS with a publicly trusted certificate, so the proxy must
-  hold a real one.
+  hold a real one. Give the address with its port:
+  `jatayu pair --host box.example.com:443`.
 - **What runs.** Everything a desktop would run in the background: routines,
   jobs, mail sync, and calendar and feed refreshes. They wait until the vault
   is unlocked.
@@ -638,10 +708,26 @@ desktop has no keychain, connecting is refused rather than writing the token
 to a file. On Android, which has no keychain the library can reach, the token
 goes in `tokens.json` in the app's private storage. There is **no offline
 mode**: a client keeps no copy, and shows only the connect screen when the
-server is unreachable. Client and server must speak the same protocol version,
-so keep them on the same release. When they do not, the app says which of the
-two is older, and offers the update there and then if it is the one in front of
-you.
+server is unreachable. Client and server need not be on the same release: they
+work together unless one is older than the oldest the other still speaks with.
+The app then says which of the two to update, and offers the update there and
+then if it is the one in front of you.
+
+### Lost devices and forgotten passwords
+
+- **Remove a device** under Settings → Devices, from any device of yours, or on
+  the server: `jatayu --vault /srv/jatayu/vault devices list`, then
+  `devices remove <name or id>`. On a household server:
+  `jatayu --root /srv/jatayu devices list --user sam` (in Docker,
+  `docker compose exec jatayu jatayu devices list --user sam`), or the Server
+  page. The device is cut off within seconds.
+- **Then change the password.** From a connected device or a browser, check
+  **Sign out other devices** to remove everything else with it.
+- **Forgot the password?** **Forgot your password?** takes the recovery code
+  and a new password, on the lock screen or, with no connected device left,
+  where a new one connects. With one vault that needs a new link from
+  `jatayu pair` first. Without the password or the recovery code, nobody can
+  open the vault, the administrator included.
 
 ### Browser access over Tailscale
 
@@ -686,6 +772,7 @@ jatayu $R admin init                  # the system vault; asks for an administra
 jatayu $R admin backup-key init       # once: backups wait for this; write the code down
 jatayu $R serve --multi-user          # runs in the foreground: do the rest in a second shell (or start the unit)
 jatayu $R admin unlock                # after each start, unless a systemd credential holds the key
+jatayu $R admin backup set --to /mnt/backups   # another disk, or s3://bucket/jatayu
 jatayu $R users add sam --name "Sam" --host <address clients use>
 jatayu $R users list
 jatayu $R pair --user sam             # a link adding another device of Sam's; asks Sam's password
@@ -705,8 +792,13 @@ inviting anybody.
   caps; `quota_reached` when one is hit).
 - **Administration.** `admin token` prints a token for the Settings → Server
   page on a desktop; it reaches only the admin routes. Backups start only
-  after `admin backup-key init`. Then `admin backups status|run|verify`,
-  `admin restore-user` and `admin restore-server` cover them.
+  after `admin backup-key init` and `admin backup set --to DEST`
+  (`--every-hours`, `--keep`; `admin backup show` reads it back). Then
+  `admin backups status|run|verify`, `admin restore-user` and
+  `admin restore-server` cover them.
+- **Lost devices and passwords** are
+  [above](#lost-devices-and-forgotten-passwords). Behind a proxy, see
+  [Behind a reverse proxy](#behind-a-reverse-proxy).
 - **Unlocking at boot.** `admin export-key` prints the system vault's key for
   `systemd-creds encrypt` (see [Run it as a service](#run-it-as-a-service)).
   At boot the server reads it from `$CREDENTIALS_DIRECTORY/jatayu-system-key`.
@@ -760,8 +852,10 @@ npm --prefix ui ci && npm --prefix ui run build   # only if you serve --web
 sudo systemctl restart jatayu
 ```
 
-Update the desktop app and phones at the same time. A client on a different
-protocol is refused, and told which side to update, until both match.
+The desktop app and phones can be updated at different times. A release keeps
+serving the clients of the last 90 days; one older than that is refused and
+told which side to update. That starts with the release after 1.0.0-beta.4:
+coming from beta.4 or earlier, update the server and every app together.
 
 ## Configuring and operating
 
@@ -789,8 +883,10 @@ vault and sent only to the endpoint they were saved for.
   computer, with chat through Ollama at `http://localhost:11434/v1`; LM Studio
   is at `http://localhost:1234/v1`); and Custom (any OpenAI-compatible
   server, model by model).
-- **Plain `http://` is refused unless the address is loopback,** so an Ollama
-  on another machine needs HTTPS or a tunnel. Loopback endpoints need no key.
+- **Plain `http://` is for this computer and your home network only:**
+  loopback, a private IP address, a name with no dot, or one ending `.local`,
+  `.lan`, `.home.arpa` or `.internal`. None of these needs a key, and beyond
+  loopback what is sent is not encrypted. Anywhere else needs `https://`.
   Reasoning effort is unset by default, so nothing is sent.
 - **Local models** are downloaded in Settings → Models, each pinned by URL,
   size and SHA-256, from github.com and huggingface.co. They include speech
@@ -807,8 +903,8 @@ vault and sent only to the endpoint they were saved for.
 
 ### From your phone and by email
 
-The iPhone and Android apps are the way the assistant reaches you away from
-the computer. They ring for a call from a routine or a job, show
+The iPhone and Android apps (coming soon) are the way the assistant reaches
+you away from the computer. They ring for a call from a routine or a job, show
 notifications, and open the assistant in the conversation that answers.
 Notifications and calls go through a [push relay](docs/relay.md). A build
 without one can use a key of your own from Apple, entered in Settings →
@@ -934,7 +1030,8 @@ writes **decrypted** Markdown, iCalendar and CSV, and is not a backup.
   - the `vault.json` header (name, backend, KDF parameters, salt, wrapped key,
     lock timers);
   - the clear index columns that queries need: dates, statuses, ids, tracker
-    values, mail flags and sizes, money transaction days;
+    values, the category each conversation is sorted into, mail flags and
+    sizes, money transaction days;
   - the Files folder, which is plain files by design. Health files, and every
     file on a household server, are sealed;
   - exports, and decrypted copies of open files in the cache, which are
@@ -943,9 +1040,10 @@ writes **decrypted** Markdown, iCalendar and CSV, and is not a backup.
 - **What a model provider sees:** the system prompt (your profile, memories,
   skills), the recent part of the conversation (at most 80 messages and
   60,000 characters), what is on screen, and tool results. Mail access is
-  switched per account; the assistant always asks before sending, and
-  routines can draft but never send. A fully local setup is possible, with a
-  loopback LLM and downloaded speech, voice and sorting models.
+  switched per account; the assistant always asks before sending, another AI
+  tool you connect asks too unless you choose Send without asking for an
+  account, and routines can draft but never send. A fully local setup is
+  possible, with a loopback LLM and downloaded speech, voice and sorting models.
 
 ### Ports and environment variables
 
@@ -1105,16 +1203,18 @@ change what they describe, regenerate them and commit the result:
 | `crates/jatayu-service/surface.json` (the command surface) and `ui/src/lib/generated/` (`commands.ts`, `api.ts` and `positional.json`) | `make fix`, or `UPDATE_SURFACE=1 cargo test -p jatayu-service --test surface` then `npm --prefix ui run gen:api` | `make test`; `make lint` and CI fail if the client is stale |
 | `crates/jatayu-service/mcp.json`, `wire_names.json`, `change_events.json` | `UPDATE_SURFACE=1 cargo test -p jatayu-service` (every snapshot of that crate) | `make test` |
 | `crates/jatayu-service/tests/offered_tools.txt` (the tools each kind of turn is offered, in order) | `UPDATE_SURFACE=1 cargo test -p jatayu-service --lib offered` | `make test` |
-| `crates/jatayu-core/schema/record-schema.json` | `UPDATE_SCHEMA=1 cargo test -p jatayu-core --features schema --test schema` | by hand only; CI runs the UI side, `node ui/scripts/check-types-drift.mjs` |
+| `crates/jatayu-core/schema/record-schema.json` | `UPDATE_SCHEMA=1 cargo test -p jatayu-core --features schema --test schema` | CI, with the same command and `node ui/scripts/check-types-drift.mjs` |
+| `crates/jatayu-core/schema/shapes.json` (the shape of what is sealed, per schema version) | `UPDATE_SHAPES=1 cargo test -p jatayu-store-sql --test shapes`, after the row above | `make test` |
 | `tests/fixtures/schema-golden.json` in the SQLite and Postgres stores | `UPDATE_SCHEMA_GOLDEN=1` (Postgres needs `JATAYU_TEST_DATABASE_URL`) | `make test` |
-| `crates/jatayu-vault/tests/fixtures/frozen/` | only for a new record kind: see `tests/fixture_writer.rs` | `make test` |
+| `crates/jatayu-vault/tests/fixtures/frozen*/` | each generation is written once: see `tests/fixture_writer.rs` | `make test` |
 | `crates/jatayu-core/tests/pinned_strings.rs` | **never**: changing a seal label orphans existing data | `make test` |
 
 Every service command also needs a mock answer in `ui/src/lib/mock/mock*.ts`, or
-`ui/scripts/mock-coverage.test.mjs` fails. Bump `PROTOCOL` in
-`crates/jatayu-service/src/service.rs` when you remove or narrow a command or
-argument, or change a result's shape. Adding a command or an optional argument
-does not need a bump.
+`ui/scripts/mock-coverage.test.mjs` fails. In
+`crates/jatayu-service/src/service.rs`, raise `PROTOCOL` when you add something
+a client may rely on. Removing or narrowing a command or argument, or changing
+a result's shape, also raises `MIN_PROTOCOL`, and only after the old way has
+been answered for 90 days.
 
 ### Lint and format
 
@@ -1167,14 +1267,34 @@ than the highest build App Store Connect already has
 (`scripts/ios-next-build.mjs`); a `draft` run does not, so nothing reaches
 anybody until it is published.
 
-`draft` and `publish` also need these repository secrets, and fail at once
-without them:
+`draft`, `publish` and a TestFlight upload are made from `main` only; on any
+other branch the run stops at once. A build with `release` set to `none` and
+TestFlight not ticked works from any branch and reads no secret, so its Mac app
+is signed ad hoc and not notarised. The jobs that sign or publish run in the
+`release` environment, which a repository setting limits to `main`; the secrets
+can be kept there rather than on the repository.
+
+`draft` and `publish` also need these secrets, and fail at once without them:
 
 | Secret | What it is |
 |---|---|
-| `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | The key updates are signed with. `scripts/updater-key.sh` makes it once and writes the public half to `crates/jatayu-app/updater.pub`, to be committed. Losing it means no installed copy can be updated again. |
+| `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` | The key updates are signed with. `scripts/updater-key.sh` makes it once and writes the public half to `crates/jatayu-app/updater.pub`, to be committed. |
 | `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD` | A **Developer ID Application** certificate with its private key, exported as a `.p12` and base64-encoded, and the password of that export |
 | `APP_STORE_CONNECT_KEY_ID`, `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_KEY` | An App Store Connect team key with the **Admin** role, for notarising and for TestFlight (an App Manager key is refused for the iPhone app's cloud signing) |
+
+Installed copies trust a second, spare key as well
+(`crates/jatayu-app/updater-spare.pub`). `scripts/updater-key.sh spare <file>`
+makes it; keep its private half offline and never in CI. A key is retired by
+shipping a build whose list leaves it out. Losing both keys means no installed
+copy can be updated again.
+
+When the first key is lost or has to be dropped: empty `updater.pub`, make a new
+key with `scripts/updater-key.sh`, commit it, and run **Release** as a `draft`.
+Then, where the spare is kept, describe, sign and seal that draft's installers
+with the spare (the commands at the top of `scripts/update-manifest.mjs`, with
+`--private-key-path` for the signer), upload that `latest.json` over the
+draft's, and publish. Copies already installed believe it because of the spare,
+and what they update to trusts the new key.
 
 Every release, alphas included, is published as the latest one, and installed
 copies offer it within a day. To try one first, choose `draft`: nobody is
@@ -1186,7 +1306,8 @@ one. An asset already on a release is never replaced. How updating works is in
 ## Contributing
 
 There is no CONTRIBUTING file or PR template yet. Open an issue or a pull
-request.
+request. For a security hole, do neither: [`SECURITY.md`](SECURITY.md) says
+how to report one privately.
 
 **Adding something?** [`docs/plans/adding-things.md`](docs/plans/adding-things.md)
 has the steps for each kind of thing -- a command, an assistant tool, a model
@@ -1269,7 +1390,7 @@ service uses it.
 | `scripts/` | Setup, dev and test runners; pinned downloads (`vulkan-sdk.sh`, `sherpa-archives.sh`, `appimage-tools.sh`); `desktop-entry.sh`, `android-env.sh`, `phone-test-vault.sh`; the wake-word training pipeline in `wakeword/` |
 | `data/` | Made-up data the app is tried and tuned on: [`personas/`](data/README.md), twelve people with a life, their mail and the answers |
 | `docs/` | [`design.md`](docs/design.md) (the design rationale), [`mobile.md`](docs/mobile.md) (Android and iOS builds) and [`plans/`](docs/plans/README.md), one design note per feature, listed by area |
-| `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers) and `wry` (new-window navigation and Android photo fields) |
+| `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `mail-parser` (a limit on mail inside mail), `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers) and `wry` (new-window navigation and Android photo fields) |
 | `site/` | The project website, published by `pages.yml` |
 | `launch/` | The launch film: a storyboard and a Remotion project made from real screens of the mock interface |
 
@@ -1277,7 +1398,7 @@ service uses it.
 
 The Android (8.0 or newer) and iOS (16 or newer) apps are always remote
 clients of a computer that holds the vault. They are built from
-`crates/jatayu-app` and `ui/` and are not released. Android has been checked
+`crates/jatayu-app` and `ui/` and are not released yet. Android has been checked
 only on the emulator and iOS only in the simulator. For example, for an
 Android phone:
 

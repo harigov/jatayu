@@ -23,6 +23,7 @@
 
   import { onDestroy } from 'svelte'
   import { api, isMock } from '../../../lib/api'
+  import { agent } from '../../../lib/assistant/agent.svelte'
   import { calendar } from '../../../lib/calendar/calendar.svelte'
   import { plural, relativeTime } from '../../../lib/format'
   import { meetings } from '../../../lib/meetings/meetings.svelte'
@@ -55,6 +56,8 @@
   void meetings.loadVoiceprints()
   void calendar.start()
   void purpose.load()
+  // Only the settings: the brief's web lookup waits on web search being on.
+  void agent.loadSettings()
 
   let draft = $state<MeetingSettings | null>(null)
   let notice = $state<string | null>(null)
@@ -95,8 +98,10 @@
       // The words to spell right are Settings → Models → Speech's now. This
       // draft may hold an older list, so the stored one is what goes back.
       const stored = (await api.meetingSettings()).settings.vocabulary
+      const matched = meetings.view?.settings.voiceprints === true
       await meetings.save({ ...$state.snapshot(draft), vocabulary: stored })
       draft = structuredClone($state.snapshot(meetings.view!.settings))
+      if (matched && !draft.voiceprints) offeringForget = true
       say('Saved.')
     } catch (e) {
       problem = e instanceof Error ? e.message : String(e)
@@ -177,6 +182,10 @@
       : BRIEF_LEADS,
   )
 
+  /** A brief looks nothing up while web search is off for the assistant. The
+   *  brief's own switch keeps what it holds for when it is on again. */
+  const webSearch = $derived(agent.settings?.web === true)
+
   /** The check acts on what is stored, so it waits while this differs. */
   const eloquenceUnsaved = $derived.by(() => {
     const stored = meetings.view?.settings.eloquence
@@ -192,6 +201,8 @@
   let enrolNotice = $state<string | null>(null)
   let pendingVoiceDelete = $state<VoiceprintInfo | null>(null)
   let confirmingDeleteAll = $state(false)
+  /** Matching was just switched off: ask about what past meetings hold. */
+  let offeringForget = $state(false)
 
   async function enrol() {
     enrolling = true
@@ -209,12 +220,22 @@
   async function deleteVoiceprint() {
     const v = pendingVoiceDelete
     pendingVoiceDelete = null
-    if (v) await meetings.deleteVoiceprint(v.id)
+    if (!v) return
+    try {
+      await meetings.deleteVoiceprint(v.id)
+    } catch (e) {
+      problem = e instanceof Error ? e.message : String(e)
+    }
   }
 
   async function deleteAllVoiceprints() {
     confirmingDeleteAll = false
-    await meetings.deleteAllVoiceprints()
+    offeringForget = false
+    try {
+      await meetings.deleteAllVoiceprints()
+    } catch (e) {
+      problem = e instanceof Error ? e.message : String(e)
+    }
   }
 </script>
 
@@ -289,9 +310,12 @@
         <SwitchRow
           child
           label="Look up organizations on the web"
-          hint="Only the organization’s name is sent, when you have nothing on it."
+          hint={webSearch
+            ? 'Only the organization’s name is sent, when you have nothing on it.'
+            : 'Turn on web search in Settings → Web search first.'}
           info="One web search per unknown organization. Never anyone’s name or anything from your mail or notes."
-          checked={draft.brief.web}
+          checked={webSearch && draft.brief.web}
+          disabled={!webSearch}
           onchange={(on: boolean) => draft && (draft.brief.web = on)}
         />
       {/if}
@@ -472,13 +496,14 @@
               </li>
             {/each}
           </ul>
-          <ActionRow
-            label="All learned voices"
-            button="Delete all voices"
-            danger
-            onclick={() => (confirmingDeleteAll = true)}
-          />
         {/if}
+        <ActionRow
+          label="All voices"
+          hint="Learned voices, and those kept in past meetings."
+          button="Delete all voices"
+          danger
+          onclick={() => (confirmingDeleteAll = true)}
+        />
       {/if}
     </SettingsSection>
   {/if}
@@ -489,7 +514,7 @@
 {#if pendingVoiceDelete}
   <ConfirmDialog
     title="Delete this voice?"
-    detail={`“${pendingVoiceDelete.name}” won’t be recognized again. Existing notes don’t change.`}
+    detail={`“${pendingVoiceDelete.name}” won’t be recognized again, and the voice is removed from past meetings. Names stay. Backups made before still hold them.`}
     confirmLabel="Delete voice"
     onconfirm={deleteVoiceprint}
     oncancel={() => (pendingVoiceDelete = null)}
@@ -499,10 +524,20 @@
 {#if confirmingDeleteAll}
   <ConfirmDialog
     title="Delete all voices?"
-    detail="All learned voices are deleted. New calls show “Unknown 1” and so on until you name them."
+    detail="All learned voices are deleted, with those kept in past meetings. Names you gave stay. New calls show “Unknown 1” and so on until you name them. Backups made before still hold them."
     confirmLabel="Delete all voices"
     onconfirm={() => void deleteAllVoiceprints()}
     oncancel={() => (confirmingDeleteAll = false)}
+  />
+{/if}
+
+{#if offeringForget}
+  <ConfirmDialog
+    title="Also forget the voices in past meetings?"
+    detail="Deletes every learned voice and those kept in past meetings. Names you gave stay. Backups made before still hold them."
+    confirmLabel="Forget voices"
+    onconfirm={() => void deleteAllVoiceprints()}
+    oncancel={() => (offeringForget = false)}
   />
 {/if}
 

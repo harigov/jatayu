@@ -3,7 +3,6 @@
   // needs, then what Jatayu may do with it. The first run asks the same
   // questions in its own frame, so both read them from `Mailbox`.
   import { accounts } from '../../lib/accounts/accounts.svelte'
-  import { providersLabel, staysHere } from '../../lib/accounts/accounts'
   import { Mailbox, WHO } from '../../lib/accounts/mailbox.svelte'
   import { models } from '../../lib/models/models.svelte'
   import type { MailProvider } from '../../lib/types'
@@ -257,7 +256,7 @@
         {/if}
       {:else if asks}
         <p class="lead">{address} is connected, and messages are arriving.</p>
-        <MailConsent sentTo={providersLabel(models.settings)} stays={staysHere(models.settings)} />
+        <MailConsent sentTo={models.sentTo} stays={models.staysHere} />
       {:else}
         <p class="lead">
           {box.services.mail ? 'Messages are' : 'Your events are'} arriving in the background.

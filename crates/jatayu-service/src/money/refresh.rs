@@ -473,6 +473,7 @@ pub(crate) async fn sync_one<L: Ledger>(
     let finished = svc.now();
     state.cursor = next_cursor;
     state.historical_done |= historical_done;
+    state.left_out = crypto_note(outcome.crypto_accounts);
     state.last_ok = Some(finished);
     state.last_error = None;
     state.needs_login = false;
@@ -491,6 +492,16 @@ pub(crate) async fn sync_one<L: Ledger>(
         },
         health_changed: before.changed(&state),
     }
+}
+
+/// What a link's card says of the accounts a sync left out.
+fn crypto_note(accounts: u32) -> Option<String> {
+    let what = match accounts {
+        0 => return None,
+        1 => "1 crypto account is left out".to_string(),
+        n => format!("{n} crypto accounts are left out"),
+    };
+    Some(format!("{what}. {}", jatayu_core::money::text::NO_CRYPTO))
 }
 
 /// Why `link` must not be sent to Plaid with `creds`, if it must not: it was
@@ -795,6 +806,7 @@ mod tests {
                 updated: 0,
                 removed: delta.removed.len() as u32,
                 new_accounts: 0,
+                crypto_accounts: 0,
                 paused: false,
             })
         }

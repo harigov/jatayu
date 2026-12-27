@@ -662,6 +662,18 @@ summary { cursor: pointer; }
 .foot .small { grid-column: 1 / -1; }
 @media (max-width: 859px) { .foot .wrap { grid-template-columns: 1fr; } }
 
+/* ---------- A page of words: the privacy policy and the terms ---------- */
+.words { max-width: 42em; padding-block: clamp(28px, 3.4vw, 44px) 96px; }
+.words .h2 { font-size: clamp(1.875rem, 1.4rem + 1.7vw, 2.625rem); }
+.words .lead { margin-top: 12px; }
+.words .lead + .small { margin-top: 14px; }
+.words h2:not(.h2) { margin-top: 44px; font-size: 1.375rem; line-height: 1.25; letter-spacing: -0.02em; }
+.words p:not(.lead, .small), .words ul { margin-top: 14px; font: 400 1.1875rem/1.5 var(--font-read); letter-spacing: 0; color: var(--muted); }
+.words ul { padding-left: 1.2em; list-style: disc; }
+.words li + li { margin-top: 8px; }
+.words strong { color: var(--fg); }
+.foot li a[aria-current] { color: var(--fg); }
+
 /* ---------- The Learn page ---------- */
 .learn { padding-top: clamp(28px, 3.4vw, 44px); }
 .learn .h2 { font-size: clamp(1.875rem, 1.4rem + 1.7vw, 2.625rem); }

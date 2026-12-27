@@ -1848,6 +1848,11 @@
     ownWords,
     mayOpen,
     landed,
+    // For reader.js, which opens an address outside a tab's turn.
+    actsAddress: (url) => {
+      const u = parseUrl(url);
+      return !!u && actsAddress(u);
+    },
     judge,
     done,
     siteOf,

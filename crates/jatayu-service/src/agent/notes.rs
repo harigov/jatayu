@@ -508,6 +508,29 @@ pub(super) const GLANCE_TITLE_CHARS: usize = 60;
 /// turn, and past this the count says "at least".
 pub(super) const GLANCE_COUNTED: u32 = 200;
 
+/// What the glance calls an event.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Named {
+    /// By the title its calendar writes.
+    Title(String),
+    /// Not by its title: somebody else's invitation, from somebody who is not
+    /// in their contacts, that they have not accepted. Its words are a
+    /// stranger's, and this note is read by every turn.
+    Invitation { guests: usize },
+}
+
+impl From<&str> for Named {
+    fn from(title: &str) -> Self {
+        Named::Title(title.to_string())
+    }
+}
+
+impl From<String> for Named {
+    fn from(title: String) -> Self {
+        Named::Title(title)
+    }
+}
+
 /// A glance at the person's day, before it is put in words: what is still to
 /// come on their calendars today, and what is due.
 ///
@@ -517,9 +540,8 @@ pub(super) const GLANCE_COUNTED: u32 = 200;
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(super) struct Glance {
     /// The next events still to come today, soonest first: when ("14:00", or
-    /// "now, until 15:30" for one that has begun) and the title as the calendar
-    /// writes it.
-    pub(super) coming: Vec<(String, String)>,
+    /// "now, until 15:30" for one that has begun) and what it is called.
+    pub(super) coming: Vec<(String, Named)>,
     /// How many more there are after those.
     pub(super) further: usize,
     /// How many open tasks are due today.
@@ -565,7 +587,16 @@ impl Glance {
                 let coming: Vec<String> = self
                     .coming
                     .iter()
-                    .map(|(when, title)| format!("{when} {}", quoted(title)))
+                    .map(|(when, named)| match named {
+                        Named::Title(title) => format!("{when} {}", quoted(title)),
+                        Named::Invitation { guests: 0 } => format!("an invitation, {when}"),
+                        Named::Invitation { guests: 1 } => {
+                            format!("an invitation, {when}, 1 guest")
+                        }
+                        Named::Invitation { guests } => {
+                            format!("an invitation, {when}, {guests} guests")
+                        }
+                    })
                     .collect();
                 let mut line = format!("Still to come today: {}", coming.join("; "));
                 if self.further > 0 {
@@ -651,6 +682,11 @@ pub(super) fn today_at_a_glance(vault: &Vault, now: &jiff::Zoned) -> Option<Stri
                 .collect();
             ahead.sort_by_key(|e| e.start);
             glance.further = ahead.len().saturating_sub(GLANCE_EVENTS);
+            // Read only if one of them turns out to need it.
+            let contacts = std::cell::OnceCell::new();
+            let known = |e: &jatayu_core::Event| {
+                in_contacts(e, contacts.get_or_init(|| vault.contacts().unwrap_or_default()))
+            };
             glance.coming = ahead
                 .into_iter()
                 .take(GLANCE_EVENTS)
@@ -663,10 +699,14 @@ pub(super) fn today_at_a_glance(vault: &Vault, now: &jiff::Zoned) -> Option<Stri
                         format!("now, until {}", at(e.end))
                     };
                     let title = e.title.trim();
-                    (
-                        when,
-                        if title.is_empty() { "(no title)".to_string() } else { title.to_string() },
-                    )
+                    let named = if unanswered_invitation(&e, &own) && !known(&e) {
+                        Named::Invitation { guests: e.guests.len().max(e.attendees.len()) }
+                    } else if title.is_empty() {
+                        "(no title)".into()
+                    } else {
+                        title.into()
+                    };
+                    (when, named)
                 })
                 .collect();
         }
@@ -690,6 +730,45 @@ pub(super) fn today_at_a_glance(vault: &Vault, now: &jiff::Zoned) -> Option<Stri
         glance.titles = tasks.iter().take(GLANCE_TASKS).map(|t| t.title.clone()).collect();
     }
     glance.describe()
+}
+
+/// Whether somebody else organised `event` and the person, who goes by `own`,
+/// has not accepted it.
+fn unanswered_invitation(event: &jatayu_core::Event, own: &HashSet<String>) -> bool {
+    let someone_else = match event.own {
+        Some(own) => !own,
+        None => {
+            !event.organizer.trim().is_empty()
+                && !own.contains(&event.organizer.trim().to_lowercase())
+        }
+    };
+    someone_else
+        && !event.guests.iter().any(|g| {
+            own.contains(&g.key())
+                && g.response == Some(jatayu_core::mail::AttendeeResponse::Accepted)
+        })
+}
+
+/// Whether whoever organised `event` is in `contacts`: by their address where
+/// the invitation gives one, and by name only for a contact with no address
+/// written down, since anybody can call themselves anything.
+fn in_contacts(event: &jatayu_core::Event, contacts: &[jatayu_core::Item]) -> bool {
+    use jatayu_core::keepintouch::{FACT_ALIASES, FACT_EMAIL, has_address, list_fact};
+    let organizer = event.organizer.trim();
+    if organizer.is_empty() {
+        return false;
+    }
+    let same = |name: &str| name.trim().to_lowercase() == organizer.to_lowercase();
+    let address = if organizer.contains('@') {
+        Some(organizer)
+    } else {
+        event.guests.iter().find(|g| same(&g.name)).map(|g| g.email.as_str())
+    };
+    contacts.iter().any(|card| {
+        address.is_some_and(|address| has_address(card, address))
+            || ((address.is_none() || list_fact(card, FACT_EMAIL).is_empty())
+                && (same(&card.title) || list_fact(card, FACT_ALIASES).into_iter().any(same)))
+    })
 }
 
 /// A span in the fewest words that are still right to the minute -- "3 min",

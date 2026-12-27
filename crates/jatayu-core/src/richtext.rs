@@ -124,8 +124,11 @@ impl RichDoc {
                 // half a code block is still what the author meant.
                 i += usize::from(i < lines.len());
                 let mut node = json!({ "type": "codeBlock" });
-                if !body.is_empty() {
-                    node["content"] = json!([{ "type": "text", "text": body.join("\n") }]);
+                // The editor refuses a text node with nothing in it, which a
+                // fence round one blank line would otherwise make.
+                let code = body.join("\n");
+                if !code.is_empty() {
+                    node["content"] = json!([{ "type": "text", "text": code }]);
                 }
                 if !lang.is_empty() {
                     node["attrs"] = json!({ "language": lang });
@@ -317,6 +320,13 @@ impl RichDoc {
         result.trim().to_string()
     }
 
+    /// Whether a picture, film, recording or file is anywhere in it, whether
+    /// it is kept as a blob or in Files. Markdown cannot carry one back into
+    /// the page, so a document with any is not rewritten from Markdown.
+    pub fn has_media(&self) -> bool {
+        has_media_node(&self.0, 0)
+    }
+
     /// Every blob referenced by a media node, deduplicated.
     pub fn blob_refs(&self) -> BTreeSet<BlobId> {
         let mut out = BTreeSet::new();
@@ -408,6 +418,12 @@ fn collect_text(node: &Value, out: &mut String, d: usize) {
     if is_block(ty) {
         out.push('\n');
     }
+}
+
+fn has_media_node(node: &Value, d: usize) -> bool {
+    d <= MAX_DEPTH
+        && (node_type(node) == MEDIA_NODE
+            || children(node).iter().any(|child| has_media_node(child, d + 1)))
 }
 
 fn first_image_file(node: &Value, d: usize) -> Option<FileId> {
@@ -1164,6 +1180,10 @@ fn inline_nodes(text: &str) -> Vec<Value> {
 }
 
 /// `nodes` with `mark` added to each: the contents of a delimited run.
+///
+/// Code shares its text with no other mark, as in the editor. A link takes
+/// the code mark's place, so that its address is kept; any other mark leaves
+/// the code as it is.
 fn with_mark(nodes: Vec<Value>, mark: Value) -> impl Iterator<Item = Value> {
     nodes.into_iter().map(move |mut node| {
         let mut marks = node
@@ -1171,7 +1191,12 @@ fn with_mark(nodes: Vec<Value>, mark: Value) -> impl Iterator<Item = Value> {
             .and_then(Value::as_array_mut)
             .map(std::mem::take)
             .unwrap_or_default();
-        marks.push(mark.clone());
+        if node_type(&mark) == "link" {
+            marks.retain(|m| node_type(m) != "code");
+        }
+        if !marks.iter().any(|m| node_type(m) == "code") {
+            marks.push(mark.clone());
+        }
         node["marks"] = Value::Array(marks);
         node
     })
@@ -1687,6 +1712,64 @@ mod tests {
         assert_eq!(runs(&d), [run("a`b", &["code"]), run(" and ", &[]), run("`x", &["code"])]);
         // An unmatched run is the text it was.
         assert_eq!(RichDoc::from_markdown("a `` b").plain_text(), "a `` b");
+    }
+
+    #[test]
+    fn a_fence_round_one_blank_line_holds_no_empty_text() {
+        for source in ["```\n\n```", "```rust\n\n```", "```\n", "> ```\n> \n> ```"] {
+            let d = RichDoc::from_markdown(source);
+            assert!(!d.0.to_string().contains(r#""text":"""#), "{source:?}: {}", d.0);
+        }
+    }
+
+    #[test]
+    fn a_code_span_takes_no_other_mark() {
+        let d = RichDoc::from_markdown("**run `make` now**");
+        assert_eq!(
+            runs(&d),
+            [run("run ", &["bold"]), run("make", &["code"]), run(" now", &["bold"])]
+        );
+        for source in ["*`a`*", "**`a`**", "~~`a`~~", "==`a`==", "<u>`a`</u>"] {
+            assert_eq!(runs(&RichDoc::from_markdown(source)), [run("a", &["code"])], "{source}");
+        }
+    }
+
+    #[test]
+    fn a_link_round_code_keeps_its_address_rather_than_the_code_mark() {
+        let d = RichDoc::from_markdown("[`make`](https://x.test)");
+        assert_eq!(runs(&d), [run("make", &["link"])]);
+        assert_eq!(d.0["content"][0]["content"][0]["marks"][0]["attrs"]["href"], "https://x.test");
+        // And a mark round the link is still the link's to share.
+        let d = RichDoc::from_markdown("**[`make`](https://x.test)**");
+        assert_eq!(runs(&d), [run("make", &["bold", "link"])]);
+    }
+
+    #[test]
+    fn a_stored_document_with_an_empty_text_or_stacked_code_still_reads() {
+        let d = doc(json!([
+            { "type": "codeBlock", "content": [{ "type": "text", "text": "" }] },
+            { "type": "paragraph", "content": [
+                { "type": "text", "text": "x", "marks": [{ "type": "code" }, { "type": "bold" }] },
+            ]},
+        ]));
+        d.validate().unwrap();
+        assert_eq!(d.plain_text(), "x");
+        assert_eq!(d.to_markdown(), "```\n```\n\n**`x`**");
+    }
+
+    #[test]
+    fn a_picture_counts_as_media_however_it_is_kept() {
+        for attrs in [
+            json!({ "blob": BlobId::of(b"pic").to_hex(), "kind": "image" }),
+            json!({ "file": FileId::new().to_string(), "kind": "image" }),
+            json!({ "kind": "image" }),
+        ] {
+            let d = doc(json!([{ "type": "blockquote", "content": [
+                { "type": MEDIA_NODE, "attrs": attrs.clone() },
+            ]}]));
+            assert!(d.has_media(), "{attrs}");
+        }
+        assert!(!RichDoc::from_markdown("![a](media/abc)").has_media());
     }
 
     #[test]

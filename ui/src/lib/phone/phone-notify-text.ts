@@ -55,22 +55,21 @@ export function notReachedWhy(phone: PushPhone, hasKey: boolean | null): string 
 }
 
 /**
- * What can be chosen for "What notifications show". A phone that is pushed to
- * (an iPhone, a browser) can also leave out only the private ones' words,
- * since those cross somebody else's service or its lock screen; an Android
- * phone posts its own, so there it is the words or none.
+ * What can be chosen for "What notifications show", the same on an iPhone, an
+ * Android phone and a browser: each can leave out only the private ones'
+ * words, which would otherwise be read on its lock screen.
  */
-export function previewChoices(pushed: boolean): { value: PushPreview; label: string }[] {
-  const full = { value: 'full' as const, label: 'The message' }
-  const hidden = { value: 'hidden' as const, label: 'Only “You have a new notification”' }
-  if (!pushed) return [full, hidden]
-  return [full, { value: 'careful', label: 'Only the title for private ones' }, hidden]
+export function previewChoices(): { value: PushPreview; label: string }[] {
+  return [
+    { value: 'full', label: 'The message' },
+    { value: 'careful', label: 'Only the title for private ones' },
+    { value: 'hidden', label: 'Only “You have a new notification”' },
+  ]
 }
 
-/** The choice `previewChoices(pushed)` shows as made. */
-export function previewShown(preview: PushPreview | undefined, pushed: boolean): PushPreview {
-  const chosen = preview ?? 'careful'
-  return !pushed && chosen === 'careful' ? 'full' : chosen
+/** The choice shown as made; an older computer says nothing of it. */
+export function previewShown(preview: PushPreview | undefined): PushPreview {
+  return preview ?? 'careful'
 }
 
 /**

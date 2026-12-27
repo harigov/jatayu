@@ -42,7 +42,8 @@
 //!   such account, or no model, none is read, and the brief says so.
 //! * **The web** is asked about an organisation only when
 //!   [`MeetingBriefSettings::web`](jatayu_core::meeting::brief::MeetingBriefSettings)
-//!   is on, only for an attendee's domain that is not a public mail provider
+//!   is on *and* web search is on for the assistant
+//!   ([`AgentSettings::web`](jatayu_core::agent::AgentSettings)), only for an attendee's domain that is not a public mail provider
 //!   or the person's own and that nothing gathered mentions, at most
 //!   [`MAX_WEB_LOOKUPS`] of them, one search each, under a short timeout. What
 //!   is sent is the domain -- `acme.com` -- and nothing else: not a person's
@@ -731,7 +732,10 @@ pub(crate) struct Setup {
 
 impl Setup {
     fn read(vault: &Vault) -> CoreResult<Self> {
-        let settings = vault.meeting_settings()?.brief;
+        let mut settings = vault.meeting_settings()?.brief;
+        // The brief's own switch narrows the assistant's web search and never
+        // widens it: with that off, or unread, nothing is looked up.
+        settings.web = settings.web && vault.agent_settings().is_ok_and(|a| a.web);
         let access = match vault.agent_credentials(ModelTier::Medium) {
             Ok((_, access)) => Ok(access),
             Err(e) => {
@@ -1504,6 +1508,22 @@ mod tests {
         make_with(&svc, &vault, event, no_model(true), &fake).await.unwrap();
 
         assert_eq!(*fake.searches.lock().unwrap(), ["newco.io"], "acme is in a note already");
+    }
+
+    #[test]
+    fn a_brief_looks_things_up_only_while_the_assistant_may_search_the_web() {
+        let (_svc, vault, _dir) = env();
+        let may_look = |vault: &Vault| Setup::read(vault).unwrap().settings.web;
+        enable(&vault, settings(true));
+        assert!(!may_look(&vault), "web search is off until somebody turns it on");
+
+        let mut assistant = vault.agent_settings().unwrap();
+        assistant.web = true;
+        vault.save_agent_settings(&assistant).unwrap();
+        assert!(may_look(&vault));
+
+        enable(&vault, settings(false));
+        assert!(!may_look(&vault), "the brief's own switch still says no");
     }
 
     // ---- the model -------------------------------------------------------

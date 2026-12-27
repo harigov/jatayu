@@ -14,7 +14,9 @@
 //! while a fetch is in flight is therefore never overwritten by any of them:
 //! each reads the source afresh and changes only the one thing it is for.
 //!
-//! A story is built only for what is new. What was stored before is left
+//! A story is built only for what is new, and after a source's first look not
+//! for an item already older than the source keeps anything unread. What was
+//! stored before is left
 //! exactly as it is -- the store sees to `read` and `saved` -- except that a
 //! Hacker News story's points and comments are brought up to date, that
 //! an article the same address brought from two sources becomes one row
@@ -961,6 +963,16 @@ fn store_items(
     // looking each listed episode up again at every refresh would be
     // two hundred reads to find nothing to do.
     let backfill = source.podcast.is_none() && !source.not_podcast;
+    // An item published longer ago than the source keeps anything unread is
+    // not news. A source's first look is the exception: it brings what the
+    // feed has.
+    let looked = vault.news_fetch_state(source.id)?.is_some_and(|s| s.last_ok.is_some());
+    let too_old = if looked {
+        let days = source.retention_with(&vault.feed_settings()?.cleanup).unread_days;
+        now.checked_sub(SignedDuration::from_hours(24 * i64::from(days))).ok()
+    } else {
+        None
+    };
     let mut known: HashSet<String> = vault.story_keys(source.id)?.into_iter().collect();
     let mut batch: Vec<(Story, Option<StoryBody>)> = Vec::new();
     let mut published = Vec::new();
@@ -992,6 +1004,11 @@ fn store_items(
         // says it was here too.
         if let Some(other) = vault.story_by_key(&key)? {
             also_on(vault, other, source, &item)?;
+            continue;
+        }
+
+        // An item with no date of its own cannot be told to be old.
+        if item.published.zip(too_old).is_some_and(|(at, before)| at < before) {
             continue;
         }
 

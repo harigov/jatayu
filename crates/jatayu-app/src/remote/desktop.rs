@@ -49,7 +49,7 @@ pub(super) fn lend_desk(
     client: &Arc<RemoteClient>,
     stop: tokio::sync::watch::Receiver<bool>,
 ) {
-    let offer = desk_offer(app);
+    let offer = desk_offer(app, client.connection().id.clone());
     let client = client.clone();
     // In the runtime, because starting the link spawns on it.
     tauri::async_runtime::spawn(async move {
@@ -87,16 +87,20 @@ pub(crate) fn forget_connection(id: &str) {
 /// The typist is a getter because it is the talk key's session's, which comes
 /// and goes -- and is only ever offered to a conversation the talk key or the
 /// wake word began (`crate::talk::current_typist` answers `None` otherwise).
-fn desk_offer(app: &tauri::AppHandle) -> jatayu_server::client::DeskOffer {
+///
+/// Whether the other computer may use this one is read from the row of the
+/// connection `id` each time it matters (`crate::remotes::lends_desk`).
+fn desk_offer(app: &tauri::AppHandle, id: String) -> jatayu_server::client::DeskOffer {
     use jatayu_service::agent::Typist;
     let for_typist = app.clone();
     let typist: Arc<dyn Fn() -> Option<Arc<dyn Typist>> + Send + Sync> =
         Arc::new(move || crate::talk::current_typist(&for_typist));
     jatayu_server::client::DeskOffer {
-        desk: Arc::new(crate::desk::AppDesk::new(app.clone())),
+        desk: Arc::new(crate::desk::AppDesk::lent(app.clone())),
         asker: Some(Arc::new(crate::askcard::PanelAsker::new(app.clone()))),
         typist: Some(typist),
         presence: Some(Arc::new(crate::presence::DeskPresence::new(app))),
+        lent: Arc::new(move || crate::remotes::lends_desk(&id)),
     }
 }
 

@@ -4,8 +4,9 @@
 //! What belongs here: the error a command answers with, who is calling and
 //! what they may do, the events raised without being asked, the supervisor of
 //! long-lived tasks and the retry schedule, the one HTTP client and its guard
-//! against private addresses, running vault work off the async runtime, what
-//! the host can do at all, and the picture handling several features share.
+//! against private addresses, running vault work off the async runtime, where
+//! decrypted working copies go and when they are deleted, what the host can do
+//! at all, and the picture handling several features share.
 //! Each depends on `jatayu-core` and on nothing above.
 //!
 //! What must never be here: `Service`, a command, or anything about one
@@ -25,6 +26,7 @@ pub mod events;
 pub mod http;
 pub mod imaging;
 pub mod retry;
+pub mod scratch;
 pub mod supervisor;
 pub mod touched;
 

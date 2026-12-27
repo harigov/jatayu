@@ -5,10 +5,9 @@
   // The keys live in the server's own vault and are never shown: a card says
   // only that one is stored, and a key typed here is sent once and forgotten.
   // The three language tiers and Voice mode are edited; the decision, speech,
-  // voice and image slots are listed read-only and edited with `jatayu admin
-  // models` on the server. Editing never disturbs what was not touched: the
-  // draft is a copy of what the server holds with only those cards replaced, so an unedited
-  // slot goes back exactly as it came.
+  // voice and image slots are listed read-only. Editing never disturbs what
+  // was not touched: the draft is a copy of what the server holds with only
+  // those cards replaced, so an unedited slot goes back exactly as it came.
   //
   // Pointing a tier at another address changes where every person's prompts
   // go, so the shell asks about that natively before the server hears of it,
@@ -18,6 +17,7 @@
   import { admin } from '../../lib/admin/admin.svelte'
   import { EDITABLE_TIERS, endpointsChanged, slotSummary, withTiers } from '../../lib/admin/admin'
   import { KNOWN_LLM_ENDPOINTS, endpointOf, providerLabel } from '../../lib/accounts/accounts'
+  import { HOME_NETWORK_NOTE, isHomeHttp } from '../../lib/models/address'
   import type { AdminLangTier } from '../../lib/admin/admin'
   import type { LLMConfig, ModelSlot } from '../../lib/types'
   import Loading from '../ui/Loading.svelte'
@@ -282,6 +282,7 @@
           </div>
           <p class="hint">
             At {providerLabel(config.baseUrl)}. Models at the same address share one API key.
+            {#if isHomeHttp(config.baseUrl)}{HOME_NETWORK_NOTE}{/if}
           </p>
         {:else if card.tier === 'large'}
           <p class="hint">Research runs on the Everyday model.</p>
@@ -305,7 +306,7 @@
           </li>
         {/each}
       </ul>
-      <p class="hint">Change these with <code>jatayu admin models</code> on the server.</p>
+      <p class="hint">These can’t be changed from this page.</p>
     </section>
 
     {#if changesEndpoint}

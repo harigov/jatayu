@@ -38,13 +38,13 @@ impl<'a> Reach<'a> {
         }
     }
 
-    /// A loopback compatible server needs none, the same rule
-    /// [`Provider::needs_key`] applies to the assistant.
+    /// A compatible server on this computer or the home network needs none,
+    /// the same rule [`Provider::needs_key`] applies to the assistant.
     pub fn needs_key(self) -> bool {
         match self {
             Reach::Here => false,
             Reach::OpenAi | Reach::Google => true,
-            Reach::Server(base_url) => !is_loopback(base_url),
+            Reach::Server(base_url) => Provider::OpenAi.needs_key(Some(base_url)),
         }
     }
 
@@ -60,7 +60,7 @@ impl<'a> Reach<'a> {
 
 /// A compatible server needs an address, and the same address rules a
 /// language model's base URL has: http(s), one address, and no plain http
-/// anywhere but this machine.
+/// anywhere but this machine and the home network.
 pub(crate) fn validate_server(base_url: &str) -> Result<()> {
     if base_url.trim().is_empty() {
         return Err(Error::Invalid("a compatible server needs an address".into()));
@@ -97,7 +97,7 @@ mod tests {
             true,
             Some(
                 "use an https:// address. With http:// your API key is sent unencrypted, so that is \
-                 only for a model on this computer",
+                 only for a model on this computer or your home network",
             ),
         ),
         ("https://a b/v1", Some("https://a b/v1"), true, Some("the address can’t contain spaces")),

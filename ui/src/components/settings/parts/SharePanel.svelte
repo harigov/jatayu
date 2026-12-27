@@ -1,25 +1,7 @@
 <script module lang="ts">
-  import { friendlyDate } from '../../../lib/format'
-  import { isoDate } from '../../../lib/time'
-  import type { DeviceInfo } from '../../../lib/types'
-
   /** The name `jatayu_server::mcp` gives every token it issues. It is what
    *  tells an agent's token from a paired device in the one list. */
   export const MCP_DEVICE_NAME = 'MCP client'
-
-  /**
-   * What a paired device's row says under its name.
-   *
-   * `lastSeen` is an instant and `friendlyDate` wants a day: given the instant
-   * it drew an invalid date and threw, which took the whole panel -- the
-   * switch and "Add a phone or computer" with it -- off the page of anybody who had
-   * paired anything.
-   */
-  export function lastUsed(device: Pick<DeviceInfo, 'expired' | 'lastSeen'>): string {
-    return device.expired
-      ? 'Not used for a month. Connect it again.'
-      : `Last used ${friendlyDate(isoDate(new Date(device.lastSeen)))}`
-  }
 </script>
 
 <script lang="ts">
@@ -40,6 +22,7 @@
   // sees ciphertext; a server sees plaintext, because it is the thing holding
   // the key. Somebody turning this on should be told that by the switch.
   import { api } from '../../../lib/api'
+  import { lastUsed } from '../../../lib/settings/devices'
   import { app } from '../../../lib/state.svelte'
   import { notify } from '../../../lib/ui/notify.svelte'
   import type { ShareStatus } from '../../../lib/types'
@@ -158,7 +141,7 @@
               <Icon name="monitor" /> Connect a computer Jatayu can use…
             </button>
           </div>
-          <p>Jatayu can then use that computer’s screen and keyboard while you’re there.</p>
+          <p>That computer then asks before Jatayu can see its screen or use its keyboard.</p>
         </div>
       {/if}
 

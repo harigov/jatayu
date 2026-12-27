@@ -22,6 +22,7 @@
   import type {
     BodyCheckin,
     BodyEstimate,
+    BodyFatFrom,
     CheckinPhoto,
     CheckinSource,
     ManualReading,
@@ -79,6 +80,9 @@
   let summary = $state('')
   let problems = $state<string[]>([])
   let bodyFatPct = $state<number | null>(null)
+  /** The body fat the review was filled with, and where that came from: what
+   *  is saved while the number is left as it is. */
+  let filled: { value: number | null; from: BodyFatFrom | null } = { value: null, from: null }
   let sizes = $state<Partial<Record<SizeGroup, number>>>({})
   let adjustOpen = $state(false)
 
@@ -96,11 +100,25 @@
       : 'Reading your photos…',
   )
 
-  function dayLabel(checkin: BodyCheckin): string {
+  /** The day a check-in was taken, where it was taken. */
+  function localDayOf(checkin: BodyCheckin): string | null {
     const ms = Date.parse(checkin.at)
-    if (!Number.isFinite(ms)) return 'your last check-in'
+    if (!Number.isFinite(ms)) return null
     const offset = Number.isFinite(checkin.offsetMin) ? checkin.offsetMin : 0
-    const localDay = new Date(ms + offset * 60_000).toISOString().slice(0, 10)
+    return new Date(ms + offset * 60_000).toISOString().slice(0, 10)
+  }
+
+  /** Where `checkin`'s body fat comes from once carried to another. */
+  function carriedFrom(checkin: BodyCheckin): BodyFatFrom | null {
+    if (checkin.bodyFatPct == null) return null
+    if (checkin.bodyFatFrom?.type === 'carried') return checkin.bodyFatFrom
+    const day = localDayOf(checkin)
+    return day ? { type: 'carried', from: day } : null
+  }
+
+  function dayLabel(checkin: BodyCheckin): string {
+    const localDay = localDayOf(checkin)
+    if (!localDay) return 'your last check-in'
     return dateFormat({ day: 'numeric', month: 'long' }).format(new Date(`${localDay}T12:00:00`))
   }
 
@@ -228,6 +246,7 @@
     summary = ''
     problems = []
     bodyFatPct = null
+    filled = { value: null, from: null }
     sizes = {}
     adjustOpen = false
   }
@@ -238,6 +257,7 @@
     summary = estimate.summary ?? ''
     problems = estimate.problems ?? []
     bodyFatPct = estimate.bodyFatPct ?? null
+    filled = { value: bodyFatPct, from: estimate.bodyFatFrom ?? null }
     sizes = { ...(estimate.sizes ?? {}) }
     adjustOpen = false
   }
@@ -319,6 +339,7 @@
     summary = ''
     problems = []
     bodyFatPct = last?.bodyFatPct ?? null
+    filled = { value: bodyFatPct, from: last ? carriedFrom(last) : null }
     sizes = { ...(last?.sizes ?? {}) }
     adjustOpen = true
     step = 'review'
@@ -357,6 +378,8 @@
         source: mode,
         photos: uploaded.length > 0 ? uploaded.map((p) => ({ ...p })) : [],
         bodyFatPct: fat,
+        bodyFatFrom:
+          fat === null ? null : bodyFatPct === filled.value ? filled.from : { type: 'typed' },
         sizes: sizesOut,
         summary: mode === 'photos' ? summary.trim() : '',
         note: '',

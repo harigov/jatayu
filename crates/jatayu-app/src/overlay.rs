@@ -48,7 +48,8 @@ pub fn popup_builder<'a>(
     title: &str,
     (width, height): (f64, f64),
 ) -> tauri::WebviewWindowBuilder<'a, tauri::Wry, tauri::AppHandle> {
-    tauri::WebviewWindowBuilder::new(app, popup.label, tauri::WebviewUrl::App(popup.page.into()))
+    let page = tauri::WebviewUrl::App(popup.page.into());
+    crate::webview_locks::window(tauri::WebviewWindowBuilder::new(app, popup.label, page))
         .title(title)
         .inner_size(width, height)
         .decorations(false)

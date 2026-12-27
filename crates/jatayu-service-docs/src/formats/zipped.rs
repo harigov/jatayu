@@ -15,6 +15,7 @@ use std::io::{Cursor, Read};
 use jatayu_core::documents::{
     DocBlock, DocBlockKind, DocChapter, DocFormat, DocMeta, DocSection, DocText,
 };
+use jatayu_core::xml::{MAX_DEPTH as MAX_XML_DEPTH, fit_to_parse};
 use roxmltree::{Document, Node};
 use zip::ZipArchive;
 
@@ -124,84 +125,14 @@ fn clean_name(name: &str) -> Option<String> {
     Some(parts.join("/").to_ascii_lowercase())
 }
 
-/// Deeper than this and a part is not a document but a trap: roxmltree
-/// parses an element inside another by recursion, and so do the readers, so
-/// a few thousand levels would run a thread out of stack, which no
-/// `catch_unwind` survives. Real files stay well under a hundred, nested
-/// tables and all.
-pub(crate) const MAX_XML_DEPTH: usize = 128;
-
 /// XML text parsed. A file that declares a DTD is refused (roxmltree's
 /// default), which is what keeps entity bombs out, and one nested deeper
-/// than `MAX_XML_DEPTH` is refused before it is parsed.
+/// than [`MAX_XML_DEPTH`] is refused before it is parsed.
 pub(super) fn dom(text: &str) -> Result<Document<'_>, ParseError> {
-    if too_deep(text) {
+    if !fit_to_parse(text, MAX_XML_DEPTH) {
         return Err(ParseError(UNREADABLE.into()));
     }
     Document::parse(text).map_err(|_| ParseError(UNREADABLE.into()))
-}
-
-/// Whether the elements in `text` nest deeper than `MAX_XML_DEPTH`, read
-/// from the text itself without recursion, before a parser that recurses
-/// is let at it. Comments, CDATA, processing instructions and declarations
-/// are stepped over and quoted attribute values are honoured, so the count is
-/// the parser's own for any text well-formed up to that depth.
-pub(crate) fn too_deep(text: &str) -> bool {
-    let b = text.as_bytes();
-    let after = |from: usize, end: &[u8]| -> usize {
-        b[from..]
-            .windows(end.len())
-            .position(|w| w == end)
-            .map_or(b.len(), |p| from + p + end.len())
-    };
-    let mut depth = 0usize;
-    let mut i = 0usize;
-    while let Some(at) = b[i..].iter().position(|&c| c == b'<') {
-        i += at;
-        let rest = &b[i..];
-        if rest.starts_with(b"<!--") {
-            i = after(i + 4, b"-->");
-        } else if rest.starts_with(b"<![CDATA[") {
-            i = after(i + 9, b"]]>");
-        } else if rest.starts_with(b"<?") {
-            i = after(i + 2, b"?>");
-        } else if rest.starts_with(b"<!") {
-            // A declaration; one with an internal subset holds more of them,
-            // each stepped over in turn.
-            i = after(i + 2, b">");
-        } else if rest.starts_with(b"</") {
-            depth = depth.saturating_sub(1);
-            i = after(i + 2, b">");
-        } else {
-            let mut j = i + 1;
-            let mut quote = None;
-            while j < b.len() {
-                let c = b[j];
-                match quote {
-                    Some(q) if c == q => quote = None,
-                    Some(_) => {}
-                    None if c == b'"' || c == b'\'' => quote = Some(c),
-                    None if c == b'>' => break,
-                    None => {}
-                }
-                j += 1;
-            }
-            if j >= b.len() {
-                return false;
-            }
-            if b[j - 1] != b'/' {
-                depth += 1;
-                if depth > MAX_XML_DEPTH {
-                    return true;
-                }
-            }
-            i = j + 1;
-        }
-        if i >= b.len() {
-            return false;
-        }
-    }
-    false
 }
 
 // ---- relationships ----------------------------------------------------------
@@ -658,11 +589,10 @@ mod tests {
             "<a>".repeat(fine - 2),
             "</a>".repeat(fine - 2)
         );
-        assert!(!too_deep(&hidden));
+        assert!(fit_to_parse(&hidden, MAX_XML_DEPTH));
         assert!(dom(&hidden).is_ok());
         let past = format!("<r><b x=\"/>\">{}{}</b></r>", "<a>".repeat(fine), "</a>".repeat(fine));
-        assert!(too_deep(&past));
-        assert!(!too_deep("<a><b/><c/></a>"));
+        assert!(!fit_to_parse(&past, MAX_XML_DEPTH));
     }
 
     #[test]

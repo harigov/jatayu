@@ -96,5 +96,18 @@ const refused = await web.webInvoke('list_journals').catch((e) => e)
 assert.equal(errors.gapOf(refused), 'page')
 assert.doesNotMatch(refused.message, /this device/)
 
+// A command the answering copy does not have is said in words, by whose copy
+// it is, and keeps the code callers look for.
+const missing = new VaultError('unknown_command', 'no command called "start_session"')
+assert.equal(errors.errorMessage(missing), 'Jatayu can’t do that yet. Update it, then try again.')
+app.remote = { id: 'home' }
+assert.equal(
+  errors.errorMessage(missing),
+  'The computer that holds your vault has an older Jatayu that can’t do this yet. Update it there.',
+)
+assert.equal(missing.code, 'unknown_command')
+assert.equal(errors.gapOf(missing), null, 'one missing command does not replace the screen')
+app.remote = null
+
 await close()
 console.log('version-gap: ok')

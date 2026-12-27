@@ -8,7 +8,9 @@
 //!
 //! - the page is the model's writing, so it can reach nothing: its
 //!   `http-equiv` refreshes are taken out ([`without_refresh`]) and it is put
-//!   under the content policy ([`document`]) before a renderer sees it. A
+//!   under the content policy ([`document`]) before a renderer sees it. An
+//!   interactive page also loses the elements that reach past it
+//!   ([`without_outside`]). A
 //!   renderer adds its own locks -- no scripts, no network -- on top. The one
 //!   page whose scripts run is an interactive infographic's still picture
 //!   ([`draw_page`], [`Scripts::On`]), under a policy that still forbids
@@ -324,6 +326,31 @@ pub(crate) fn without_refresh(markup: &str) -> CommandResult<String> {
     let settings =
         RewriteStrSettings::new().append_element_content_handler(element!("meta", |el| {
             el.remove_attribute("http-equiv");
+            Ok(())
+        }));
+    rewrite_str(markup, settings)
+        .map_err(|e| CommandError::new(codes::INVALID, format!("that page could not be read: {e}")))
+}
+
+/// `markup` without the elements that reach past the page written there,
+/// read by an HTML parser as [`without_refresh`] reads it. A `<link>` can open
+/// a connection no content policy covers, a `<base>` moves where addresses
+/// point, and a frame or a plugin brings a document of its own. What an
+/// interactive page is put through when it is made and each time it is served,
+/// so a page kept in Files is held to it too. Its scripts stay as written.
+pub fn without_outside(markup: &str) -> CommandResult<String> {
+    use lol_html::{RewriteStrSettings, element, rewrite_str};
+    let settings = RewriteStrSettings::new()
+        // Gone with what is inside them, which a browser would not show.
+        .append_element_content_handler(element!("link, base, embed, iframe", |el| {
+            el.remove();
+            Ok(())
+        }))
+        // The start tag alone: what an `<object>` holds is what shows when it
+        // does not load, and a `<frame>` has no end tag to stop at. An end tag
+        // with no start means nothing to a browser.
+        .append_element_content_handler(element!("object, frame", |el| {
+            el.start_tag().remove();
             Ok(())
         }));
     rewrite_str(markup, settings)
@@ -649,6 +676,22 @@ mod tests {
             without_refresh("<p>plain http-equiv words</p>").unwrap(),
             "<p>plain http-equiv words</p>"
         );
+    }
+
+    #[test]
+    fn a_page_is_kept_to_what_is_written_in_it() {
+        let written = "<link rel=preconnect href=//x.example><LINK REL=stylesheet href=a.css>\
+                       <base href=\"https://x.example/\"><iframe srcdoc=\"<p>in</p>\">in</iframe>\
+                       <object data=a.swf><p>instead</p></object><embed src=a.swf>\
+                       <frame src=a.html><p>after</p>\
+                       <script>var s = '<link rel=preconnect>';</script>";
+        assert_eq!(
+            without_outside(written).unwrap(),
+            "<p>instead</p></object><p>after</p><script>var s = '<link rel=preconnect>';</script>"
+        );
+        let ordinary = "<style>p{margin:0}</style><svg viewBox=\"0 0 1 1\"><path d=\"M0 0\"/></svg>\
+                        <img src=\"data:image/png;base64,AA==\"><p>Sales</p>";
+        assert_eq!(without_outside(ordinary).unwrap(), ordinary);
     }
 
     #[test]

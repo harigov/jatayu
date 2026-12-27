@@ -197,6 +197,8 @@ class MoneyState {
   accounts = $state<BankAccount[]>([])
   categories = $state<MoneyCategory[]>([])
   rules = $state<MoneyRule[]>([])
+  /** The main currency kept in the vault; `null` while the accounts decide it. */
+  keptCurrency = $state<string | null>(null)
   /** `null` until loaded. */
   plaid = $state<PlaidSetup | null>(null)
 
@@ -363,6 +365,7 @@ class MoneyState {
     this.accounts = []
     this.categories = []
     this.rules = []
+    this.keptCurrency = null
     this.plaid = null
     this.page = null
     this.loading = false
@@ -873,6 +876,18 @@ class MoneyState {
     }
   }
 
+  /** Count budgets and totals in `currency` from now on. */
+  async setCurrency(currency: string): Promise<void> {
+    if (!app.supportsMoney) return
+    try {
+      await this.#writes.track(api.setMoneyCurrency(currency))
+      this.keptCurrency = currency
+      await this.reload()
+    } catch (e) {
+      await handle(e)
+    }
+  }
+
   async createManualAccount(
     name: string,
     kind: AccountKind,
@@ -1255,12 +1270,12 @@ class MoneyState {
     return netWorthOf(this.accounts, this.mainCurrency)
   }
 
-  /** What reports are counted in: the summary's currency, else the accounts'
-   *  commonest. With no account the summary says USD for want of knowing, so
-   *  what is used here says instead. */
+  /** What reports are counted in: the currency kept for the vault, else the
+   *  summary's, else the accounts' commonest. With no account the summary says
+   *  USD for want of knowing, so what is used here says instead. */
   get mainCurrency(): string {
     const own = this.visibleAccounts.length > 0 ? this.summary?.currency : null
-    return own ?? mainCurrencyOf(this.accounts)
+    return this.keptCurrency ?? own ?? mainCurrencyOf(this.accounts)
   }
 
   /** Categories not archived, in order. */
@@ -1447,17 +1462,23 @@ class MoneyState {
     if (!app.supportsMoney) return
     const token = this.#basicsGen.next()
     try {
-      const [links, accounts, categories, rules] = await Promise.all([
+      const [links, accounts, categories, rules, currency] = await Promise.all([
         api.listBankLinks(),
         api.listBankAccounts(),
         api.listMoneyCategories(),
         api.listMoneyRules(),
+        // An older computer keeps none, and must not lose the rest for it.
+        api.moneyCurrency().catch((e: unknown) => {
+          if (e instanceof VaultError && e.code === 'unknown_command') return null
+          throw e
+        }),
       ])
       if (!this.#basicsGen.isCurrent(token)) return
       this.links = links
       this.accounts = accounts
       this.categories = categories
       this.rules = rules
+      this.keptCurrency = currency
       // Narrowed to something deleted elsewhere: everything, rather than an
       // empty list under a name the sidebar no longer has.
       const accountGone =

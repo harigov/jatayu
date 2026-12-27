@@ -37,9 +37,10 @@ use jatayu_core::files::disk;
 use jatayu_core::files::{
     Album, AlbumView, FileEntry, FileOrigin, FilePage, FileQuery, FileStatus, FileStorage,
     FileUpdate, FileUse, FilesFacets, FilesSettings, FilesUsage, FolderListing, FolderState,
-    ImportOptions, ScanReport, UploadTicket,
+    ImportOptions, ScanReport, StatusFilter, UnreadMedia, UploadTicket,
 };
 use jatayu_core::id::{AlbumId, FileId, MailMessageId};
+use jatayu_core::llm::ModelTier;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -49,6 +50,7 @@ use crate::ctx::{Ctx, Scope};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::Notification;
 use crate::files;
+use crate::files::seal::Sealing;
 use crate::mail::view as mailview;
 use crate::service::{Service, blocking};
 
@@ -76,6 +78,51 @@ pub struct FilesStatus {
     /// folder (a server holding several people's vaults): the "keep in
     /// folder" choice does not exist there, and the interface hides it.
     pub seals_everything: bool,
+    /// The journal's and the notes' files that are still ordinary files, for
+    /// the offer to encrypt them. None for an origin this caller may not see.
+    pub plain: PlainFiles,
+    /// How encrypting them is going, or went, since Jatayu was started.
+    pub sealing: Option<Sealing>,
+    /// Where a picture and a recording would be sent to be read.
+    pub readers: Readers,
+    /// What there is to ask about reading, until
+    /// [`FilesSettings::reading_asked`] is set.
+    pub unread: UnreadMedia,
+}
+
+/// Mirrors the TS `PlainFiles`.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlainFiles {
+    pub journal: PlainCount,
+    pub notes: PlainCount,
+}
+
+/// One origin's files that are not encrypted: those in the folder, and those
+/// in Recently deleted.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlainCount {
+    pub present: u64,
+    pub trashed: u64,
+}
+
+/// What reads pictures and what reads recordings; `None` where nothing is set
+/// up to. Mirrors the TS `Readers`.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Readers {
+    pub pictures: Option<Reader>,
+    pub recordings: Option<Reader>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Reader {
+    /// The model is on the computer that keeps the vault: nothing leaves it.
+    pub local: bool,
+    /// The address what is read is sent to; empty when it is not sent.
+    pub endpoint: String,
 }
 
 /// One file with everything said about it. Mirrors the TS `FileDetail`.
@@ -249,6 +296,12 @@ pub struct SetEncrypted {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct SealOrigins {
+    pub origins: Vec<FileOrigin>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct SetThumbnail {
     pub id: FileId,
     /// A JPEG or PNG, base64 (standard alphabet, padded).
@@ -306,10 +359,24 @@ fn suggested_folder() -> String {
     disk::default_folder().map(|p| p.display().to_string()).unwrap_or_default()
 }
 
+/// What a status may say depends on who asks.
+struct Asker {
+    local: bool,
+    hidden: Vec<FileOrigin>,
+    /// Holds the scope that says which models are set up.
+    models: bool,
+}
+
+impl Asker {
+    fn of(ctx: &Ctx) -> Self {
+        Self { local: ctx.is_local(), hidden: hidden_origins(ctx), models: ctx.holds(Scope::Agent) }
+    }
+}
+
 /// What the Files app and Settings → Files read first. A vault that keeps no
 /// catalog answers a status with defaults, `supported: false`, rather than an
 /// error, so the pane can say so instead of failing.
-fn status_of(vault: &Vault, local: bool) -> jatayu_core::Result<FilesStatus> {
+fn status_of(vault: &Vault, asker: &Asker) -> jatayu_core::Result<FilesStatus> {
     if !vault.supports_files() {
         return Ok(FilesStatus {
             supported: false,
@@ -319,27 +386,71 @@ fn status_of(vault: &Vault, local: bool) -> jatayu_core::Result<FilesStatus> {
             scanning: false,
             last_scan: None,
             last_report: None,
-            local,
+            local: asker.local,
             seals_everything: jatayu_core::host::is_multi_user(),
+            plain: PlainFiles::default(),
+            sealing: None,
+            readers: Readers::default(),
+            unread: UnreadMedia::default(),
         });
     }
     let last = files::task::last_scan(vault);
+    let settings = vault.files_settings()?;
+    let ask = !settings.reading_asked && settings.index_documents;
     Ok(FilesStatus {
         supported: true,
         state: vault.folder_state()?,
-        settings: vault.files_settings()?,
         usage: vault.files_usage()?,
         scanning: files::task::scanning(vault),
         last_scan: last.as_ref().map(|(at, _)| *at),
         last_report: last.map(|(_, report)| report),
-        local,
+        local: asker.local,
         seals_everything: jatayu_core::host::is_multi_user(),
+        plain: PlainFiles {
+            journal: plain_count(vault, asker, FileOrigin::Journal)?,
+            notes: plain_count(vault, asker, FileOrigin::Notes)?,
+        },
+        sealing: files::seal::progress(vault),
+        readers: if asker.models { readers(vault) } else { Readers::default() },
+        unread: if ask { vault.unread_media()? } else { UnreadMedia::default() },
+        settings,
     })
 }
 
+fn plain_count(
+    vault: &Vault,
+    asker: &Asker,
+    origin: FileOrigin,
+) -> jatayu_core::Result<PlainCount> {
+    if asker.hidden.contains(&origin) {
+        return Ok(PlainCount::default());
+    }
+    Ok(PlainCount {
+        present: vault.count_plain_files_of(origin, StatusFilter::Present)?,
+        trashed: vault.count_plain_files_of(origin, StatusFilter::Trashed)?,
+    })
+}
+
+/// The models reading would use now: a picture goes to Small, or to Medium
+/// where Small cannot be used, and a recording to the speech model.
+fn readers(vault: &Vault) -> Readers {
+    let pictures = [ModelTier::Small, ModelTier::Medium]
+        .into_iter()
+        .find_map(|tier| vault.model_access(tier).ok())
+        .map(|access| Reader {
+            local: access.config.connection.is_local(),
+            endpoint: access.config.connection.endpoint().to_string(),
+        });
+    let recordings = vault.speech_access().ok().map(|access| Reader {
+        local: !access.config.is_remote(),
+        endpoint: access.config.endpoint().unwrap_or_default().to_string(),
+    });
+    Readers { pictures, recordings }
+}
+
 async fn files_status(svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandResult<FilesStatus> {
-    let local = ctx.is_local();
-    svc.on_vault(move |vault| status_of(vault, local)).await
+    let asker = Asker::of(&ctx);
+    svc.on_vault(move |vault| status_of(vault, &asker)).await
 }
 
 /// Save the settings. The folder in them is the one place a caller names a
@@ -350,7 +461,8 @@ async fn save_files_settings(
     ctx: Ctx,
     args: SaveFilesSettings,
 ) -> CommandResult<FilesStatus> {
-    let local = ctx.is_local();
+    let asker = Asker::of(&ctx);
+    let local = asker.local;
     let kept_by_server = svc.layout().is_some();
     let vault = svc.require()?;
     let status = blocking(move || {
@@ -362,7 +474,7 @@ async fn save_files_settings(
             return Err(CommandError::new(codes::FORBIDDEN, FOLDER_IS_LOCAL));
         }
         vault.save_files_settings(&args.settings)?;
-        Ok(status_of(&vault, local)?)
+        Ok(status_of(&vault, &asker)?)
     })
     .await?;
     // A new folder is a folder to watch and to look through; a different
@@ -384,7 +496,8 @@ async fn set_up_files_folder(
     ctx: Ctx,
     args: SetUpFolder,
 ) -> CommandResult<FilesStatus> {
-    let local = ctx.is_local();
+    let asker = Asker::of(&ctx);
+    let local = asker.local;
     let kept_by_server = svc.layout().is_some();
     let vault = svc.require()?;
     let status = blocking(move || {
@@ -396,7 +509,7 @@ async fn set_up_files_folder(
             return Err(CommandError::new(codes::FORBIDDEN, FOLDER_IS_LOCAL));
         }
         vault.set_up_files_folder(args.path.as_deref().map(Path::new))?;
-        Ok(status_of(&vault, local)?)
+        Ok(status_of(&vault, &asker)?)
     })
     .await?;
     files::task::wake(&svc);
@@ -458,7 +571,7 @@ where
 async fn list_files(svc: Arc<Service>, ctx: Ctx, args: ListFiles) -> CommandResult<FilePage> {
     let mut query = args.query;
     query.filter.exclude_origins.extend(hidden_origins(&ctx));
-    svc.on_vault(move |vault| vault.files(&query)).await
+    svc.on_vault_listing(move |vault| vault.files(&query)).await
 }
 
 /// One page of what a mirror syncs: id, mirror path, size, hash, kind. Health's
@@ -756,6 +869,51 @@ async fn set_file_encrypted(
     .await
 }
 
+/// Encrypt the files of these origins from now on, and those of theirs that
+/// are still ordinary files: one after another, in the background
+/// ([`files::seal`]).
+async fn seal_origin_files(
+    svc: Arc<Service>,
+    ctx: Ctx,
+    args: SealOrigins,
+) -> CommandResult<FilesStatus> {
+    let mut origins = args.origins;
+    origins.sort();
+    origins.dedup();
+    if origins.is_empty() || origins.iter().any(|o| !files::seal::OFFERED.contains(o)) {
+        return Err(CommandError::new(
+            codes::INVALID,
+            "only the journal’s and the notes’ files can be encrypted all together",
+        ));
+    }
+    if origins.iter().any(|o| !sees_origin(&ctx, *o)) {
+        return Err(CommandError::new(
+            codes::FORBIDDEN,
+            "those files belong to another part of Jatayu, which this connection is not \
+             allowed to reach",
+        ));
+    }
+    let asker = Asker::of(&ctx);
+    let vault = svc.require_unlocked()?;
+    let writing = vault.clone();
+    blocking(move || {
+        let mut present = 0;
+        for origin in &origins {
+            present += writing.count_plain_files_of(*origin, StatusFilter::Present)?;
+        }
+        // A folder that isn’t there is said now, not once for every file.
+        if present > 0 {
+            writing.usable_folder()?;
+        }
+        writing.seal_new_files_of(&origins)?;
+        files::seal::queue(&writing, &origins)?;
+        Ok::<_, CommandError>(())
+    })
+    .await?;
+    files::seal::start(&svc, &vault);
+    blocking(move || Ok(status_of(&vault, &asker)?)).await
+}
+
 /// Keep the poster the interface drew of a film, which the interface can
 /// play and this side cannot. Checked and re-encoded
 /// ([`files::thumb::accept_uploaded`]): what arrives is a stranger's bytes
@@ -812,7 +970,7 @@ async fn list_albums(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<AlbumView>> {
-    svc.on_vault(|vault| vault.albums()).await
+    svc.on_vault_listing(|vault| vault.albums()).await
 }
 
 async fn save_album(svc: Arc<Service>, _ctx: Ctx, args: SaveAlbum) -> CommandResult<Album> {
@@ -836,7 +994,8 @@ async fn remove_from_album(svc: Arc<Service>, ctx: Ctx, args: AlbumFiles) -> Com
 }
 
 /// Keep a mail attachment as a file. Reads mail, so wants `Mail` as well as
-/// `Files`.
+/// `Files`. Where it goes to the folder as a plain file, it is marked as from
+/// the internet, its sender having chosen what is in it.
 async fn save_mail_part_to_files(
     svc: Arc<Service>,
     ctx: Ctx,
@@ -850,7 +1009,12 @@ async fn save_mail_part_to_files(
             let part = mailview::part(&vault, args.message_id, &args.part)?;
             let name = attachment_name(part.filename.as_deref());
             let options = import_options(args.dir, Some(FileOrigin::Mail), None);
-            Ok(vault.import_bytes(&part.bytes, &name, &options)?)
+            let entry = vault.import_bytes(&part.bytes, &name, &options)?;
+            // A sealed one has no path, and is marked when a copy is written.
+            if let Ok(path) = vault.plain_path(entry.id) {
+                jatayu_core::files::mark_from_internet(&path);
+            }
+            Ok(entry)
         })
         .await?
     };
@@ -1159,6 +1323,13 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: SetEncrypted, returns: "FileEntry",
         signature: &[("id", "string", true), ("encrypted", "boolean", true)],
         run: set_file_encrypted,
+    },
+    command! {
+        name: "seal_origin_files", scope: Files, effect: Write,
+        change: Settings / Updated,
+        args: SealOrigins, returns: "FilesStatus",
+        signature: &[("origins", "FileOrigin[]", true)],
+        run: seal_origin_files,
     },
     command! {
         name: "set_file_thumbnail", scope: Files, effect: Write,

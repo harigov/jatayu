@@ -30,7 +30,9 @@
 //! what is opened or shown. Which files may be opened at all is decided the same
 //! way on both: [`runs_a_program`] first, by name, before anything is fetched.
 
-use jatayu_core::files::{FileEntry, FileOrigin, UploadTicket};
+use jatayu_core::files::{
+    FileEntry, FileOrigin, UploadTicket, came_from_others, mark_from_internet,
+};
 use jatayu_core::id::FileId;
 use jatayu_service::ctx::Ctx;
 use jatayu_service::error::{CommandError, CommandResult, codes};
@@ -364,15 +366,27 @@ async fn entry_name(session: &Session, ctx: &Ctx, id: FileId) -> CommandResult<S
             let vault = service.require_unlocked()?;
             jatayu_service::blocking(move || Ok(vault.file(id)?.name)).await
         }
-        Session::Remote(_) => {
-            let detail = session.call(ctx.clone(), "get_file", json!({ "id": id })).await?;
-            detail
-                .pointer("/file/name")
-                .and_then(Value::as_str)
-                .map(str::to_string)
-                .ok_or_else(|| CommandError::new(codes::NOT_FOUND, "there is no such file"))
-        }
+        Session::Remote(_) => Ok(remote_entry(session, ctx, id).await?.0),
     }
+}
+
+/// What a vault on another computer says of a file: its name, and where it
+/// came from. `None` for an origin this copy of Jatayu does not know.
+async fn remote_entry(
+    session: &Session,
+    ctx: &Ctx,
+    id: FileId,
+) -> CommandResult<(String, Option<FileOrigin>)> {
+    let detail = session.call(ctx.clone(), "get_file", json!({ "id": id })).await?;
+    let name = detail
+        .pointer("/file/name")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+        .ok_or_else(|| CommandError::new(codes::NOT_FOUND, "there is no such file"))?;
+    let origin = detail
+        .pointer("/file/origin")
+        .and_then(|origin| serde_json::from_value(origin.clone()).ok());
+    Ok((name, origin))
 }
 
 /// [`open_file_externally`]'s work, for whoever has a session in hand rather
@@ -458,17 +472,16 @@ pub(crate) async fn open_copy(session: &Session, ctx: &Ctx, id: FileId) -> Comma
             jatayu_service::blocking(move || Ok(vault.open_file_copy(id)?)).await
         }
         Session::Remote(remote) => {
-            let name = entry_name(session, ctx, id).await?;
+            let (name, origin) = remote_entry(session, ctx, id).await?;
             let dir = crate::remote::copies::fresh_dir(&remote.client.connection().id, id)?;
-            download(remote, id, &dir, &name).await
+            download(remote, id, &dir, &name, origin).await
         }
     }
 }
 
 /// [`Session::download_file`]'s work: a copy of file `id` in `dir`, under its
 /// own name or a free one beside it, never over anything. `name_hint` is what
-/// the caller already knows it is called, to save asking a vault on another
-/// computer; empty to ask.
+/// the caller already knows it is called; empty for the catalog's name.
 pub(crate) async fn download_file(
     session: &Session,
     ctx: &Ctx,
@@ -489,12 +502,9 @@ pub(crate) async fn download_file(
             .await
         }
         Session::Remote(remote) => {
-            let name = if name_hint.is_empty() {
-                entry_name(session, ctx, id).await?
-            } else {
-                name_hint.to_string()
-            };
-            download(remote, id, dir, &name).await
+            let (name, origin) = remote_entry(session, ctx, id).await?;
+            let name = if name_hint.is_empty() { name } else { name_hint.to_string() };
+            download(remote, id, dir, &name, origin).await
         }
     }
 }
@@ -510,10 +520,14 @@ pub(crate) async fn download_file(
 /// Also the kinds that are documents in name only. A web page, an SVG and an
 /// MHT archive are opened by the browser, which runs their scripts from a
 /// `file://` page that can read other local files; a macro-enabled Office
-/// file, a compiled help file and a disk image ask to be run or mounted; a
-/// `.url`, `.webloc` or `.lnk` is a shortcut to somewhere else. A list of
-/// what is dangerous is never complete, so this one is only as long as what
-/// has been seen to be.
+/// file or add-in, a compiled help file and a disk image ask to be run or
+/// mounted; a `.url`, `.webloc` or `.lnk` is a shortcut to somewhere else; and
+/// a console, sandbox, remote desktop, search, library or settings file has
+/// the system act on what is written in it. A list of what is dangerous is
+/// never complete, so this one is only as long as what has been seen to be.
+///
+/// The extension is the last one, in any case, read after what a system or
+/// [`export_name`] would leave off the end of the name.
 fn runs_a_program(name: &str) -> bool {
     const PROGRAMS: &[&str] = &[
         // Run by Windows, or by any desktop.
@@ -523,11 +537,14 @@ fn runs_a_program(name: &str) -> bool {
         "cmd",
         "msi",
         "msp",
+        "msix",
         "scr",
         "pif",
         "lnk",
         "url",
+        "website",
         "cpl",
+        "msc",
         "reg",
         "ps1",
         "psm1",
@@ -562,6 +579,8 @@ fn runs_a_program(name: &str) -> bool {
         "pkg",
         "dmg",
         "apk",
+        "appx",
+        "appinstaller",
         "scpt",
         "workflow",
         "action",
@@ -570,7 +589,18 @@ fn runs_a_program(name: &str) -> bool {
         "application",
         "appref-ms",
         "diagcab",
+        "xll",
+        // What has the system go somewhere or change how it is set up.
+        "wsb",
+        "rdp",
+        "library-ms",
+        "searchconnector-ms",
+        "search-ms",
+        "settingcontent-ms",
+        "fileloc",
+        "inetloc",
         "webloc",
+        "mobileconfig",
         "terminal",
         // Scripts for the languages an interpreter is usually installed for.
         "py",
@@ -597,6 +627,7 @@ fn runs_a_program(name: &str) -> bool {
         // Documents that carry macros, and what asks to be mounted or run.
         "docm",
         "dotm",
+        "xla",
         "xlsm",
         "xltm",
         "xlam",
@@ -614,10 +645,9 @@ fn runs_a_program(name: &str) -> bool {
         "vhd",
         "vhdx",
     ];
-    Path::new(name)
-        .extension()
-        .and_then(|e| e.to_str())
-        .is_some_and(|e| PROGRAMS.iter().any(|p| e.eq_ignore_ascii_case(p)))
+    let name: String = name.chars().filter(|c| !c.is_control()).collect();
+    let name = name.trim_end_matches(|c: char| c == '.' || c.is_whitespace());
+    name.rsplit_once('.').is_some_and(|(_, e)| PROGRAMS.iter().any(|p| e.eq_ignore_ascii_case(p)))
 }
 
 /// Whether the file at `path` would run when opened, judged by its content
@@ -742,7 +772,14 @@ pub async fn export_files(
 /// Copy a file from the vault on the other end of `remote` into `dir`, a range
 /// at a time, by way of a neighbouring file that is renamed once it is whole, so
 /// a connection lost half way cannot leave half a film under the film's name.
-async fn download(remote: &Remote, id: FileId, dir: &Path, name: &str) -> CommandResult<PathBuf> {
+/// Marked as from the internet unless its `origin` says it is the person's own.
+async fn download(
+    remote: &Remote,
+    id: FileId,
+    dir: &Path,
+    name: &str,
+    origin: Option<FileOrigin>,
+) -> CommandResult<PathBuf> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     // `create_new`: whatever is already called this is somebody's, not ours.
@@ -757,6 +794,10 @@ async fn download(remote: &Remote, id: FileId, dir: &Path, name: &str) -> Comman
     let synced = copied.and_then(|()| file.sync_all().map_err(|e| io(&temp, e)));
     drop(file);
     let finished = synced.and_then(|()| {
+        // Before it has its name, so it is never under that name unmarked.
+        if origin.is_none_or(came_from_others) {
+            mark_from_internet(&temp);
+        }
         // The name is chosen now, not when the copy began: another file may
         // have taken it in the time a film takes to arrive.
         let dest = free_name(dir, name);
@@ -967,6 +1008,35 @@ mod tests {
             "x.reg",
             "x.command",
             "x.tool",
+            // What has the system act on what is written in it.
+            "Invoice.msc",
+            "add.xll",
+            "add.xla",
+            "add.xlam",
+            "box.wsb",
+            "a.library-ms",
+            "a.searchConnector-ms",
+            "a.search-ms",
+            "server.rdp",
+            "a.msix",
+            "a.appx",
+            "a.appinstaller",
+            "a.settingcontent-ms",
+            "a.website",
+            "a.fileloc",
+            "a.inetloc",
+            "a.mobileconfig",
+            "a.terminal",
+            "a.workflow",
+            "disk.vhd",
+            "disk.vhdx",
+            "disk.dmg",
+            // In any case, and whatever a system leaves off the end.
+            "INVOICE.MSC",
+            "setup.exe.",
+            "setup.exe . . ",
+            "setup.ex\u{1}e",
+            ".msc",
         ] {
             assert!(runs_a_program(program), "{program}");
         }
@@ -986,6 +1056,9 @@ mod tests {
             "data.json",
             "page.html.txt",
             "export.xml",
+            "exe",
+            "about.msc.txt",
+            "paper.pdf.",
         ] {
             assert!(!runs_a_program(document), "{document}");
         }

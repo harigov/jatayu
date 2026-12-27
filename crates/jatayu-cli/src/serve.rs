@@ -270,6 +270,7 @@ pub(crate) fn serve(
             let _ = v.flush();
             v.lock();
         }
+        service.clear_working_copies();
         Ok(())
     })
 }

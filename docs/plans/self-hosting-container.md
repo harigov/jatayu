@@ -83,10 +83,11 @@ passphrase for every operation whose `AdminOp::confirm()` is set.
 
 The image is self-contained: Chromium with fonts (the assistant's browser,
 and what prints PDFs and drawings), the local models (`--features
-decisions`, with the Vulkan loader and Mesa's drivers), Node and uv for
-connections that start a program, and `pg_dump`. It is built on Debian trixie,
-because the picture engine the server downloads needs a newer C library than
-bookworm's. `XDG_DATA_HOME` points at the volume, so downloaded models survive
+decisions`, with the Vulkan loader and Mesa's drivers), Node and uv, and
+`pg_dump`. A container is a household server, which refuses connections that
+start a program, so nothing there runs them for a connection. It is built on
+Debian trixie, because the picture engine the server downloads needs a newer C
+library than bookworm's. `XDG_DATA_HOME` points at the volume, so downloaded models survive
 an update.
 
 Chromium's sandbox makes user, PID and network namespaces, which Docker's
@@ -134,7 +135,28 @@ services:
   page says so.
 - Postgres on the compose network is reached with `sslmode=disable`, which
   the driver honours. A database on another machine must use TLS.
-- A health check asks `/v1/hello`.
+- A health check asks `/v1/hello`, over https and, when that fails, over
+  http, so a server run with `--no-tls` is healthy too.
+
+### Behind a reverse proxy
+
+A proxy that holds a real certificate sits in front of a server run with
+`--no-tls`, and the port is published to the proxy's machine alone
+(`127.0.0.1:7397:7397`).
+
+- **Whose address counts.** `--trusted-proxy ADDR[,ADDR]`
+  (`JATAYU_TRUSTED_PROXY`) names the addresses the proxy calls from. From
+  those, and only those, the address a throttle counts against is the last one
+  in `X-Forwarded-For`. It is off unless set. The routes of browser access
+  refuse a proxied request whatever it says.
+- **The throttles.** The passphrase page counts its own wrong passphrases,
+  apart from tokens, and a valid administrator's token is admitted while its
+  address is held: only failures count.
+- **Links.** With `--no-tls` and no port in the public address, invitation and
+  pairing links and the page's own address use https on 443, which is where
+  the proxy answers.
+
+A trusted proxy is named by address, not by range: it is one machine.
 
 ## Pieces
 

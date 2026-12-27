@@ -332,7 +332,10 @@ fn prepare(
             // one behind it.
             let thread = if will_send {
                 let thread = ensure_thread(vault, book, today, &title)?;
-                vault.save_message(&Message::assistant(thread, contact.text.clone()))?;
+                // Written unasked, from whatever the run had read: a reply
+                // to it is made knowing that.
+                let said = Message::assistant(thread, contact.text.clone());
+                vault.save_message(&Message { heard: true, ..said })?;
                 Some(thread)
             } else {
                 None
@@ -804,7 +807,7 @@ async fn answer_turn(
         vault: vault.clone(),
         pending: service.pending(),
         conversation: thread,
-        prompt: answer,
+        prompt: answer.clone(),
         pictures: Vec::new(),
         files: Vec::new(),
         on_screen: None,
@@ -823,6 +826,7 @@ async fn answer_turn(
             // stops after its tools is asked for the sentence, and a
             // question is put on the panel rather than dropped.
             reply_is_the_view: true,
+            asked: Some(answer.clone()),
             ..crate::agent::Reach::default()
         },
         job: None,

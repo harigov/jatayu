@@ -76,7 +76,7 @@ use super::{
 use jatayu_core::error::{Error, Result};
 use jatayu_core::id::{BankAccountId, MoneyCategoryId, TxnId};
 use jatayu_core::money::recurring::{Cadence, Recurring};
-use jatayu_core::money::report::{CategorySpend, main_currency, parse_month};
+use jatayu_core::money::report::{CategorySpend, parse_month};
 use jatayu_core::money::subscriptions::{Subscription, SubscriptionState, SubscriptionVerdict};
 use jatayu_core::money::{
     AccountKind, BankAccount, CategorizedBy, CategoryKind, LinkSummary, MoneyCategory, MoneyRule,
@@ -462,12 +462,15 @@ pub(super) static TOOLS: &[Tool] = &[
 struct Names {
     accounts: Vec<BankAccount>,
     categories: Vec<MoneyCategory>,
+    currency: String,
 }
 
 impl Names {
     fn read(ctx: &ToolContext<'_>) -> Result<Names> {
         let accounts = ctx.vault.bank_accounts()?;
-        Ok(Names { accounts, categories: ctx.vault.money_categories()? })
+        let categories = ctx.vault.money_categories()?;
+        let currency = ctx.vault.money_currency()?;
+        Ok(Names { accounts, categories, currency })
     }
 
     fn account(&self, id: BankAccountId) -> Option<&BankAccount> {
@@ -478,10 +481,9 @@ impl Names {
         self.categories.iter().find(|c| c.id == id)
     }
 
-    /// What reports and budgets are counted in -- the vault's rule, read
-    /// over the same accounts the vault reads it over.
+    /// What reports and budgets are counted in, as the vault says it.
     fn main_currency(&self) -> String {
-        main_currency(&self.accounts)
+        self.currency.clone()
     }
 }
 
@@ -697,7 +699,7 @@ fn run_list_bank_accounts(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Val
     }
     // And the shares no account counts, by the vault's own rule, in the main
     // currency.
-    let main = main_currency(&accounts);
+    let main = ctx.vault.money_currency()?;
     let shares = ctx.vault.money_holdings(ctx.today, ctx.today)?.last().map(|p| p.value);
     if let Some(value) = shares {
         let total = worth.entry(main.as_str()).or_default();
@@ -1240,7 +1242,7 @@ fn run_set_budget(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
             category_kind_word(category.kind)
         )));
     }
-    let currency = main_currency(&ctx.vault.bank_accounts()?);
+    let currency = ctx.vault.money_currency()?;
     let budget = match args.get("amount") {
         None => {
             return Err(args.bad(

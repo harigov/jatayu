@@ -132,16 +132,12 @@ assert.deepEqual(
 
 // ── what they show ──
 assert.deepEqual(
-  previewChoices(true).map((c) => c.value),
+  previewChoices().map((c) => c.value),
   ['full', 'careful', 'hidden'],
 )
-assert.deepEqual(
-  previewChoices(false).map((c) => c.value),
-  ['full', 'hidden'],
-)
-assert.equal(previewShown('careful', false), 'full', 'Android shows the words')
-assert.equal(previewShown('hidden', false), 'hidden')
-assert.equal(previewShown(undefined, true), 'careful', 'an older computer says nothing')
+assert.equal(previewShown('careful'), 'careful')
+assert.equal(previewShown('hidden'), 'hidden')
+assert.equal(previewShown(undefined), 'careful', 'an older computer says nothing')
 
 // ── the relay, which needs no key ──
 const iphone = { push: true, relayed: true, phone: 'a' }

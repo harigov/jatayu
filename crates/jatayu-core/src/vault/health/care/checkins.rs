@@ -49,6 +49,14 @@ impl Vault {
                 stored.iter().flat_map(|s| s.photos.iter().map(|p| p.file)).collect();
             checkin.created_at = stored.as_ref().map_or(now, |s| s.created_at);
             checkin.updated_at = now;
+            // A save that does not say where the body fat came from keeps the
+            // stored answer while the number is the same.
+            if checkin.body_fat_from.is_none()
+                && let Some(s) = &stored
+                && s.body_fat_pct == checkin.body_fat_pct
+            {
+                checkin.body_fat_from = s.body_fat_from.clone();
+            }
             health.put_body_checkin(&checkin)?;
             Ok((checkin.clone(), before))
         })?;

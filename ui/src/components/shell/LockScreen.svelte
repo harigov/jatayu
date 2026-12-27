@@ -48,6 +48,12 @@
   let code = $state('')
   let fresh = $state('')
   let again = $state('')
+  // A vault on another computer has other devices signed in to it, and this
+  // is the moment to start them again. Offered off on your own computer, and
+  // on where several people share one.
+  const hasOthers = $derived(!!app.remote || isWeb)
+  let signOutChosen = $state<boolean | null>(null)
+  const signOutOthers = $derived(signOutChosen ?? (app.onSharedServer || webAsksName()))
   const resetProblem = $derived(
     fresh && fresh.length < 8
       ? 'Use at least 8 characters.'
@@ -74,7 +80,7 @@
     try {
       // On success the app moves on to the new recovery code page, and this
       // screen goes with it.
-      await app.resetWithRecovery(code.trim(), fresh)
+      await app.resetWithRecovery(code.trim(), fresh, hasOthers && signOutOthers)
       code = fresh = again = ''
     } catch (err) {
       failure =
@@ -149,6 +155,20 @@
         disabled={busy}
       />
       {#if resetProblem}<p class="hint">{resetProblem}</p>{/if}
+      {#if hasOthers}
+        <label class="check-row others-out">
+          <input
+            type="checkbox"
+            checked={signOutOthers}
+            onchange={(e) => (signOutChosen = e.currentTarget.checked)}
+            disabled={busy}
+          />
+          <span>
+            <b>Sign out other devices</b>
+            <small>Every other phone, computer and browser of yours has to connect again.</small>
+          </span>
+        </label>
+      {/if}
       {#if app.gap}<VersionGap gap={app.gap} />{:else if failure}<p class="error" role="alert">
           {failure}
         </p>{/if}
@@ -325,6 +345,13 @@
   }
   .others {
     margin-top: var(--sp-5);
+  }
+  .others-out {
+    margin-top: var(--sp-4);
+    text-align: left;
+  }
+  :global([data-phone]) .others-out {
+    min-height: 44px;
   }
   .other {
     height: auto;

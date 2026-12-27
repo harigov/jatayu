@@ -43,6 +43,7 @@ A routine runs while you are away, so it is careful:
 
 - It doesn’t send mail without your yes. It can leave a draft for you.
 - While **Ask before deleting anything** is on, it doesn’t delete without your yes.
+- After reading something somebody else wrote, it moves, snoozes or files mail only if its instructions ask for that. What it did is listed at the end of its result.
 - Turn on **Let routines ask me later** in [Settings → Assistant](settings:assistant) to have deletes and sends wait as suggestions.
 - It can use a [connection](help:connections) only if you allow that connection for routines.
 

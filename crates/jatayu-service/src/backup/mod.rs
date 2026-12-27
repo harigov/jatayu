@@ -98,7 +98,7 @@ pub mod target;
 pub mod task;
 
 pub use manifest::ServerInfo;
-pub use repo::{VerifyReport, verify, verify_scoped};
+pub use repo::{ANOTHER_WRITER, VerifyReport, verify, verify_scoped};
 pub use restore::{RestoreOptions, RestoreReport, restore};
 pub use run::{Plan, run};
 
@@ -364,6 +364,10 @@ pub struct ServerBackup {
     /// the server's coordinator ([`server::Coordinator`]) instead; with none,
     /// there is no key to seal under and a person's backups are refused.
     pub keys: Option<Arc<jatayu_core::server_backup::UserBackupKey>>,
+    /// The server's stored access key, when that is how its destination signs
+    /// in: what reads the list of this person's copies. Used by the server
+    /// alone, and never part of anything a person is answered.
+    pub s3_keys: Option<S3Keys>,
     /// Told how each of this person's backups came out, so the administrator
     /// can see it without opening anybody's vault. Only the host sets one.
     pub observer: Option<Arc<dyn BackupObserver>>,
@@ -833,6 +837,102 @@ pub fn parse_location(raw: &str, options: &LocationOptions) -> Result<Destinatio
     Ok(destination)
 }
 
+/// Where everybody's backups on a server are to go, as its administrator
+/// wrote it, with what they did not say again kept from the destination in
+/// use: the same bucket's service, region and profile, its stored access key
+/// or its credentials file. A key given now (`new_keys`) is what the bucket is reached with. A
+/// folder is given whole: the server has no "here" to take it from.
+pub fn server_destination(
+    to: &str,
+    options: &LocationOptions,
+    new_keys: bool,
+    current: Option<&Destination>,
+) -> Result<Destination, String> {
+    let to = to.trim();
+    if !to.contains("://") && !std::path::Path::new(to).is_absolute() {
+        return Err("Give the folder’s full path, or an s3:// or gs:// bucket.".into());
+    }
+    let mut destination = parse_location(to, options)?;
+    if new_keys && !matches!(destination, Destination::S3 { .. }) {
+        return Err("An access key is only for an s3:// bucket.".into());
+    }
+    if let Destination::S3 { bucket, region, endpoint, profile, credentials, .. } = &mut destination
+    {
+        if let Some(Destination::S3 {
+            bucket: was,
+            region: was_region,
+            endpoint: was_endpoint,
+            profile: was_profile,
+            credentials: was_credentials,
+            ..
+        }) = current
+            && *was == *bucket
+        {
+            *region = region.take().or_else(|| was_region.clone());
+            *endpoint = endpoint.take().or_else(|| was_endpoint.clone());
+            if !new_keys && options.profile.is_none() {
+                *profile = was_profile.clone();
+                // A stored key goes to the service it was stored for, and no
+                // other.
+                if *endpoint == *was_endpoint {
+                    *credentials = *was_credentials;
+                }
+            }
+        }
+        if new_keys {
+            *credentials = jatayu_core::backup::S3Credentials::Stored;
+        }
+    }
+    if let Destination::Gcs { bucket, credentials_file, .. } = &mut destination
+        && let Some(Destination::Gcs { bucket: was, credentials_file: was_file, .. }) = current
+        && *was == *bucket
+    {
+        *credentials_file = credentials_file.take().or_else(|| was_file.clone());
+    }
+    destination.validate().map_err(|e| e.to_string())?;
+    Ok(destination)
+}
+
+/// Refuse a folder destination that overlaps what a backup of `vault` copies:
+/// its files folder, its own folder, this computer's settings.
+pub fn check_apart(
+    vault: &jatayu_core::Vault,
+    destination: &Destination,
+) -> jatayu_core::Result<()> {
+    let files = if vault.supports_files() { vault.files_folder().ok().flatten() } else { None };
+    let settings = jatayu_vault::config_dir();
+    let mut places = Vec::new();
+    if let Some(files) = &files {
+        places.push(("your Files folder", files.root()));
+    }
+    places.push(("the vault’s own folder", vault.path()));
+    places.push(("Jatayu’s settings folder", settings.as_path()));
+    destination.check_apart(&places)
+}
+
+/// Make this computer the one that writes to `destination` from now on: what
+/// "Take over these backups" does when another has been writing there. The
+/// header there is kept under a second name first when it is not this vault's
+/// own, since it may be what opens the other's copies.
+pub async fn take_over(
+    destination: &Destination,
+    s3_keys: Option<S3Keys>,
+    keys: &BackupKeys,
+    header: &[u8],
+    writer: &str,
+) -> Result<(), BackupError> {
+    let target = Target::open(destination, s3_keys)?;
+    repo::prepare(&target, keys, true).await?;
+    let lock = repo::Lock::acquire(&target, &host_name()).await?;
+    let taken = async {
+        repo::keep_header(&target, keys, repo::HEADER, header, None).await?;
+        repo::set_writer(&target, writer).await
+    }
+    .await;
+    lock.release(&target).await;
+    taken
+}
+
 /// This computer's name, for a manifest and a lock: which machine made a
 /// copy, or is making one now.
 pub fn host_name() -> String {
@@ -920,6 +1020,7 @@ mod server_tests {
             },
             prefix: "u-1".into(),
             keys: None,
+            s3_keys: None,
             observer: None,
         };
         let got = server.effective();
@@ -936,10 +1037,59 @@ mod server_tests {
             settings: BackupSettings { enabled: true, ..BackupSettings::default() },
             prefix: "u-1".into(),
             keys: None,
+            s3_keys: None,
             observer: None,
         };
         let got = server.effective();
         assert!(!got.enabled);
         assert!(got.destination.is_none());
+    }
+
+    #[test]
+    fn what_an_administrator_does_not_say_again_is_kept_for_the_same_bucket() {
+        let options = LocationOptions::default();
+        let current = Destination::S3 {
+            bucket: "copies".into(),
+            prefix: "home".into(),
+            region: None,
+            endpoint: Some("https://s3.example.com".into()),
+            profile: None,
+            credentials: jatayu_core::backup::S3Credentials::Stored,
+        };
+        let same = server_destination("s3://copies/home", &options, false, Some(&current)).unwrap();
+        assert_eq!(same, current);
+
+        // Another bucket takes nothing with it.
+        let other =
+            server_destination("s3://others/home", &options, false, Some(&current)).unwrap();
+        let Destination::S3 { endpoint, credentials, .. } = other else { panic!("a bucket") };
+        assert!(endpoint.is_none());
+        assert_eq!(credentials, jatayu_core::backup::S3Credentials::ThisComputer);
+
+        // Nor does a stored key follow to another service.
+        let moved = LocationOptions {
+            endpoint: Some("https://elsewhere.example.com".into()),
+            ..LocationOptions::default()
+        };
+        let moved = server_destination("s3://copies/home", &moved, false, Some(&current)).unwrap();
+        assert!(matches!(
+            moved,
+            Destination::S3 { credentials: jatayu_core::backup::S3Credentials::ThisComputer, .. }
+        ));
+
+        // A Google bucket's credentials file is kept the same way.
+        let google = |file: Option<&str>| Destination::Gcs {
+            bucket: "copies".into(),
+            prefix: "home".into(),
+            credentials_file: file.map(Into::into),
+        };
+        let current = google(Some("/etc/jatayu/sa.json"));
+        let same = server_destination("gs://copies/home", &options, false, Some(&current)).unwrap();
+        assert_eq!(same, current);
+        let other = server_destination("gs://others/home", &options, false, Some(&current));
+        assert!(matches!(other, Ok(Destination::Gcs { credentials_file: None, .. })));
+
+        assert!(server_destination("backups", &options, false, None).is_err());
+        assert!(server_destination("/mnt/copies", &options, true, None).is_err());
     }
 }

@@ -290,7 +290,7 @@ pub struct ImportText {
 /// Practice's page: the next session, what is open, and the topics.
 async fn practice_home(svc: Arc<Service>, _ctx: Ctx, args: OnDay) -> CommandResult<PracticeHome> {
     let today = args.today.unwrap_or_else(|| svc.today());
-    svc.on_vault(move |vault| {
+    svc.on_vault_listing(move |vault| {
         let items = vault.practice_items(&PracticeQuery::default())?;
         Ok(view::home(vault.practice_topics()?, &items, today))
     })
@@ -302,7 +302,7 @@ async fn list_practice_topics(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<PracticeTopic>> {
-    svc.on_vault(|vault| vault.practice_topics()).await
+    svc.on_vault_listing(|vault| vault.practice_topics()).await
 }
 
 /// Mint a topic without saving it. The id is the core's to allocate, for the
@@ -341,7 +341,7 @@ async fn list_practice_items(
     _ctx: Ctx,
     args: ListItems,
 ) -> CommandResult<Vec<PracticeRow>> {
-    svc.on_vault(move |vault| {
+    svc.on_vault_listing(move |vault| {
         let query = PracticeQuery {
             topic_id: args.topic_id,
             unsorted: args.topic_id.is_none(),

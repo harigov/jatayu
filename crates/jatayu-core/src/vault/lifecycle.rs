@@ -181,16 +181,10 @@ impl Vault {
 
         // Read here, so a store that cannot be read still fails the unlock;
         // filed into the index on a thread of its own -- see `super::index`.
-        let notes = match store.notes() {
-            Some(n) => n.all_notes()?,
-            None => Vec::new(),
-        };
-        let entries = store.all_entries()?;
-        // A transcript lives in its own table, reached through a
-        // recording's `note_id` rather than off the note itself; its words
-        // are filed with the note they belong to. See
-        // `super::meetings::transcript_texts`.
-        let extras = super::meetings::transcript_texts(store.as_ref(), &notes)?;
+        // A transcript lives in its own table, reached through a recording's
+        // `note_id` rather than off the note itself; its words are filed with
+        // the note they belong to. See `super::meetings::transcript_texts`.
+        let (notes, entries, extras) = super::index::read_for_index(store.as_ref())?;
         let index = IndexSlot::build(entries, notes, extras);
 
         *self.state_write() = Some(Unlocked { store, index, cipher, _stamp: stamp });

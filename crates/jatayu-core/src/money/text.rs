@@ -23,6 +23,25 @@ pub fn currency_code(text: &str) -> Option<String> {
         .then(|| code.to_ascii_uppercase())
 }
 
+/// Codes of money no bank keeps. An amount here is a whole number of minor
+/// units of at most three places, which these do not fit: they would round
+/// away to nothing.
+const CRYPTO: &[&str] = &[
+    "ADA", "APT", "ARB", "ATOM", "AVAX", "BCH", "BNB", "BTC", "BUSD", "DAI", "DASH", "DOGE", "DOT",
+    "ETC", "ETH", "LINK", "LTC", "MATIC", "NEAR", "POL", "SAT", "SATS", "SHIB", "SOL", "STETH",
+    "TON", "TRX", "TUSD", "UNI", "USDC", "USDT", "WBTC", "WETH", "XBT", "XLM", "XMR", "XRP", "XTZ",
+    "ZEC",
+];
+
+/// What somebody is told who names one of them.
+pub const NO_CRYPTO: &str = "Jatayu’s Money keeps ordinary currencies, not crypto.";
+
+/// Whether `code` is one of the [`CRYPTO`] codes, in any case.
+pub fn is_crypto(code: &str) -> bool {
+    let code = code.trim().to_ascii_uppercase();
+    CRYPTO.contains(&code.as_str())
+}
+
 /// The most characters of an account number this application ever keeps.
 pub const MASK_CHARS: usize = 4;
 
@@ -79,6 +98,18 @@ mod tests {
             assert!(is_invisible(c), "{:?}", c);
         }
         assert!(!is_invisible('a') && !is_invisible(' '));
+    }
+
+    #[test]
+    fn crypto_codes_are_told_from_ordinary_ones() {
+        for code in ["BTC", " eth ", "XBT", "usdt", "USDC", "SOL", "DOGE"] {
+            assert!(is_crypto(code), "{code}");
+        }
+        // Real currencies, some a letter away from one that is not, and the
+        // ISO codes for metals.
+        for code in ["USD", "PEN", "TOP", "BTN", "XAU", "XDR", "KWD"] {
+            assert!(!is_crypto(code), "{code}");
+        }
     }
 
     #[test]

@@ -553,6 +553,8 @@ pub fn held(id: &str, held: bool) {
 pub fn run_child() -> ! {
     IS_CHILD.store(true, Ordering::SeqCst);
     let built = tauri::Builder::default()
+        // Every frame of every window, this process's too. See `webview_locks`.
+        .plugin(crate::webview_locks::plugin())
         .manage(super::Panels::default())
         .setup(|app| {
             // On the main thread, as finding out what the display is must be.

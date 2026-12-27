@@ -14,6 +14,7 @@ jatayu-os.workspace = true
 # credential manager and the XDG secret service.
 keyring = { version = "3", features = ["apple-native", "windows-native", "sync-secret-service"] }
 jatayu-core.workspace = true
+jatayu-store-sql.workspace = true
 jatayu-store-sqlite.workspace = true
 jatayu-store-postgres.workspace = true
 directories = "6"

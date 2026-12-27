@@ -40,6 +40,8 @@
     }
     a.btn:hover { background: var(--accent-hover); }
     a.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+    .more { display: flex; gap: 24px; font-size: 0.9375rem; }
+    .more a { display: inline-flex; align-items: center; min-height: 44px; color: var(--muted); }
   </style>
 </head>
 <body>
@@ -48,12 +50,15 @@
     <h1>Nothing at this address.</h1>
     <p>The page may have moved, or it was never here.</p>
     <a class="btn" id="home" href="/">Back to Jatayu</a>
+    <p class="more"><a id="privacy" href="/privacy/">Privacy policy</a> <a id="terms" href="/terms/">Terms</a></p>
   </main>
   <script>
     // A project page lives under /<repository>/; a custom domain at /.
     var first = location.hostname.endsWith('.github.io') && location.pathname.split('/')[1]
     var root = first ? '/' + first + '/' : '/'
     document.getElementById('home').href = root
+    document.getElementById('privacy').href = root + 'privacy/'
+    document.getElementById('terms').href = root + 'terms/'
     // The site's own type, if it is there; the page reads well without it.
     if (window.FontFace) {
       new FontFace('Inter Variable', 'url(' + root + 'assets/fonts/inter-latin-opsz-normal.woff2)', { weight: '100 900' })

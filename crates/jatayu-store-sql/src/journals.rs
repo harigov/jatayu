@@ -15,6 +15,7 @@ use jatayu_core::purpose::Purpose;
 use jatayu_core::record::RecordKind;
 use jatayu_core::store::accounts::AccountStore;
 use jatayu_core::store::agent::AgentStore;
+use jatayu_core::store::bad_rows::BadRow;
 use jatayu_core::store::calendars::CalendarStore;
 use jatayu_core::store::library::LibraryStore;
 use jatayu_core::store::notes::NoteStore;
@@ -32,7 +33,7 @@ use jatayu_core::store::{
 use crate::conn::{SqlExt, ToValue, Value, Where};
 use crate::purpose::{forget_purposes, set_purpose};
 use crate::record::Record;
-use crate::{SqlStore, to_us, vals};
+use crate::{SqlStore, readable, to_us, vals};
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -481,8 +482,10 @@ impl JournalStore for SqlStore {
         let rows = self.read().records(&sql, &args)?;
         let mut out = Vec::with_capacity(rows.len());
         for (id, sealed) in rows {
-            let id = EntryId::parse(&id).map_err(|e| Error::Invalid(e.to_string()))?;
-            out.push(self.open_summary(id, &sealed)?);
+            let opened = EntryId::parse(&id)
+                .map_err(|e| Error::Invalid(e.to_string()))
+                .and_then(|parsed| self.open_summary(parsed, &sealed));
+            out.extend(readable("entries", &id, opened)?);
         }
 
         Ok(if needs_memory_pass { query.apply(out) } else { out })
@@ -618,7 +621,14 @@ impl JournalStore for SqlStore {
             let id = EntryId::parse(id).map_err(|e| Error::Invalid(e.to_string()))?;
             self.open_entry(id, sealed)
         };
-        open_in_parallel(&rows, open)
+        // Opened on every core, then looked at here, where the caller's
+        // choice about a row that cannot be read is known.
+        let opened = open_in_parallel(&rows, |row| Ok(open(row)))?;
+        let mut out = Vec::with_capacity(rows.len());
+        for ((id, _), entry) in rows.iter().zip(opened) {
+            out.extend(readable("entries", id, entry)?);
+        }
+        Ok(out)
     }
 
     // ---- blobs ----------------------------------------------------------
@@ -699,6 +709,10 @@ impl JournalStore for SqlStore {
     fn check_integrity(&self) -> Result<Vec<String>> {
         let mut conn = self.write();
         self.driver.check_integrity(conn.as_mut())
+    }
+
+    fn check_rows(&self) -> Result<Vec<BadRow>> {
+        self.unreadable_rows()
     }
 
     fn background_integrity_check(&self, cancel: Arc<AtomicBool>) -> Result<Option<IntegrityJob>> {

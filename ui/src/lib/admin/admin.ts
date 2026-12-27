@@ -48,6 +48,7 @@ export const ADMIN_OPS = [
   'setModelKey',
   'clearModelKey',
   'backups',
+  'saveBackups',
   'usage',
   'serverSettings',
   'saveServerSettings',
@@ -92,6 +93,7 @@ export type AdminOp =
   | { op: 'setModelKey'; tier: ModelSlot; key: string }
   | { op: 'clearModelKey'; tier: ModelSlot }
   | { op: 'backups' }
+  | { op: 'saveBackups'; choice: BackupChoice }
   | { op: 'usage' }
   | { op: 'serverSettings' }
   | { op: 'saveServerSettings'; settings: ServerSettings }
@@ -182,6 +184,8 @@ export interface AdminServerInfo {
   name: string
   version: string
   protocol: number
+  /** The oldest it still speaks with; absent from an older server. */
+  minProtocol?: number
   startedAt: Timestamp
 }
 
@@ -295,6 +299,25 @@ export interface BackupOverview {
   people: BackupLine[]
 }
 
+/** Where the server's backups are to go, how often and how many are kept.
+ *  What is left out stays as it is; the keys are never answered back. */
+export interface BackupChoice {
+  /** A folder on the server, `s3://bucket/prefix` or `gs://bucket/prefix`. */
+  to: string
+  everyHours?: number
+  keep?: number
+  endpoint?: string
+  accessKeyId?: string
+  secretAccessKey?: string
+}
+
+/** A destination's name as the box to change it holds it: a bucket's service,
+ *  which the name carries in brackets, is the server's to keep. */
+export function placeToEdit(label: string | null | undefined): string {
+  const name = label ?? ''
+  return name.startsWith('s3://') ? name.replace(/ \([^()]*\)$/, '') : name
+}
+
 /** One person's month in the models, as counts. */
 export interface UsageLine {
   handle: string
@@ -390,6 +413,7 @@ export const adminOps = {
   setModelKey: (tier: ModelSlot, key: string): AdminOp => ({ op: 'setModelKey', tier, key }),
   clearModelKey: (tier: ModelSlot): AdminOp => ({ op: 'clearModelKey', tier }),
   backups: (): AdminOp => ({ op: 'backups' }),
+  saveBackups: (choice: BackupChoice): AdminOp => ({ op: 'saveBackups', choice }),
   usage: (): AdminOp => ({ op: 'usage' }),
   serverSettings: (): AdminOp => ({ op: 'serverSettings' }),
   saveServerSettings: (settings: ServerSettings): AdminOp => ({
@@ -532,8 +556,7 @@ export function monthLabel(month: string): string {
 // ── Shared models ────────────────────────────────────────────────────────
 
 /** The language tiers and Voice mode the page edits. Decision, speech, voice
- *  and image are shown read-only and edited with `jatayu admin models` on the
- *  server. */
+ *  and image are shown read-only. */
 export type AdminLangTier = ModelTier | 'voiceMode'
 export const EDITABLE_TIERS: readonly AdminLangTier[] = ['large', 'medium', 'small', 'voiceMode']
 

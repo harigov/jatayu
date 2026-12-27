@@ -363,6 +363,8 @@ async fn hello(
         return Json(json!({
             "name": state.host.name,
             "protocol": jatayu_service::PROTOCOL,
+            "minProtocol": jatayu_service::MIN_PROTOCOL,
+            "version": env!("CARGO_PKG_VERSION"),
             "multiUser": true,
             "signedIn": false,
             "mediaToken": null,
@@ -405,6 +407,8 @@ async fn hello(
         // the desktop can open another underneath a running server.
         "name": vault.as_ref().map(|v| v.name()).unwrap_or_else(|| state.host.name.clone()),
         "protocol": jatayu_service::PROTOCOL,
+        "minProtocol": jatayu_service::MIN_PROTOCOL,
+        "version": env!("CARGO_PKG_VERSION"),
         "signedIn": media.is_some(),
         "mediaToken": media,
         "status": status,
@@ -746,9 +750,7 @@ async fn events(State(state): State<Arc<WebState>>, headers: HeaderMap) -> Respo
     let Some((session, rt)) = signed_in(&state, &headers) else {
         return refuse(StatusCode::UNAUTHORIZED, "unauthorized", "Sign in again.");
     };
-    if headers.get(wire::headers::PROTOCOL).and_then(|v| v.to_str().ok())
-        != Some(jatayu_service::PROTOCOL.to_string().as_str())
-    {
+    if wire::caller_gap(&headers) != Some(wire::Gap::None) {
         return refuse(
             StatusCode::UPGRADE_REQUIRED,
             "protocol",

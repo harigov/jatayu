@@ -369,21 +369,21 @@
     <!-- Not under the web switch: opening a link in your own browser, and the
          volume, are not the assistant reaching out to anywhere. It is only
          ever for somebody at this computer, which has to be said beside it.
-         Absent is on, as the service has it. -->
+         Absent is off, as the service has it. -->
     <SettingsSection title="This computer">
       <SwitchRow
         label="Let Jatayu act on this computer"
         hint="Only when you ask from this computer. Never from routines or background work."
         info="Opens apps, files and links, searches sites, controls music, volume and display modes, locks the screen, copies text and sets timers."
-        checked={settings.desktop ?? true}
+        checked={settings.desktop ?? false}
         onchange={(desktop: boolean) => change({ desktop })}
       />
-      {#if settings.desktop ?? true}
+      {#if settings.desktop ?? false}
         <SwitchRow
           child
           label="Let Jatayu see your screen"
           hint="Sends a screenshot to your AI provider when you ask. It isn’t kept."
-          checked={settings.seeScreen ?? true}
+          checked={settings.seeScreen ?? false}
           onchange={(seeScreen: boolean) => change({ seeScreen })}
         />
         <SwitchRow
@@ -391,8 +391,8 @@
           label="Let Jatayu use your mouse and keyboard"
           hint="Asks before sending or deleting. Touch the mouse or a key to stop it."
           info="Jatayu clicks, types and scrolls in your apps. It asks before starting in an app, and before sending, buying or deleting."
-          checked={(settings.useComputer ?? true) && (settings.seeScreen ?? true)}
-          disabled={!(settings.seeScreen ?? true)}
+          checked={(settings.useComputer ?? false) && (settings.seeScreen ?? false)}
+          disabled={!(settings.seeScreen ?? false)}
           onchange={(useComputer: boolean) => change({ useComputer })}
         />
         <LinkRow

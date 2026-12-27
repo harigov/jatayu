@@ -56,6 +56,9 @@
 //! | `message_mailboxes` (`message_id`, `mailbox_id`, `uid`) | that a message is filed in a mailbox, and at what uid -- the address a `FETCH` or `STORE` actually names |
 //! | thread `account_id`, `last_date_us`, `unread`, `category`, `snoozed_until_us` | how many messages a thread has and how many are unread, never its subject or who is in it |
 //! | `thread_mailboxes` (`thread_id`, `mailbox_id`, `last_date_us`, `unread`, `starred`, `has_attachments`) | the same two numbers, per mailbox -- what an inbox actually pages over -- and whether anything in the thread is starred or has an attachment, which `mail_messages` already says |
+//! | `thread_sort` `thread_id`, `account_id`, `category_id` | which category each conversation is sorted into. The built-in ids are words (`receipts`, `codes`, `pitches`), so this says which conversations are receipts or sign-in codes; a category somebody made has a random id and a sealed name |
+//! | `thread_invite` `thread_id`, `account_id` | which conversations carry an invitation -- never to what or from whom |
+//! | `screener_held` `thread_id`, `account_id`, `held_us` | which conversations the Screener is holding, and since when -- never from whom |
 //! | `hidden_thread_mailboxes` (`thread_id`, `mailbox_id`) | which `(thread, mailbox)` pairs an optimistic archive, trash or move has asked to have hidden from that mailbox's list ahead of the server confirming it -- a marker, not a copy of `message_mailboxes`, which is untouched until the op actually runs |
 //! | `bodies` (`message_id`) | that a body exists for a message -- nothing about it; the sanitised HTML, the text and every part's filename are sealed |
 //! | draft `account_id`, `in_reply_to`, `state`, `origin`, `updated_us` | how many messages are being written, which is a reply to which, and by whom (the *kind* of writer only) -- never a word of one |
@@ -103,6 +106,10 @@
 //! | meal `at_us`, `created_us`, `updated_us` | that something was eaten at noon -- never what, how much, which meal it was or the photograph |
 //! | practice topic `created_us`, `updated_us` | how many things are being practised and when each was started -- never its name, its aim or its notes |
 //! | practice item `topic_id`, `kind`, `work`, `created_us`, `updated_us` | how many cards, cases, rounds of questions and chapters each topic holds, which a model still has to prepare, draw or mark, and when each was last changed (so roughly when somebody practised) -- never what is on one, what was answered, when it is due or how well it is known |
+//! | recording `stage`, `calendar_id`, `started_us` | when each meeting was recorded, from which calendar, and how far its note has got -- never its title or a word said |
+//! | observation `app`, `local_date`, `at_us` | that something was measured on a day, such as a transcript -- never a number |
+//! | proposal `kind`, `target_date`, `made_us`, `expires_us`, `outcome`, `seen` | what kind of work the assistant prepared, for which day, and what became of it -- never what it says |
+//! | sitting `started_us`, `open` | when a session was begun and whether one is under way -- never of what |
 //! | `learned_sections` (`prompt`) | which of the prompts that learn has something kept -- never a line of it |
 //! | `learning_cases` (`prompt`, `at_us`) | that somebody kept, changed or turned down something at eight, and for which prompt -- never what, what they made of it or why |
 //!
@@ -181,6 +188,7 @@ mod assistant_book;
 mod backup;
 mod boards;
 mod calendars;
+mod check;
 mod connections;
 mod files;
 mod health;
@@ -222,6 +230,7 @@ use jatayu_core::crypto::Cipher;
 use jatayu_core::error::{Error, Result};
 use jatayu_core::id::{EntryId, TaskId};
 use jatayu_core::model::{Entry, EntrySummary};
+use jatayu_core::store::bad_rows::{self, BadRow};
 use jatayu_core::store::{BackendCapabilities, IntegrityJob, StoreContext, entry_aad};
 use pool::{Pool, ReadGuard};
 use std::path::{Path, PathBuf};
@@ -341,6 +350,51 @@ impl Media {
     }
 }
 
+/// A type read a list at a time, and the table its rows are in.
+pub(crate) trait Stored {
+    const ROWS: &'static str;
+}
+
+impl<R: record::Record> Stored for R {
+    const ROWS: &'static str = R::TABLE;
+}
+
+impl Stored for jatayu_core::news::StoryBody {
+    const ROWS: &'static str = "news_bodies";
+}
+
+impl Stored for jatayu_core::news::QueueEntry {
+    const ROWS: &'static str = "feed_queue";
+}
+
+impl Stored for jatayu_core::news::Consumption {
+    const ROWS: &'static str = "feed_consumed";
+}
+
+impl Stored for jatayu_core::screentime::ScreenSpan {
+    const ROWS: &'static str = "screen_spans";
+}
+
+/// What a list does with one row it has tried to open. The error stands,
+/// unless the caller is inside [`bad_rows::skipping`], when the row is left
+/// out and remembered there.
+///
+/// The table and id are all that is logged: an error's own words can quote
+/// the record.
+pub(crate) fn readable<T>(table: &str, id: &str, opened: Result<T>) -> Result<Option<T>> {
+    match opened {
+        Ok(record) => Ok(Some(record)),
+        Err(e) => {
+            tracing::warn!(table, id, why = e.code(), "a record could not be read");
+            if !bad_rows::is_skipping() {
+                return Err(e);
+            }
+            bad_rows::leave_out(BadRow::new(table, id));
+            Ok(None)
+        }
+    }
+}
+
 /// A vault's records in a SQL database.
 pub struct SqlStore {
     driver: Arc<dyn Driver>,
@@ -364,6 +418,9 @@ impl SqlStore {
         let dialect = driver.dialect();
         // Migrate before the pool exists, on the connection that will become
         // the writer. A reader opened mid-migration would see half a schema.
+        if !ctx.exclusive {
+            schema::refuse_to_step(conn.as_mut(), driver.as_ref())?;
+        }
         schema::migrate(conn.as_mut(), dialect, driver.as_ref())?;
         if matches!(media, Media::Table) {
             blobs::create_table(conn.as_mut(), dialect)?;
@@ -488,22 +545,29 @@ impl SqlStore {
     }
 
     /// Decrypt an `(id, data)` result set into whole records.
+    ///
+    /// Strict: one row that cannot be read fails the whole list, so that
+    /// whatever deletes, rebuilds or exports from it does nothing instead.
+    /// Inside [`bad_rows::skipping`] such a row is left out; see there.
     pub(crate) fn collect<T, I>(
         &self,
         rows: Vec<(String, Vec<u8>)>,
         aad: impl Fn(I) -> Vec<u8>,
     ) -> Result<Vec<T>>
     where
-        T: serde::de::DeserializeOwned,
+        T: serde::de::DeserializeOwned + Stored,
         I: std::str::FromStr + Copy,
         I::Err: std::fmt::Display,
     {
-        rows.into_iter()
-            .map(|(id, sealed)| {
-                let id: I = id.parse().map_err(|e: I::Err| Error::Invalid(e.to_string()))?;
-                self.unseal(&aad(id), &sealed)
-            })
-            .collect()
+        let mut out = Vec::with_capacity(rows.len());
+        for (id, sealed) in rows {
+            let opened = id
+                .parse::<I>()
+                .map_err(|e| Error::Invalid(e.to_string()))
+                .and_then(|parsed| self.unseal::<T>(&aad(parsed), &sealed));
+            out.extend(readable(T::ROWS, &id, opened)?);
+        }
+        Ok(out)
     }
 
     // ---- cascades -------------------------------------------------------

@@ -40,12 +40,13 @@ use crate::learning::{Act, CaseSource, Learnable, LearningCase};
 use crate::measure::{Observation, Origin, Projection};
 use crate::meeting::parts::TranscriptPart;
 use crate::meeting::{
-    FAILED_SPOOL_DAYS, LeftOutStep, MeetingSettings, Recording, Stage, Transcript, Voiceprint,
-    eloquence, people, speaking, steps,
+    FAILED_SPOOL_DAYS, LeftOutStep, MeetingSettings, Recording, Speaker, Stage, Transcript,
+    Voiceprint, eloquence, people, speaking, steps,
 };
 use crate::record::RecordKind;
 use crate::store::meetings::{MeetingStore, RecordingQuery};
 use crate::task::Task;
+use crate::trash::{TrashKind, Trashed};
 use crate::zone::system_tz;
 
 impl Vault {
@@ -363,25 +364,23 @@ impl Vault {
         Ok(())
     }
 
-    /// Delete a voice.
+    /// Delete a voice, and the voice kept beside every speaker in a past
+    /// meeting who was matched to it or named as it.
     ///
-    /// Does **not** walk every transcript clearing `Speaker::voiceprint_id`
-    /// where it named this one. That cascade is real -- a transcript can
+    /// `Speaker::voiceprint_id` is left as it was where it named this one. That cascade is real -- a transcript can
     /// point at a voiceprint that no longer exists -- and is handled lazily
     /// instead: `Speaker` is drawn from whatever the transcript actually
     /// says, and anything that resolves a `voiceprint_id` against the
     /// current list of voices (naming someone from a chip, say) already has
     /// to cope with the id pointing at nothing, the same way
-    /// `Recording::note_id` copes with a deleted note. A full scan of every
-    /// transcript in the vault, every time a voice is deleted, would cost
-    /// more than the dangling pointer it prevents: nothing renders a
+    /// `Recording::note_id` copes with a deleted note: nothing renders a
     /// `voiceprint_id` directly, only the `label` and `how` beside it, so a
     /// stale id changes nothing anybody sees.
     pub fn delete_voiceprint(&self, id: VoiceprintId) -> Result<()> {
         self.writable()?;
         self.with_meetings(|m| m.delete_voiceprint(id))?;
         self.wrote(RecordKind::Voiceprint, id);
-        Ok(())
+        self.forget_speaker_voices(|speaker| speaker.voiceprint_id == Some(id))
     }
 
     pub fn delete_all_voiceprints(&self) -> Result<()> {
@@ -391,8 +390,79 @@ impl Vault {
         for v in existing {
             self.wrote(RecordKind::Voiceprint, v.id);
         }
-        Ok(())
+        self.forget_speaker_voices(|_| true)
     }
+
+    /// Clear the voice kept beside each speaker `theirs` picks, in every
+    /// transcript, those in Recently deleted included. Names, and what was
+    /// said, stay.
+    ///
+    /// Every transcript is read: one that cannot be is an error, said after
+    /// the others are done, so nothing is taken to be forgotten that is not.
+    fn forget_speaker_voices(&self, theirs: impl Fn(&Speaker) -> bool) -> Result<()> {
+        let mut unread = None;
+        for (id, _) in self.with_meetings(|m| m.transcript_ids())? {
+            let cleared = self.write_in(&self.gates.text, |u| {
+                let meetings = u.meetings()?;
+                let mut transcript = meetings.get_transcript(id)?;
+                if !forget_voices(&mut transcript, &theirs) {
+                    return Ok(false);
+                }
+                // The figures made from it do not rest on the voice.
+                meetings.put_transcript(&transcript, &Projection::Leave)?;
+                Ok(true)
+            });
+            match cleared {
+                Ok(true) => self.wrote(RecordKind::Transcript, id),
+                Ok(false) | Err(Error::NotFound { .. }) => {}
+                Err(Error::Locked) => return Err(Error::Locked),
+                Err(e) => {
+                    unread.get_or_insert(e);
+                }
+            }
+        }
+        // A meeting note in Recently deleted holds its transcript, and would
+        // bring the voices back with it.
+        for summary in self.trashed()? {
+            if summary.kind != TrashKind::Note {
+                continue;
+            }
+            let mut entry = match self.trash_entry(summary.id) {
+                Ok(entry) => entry,
+                Err(Error::Locked) => return Err(Error::Locked),
+                Err(Error::NotFound { .. }) => continue,
+                Err(e) => {
+                    unread.get_or_insert(e);
+                    continue;
+                }
+            };
+            let Trashed::Note(kept) = &mut entry.payload else { continue };
+            let Some(transcript) = &mut kept.transcript else { continue };
+            if forget_voices(transcript, &theirs) {
+                self.write(|u| u.store.put_trashed(&entry))?;
+            }
+        }
+        match unread {
+            None => Ok(()),
+            Some(e) => Err(Error::Invalid(format!(
+                "A past meeting couldn’t be read, so the voices in it are still kept. {e}"
+            ))),
+        }
+    }
+}
+
+/// Clear the voice of each speaker `theirs` picks; whether any was there.
+fn forget_voices(transcript: &mut Transcript, theirs: &impl Fn(&Speaker) -> bool) -> bool {
+    let mut changed = false;
+    for speaker in &mut transcript.speakers {
+        if (speaker.centroid.is_empty() && speaker.embedding_model.is_empty()) || !theirs(speaker) {
+            continue;
+        }
+        speaker.centroid = Vec::new();
+        speaker.embedding_model = String::new();
+        changed = true;
+    }
+    changed
 }
 
 /// `transcript`, without a score whose lines have changed since it was

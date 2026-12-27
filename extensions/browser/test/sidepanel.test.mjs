@@ -161,11 +161,11 @@ const DRIVER = `globalThis.JatayuTab = {
             ? fake.first(options)
             : { url: fake.front.url, title: "Shop", text: "x" },
         ]),
-      run(tool, args, until) {
+      run(tool, args, until, isPrivate) {
         if (stopped) return Promise.resolve(no);
         return new Promise((resolve) => {
           pending = resolve;
-          fake.calls.push({ tool, until, options, resolve });
+          fake.calls.push({ tool, until, isPrivate, options, resolve });
         });
       },
       stop() {
@@ -426,6 +426,29 @@ test(
       ],
     );
     assert.ok(await page.isVisible("#empty"));
+    await page.close();
+  },
+);
+
+test(
+  "a call after a private read says so, and its card says Yes or No",
+  { skip },
+  async () => {
+    const page = await drawer();
+    await say(page, "go");
+    await page.evaluate(() =>
+      fake.line({
+        type: "tab",
+        callId: "one",
+        tool: "tab_click",
+        private: true,
+      }),
+    );
+    await page.waitForFunction(() => fake.calls.length === 1);
+    assert.equal(await page.evaluate(() => fake.calls[0].isPrivate), true);
+    await askCard(page, { yes: "Yes", no: "No" });
+    assert.equal(await page.textContent(".card-no"), "No");
+    await page.click(".card-no");
     await page.close();
   },
 );

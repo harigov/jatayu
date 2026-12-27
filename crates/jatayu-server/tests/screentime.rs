@@ -41,7 +41,12 @@ impl Forward for Fake {
 
     fn config(&self) -> BoxFuture<'static, CommandResult<CollectorConfig>> {
         Box::pin(async {
-            Ok(CollectorConfig { idle_minutes: 5, keep_titles: false, limits: Vec::new() })
+            Ok(CollectorConfig {
+                idle_minutes: 5,
+                keep_titles: false,
+                limits: Vec::new(),
+                off: false,
+            })
         })
     }
 
@@ -240,6 +245,7 @@ async fn the_sharing_server_takes_heartbeats_that_name_their_device() {
     let (status, hello) = s.hello(&token).await;
     assert_eq!(status, 200, "{hello}");
     assert_eq!(hello["device"], "", "the server is not the collector's machine");
+    assert_eq!(hello["remoteVault"], true, "nor is the vault");
     assert_eq!(hello["idleMinutes"], 3);
     assert_eq!(hello["keepTitles"], true);
 

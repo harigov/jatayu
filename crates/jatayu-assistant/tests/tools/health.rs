@@ -19,8 +19,8 @@ use super::support::{call, call_err, ctx};
 use jatayu_assistant::onscreen::{App, OnScreen, Shown, describe};
 use jatayu_assistant::tools::{self, Domain, Effect};
 use jatayu_core::health::{
-    Condition, DocKind, DoseOrigin, DoseStatus, ExtractionState, Food, HealthBatch, HealthSource,
-    LabResult, ManualReading, Medication, Metric, Sex,
+    BodyFatFrom, Condition, DocKind, DoseOrigin, DoseStatus, ExtractionState, Food, HealthBatch,
+    HealthSource, LabResult, ManualReading, Medication, Metric, Sex,
 };
 use jatayu_core::measure::Access;
 use jatayu_core::{
@@ -1250,6 +1250,13 @@ fn a_body_checkin_is_logged_listed_and_its_photos_kept_when_the_person_sent_them
     let saved = vault.list_body_checkins(None, None).unwrap();
     let kept = saved.iter().find(|c| c.id == checkin_id).unwrap();
     assert_eq!(kept.photos.len(), 1);
+    // The first figure was given; this one is that figure, carried on.
+    assert!(
+        matches!(kept.body_fat_from, Some(BodyFatFrom::Carried { .. })),
+        "{:?}",
+        kept.body_fat_from
+    );
+    assert!(saved.iter().any(|c| c.body_fat_from == Some(BodyFatFrom::Typed)));
     assert_eq!(kept.photos[0].view, jatayu_core::health::PhotoView::Front);
     let entry = vault.file(kept.photos[0].file).unwrap();
     assert_eq!(entry.origin, jatayu_core::files::FileOrigin::Health);

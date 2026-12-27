@@ -16,6 +16,8 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import app.tauri.plugin.JSObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
@@ -135,6 +137,7 @@ class Pages(private val activity: Activity) {
     fun start() {
       try {
         lock(webView.settings)
+        lockFrames()
         webView.webViewClient = client()
         webView.translationX = -(widthPx * 3f)
         (activity.window.decorView as ViewGroup).addView(webView, FrameLayout.LayoutParams(widthPx, heightPx))
@@ -163,6 +166,19 @@ class Pages(private val activity: Activity) {
       }
       done(answer, error)
       finished()
+    }
+
+    /**
+     * Take from every frame what [Reader.LOCKS] takes, before a script of
+     * the page's runs. A WebView too old to be told so runs none of them.
+     */
+    private fun lockFrames() {
+      if (!scripts) return
+      if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+        WebViewCompat.addDocumentStartJavaScript(webView, Reader.LOCKS, setOf("*"))
+      } else {
+        webView.settings.javaScriptEnabled = false
+      }
     }
 
     /**

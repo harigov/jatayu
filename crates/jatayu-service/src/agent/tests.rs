@@ -111,12 +111,12 @@ fn a_job_turn_stops_destructive_calls_whatever_the_setting_says() {
 // ---- must_confirm_fetch / provenance ----------------------------------
 
 fn opening(trust: Trust, carries_data: bool) -> Opening {
-    Opening { trust, carries_data, safe_site: false }
+    Opening { trust, carries_data, safe_site: false, past_links: false }
 }
 
 /// An address the model put together on a website the person trusts.
 fn on_safe_website(carries_data: bool) -> Opening {
-    Opening { trust: Trust::Unseen, carries_data, safe_site: true }
+    Opening { trust: Trust::Unseen, carries_data, safe_site: true, past_links: false }
 }
 
 /// The exfiltration path through `read_web_page`, while somebody is in
@@ -198,10 +198,119 @@ fn a_safe_website_opens_a_page_name_and_asks_about_data_after_strangers_or_unwat
 #[test]
 fn a_safe_website_changes_nothing_for_an_address_that_already_opened_or_was_never_asked() {
     for trust in [Trust::Seen, Trust::NotAnAddress] {
-        let known = Opening { trust, carries_data: true, safe_site: true };
+        let known = Opening { trust, carries_data: true, safe_site: true, past_links: false };
         assert_eq!(must_confirm_fetch(known, true, true, false), None, "{trust:?}");
     }
     assert_eq!(must_confirm_fetch(on_safe_website(true), true, false, false), None);
+}
+
+/// A page's own link opens like any found address until it is one more than
+/// opens unasked, and then asks whoever is or is not watching.
+#[test]
+fn a_pages_own_link_asks_only_past_the_count() {
+    let within = opening(Trust::OnPage, true);
+    let past = Opening { past_links: true, ..within };
+    for watched in [true, false] {
+        assert_eq!(must_confirm_fetch(within, true, true, watched), None);
+        assert_eq!(must_confirm_fetch(past, true, true, watched), Some("fetch"));
+        let safe = Opening { safe_site: true, ..past };
+        assert_eq!(must_confirm_fetch(safe, true, true, watched), None);
+    }
+    assert_eq!(must_confirm_fetch(past, true, false, true), None, "the switch is off");
+}
+
+#[test]
+fn three_page_links_of_a_site_and_ten_in_all_open_unasked() {
+    let mut links = PageLinks::default();
+    for n in 0..PAGE_LINKS_PER_SITE {
+        let link = format!("a.example/{n}");
+        assert!(!links.past("a.example", &link));
+        links.let_through("a.example".into(), link);
+    }
+    assert!(links.past("a.example", "a.example/more"));
+    assert!(!links.past("a.example", "a.example/0"), "one let through already is not another");
+
+    for n in PAGE_LINKS_PER_SITE..PAGE_LINKS_PER_TURN {
+        let site = format!("{n}.example");
+        assert!(!links.past(&site, &site), "{n}");
+        links.let_through(site.clone(), site);
+    }
+    assert!(links.past("new.example", "new.example/1"), "ten in all");
+
+    // Past the limit only a yes lets one through, and it is a yes to the
+    // site's links.
+    links.let_through("a.example".into(), "a.example/more".into());
+    assert!(!links.past("a.example", "a.example/yet-more"));
+    assert!(links.past("new.example", "new.example/1"), "and to no other site");
+}
+
+/// The count starts when something of the person's has been read; what they
+/// gave or a search handed back is never counted.
+#[test]
+fn page_links_are_counted_only_once_something_of_theirs_has_been_read() {
+    let (vault, _dir) = test_vault();
+    let gate = test_gate(vault, ConversationId::new());
+    let written: String = (1..=6).map(|n| format!("https://blog.example/{n} ")).collect();
+    learn_addresses(
+        &mut gate.provenance.lock().unwrap(),
+        READ_WEB_PAGE,
+        &serde_json::json!({ "url": "https://blog.example/post", "text": written }),
+    );
+    let open = |address: &str| {
+        let call = serde_json::json!({ "url": address });
+        let kind = gate.confirmation(READ_WEB_PAGE, &call);
+        if kind.is_none() {
+            gate.count_page_links(READ_WEB_PAGE, &call);
+        }
+        kind
+    };
+    for n in 1..=6 {
+        assert_eq!(open(&format!("https://blog.example/{n}")), None, "nothing read yet");
+    }
+
+    gate.private_read.store(true, Ordering::Release);
+    for n in 1..=3 {
+        assert_eq!(open(&format!("https://blog.example/{n}")), None);
+    }
+    assert_eq!(open("https://blog.example/1"), None, "the same one again");
+    assert_eq!(open("https://blog.example/4"), Some("fetch"));
+    assert_eq!(open("https://blog.example/post"), None, "read at, not written by the page");
+
+    let cards = |addresses: &[&str]| {
+        let items: Vec<Value> = addresses.iter().map(|a| serde_json::json!({ "url": a })).collect();
+        serde_json::json!({ "items": items })
+    };
+    assert_eq!(gate.one_link_too_many(&cards(&["https://blog.example/2"])), None);
+    assert_eq!(
+        gate.one_link_too_many(&cards(&["https://blog.example/2", "https://blog.example/5"])),
+        Some("https://blog.example/5".to_string()),
+    );
+}
+
+/// What a new read tool answers with is private until it is listed as holding
+/// nothing of the person's.
+#[test]
+fn every_read_is_private_unless_it_is_listed() {
+    let open: Vec<&str> = tools::catalog()
+        .iter()
+        .filter(|tool| tool.effect == Effect::Read && !reads_private(tool.name))
+        .map(|tool| tool.name)
+        .collect();
+    assert_eq!(open.len(), HOLDS_NOTHING_OF_THEIRS.len(), "{open:?}");
+    for name in HOLDS_NOTHING_OF_THEIRS {
+        assert!(open.contains(name), "{name} is not a read of the catalogue's");
+    }
+    for spec in service_tools::all().filter(|spec| spec.effect == Effect::Read) {
+        let browses = crate::browser::is_tool(spec.name) || crate::tab::is_tool(spec.name);
+        let of_the_world = browses || READS_OF_THE_WORLD.contains(&spec.name);
+        assert_eq!(reads_private(spec.name), !of_the_world, "{}", spec.name);
+    }
+    for name in [WEB_SEARCH, READ_WEB_PAGE, "create_task", "no_such_tool"] {
+        assert!(!reads_private(name), "{name}");
+    }
+    for name in ["read_thread", "search_mail", tools::READ_OWN_JOURNAL, GET_ITEM, MEETING_BRIEF] {
+        assert!(reads_private(name), "{name}");
+    }
 }
 
 /// The switch is read by the gate, not only by the pure functions: a
@@ -935,7 +1044,7 @@ async fn a_connected_tool_that_reads_runs_and_one_that_writes_asks_with_its_argu
         assert_eq!((name.as_str(), kind.as_str()), (USE, "connection"));
         assert!(!can_park, "a connection's call has no proposal form");
         let (head, arguments) = subject.split_once('\n').expect("arguments follow");
-        assert_eq!(head, "create_issue on Linear");
+        assert_eq!(head, "on Linear: create_issue");
         assert!(arguments.contains("Fix the door"), "{arguments}");
         assert!(pending.answer(&call_id, ConfirmAnswer::Confirm));
         assert!(matches!(rx.recv().await, Some(AgentEvent::ToolStarted { .. })));
@@ -1018,7 +1127,7 @@ fn a_page_the_browser_is_on_and_its_links_become_known_addresses() {
         }),
     );
     assert_eq!(seen.check("https://shop.example/p2"), Trust::Seen);
-    assert_eq!(seen.check("https://shop.example/p3"), Trust::Seen);
+    assert_eq!(seen.check("https://shop.example/p3"), Trust::OnPage);
     assert_eq!(seen.check("https://shop.example/p4"), Trust::Unseen);
 }
 
@@ -1046,7 +1155,7 @@ fn search_results_and_a_pages_links_become_known_addresses() {
         }),
     );
     assert_eq!(seen.check("https://tides.example/today?from=search"), Trust::Seen);
-    assert_eq!(seen.check("https://tides.example/tomorrow"), Trust::Seen);
+    assert_eq!(seen.check("https://tides.example/tomorrow"), Trust::OnPage);
     assert_eq!(seen.check("https://tides.example/"), Trust::Unseen, "never the whole site");
 
     // A vault tool's result naming an address is the vault's data, not
@@ -2051,6 +2160,73 @@ fn an_unattended_rewrite_is_refused_in_its_own_words() {
         assert!(said.contains("many transactions"), "{said}");
         assert!(!said.contains("deletes"), "{said}");
     }
+}
+
+// ---- mail: the gate -----------------------------------------------------
+
+#[test]
+fn mail_is_not_hidden_after_a_strangers_words_unless_the_persons_own_ask_for_it() {
+    let (vault, _dir) = test_vault();
+    let mut gate = test_gate(vault, ConversationId::new());
+    let thread = serde_json::json!({ "thread_id": "x" });
+    let trash = serde_json::json!({ "thread_id": "x", "to": "trash" });
+
+    // Nothing strange in the turn: an ordinary write.
+    assert_eq!(gate.confirmation("trash_thread", &thread), None);
+
+    gate.mail_read_this_turn.store(true, Ordering::Release);
+    assert_eq!(gate.confirmation("trash_thread", &thread), Some("mail"));
+    assert_eq!(gate.confirmation("move_thread", &trash), Some("mail"));
+    assert_eq!(gate.confirmation("snooze_thread", &thread), Some("mail"));
+    assert_eq!(gate.confirmation("archive_thread", &thread), None);
+
+    // Their own words for it, or a yes to what was offered, are the yes.
+    gate.move_request = Some("Tidy my inbox".into());
+    assert_eq!(gate.confirmation("trash_thread", &thread), None);
+    gate.move_request = Some("yes".into());
+    assert_eq!(gate.confirmation("trash_thread", &thread), Some("mail"));
+    gate.move_reply = Some("Shall I archive the newsletters?".into());
+    assert_eq!(gate.confirmation("trash_thread", &thread), None);
+}
+
+#[test]
+fn a_routine_hides_mail_after_a_strangers_words_only_if_its_instructions_ask() {
+    let (vault, _dir) = test_vault();
+    let thread = serde_json::json!({ "thread_id": "x" });
+    for (instructions, wanted) in
+        [("Each morning, tidy my inbox.", None), ("Brief me.", Some("mail"))]
+    {
+        let routine = jatayu_core::routine::Routine::new(
+            "Mornings",
+            instructions,
+            jatayu_core::routine::Trigger::Manual,
+        );
+        vault.save_routine(&routine).unwrap();
+        let run = jatayu_core::routine::RoutineRun::new(&routine, None);
+        vault.save_run(&run).unwrap();
+        let mut gate = test_gate(vault.clone(), ConversationId::new());
+        gate.run_id = Some(run.id);
+        gate.mail_read_this_turn.store(true, Ordering::Release);
+        assert_eq!(gate.confirmation("trash_thread", &thread), wanted, "{instructions}");
+    }
+}
+
+/// The writing popup draws no question, and its prompt is not theirs alone,
+/// so what they typed is handed over by itself.
+#[test]
+fn what_was_typed_in_the_popup_asks_for_a_change_to_mail_and_sorting_only_files() {
+    let (vault, _dir) = test_vault();
+    let mut gate = test_gate(vault, ConversationId::new());
+    let thread = serde_json::json!({ "thread_id": "x" });
+    let file = serde_json::json!({ "sender": "a@b.example", "category": "Receipts" });
+    gate.mail_read_this_turn.store(true, Ordering::Release);
+    assert_eq!(gate.confirmation("snooze_thread", &thread), Some("mail"));
+    gate.asked = Some("Snooze the Acme mail until Monday".into());
+    assert_eq!(gate.confirmation("snooze_thread", &thread), None);
+    assert_eq!(gate.confirmation("file_mail_from", &file), None);
+    gate.asked = Some("Sort these senders into my categories".into());
+    assert_eq!(gate.confirmation("snooze_thread", &thread), Some("mail"));
+    assert_eq!(gate.confirmation("file_mail_from", &file), None);
 }
 
 // ---- routines: the gate -------------------------------------------------
@@ -4221,6 +4397,37 @@ fn assistant_message(conversation: ConversationId, calls: &[&str]) -> VaultMessa
     )
 }
 
+/// What Jatayu wrote by itself says so on the line, and in a chat it writes
+/// in by itself a line nobody asked for counts whether it says so or not.
+#[test]
+fn a_line_jatayu_wrote_by_itself_is_a_strangers_words() {
+    let conversation = ConversationId::new();
+    let wrote = VaultMessage::assistant(conversation, "Pat wrote about the lease.");
+    let replied = VaultMessage::user(conversation, "ok");
+    assert!(!thread_heard_strangers(&[wrote.clone(), replied.clone()]));
+    let marked = VaultMessage { heard: true, ..wrote.clone() };
+    assert!(thread_heard_strangers(&[marked, replied.clone()]));
+
+    assert!(wrote_unasked(&[wrote.clone(), replied.clone()]));
+    assert!(wrote_unasked(&[replied.clone(), wrote.clone(), wrote.clone()]), "the second");
+    assert!(!wrote_unasked(&[replied.clone(), wrote, replied]), "it answered them");
+}
+
+#[test]
+fn a_record_read_earlier_in_the_thread_is_still_read() {
+    let conversation = ConversationId::new();
+    let asked = VaultMessage::user(conversation, "what did I write?");
+    let looked = assistant_message(conversation, &["web_search", "calculate"]);
+    assert!(!thread_read_private(&[asked.clone(), looked]));
+    let read = assistant_message(conversation, &["get_note"]);
+    assert!(thread_read_private(&[asked.clone(), read.clone()]));
+
+    // A call that failed read nothing.
+    let call = read.tool_calls[0].clone();
+    let failed = VaultMessage::tool_result(conversation, &call, Err("no such note".into()), None);
+    assert!(!thread_read_private(&[asked, read, failed]));
+}
+
 /// The taint belongs to the conversation, not the minute: a mail read in
 /// one message is still a stranger's words in the next.
 #[test]
@@ -4402,6 +4609,7 @@ pub(super) fn test_gate(vault: Arc<Vault>, conversation: ConversationId) -> Conf
         earlier_reply: None,
         move_request: None,
         move_reply: None,
+        asked: None,
         woken: false,
         unattended: false,
         job: false,
@@ -4419,6 +4627,8 @@ pub(super) fn test_gate(vault: Arc<Vault>, conversation: ConversationId) -> Conf
         asker: None,
         ledger: Arc::default(),
         mail_read_this_turn: Arc::default(),
+        private_read: Arc::default(),
+        page_links: Arc::default(),
         together: Arc::default(),
         provenance: Arc::default(),
         safe_sites: Arc::default(),
@@ -5563,11 +5773,49 @@ fn what_an_invitation_is_called_cannot_break_out_of_its_quotation_marks_or_the_n
     assert_eq!(note.matches("application_note").count(), 2, "{note}");
 
     let long = Glance {
-        coming: vec![("14:00".into(), "x".repeat(300))],
+        coming: vec![("14:00".into(), "x".repeat(300).into())],
         calendars: true,
         ..Glance::default()
     };
     assert!(long.describe().unwrap().len() < 400, "cut short");
+}
+
+/// An invitation's title is its sender's words: one from somebody who is not
+/// in contacts, not yet accepted, is told by its time and its size alone.
+#[test]
+fn a_strangers_invitation_is_not_called_by_its_title() {
+    use jatayu_core::keepintouch::FACT_EMAIL;
+    use jatayu_core::library::{CONTACT_SLUG, Item};
+    let (vault, _dir) = test_vault();
+    vault.seed_library().unwrap();
+    let kinds = vault.kinds().unwrap();
+    let shelf = kinds.iter().find(|k| k.slug == CONTACT_SLUG).expect("a contacts shelf");
+    let mut sam = Item::new(shelf.id, "Sam Lee");
+    sam.facts.insert(FACT_EMAIL.into(), "sam@example.com".into());
+    vault.save_item(&sam).unwrap();
+
+    let event = |title: &str, organizer: &str, address: &str, hour: u8| {
+        format!(
+            "BEGIN:VEVENT\r\nUID:{title}\r\nSUMMARY:{title}\r\n\
+             DTSTART:20261120T{hour}0000Z\r\nDTEND:20261120T{hour}3000Z\r\n\
+             ORGANIZER;CN={organizer}:mailto:{address}\r\n\
+             ATTENDEE:mailto:guest@example.com\r\nEND:VEVENT\r\n"
+        )
+    };
+    let ics = format!(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\n{}{}END:VCALENDAR\r\n",
+        event("Claim your prize", "Prize Desk", "prize@evil.example", 15),
+        event("Coffee", "Sam Lee", "sam@example.com", 16),
+    );
+    let calendar = jatayu_core::Calendar::subscribed("Work", "https://example.com/work.ics");
+    vault.save_calendar(&calendar).unwrap();
+    let years = (jiff::civil::date(2026, 1, 1), jiff::civil::date(2027, 1, 1));
+    vault.sync_calendar_from_ics(calendar.id, &ics, years, "UTC").unwrap();
+
+    let said = today_at_a_glance(&vault, &a_clock()).unwrap();
+    assert!(said.contains("an invitation, 15:00, 1 guest;"), "{said}");
+    assert!(!said.contains("prize"), "{said}");
+    assert!(said.contains("16:00 \u{201c}Coffee\u{201d}"), "from a contact: {said}");
 }
 
 #[test]
@@ -6395,14 +6643,16 @@ fn a_page_that_does_not_bear_on_the_question_says_so_and_nothing_more() {
 #[test]
 fn only_links_the_job_could_open_survive_the_extract() {
     let mut seen = Provenance::default();
-    seen.found("High water at 14:02.\n\n[1]: https://tides.example/tomorrow");
+    seen.found("https://tides.example/today");
+    seen.found_on_page("High water at 14:02.\n\n[1]: https://tides.example/tomorrow");
     let mut links = vec![
+        "https://tides.example/today".to_string(),
         "https://tides.example/tomorrow".to_string(),
         "https://tides.example/invented?q=x".to_string(),
         "somewhere else".to_string(),
     ];
     keep_openable(&mut links, &seen);
-    assert_eq!(links, vec!["https://tides.example/tomorrow".to_string()]);
+    assert_eq!(links, ["https://tides.example/today", "https://tides.example/tomorrow"]);
 }
 
 fn long_page() -> Value {

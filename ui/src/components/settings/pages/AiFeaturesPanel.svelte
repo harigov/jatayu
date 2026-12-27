@@ -49,8 +49,7 @@
    *  rule `ai_gate.rs` applies, so a tick here is never one the backend
    *  would then ignore. */
   function allowed(account: AccountView, key: keyof MailAi): boolean {
-    const ack = models.acknowledgement
-    if (ack != null && account.assistantProviderAcknowledged === ack) return true
+    if (models.covers(account.assistantProviderAcknowledged)) return true
     return key === 'categorize' && models.settings?.decision?.api === 'local'
   }
 

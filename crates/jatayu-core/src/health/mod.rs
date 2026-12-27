@@ -68,8 +68,8 @@ pub mod training;
 pub mod units;
 
 pub use body::{
-    BodyCheckin, BodyEstimate, CheckinPhoto, CheckinSource, MAX_BODY_FAT_PCT, MAX_PHOTOS,
-    MIN_BODY_FAT_PCT, PhotoView, SizeGroup, carry_forward,
+    BodyCheckin, BodyEstimate, BodyFatFrom, CheckinPhoto, CheckinSource, MAX_BODY_FAT_PCT,
+    MAX_PHOTOS, MIN_BODY_FAT_PCT, PhotoView, SizeGroup, carry_forward,
 };
 pub use composition::{
     Bands, BodyComposition, CompositionGap, CompositionInputs, Figure, FigureSource, RestingMethod,
@@ -202,6 +202,10 @@ pub struct Tombstone {
     pub secs: u32,
     #[serde(rename = "v")]
     pub value: f64,
+    /// Index into [`SeriesDay::sources`] of what brought the sample; `None`
+    /// is not known.
+    #[serde(rename = "i", default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<u16>,
 }
 
 /// One quarter hour of a [`SeriesDay`], with the source priority applied:
@@ -559,6 +563,10 @@ pub struct RawDose {
     #[serde(default)]
     pub codes: Vec<Code>,
     pub at: Timestamp,
+    /// The UTC offset in minutes where the source says it happened, when it
+    /// says.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset_min: Option<i16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_at: Option<Timestamp>,
     pub status: DoseStatus,
@@ -1502,6 +1510,12 @@ pub struct Medication {
     /// is only a plan. See `Vault::apply_dose_steps`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub dose_steps: Vec<DoseChange>,
+    /// Which status and schedule were in force from which day, oldest first,
+    /// so that a past day is judged by what was asked of it then. Empty until
+    /// one of the two first changes. The vault writes it in
+    /// `Vault::save_medication`; what a client sends is not read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub terms: Vec<MedicationTerm>,
     #[serde(default)]
     pub condition_ids: Vec<ConditionId>,
     #[serde(default)]
@@ -1529,6 +1543,20 @@ pub struct Medication {
 
 fn one() -> f64 {
     1.0
+}
+
+/// A medication's status and schedule from one day on.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct MedicationTerm {
+    /// The first day it is in force. The first term of a medication also
+    /// stands for every day before it.
+    pub from: Date,
+    #[serde(default)]
+    pub status: MedStatus,
+    #[serde(default)]
+    pub schedule: MedSchedule,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -1567,6 +1595,11 @@ pub struct Dose {
     pub scheduled_at: Option<Timestamp>,
     /// When it was taken (or skipped).
     pub at: Timestamp,
+    /// The UTC offset, in minutes, of the clock the dose was logged by: what
+    /// says which local day and time it was, wherever it is read from. `None`
+    /// is not known, which is not the same as UTC.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset_min: Option<i16>,
     #[serde(default)]
     pub status: DoseStatus,
     /// In the medication's `dose_unit`; `None` is the medication's dose.

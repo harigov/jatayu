@@ -6,6 +6,7 @@ import type {
   Enrolled,
   FoundServer,
   ModelSources,
+  MyDevice,
   PickedFolder,
   VaultStatus,
 } from '../types'
@@ -54,16 +55,16 @@ export const vaultApi = {
    * connection that then failed would leave a row in the picker whose token
    * there is no way to know is good.
    */
-  connectRemote: (link: string, password: string) =>
-    invoke<Connected>('connect_remote', { link, password }),
+  connectRemote: (link: string, password: string, desktop: boolean) =>
+    invoke<Connected>('connect_remote', { link, password, desktop }),
 
   /** Reconnect to one already paired with. */
   reconnectRemote: (id: string) => invoke<Connected>('reconnect_remote', { id }),
 
   /**
    * Sign in to a server holding several people's vaults, by the name and
-   * password the person chose when they joined. `desktop` pairs this device
-   * as a desk of theirs. Answers as `connectRemote` does.
+   * password the person chose when they joined. `desktop` is their yes to
+   * Jatayu there using this computer. Answers as `connectRemote` does.
    */
   connectRemoteLogin: (link: string, user: string, password: string, desktop: boolean) =>
     invoke<Connected>('connect_remote_login', { link, user, password, desktop }),
@@ -75,6 +76,38 @@ export const vaultApi = {
    */
   enrollRemote: (link: string, code: string, password: string, desktop: boolean) =>
     invoke<Enrolled>('enroll_remote', { link, code, password, desktop }),
+
+  /**
+   * Whether the computer `link` names takes a new password set with the
+   * recovery code, as things stand.
+   */
+  remoteCanRecover: (link: string) => invoke<boolean>('remote_can_recover', { link }),
+
+  /**
+   * Set a new password with the recovery code from a device that is not
+   * paired, and connect. Answers as `enrollRemote` does, with the code that
+   * replaces the one used.
+   */
+  recoverRemote: (
+    link: string,
+    user: string,
+    code: string,
+    password: string,
+    desktop: boolean,
+    signOutOthers: boolean,
+  ) => invoke<Enrolled>('recover_remote', { link, user, code, password, desktop, signOutOthers }),
+
+  // ── Your own paired devices ────────────────────────────────────────
+  //
+  // Answered by the server a window is connected to, so only a remote window
+  // or a browser has them.
+
+  /** Every device paired to you, the one asking marked. */
+  myDevices: () => callCommand<MyDevice[]>('list_my_devices', {}),
+  /** Unpair one of them; its keyboard goes with it. */
+  removeMyDevice: (id: string) => callCommand<void>('remove_my_device', { id }),
+  /** Unpair every device and browser of yours but the one asking. */
+  signOutOtherDevices: () => callCommand<{ removed: number }>('sign_out_other_devices', {}),
 
   /**
    * Let this device send its half of the key back when the server restarts,
@@ -109,6 +142,10 @@ export const vaultApi = {
 
   /** Look at a vault in this process again. The pairing survives. */
   disconnectRemote: () => invoke<void>('disconnect_remote'),
+
+  /** Say whether Jatayu on the computer the connection `id` is to may use
+   *  this one. */
+  setLendsDesk: (id: string, on: boolean) => invoke<void>('set_lends_desk', { id, on }),
 
   /** Forget a pairing: the connection and its token. */
   forgetRemote: (id: string) => invoke<void>('forget_remote', { id }),

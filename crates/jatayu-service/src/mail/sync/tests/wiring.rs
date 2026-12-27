@@ -1092,6 +1092,7 @@ async fn a_sent_drafts_copy_leaves_drafts_at_once_and_the_window_is_told() {
     draft.server_copy = Some(jatayu_core::mail::DraftServerCopy {
         mailbox: "Drafts".into(),
         uid,
+        uid_validity: 0,
         message_id: Some("copy-1@example.com".into()),
     });
     vault.save_draft(&draft).unwrap();

@@ -8,7 +8,9 @@ use std::sync::{Arc, Mutex};
 
 use jatayu_core::account::{Account, Provider};
 use jatayu_core::mail::{Address, Draft, DraftState, Origin as MailOrigin};
-use jatayu_core::proposal::{Outcome as ProposalOutcome, Payload, ProposedRecord};
+use jatayu_core::proposal::{
+    Outcome as ProposalOutcome, Payload, ProposedRecord, send_fingerprint,
+};
 use jatayu_core::store::proposals::ProposalQuery;
 use jatayu_core::{DraftId, Note, Proposal, Skill, Vault};
 use jatayu_service::Service;
@@ -241,7 +243,7 @@ async fn accepting_a_send_mail_proposal_queues_the_draft_and_reports_it_changed(
     let draft = seed_draft(&vault, account);
 
     let proposal = Proposal::new(
-        Payload::SendMail { draft_id: draft.id },
+        Payload::SendMail { draft_id: draft.id, fingerprint: String::new() },
         "Send mail",
         Timestamp::now(),
         "UTC",
@@ -271,7 +273,7 @@ async fn accepting_a_send_mail_proposal_whose_draft_is_gone_declines_it() {
     let vault = svc.get().unwrap();
 
     let proposal = Proposal::new(
-        Payload::SendMail { draft_id: DraftId::new() },
+        Payload::SendMail { draft_id: DraftId::new(), fingerprint: String::new() },
         "Send mail",
         Timestamp::now(),
         "UTC",
@@ -283,6 +285,60 @@ async fn accepting_a_send_mail_proposal_whose_draft_is_gone_declines_it() {
 
     let closed = vault.proposal(proposal.id).unwrap();
     assert!(matches!(closed.outcome, ProposalOutcome::Declined { .. }), "{:?}", closed.outcome);
+}
+
+#[tokio::test]
+async fn accepting_a_send_whose_draft_changed_since_it_was_suggested_is_refused() {
+    let (svc, _dir) = service();
+    let vault = svc.get().unwrap();
+    let account = seed_account(&vault);
+    let mut draft = seed_draft(&vault, account);
+
+    let proposal = Proposal::new(
+        Payload::SendMail { draft_id: draft.id, fingerprint: send_fingerprint(&draft) },
+        "Send mail",
+        Timestamp::now(),
+        "UTC",
+    );
+    vault.save_proposal(&proposal).unwrap();
+    draft.bcc = vec![Address::bare("else@example.com")];
+    vault.save_draft(&draft).unwrap();
+
+    let err = fails(&svc, "accept_proposal", json!({ "id": proposal.id.to_string() })).await;
+    assert_eq!(
+        err.message,
+        "This draft was changed after it was suggested. Look at it, then send it."
+    );
+    assert_eq!(vault.draft(draft.id).unwrap().state, DraftState::Editing);
+    let closed = vault.proposal(proposal.id).unwrap();
+    assert!(matches!(closed.outcome, ProposalOutcome::Declined { .. }), "{:?}", closed.outcome);
+}
+
+#[tokio::test]
+async fn sending_a_suggested_draft_by_hand_answers_the_suggestion() {
+    let (svc, _dir) = service();
+    let vault = svc.get().unwrap();
+    let account = seed_account(&vault);
+    let mut draft = seed_draft(&vault, account);
+
+    let proposal = Proposal::new(
+        Payload::SendMail { draft_id: draft.id, fingerprint: send_fingerprint(&draft) },
+        "Send mail",
+        Timestamp::now(),
+        "UTC",
+    );
+    vault.save_proposal(&proposal).unwrap();
+    draft.subject = "As I would put it".into();
+    vault.save_draft(&draft).unwrap();
+
+    call(&svc, "send_draft", json!({ "id": draft.id.to_string() })).await;
+
+    let closed = vault.proposal(proposal.id).unwrap();
+    assert!(
+        matches!(closed.outcome, ProposalOutcome::Accepted { edited: true, .. }),
+        "{:?}",
+        closed.outcome
+    );
 }
 
 // ---- the scheduler's sweep --------------------------------------------------
@@ -384,7 +440,7 @@ async fn the_sweep_expires_a_mail_proposal_whose_draft_is_no_longer_editing() {
     vault.save_draft(&draft).unwrap();
 
     let proposal = Proposal::new(
-        Payload::SendMail { draft_id: draft.id },
+        Payload::SendMail { draft_id: draft.id, fingerprint: String::new() },
         "Send mail",
         Timestamp::now(),
         "UTC",
@@ -405,7 +461,7 @@ async fn the_sweep_leaves_a_still_editing_mail_proposal_alone() {
     let draft = seed_draft(&vault, account);
 
     let proposal = Proposal::new(
-        Payload::SendMail { draft_id: draft.id },
+        Payload::SendMail { draft_id: draft.id, fingerprint: String::new() },
         "Send mail",
         Timestamp::now(),
         "UTC",

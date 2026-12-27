@@ -60,7 +60,12 @@ impl Forward for Fake {
 
     fn config(&self) -> BoxFuture<'static, CommandResult<CollectorConfig>> {
         Box::pin(async {
-            Ok(CollectorConfig { idle_minutes: 5, keep_titles: false, limits: Vec::new() })
+            Ok(CollectorConfig {
+                idle_minutes: 5,
+                keep_titles: false,
+                limits: Vec::new(),
+                off: false,
+            })
         })
     }
 
@@ -497,7 +502,11 @@ async fn result(l: &Loopback, token: Option<&str>, body: &Value) -> (u16, Value)
 }
 
 fn click() -> TabCall {
-    TabCall { tool: jatayu_service::tab::CLICK, arguments: json!({ "element": "e12" }) }
+    TabCall {
+        tool: jatayu_service::tab::CLICK,
+        arguments: json!({ "element": "e12" }),
+        private: false,
+    }
 }
 
 #[tokio::test]

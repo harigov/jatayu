@@ -10,8 +10,8 @@ use super::{ENCRYPTED_DIR, HEAD_LEN, MAX_BATCH, PROP_WAS_AT, placing};
 use crate::error::{Error, Result};
 use crate::files::disk;
 use crate::files::{
-    FileEntry, FileFilter, FileStatus, FileStorage, FileUpdate, FolderState, PropValue,
-    StatusFilter,
+    FileEntry, FileFilter, FileOrigin, FileStatus, FileStorage, FileUpdate, FolderState, PropValue,
+    StatusFilter, StorageKind, came_from_others, mark_from_internet,
 };
 use crate::id::FileId;
 use crate::record::RecordKind;
@@ -35,6 +35,26 @@ impl Vault {
         }
         folder.ensure_dir(&path)?;
         Ok(path)
+    }
+
+    /// Have the records of files a restore put back under another name, this
+    /// computer not taking the one they had, say the name they have now. Each
+    /// pair is the old path and the new; one with no record, or whose new path
+    /// is another record's, is left as it is.
+    pub fn follow_restored_names(&self, renamed: &[(String, String)]) -> Result<()> {
+        self.writable()?;
+        let _place = placing();
+        for (from, to) in renamed {
+            let Some(mut entry) = self.with_files(|s| s.file_by_path(from))? else { continue };
+            if self.with_files(|s| s.file_by_path(to))?.is_some_and(|other| other.id != entry.id) {
+                continue;
+            }
+            set_plain_path(&mut entry, to.clone());
+            entry.updated_at = Timestamp::now();
+            self.with_files(|s| s.put_file(&entry))?;
+            self.wrote(RecordKind::File, entry.id);
+        }
+        Ok(())
     }
 
     /// Rename a file in place. A sealed file's name is only its record's.
@@ -522,6 +542,18 @@ impl Vault {
         Ok(count)
     }
 
+    /// The files of `origin` that are ordinary files in the folder and are of
+    /// `status`, hidden ones among them.
+    pub fn plain_files_of(&self, origin: FileOrigin, status: StatusFilter) -> Result<Vec<FileId>> {
+        let found = self.with_files(|s| s.query_files(&plain_of(origin, status)))?;
+        Ok(found.into_iter().map(|f| f.id).collect())
+    }
+
+    /// How many [`Vault::plain_files_of`] would answer.
+    pub fn count_plain_files_of(&self, origin: FileOrigin, status: StatusFilter) -> Result<u64> {
+        self.with_files(|s| s.count_files(&plain_of(origin, status)))
+    }
+
     /// Seal a plain file into the vault (and delete it from the folder), or
     /// write a sealed one out to the folder (into `Encrypted/` unless it
     /// remembers a path) and drop the blob reference.
@@ -582,6 +614,12 @@ impl Vault {
             let name = validate_file_name(&name).unwrap_or_else(|_| before.name.clone());
             folder.ensure_dir(&dir)?;
             let written = self.blob_to_folder(&folder, *blob, &dir, &name)?;
+            // Before the time is put back, which is then the last word on it.
+            if came_from_others(entry.origin)
+                && let Ok(path) = folder.resolve(&written.path)
+            {
+                mark_from_internet(&path);
+            }
             // Back to the time the file had: it is what a timeline files it
             // under, and what the reconciler will find on disk.
             let modified_us = stamp_mtime(&folder, &written.path, before.modified_at)
@@ -603,13 +641,18 @@ impl Vault {
     }
 
     /// Copy a file out to `dest` (anywhere on this machine), decrypting a
-    /// sealed one. Refuses to overwrite.
+    /// sealed one. Refuses to overwrite. The copy of a file that came from
+    /// somebody else is marked so ([`came_from_others`]).
     pub fn export_file(&self, id: FileId, dest: &Path) -> Result<()> {
         let entry = self.file(id)?;
         match &entry.storage {
-            FileStorage::Plain { path } => self.available_folder()?.copy_out(path, dest),
-            FileStorage::Sealed { blob } => self.blob_to_path(*blob, dest, false),
+            FileStorage::Plain { path } => self.available_folder()?.copy_out(path, dest)?,
+            FileStorage::Sealed { blob } => self.blob_to_path(*blob, dest, false)?,
         }
+        if came_from_others(entry.origin) {
+            mark_from_internet(dest);
+        }
+        Ok(())
     }
 
     /// A path another program can open: a plain file's own; a sealed file
@@ -621,7 +664,8 @@ impl Vault {
     /// one is encrypted precisely so that it is not, and the folder may be
     /// synced by a tool that ignores `.stignore`; its plaintext is put
     /// in the user's cache directory instead, in a `0700` folder, as a `0600`
-    /// file created fresh.
+    /// file created fresh, and marked if it came from somebody else
+    /// ([`came_from_others`]).
     pub fn open_file_copy(&self, id: FileId) -> Result<PathBuf> {
         let entry = self.file(id)?;
         let FileStorage::Sealed { blob } = &entry.storage else {
@@ -631,6 +675,9 @@ impl Vault {
         // `dir` empties what was there, so the file is always made anew.
         let target = self.open_copies().dir(id)?.join(name);
         self.blob_to_path(*blob, &target, true)?;
+        if came_from_others(entry.origin) {
+            mark_from_internet(&target);
+        }
         Ok(target)
     }
 
@@ -679,5 +726,15 @@ impl Vault {
             swept += self.remove_plaintext_scratch();
         }
         Ok(swept + disk::sweep_scratch_everywhere(self.path(), older_than)?)
+    }
+}
+
+fn plain_of(origin: FileOrigin, status: StatusFilter) -> FileFilter {
+    FileFilter {
+        origin: Some(origin),
+        storage: Some(StorageKind::Plain),
+        status,
+        include_hidden: true,
+        ..Default::default()
     }
 }

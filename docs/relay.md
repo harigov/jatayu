@@ -37,12 +37,17 @@ call, the full-screen ringing notification.
   push with readable words in a field of its own is refused. The iPhone shows
   "You have a new notification." unless the phone opens the sealed one, and
   Android's data message carries no words but the sealed payload itself.
-- **It does see** the phone's push address, the address of the computer that
-  sends, when, how big, how urgent, and the `collapse` id, which a computer
-  must therefore hash rather than name things in.
-- **It keeps and logs none of that.** A phone's address is inside its *pass*,
-  sealed with the relay's secret, and the computer sends the pass with every
-  push. Rate limits are counted in memory.
+- **It does see** the phone's push address, the network address of the
+  computer that sends and of a phone that registers, when, how big, how urgent,
+  and the `collapse` id, which a computer must therefore hash rather than name
+  things in.
+- **The relay keeps none of that and writes no request logs.** A phone's push
+  address is inside its *pass*, sealed with the relay's secret, and the computer
+  sends the pass with every push. Rate limits are counted in memory.
+- **What it runs on may keep its own.** The project's relay runs on Google
+  Cloud, which may keep request logs with network addresses for up to 30 days.
+  `cloud-run.sh` excludes them from the project's `_Default` log sink. None of
+  those logs holds what a notification says.
 - **Who may register:** anybody who knows a phone's push token, which is the
   app on that phone. Apple's App Attest could prove it is the real app; it is
   not checked, since a pass lets its holder send only a notification the phone
@@ -95,8 +100,8 @@ crates/jatayu-relay/deploy/cloud-run.sh PROJECT                           # upda
 ```
 
 It builds the image with Cloud Build from only what cargo reads, so it needs
-no Docker; turns on Cloud Run, Cloud Build, Artifact Registry and Secret
-Manager; and keeps the key and the relay's secret in Secret Manager as
+no Docker; turns on Cloud Run, Cloud Build, Artifact Registry, Secret Manager
+and Logging; and keeps the key and the relay's secret in Secret Manager as
 `jatayu-relay-apns-key` and `jatayu-relay-secret` (made once and never
 replaced: a new one stops every pass). The service runs as its own account,
 `jatayu-relay@PROJECT.iam.gserviceaccount.com`, whose permissions are
@@ -111,6 +116,9 @@ region. For FCM, set `JATAYU_RELAY_FCM_PROJECT=PROJECT` on the deploy command.
   every configured push service accepts its key. With no instance running,
   the first request starts one and asks them then.
 - **Logs:** `gcloud run services logs read jatayu-relay --region us-central1`.
+  These are the relay's own lines, such as what it could not send. The request logs
+  Cloud Run writes for every call are excluded from `_Default` by
+  `cloud-run.sh` (the exclusion is `jatayu-relay-request-logs`).
 - **Custom domain:** verify `getjatayu.app` once with
   `gcloud domains verify getjatayu.app`, then map the subdomain:
 

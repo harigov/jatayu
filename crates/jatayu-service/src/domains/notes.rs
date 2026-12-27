@@ -58,7 +58,7 @@ pub struct NewNote {
 }
 
 async fn list_notes(svc: Arc<Service>, _ctx: Ctx, args: Notes) -> CommandResult<Vec<NoteSummary>> {
-    svc.on_vault(move |vault| vault.notes(&args.query)).await
+    svc.on_vault_listing(move |vault| vault.notes(&args.query)).await
 }
 
 async fn get_note(svc: Arc<Service>, _ctx: Ctx, args: NoteRef) -> CommandResult<Note> {

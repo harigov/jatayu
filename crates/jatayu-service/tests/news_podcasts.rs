@@ -296,3 +296,55 @@ async fn episodes_stored_before_the_feed_was_known_to_be_a_show_are_given_their_
     assert!(stories.iter().all(|s| s.media.is_some()), "{stories:?}");
     assert!(fx.vault.news_source(source.id).unwrap().podcast.is_some());
 }
+
+/// A show of these `(guid, pubDate)` episodes.
+fn show_of(episodes: &[(String, String)]) -> String {
+    let items: String = episodes
+        .iter()
+        .map(|(guid, date)| {
+            format!(
+                r#"<item><title>{guid}</title><guid isPermaLink="false">{guid}</guid>
+                   <pubDate>{date}</pubDate>
+                   <enclosure url="https://cdn.example/{guid}.mp3" length="1" type="audio/mpeg"/>
+                   </item>"#
+            )
+        })
+        .collect();
+    format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>
+           <rss version="2.0"><channel><title>Long Running</title>
+           <link>https://long.example/</link>{items}</channel></rss>"#
+    )
+}
+
+#[tokio::test]
+async fn old_episodes_that_expired_stay_gone_and_a_new_one_arrives() {
+    let fx = fixture();
+    let old = "Wed, 01 Jan 2020 06:00:00 GMT".to_string();
+    let mut episodes: Vec<(String, String)> =
+        (0..200).map(|n| (format!("old-{n}"), old.clone())).collect();
+    let server = Server::start(show_of(&episodes)).await;
+    // A show that downloads nothing, so no episode is kept by having a file.
+    let mut source = NewsSource::new(SourceKind::Web { url: server.url() }, "Long Running");
+    source.podcast =
+        Some(PodcastSettings { download: Some(DownloadPolicy::Off), ..PodcastSettings::default() });
+    fx.vault.save_news_source(&source).unwrap();
+
+    let first = refresh::refresh_source(&fx.svc, &fx.vault, source.id).await;
+    assert_eq!((first.error, first.inserted), (None, 200), "the first look brings it all");
+    assert_eq!(fx.vault.expire_stories(fx.svc.now()).unwrap().expired, 200);
+
+    let again = refresh::refresh_source(&fx.svc, &fx.vault, source.id).await;
+    assert_eq!((again.error, again.inserted), (None, 0));
+    assert!(fx.stories().is_empty());
+
+    // A new episode, and one the feed only now lists under an old date.
+    let today = jiff::fmt::rfc2822::to_string(&fx.svc.now().to_zoned(jiff::tz::TimeZone::UTC));
+    episodes.insert(0, ("backdated".to_string(), old));
+    episodes.insert(0, ("new".to_string(), today.unwrap()));
+    server.serve(show_of(&episodes));
+    let next = refresh::refresh_source(&fx.svc, &fx.vault, source.id).await;
+    assert_eq!((next.error, next.inserted), (None, 1));
+    let titles: Vec<String> = fx.stories().into_iter().map(|s| s.title).collect();
+    assert_eq!(titles, ["new"]);
+}

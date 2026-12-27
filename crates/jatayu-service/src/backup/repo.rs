@@ -3,10 +3,11 @@
 //! reading back what is there.
 
 use bytes::Bytes;
-use jatayu_core::backup::{BackupKeys, CHUNK_NAME_LEN, Scheme, parse_snapshot_name};
+use jatayu_core::backup::{BackupKeys, CHUNK_NAME_LEN, Scheme, parse_snapshot_name, snapshot_name};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use super::BackupError;
@@ -29,6 +30,9 @@ pub const HEADER: &str = "vault-header.json";
 pub const SERVER_HEADER: &str = "vault-header.sealed";
 pub const README: &str = "README.txt";
 pub const LOCK: &str = "lock.json";
+/// What a run says when the last to write here was another computer, or
+/// another copy of the vault. The panel knows the status by these words.
+pub const ANOTHER_WRITER: &str = "Another computer is backing up to this place";
 const SNAPSHOTS: &str = "snapshots/";
 const SNAPSHOT_SUFFIX: &str = ".snapshot";
 const CHUNKS: &str = "chunks/";
@@ -62,6 +66,10 @@ pub struct Marker {
     /// personal marker, which is as it always was.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheme: Option<String>,
+    /// Which computer and copy of the vault last took this place to write to:
+    /// see [`claim`]. Absent until one has, and on a server's repositories.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub writer: Option<String>,
 }
 
 /// The marker, if there is one.
@@ -116,6 +124,7 @@ pub async fn prepare(
                 repository: keys.repository_id(),
                 created: Timestamp::now(),
                 scheme: server.then(|| SERVER_SCHEME.to_string()),
+                writer: None,
             };
             let json = serde_json::to_vec_pretty(&marker).expect("a marker serialises");
             let readme = if server { SERVER_README_TEXT } else { README_TEXT };
@@ -124,6 +133,78 @@ pub async fn prepare(
             Ok(())
         }
     }
+}
+
+/// Whether `writer` may write here, saying so in the marker when nobody has.
+/// Asked while holding the lock. A marker that names another is refused: that
+/// one has written here since this one last did, and two copies of a vault
+/// keeping their own last few in one place would delete each other's.
+pub async fn claim(target: &Target, writer: &str) -> Result<(), BackupError> {
+    match marker(target).await?.and_then(|m| m.writer) {
+        Some(other) if other != writer => Err(BackupError::Refused(ANOTHER_WRITER.into())),
+        Some(_) => Ok(()),
+        None => set_writer(target, writer).await,
+    }
+}
+
+/// Name `writer` in the marker, leaving whatever else it holds as it was.
+pub async fn set_writer(target: &Target, writer: &str) -> Result<(), BackupError> {
+    let bytes = target.get(MARKER).await?;
+    let mut marker: Option<Value> = bytes.and_then(|b| serde_json::from_slice(&b).ok());
+    let Some(fields) = marker.as_mut().and_then(Value::as_object_mut) else {
+        return Err(BackupError::Refused(format!(
+            "{MARKER} at this destination is not one Jatayu wrote; choose somewhere else"
+        )));
+    };
+    fields.insert("writer".into(), writer.into());
+    let json = serde_json::to_vec_pretty(&marker).expect("a marker serialises");
+    target.put(MARKER, Bytes::from(json)).await?;
+    Ok(())
+}
+
+/// Before `header` takes the place of what is stored as `object`: keep what is
+/// there under a second name when it may be the only way into copies made
+/// here. That is another vault's header, or one that is neither what is about
+/// to be written nor what this computer wrote last -- another copy's, whose
+/// password may be the newer one. A header carries no time its key was changed,
+/// so neither can be called the later.
+pub async fn keep_header(
+    target: &Target,
+    keys: &BackupKeys,
+    object: &str,
+    header: &[u8],
+    last_written: Option<&[u8]>,
+) -> Result<(), BackupError> {
+    let Some(stored) = target.get(object).await? else { return Ok(()) };
+    let plain = match keys.scheme() {
+        Scheme::Vault => Some(stored.to_vec()),
+        Scheme::Server => keys.open_header(&stored).ok(),
+    };
+    let read = |bytes: &[u8]| serde_json::from_slice::<Value>(bytes).ok();
+    let there = plain.as_deref().and_then(read);
+    let ours = read(header);
+    if there.is_some() && there == ours {
+        return Ok(());
+    }
+    let identity = there.as_ref().and_then(header_identity);
+    let same_vault = identity.is_some() && identity == ours.as_ref().and_then(header_identity);
+    if same_vault && there == last_written.and_then(read) {
+        return Ok(());
+    }
+    let mut kept = format!("{object}.{}", identity.as_deref().unwrap_or("unread"));
+    if target.get(&kept).await?.is_some_and(|already| already != stored) {
+        kept = format!("{kept}.{}", snapshot_name(Timestamp::now()));
+    }
+    target.put(&kept, stored).await?;
+    Ok(())
+}
+
+/// Which vault a header is of: its id, or for one made before vaults had one,
+/// when it was made. Spelled so that it can be part of a file's name.
+fn header_identity(header: &Value) -> Option<String> {
+    let text = |key: &str| header.get(key).and_then(Value::as_str);
+    let identity = text("vaultId").or_else(|| text("createdAt"))?;
+    Some(identity.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect())
 }
 
 /// Whether `m`, the marker found at a destination, is one `keys` may write to
@@ -233,14 +314,20 @@ pub async fn snapshots(target: &Target) -> TargetResult<Vec<String>> {
 
 /// Every chunk at `target`, by name.
 pub async fn chunks(target: &Target) -> TargetResult<HashSet<String>> {
+    Ok(chunk_sizes(target).await?.into_keys().collect())
+}
+
+/// Every chunk at `target`, by name, with how long it is where the destination
+/// can say: one cut short on its way there is known by that.
+pub async fn chunk_sizes(target: &Target) -> TargetResult<HashMap<String, Option<u64>>> {
     Ok(target
-        .list(CHUNKS)
+        .list_sized(CHUNKS)
         .await?
         .into_iter()
-        .filter_map(|object| {
+        .filter_map(|(object, size)| {
             let name = object.rsplit('/').next()?;
             (name.len() == CHUNK_NAME_LEN && name.bytes().all(|b| b.is_ascii_hexdigit()))
-                .then(|| name.to_string())
+                .then(|| (name.to_string(), size))
         })
         .collect())
 }
@@ -572,6 +659,7 @@ mod tests {
             repository: keys.repository_id(),
             created: "2026-11-29T00:00:00Z".parse().unwrap(),
             scheme: Some(SERVER_SCHEME.into()),
+            writer: None,
         }
     }
 
@@ -622,5 +710,54 @@ mod tests {
         assert_eq!(SERVER_HEADER, "vault-header.sealed");
         assert_eq!(SERVER_REPOSITORY_VERSION, 2);
         const { assert!(SERVER_REPOSITORY_VERSION > REPOSITORY_VERSION) };
+    }
+
+    #[tokio::test]
+    async fn the_first_writer_claims_a_place_and_another_is_refused_until_it_takes_over() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = Target::folder(dir.path());
+        let k = keys(1, &UserId::new());
+        prepare(&target, &k, false).await.unwrap();
+        claim(&target, "laptop").await.unwrap();
+        claim(&target, "laptop").await.unwrap();
+        let refused = claim(&target, "desktop").await.unwrap_err().to_string();
+        assert_eq!(refused, ANOTHER_WRITER);
+        set_writer(&target, "desktop").await.unwrap();
+        claim(&target, "desktop").await.unwrap();
+        assert!(claim(&target, "laptop").await.is_err());
+        // The rest of the marker is as it was.
+        let marker = marker(&target).await.unwrap().unwrap();
+        assert_eq!(marker.repository, k.repository_id());
+    }
+
+    #[tokio::test]
+    async fn a_header_this_computer_did_not_write_is_kept_before_it_is_replaced() {
+        let dir = tempfile::tempdir().unwrap();
+        let target = Target::folder(dir.path());
+        let user = UserId::new();
+        let k = keys(1, &user);
+        let header = |vault: &str, key: &str| {
+            format!("{{\"vaultId\":\"{vault}\",\"wrappedKey\":\"{key}\"}}").into_bytes()
+        };
+        let stored = |bytes: &[u8]| Bytes::from(k.seal_header(bytes).unwrap());
+        let kept = async |name: &str| target.get(name).await.unwrap().is_some();
+        let beside = format!("{SERVER_HEADER}.one");
+
+        // Nothing there, and then exactly what is about to be written.
+        keep_header(&target, &k, SERVER_HEADER, &header("one", "a"), None).await.unwrap();
+        target.put(SERVER_HEADER, stored(&header("one", "a"))).await.unwrap();
+        keep_header(&target, &k, SERVER_HEADER, &header("one", "a"), None).await.unwrap();
+        // This computer's own change of password: what it wrote last goes.
+        let last = header("one", "a");
+        keep_header(&target, &k, SERVER_HEADER, &header("one", "b"), Some(&last)).await.unwrap();
+        assert!(!kept(&beside).await);
+        // One it did not write stays, and so does another vault's.
+        let before = header("one", "c");
+        keep_header(&target, &k, SERVER_HEADER, &header("one", "d"), Some(&before)).await.unwrap();
+        assert!(kept(&beside).await);
+        keep_header(&target, &k, SERVER_HEADER, &header("two", "z"), Some(&last)).await.unwrap();
+        assert!(kept(&beside).await);
+        let held = target.get(&beside).await.unwrap().unwrap();
+        assert_eq!(k.open_header(&held).unwrap(), header("one", "a"));
     }
 }

@@ -2607,9 +2607,9 @@ export let agentSettings: AgentSettings = {
   parkUnattended: false,
   reminders: { yours: 'desktop', assistants: 'phone' },
   quietHours: { enabled: false, start: '22:00', end: '07:00' },
-  desktop: true,
-  seeScreen: true,
-  useComputer: true,
+  desktop: false,
+  seeScreen: false,
+  useComputer: false,
   companion: {},
   // Reaching out is off until said, as in the service: practice only.
   reachOut: false,

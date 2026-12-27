@@ -46,7 +46,9 @@
   }: {
     noteId: NoteId
     /** Applies a proposed markdown body to the note, after confirmation. */
-    onreplacebody: (markdown: string) => void
+    /** `null` while the note is not to be written in: there is then no
+     *  rewriting its summary. */
+    onreplacebody: ((markdown: string) => void) | null
   } = $props()
 
   let transcript = $state<Transcript | null>(null)
@@ -329,7 +331,7 @@
   }
 
   function commitRewrite() {
-    if (rewritePreview) onreplacebody(rewritePreview)
+    if (rewritePreview) onreplacebody?.(rewritePreview)
     rewritePreview = null
     rewriteTemplateId = null
     previewBodySnapshot = null
@@ -415,7 +417,7 @@
           {/if}
         </div>
 
-        {#if offerRewrite}
+        {#if offerRewrite && onreplacebody}
           <div class="offer">
             <span>Rewrite the summary now that this speaker has a name?</span>
             <button class="link" onclick={() => (offerRewrite = false)}>Not now</button>
@@ -428,7 +430,7 @@
             <Icon name="search" size={13} />
             <input placeholder="Search the transcript" bind:value={query} spellcheck="false" />
           </div>
-          {#if !offerRewrite}
+          {#if !offerRewrite && onreplacebody}
             <button class="btn" onclick={openRewrite}>Rewrite summary…</button>
           {/if}
         </div>

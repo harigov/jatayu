@@ -203,8 +203,9 @@ pub struct CompositionInputs {
     /// The newest [`SCAN_SOURCE`] reading of each of BodyFat, LeanBodyMass,
     /// VisceralFat and BoneDensity.
     pub scans: Vec<Latest>,
-    /// The newest photo or hand check-in that has a body fat: when, and the
-    /// percent.
+    /// The newest photo or hand check-in body fat: when it was had, as
+    /// [`BodyCheckin::body_fat_reading`](super::BodyCheckin::body_fat_reading)
+    /// dates it, and the percent.
     pub checkin: Option<(Timestamp, f64)>,
     /// Mean daily active energy, kcal, over the last [`ACTIVE_DAYS`] days
     /// with any.

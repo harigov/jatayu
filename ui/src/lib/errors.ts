@@ -45,6 +45,8 @@ import { quotaSentence } from './models/usage'
 export type ErrorPolicy = {
   lock: () => Promise<void>
   report: (message: string, e: unknown) => void
+  /** Whether the vault is on another computer, which answers the commands. */
+  elsewhere?: () => boolean
 }
 
 let session: ErrorPolicy | null = null
@@ -98,6 +100,12 @@ export function gapOf(e: unknown): VersionGap | null {
   return e instanceof VaultError ? (GAPS[e.code] ?? null) : null
 }
 
+/** A command the answering copy does not have, by whose copy that is. The
+ *  code stays `unknown_command`: callers test for it. */
+const OLDER_THERE =
+  'The computer that holds your vault has an older Jatayu that can’t do this yet. Update it there.'
+const NOT_HERE = 'Jatayu can’t do that yet. Update it, then try again.'
+
 /**
  * What to tell somebody about a failure. A refusal because their share of the
  * server's models is used up arrives as `quota_reached: <a sentence>`, with
@@ -105,6 +113,9 @@ export function gapOf(e: unknown): VersionGap | null {
  * and nothing about it reads as something having gone wrong.
  */
 export function errorMessage(e: unknown): string {
+  if (e instanceof VaultError && e.code === 'unknown_command') {
+    return session?.elsewhere?.() ? OLDER_THERE : NOT_HERE
+  }
   const raw = e instanceof Error ? e.message : String(e)
   return quotaSentence(raw) ?? tidy(raw)
 }

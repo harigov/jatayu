@@ -264,6 +264,7 @@ fn mcp_may_send_once_an_account_turns_it_on_and_is_queued_through_the_undo_windo
     let (svc, _dir) = support::vault::service(None);
     let mut account = seed_account(&svc);
     account.mcp_access.send = true;
+    account.mcp_access.send_unasked = true;
     let vault = svc.get().unwrap();
     vault.save_account(&account).unwrap();
 
@@ -341,6 +342,7 @@ fn a_bookkeeping_only_write_leaves_the_send_fingerprint_stable() {
                 d.server_copy = Some(jatayu_core::mail::DraftServerCopy {
                     mailbox: "Drafts".into(),
                     uid: 7,
+                    uid_validity: 0,
                     message_id: None,
                 });
                 d.message_id = Some("<abc123@example.com>".into());
@@ -736,6 +738,7 @@ fn a_tool_send_raises_a_draft_updated_change_event() {
     let (svc, _dir) = support::vault::service(None);
     let mut account = seed_account(&svc);
     account.mcp_access.send = true;
+    account.mcp_access.send_unasked = true;
     let vault = svc.get().unwrap();
     let mut draft =
         Draft::new(account.id, account.address.clone(), jatayu_core::mail::Origin::Person);
@@ -769,6 +772,80 @@ fn a_tool_send_raises_a_draft_updated_change_event() {
         .unwrap_or_else(|| panic!("no Draft change was raised: {changes:?}"));
     assert_eq!(change.op, Op::Updated);
     assert_eq!(change.id.as_deref(), Some(draft.id.to_string().as_str()));
+}
+
+/// An account that lets another tool send, with no choice made to send
+/// without asking: nothing leaves, one notice opens the draft, and the send
+/// the person approves is logged as the tool's.
+#[test]
+fn a_tool_that_has_to_ask_raises_one_notice_that_opens_the_draft() {
+    let (svc, _dir) = support::vault::service(None);
+    let mut account = seed_account(&svc);
+    account.mcp_access.send = true;
+    let vault = svc.get().unwrap();
+    vault.save_account(&account).unwrap();
+    let origin = jatayu_core::mail::Origin::Mcp { client: "client-1".into() };
+    let mut draft = Draft::new(account.id, account.address.clone(), origin);
+    draft.to = vec![Address::bare("friend@example.com")];
+    draft.subject = "hi".into();
+    vault.save_draft(&draft).unwrap();
+
+    let collector = std::sync::Arc::new(Collector::default());
+    svc.set_events(collector.clone());
+
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    rt.block_on(async {
+        for _ in 0..2 {
+            let out = svc
+                .call(
+                    mcp_ctx(),
+                    "run_tool",
+                    json!({
+                        "name": "send_draft",
+                        "arguments": { "draft_id": draft.id.to_string() },
+                        "confirmDestructive": true,
+                        "caller": mcp_caller("client-1"),
+                    }),
+                )
+                .await
+                .expect("the send is suggested");
+            assert_eq!(out["action"], "proposed");
+        }
+        assert_eq!(vault.draft(draft.id).unwrap().state, jatayu_core::mail::DraftState::Editing);
+
+        let key = format!("mail-ask:{}", draft.id);
+        let asked: Vec<_> = svc
+            .notices_now()
+            .into_iter()
+            .filter(|n| n.key.as_deref() == Some(key.as_str()))
+            .collect();
+        assert_eq!(asked.len(), 1, "{asked:?}");
+        assert!(asked[0].answers.is_empty(), "nothing to press or say");
+        assert!(asked[0].text.contains("friend@example.com"), "{}", asked[0].text);
+        assert!(collector.changes.lock().unwrap().iter().any(|c| c.kind == Kind::Proposal));
+
+        let proposals = vault
+            .proposals(&jatayu_core::ProposalQuery::pending_of(
+                jatayu_core::proposal::ProposalKind::Mail,
+            ))
+            .unwrap();
+        assert_eq!(proposals.len(), 1);
+        svc.call(Ctx::local(), "accept_proposal", json!({ "id": proposals[0].id.to_string() }))
+            .await
+            .expect("the draft is as it was suggested");
+
+        let open = svc.notices_now().into_iter().any(|n| {
+            n.key.as_deref() == Some(key.as_str())
+                && n.state == jatayu_core::notice::NoticeState::Open
+        });
+        assert!(!open, "a sent message is asked about no more");
+        let logged = svc
+            .call(Ctx::local(), "mail_actions_by_origin", json!({ "kind": "mcp" }))
+            .await
+            .unwrap()
+            .to_string();
+        assert!(logged.contains("client-1"), "{logged}");
+    });
 }
 
 // ---- reply-to and reply-all dedupe (findings 9 and 10) --------------------

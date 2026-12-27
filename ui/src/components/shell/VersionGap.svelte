@@ -15,9 +15,6 @@
   let { gap }: { gap: VersionGap } = $props()
 
   const RELEASES = 'https://github.com/harigov/jatayu/releases/latest'
-  /** TestFlight, where the iPhone app comes from. */
-  const TESTFLIGHT = 'itms-beta://'
-  const GET_TESTFLIGHT = 'https://apps.apple.com/app/testflight/id899247664'
 
   const status = $derived(updates.status)
   const error = $derived(updates.error ?? status?.error ?? null)
@@ -45,16 +42,9 @@
   {:else}
     <p>Jatayu here is older than on the computer with your vault. Update this one to connect.</p>
     {#if mobileShell && isIOS()}
-      <button class="btn btn-primary" type="button" onclick={() => void openExternal(TESTFLIGHT)}>
-        Open TestFlight
-      </button>
-      <!-- The link says nothing when there is no TestFlight to open. -->
-      <p class="hint">
-        Update Jatayu there, then open it again. If nothing opened,
-        <button class="link" type="button" onclick={() => void openExternal(GET_TESTFLIGHT)}>
-          get TestFlight
-        </button> first.
-      </p>
+      <!-- An iPhone's copy came from the App Store or from TestFlight, and the
+           app can't tell which, so it sends nobody to either. -->
+      <p class="hint">Update Jatayu from where you installed it.</p>
     {:else if mobileShell}
       <p class="hint">Install the newest version on this phone, then open it again.</p>
     {:else if status?.available}
@@ -88,11 +78,6 @@
     margin-top: var(--sp-4);
     font-size: var(--text-sm);
     line-height: var(--leading-normal);
-  }
-  .link {
-    color: var(--accent);
-    text-decoration: underline;
-    text-underline-offset: 2px;
   }
   .failed {
     color: var(--danger);

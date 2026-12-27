@@ -40,7 +40,29 @@ fn plan(destination: &Path, keep: u32) -> Plan {
         s3_keys: None,
         cache_dir: None,
         host: "test-host".into(),
+        writer: None,
     }
+}
+
+#[test]
+fn a_second_writer_is_refused_until_it_takes_the_place_over() {
+    let home = tempfile::tempdir().unwrap();
+    let dest = tempfile::tempdir().unwrap();
+    let v = vault(home.path(), PASSWORD);
+    let by = |writer: &str| Plan { writer: Some(writer.into()), ..plan(dest.path(), 7) };
+    rt().block_on(async {
+        super::run(v.clone(), by("one"), Progress::new(false)).await.unwrap();
+        let refused = super::run(v.clone(), by("two"), Progress::new(false)).await.unwrap_err();
+        assert_eq!(refused.to_string(), super::ANOTHER_WRITER);
+
+        let destination = by("two").destination;
+        let keys = v.backup_keys().unwrap();
+        let header = v.backup_header().unwrap();
+        super::take_over(&destination, None, &keys, &header, "two").await.unwrap();
+        super::run(v.clone(), by("two"), Progress::new(false)).await.unwrap();
+        let refused = super::run(v.clone(), by("one"), Progress::new(false)).await.unwrap_err();
+        assert_eq!(refused.to_string(), super::ANOTHER_WRITER);
+    });
 }
 
 fn note(vault: &Vault, title: &str) -> Note {

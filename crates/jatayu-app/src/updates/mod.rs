@@ -206,16 +206,16 @@ fn changed(app: &AppHandle) {
     let _ = app.emit(CHANGED, ());
 }
 
-/// The key and address releases are read with. A test build may be pointed
+/// The keys and address releases are read with. A test build may be pointed
 /// at a server of its own; a shipped one cannot be.
-fn source() -> (Option<minisign_verify::PublicKey>, String) {
+fn source() -> (Vec<minisign_verify::PublicKey>, String) {
     if cfg!(any(debug_assertions, feature = "drive"))
         && let (Ok(url), Ok(key)) =
             (std::env::var("JATAYU_UPDATE_URL"), std::env::var("JATAYU_UPDATE_KEY"))
     {
-        return (manifest::parse_key(&key), url);
+        return (manifest::parse_key(&key).into_iter().collect(), url);
     }
-    (manifest::public_key(), LATEST.to_string())
+    (manifest::public_keys(), LATEST.to_string())
 }
 
 fn platform() -> Platform {
@@ -256,9 +256,12 @@ pub fn spawn(app: &AppHandle) {
     tauri::async_runtime::spawn(async move {
         // Whatever an earlier update left behind.
         let _ = std::fs::remove_dir_all(folder(&app));
-        let Some(key) = source().0 else { return };
+        let keys = source().0;
+        if keys.is_empty() {
+            return;
+        }
         let seen: Seen = machine_config::load(SEEN);
-        if let Ok(newest) = manifest::read(seen.manifest.as_bytes(), &key) {
+        if let Ok(newest) = manifest::read(seen.manifest.as_bytes(), &keys) {
             let offer = manifest::offer(&newest, &app.package_info().version, &platform());
             updates(&app).with(|u| {
                 u.checked_at = seen.at;
@@ -341,10 +344,13 @@ fn is_due(last: Option<Timestamp>, now: Timestamp) -> bool {
 
 /// Ask for the newest release and keep what it offers.
 async fn look(app: &AppHandle) -> CommandResult<()> {
-    let (key, url) = source();
-    let key = key.ok_or_else(|| {
-        CommandError::new(codes::UNSUPPORTED, "This build doesn’t look for new versions.")
-    })?;
+    let (keys, url) = source();
+    if keys.is_empty() {
+        return Err(CommandError::new(
+            codes::UNSUPPORTED,
+            "This build doesn’t look for new versions.",
+        ));
+    }
     let response = client()?
         .get(url)
         .timeout(Duration::from_secs(30))
@@ -358,7 +364,7 @@ async fn look(app: &AppHandle) -> CommandResult<()> {
         "the release’s description is too long".into()
     })
     .await?;
-    let newest = manifest::read(&body, &key).map_err(|why| {
+    let newest = manifest::read(&body, &keys).map_err(|why| {
         CommandError::new(codes::INVALID, format!("The newest release wasn’t believed: {why}."))
     })?;
     let offer = manifest::offer(&newest, &app.package_info().version, &platform());
@@ -387,7 +393,7 @@ async fn status(app: &AppHandle) -> UpdateStatus {
     let backup = backup_plan(app).await;
     let settings: Settings = machine_config::load(SETTINGS);
     updates(app).with(|u| UpdateStatus {
-        supported: source().0.is_some(),
+        supported: !source().0.is_empty(),
         current: app.package_info().version.to_string(),
         check: settings.check,
         skipped: settings.skipped.clone(),

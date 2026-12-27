@@ -767,6 +767,7 @@ export interface Commands {
   cancelTurn: { args: { conversationId: ConversationId }; result: boolean }
   cancelUpload: { args: { upload: string }; result: void }
   cancelVoiceModelDownload: { args: { id: string }; result: void }
+  carryOnBackups: { args: Record<string, never>; result: BackupView }
   categoryCounts: { args: { mailbox: MailboxId }; result: CategoryCount[] }
   changeLesson: { args: { prompt: Learnable; id: LessonId; text: string }; result: LearnedView }
   changePassword: { args: { current: string; next: string }; result: void }
@@ -1324,6 +1325,7 @@ export interface Commands {
   modelSources: { args: Record<string, never>; result: ModelSources }
   moneyCashFlow: { args: { end: string; months: number }; result: CashFlowMonth[] }
   moneyCategoryMonths: { args: { end: string; months: number }; result: CategoryMonth[] }
+  moneyCurrency: { args: Record<string, never>; result: string | null }
   moneyDaily: { args: { from: string; to: string }; result: DaySpend[] }
   moneyMerchants: { args: { from: string; to: string; limit: number }; result: MerchantSpend[] }
   moneyMonth: { args: { month: string }; result: MonthSummary }
@@ -1688,6 +1690,7 @@ export interface Commands {
   }
   screener: { args: Record<string, never>; result: ScreenerView }
   screenerCount: { args: Record<string, never>; result: number }
+  sealOriginFiles: { args: { origins: FileOrigin[] }; result: FilesStatus }
   search: {
     args: { query: string; journalId?: JournalId | null; kind?: SearchKind | null; limit: number }
     result: SearchHit[]
@@ -1770,6 +1773,7 @@ export interface Commands {
   setItemStatus: { args: { id: ItemId; status: ItemStatus; log: boolean }; result: Item }
   setMemoryOrigin: { args: { id: MemoryId; origin: MemoryOrigin }; result: Memory }
   setModelKey: { args: { tier: ModelSlot; key: string }; result: ModelSettingsView }
+  setMoneyCurrency: { args: { currency: string }; result: void }
   setPracticeCardState: { args: { ids: PracticeItemId[]; state: PracticeCardState }; result: void }
   setPracticeMark: {
     args: {
@@ -1853,6 +1857,7 @@ export interface Commands {
   syncDueCalendars: { args: { force: boolean }; result: SyncReport[] }
   syncHealthSource: { args: { id: HealthSourceId }; result: HealthIngestReport }
   syncStatus: { args: Record<string, never>; result: MailSyncProgress[] }
+  takeOverBackups: { args: Record<string, never>; result: BackupView }
   takePracticeOffers: { args: { id: PracticeItemId; offers: number[] }; result: PracticeItem }
   talkStats: { args: { noteId: NoteId }; result: TalkStats | null }
   tapBrief: { args: { tap: BriefTap }; result: BriefBook }
@@ -2012,6 +2017,7 @@ export const COMMAND_NAMES = {
   cancelTurn: 'cancel_turn',
   cancelUpload: 'cancel_upload',
   cancelVoiceModelDownload: 'cancel_voice_model_download',
+  carryOnBackups: 'carry_on_backups',
   categoryCounts: 'category_counts',
   changeLesson: 'change_lesson',
   changePassword: 'change_password',
@@ -2378,6 +2384,7 @@ export const COMMAND_NAMES = {
   modelSources: 'model_sources',
   moneyCashFlow: 'money_cash_flow',
   moneyCategoryMonths: 'money_category_months',
+  moneyCurrency: 'money_currency',
   moneyDaily: 'money_daily',
   moneyMerchants: 'money_merchants',
   moneyMonth: 'money_month',
@@ -2617,6 +2624,7 @@ export const COMMAND_NAMES = {
   screenTimeTimeline: 'screen_time_timeline',
   screener: 'screener',
   screenerCount: 'screener_count',
+  sealOriginFiles: 'seal_origin_files',
   search: 'search',
   searchDocument: 'search_document',
   searchDocuments: 'search_documents',
@@ -2650,6 +2658,7 @@ export const COMMAND_NAMES = {
   setItemStatus: 'set_item_status',
   setMemoryOrigin: 'set_memory_origin',
   setModelKey: 'set_model_key',
+  setMoneyCurrency: 'set_money_currency',
   setPracticeCardState: 'set_practice_card_state',
   setPracticeMark: 'set_practice_mark',
   setPriority: 'set_priority',
@@ -2708,6 +2717,7 @@ export const COMMAND_NAMES = {
   syncDueCalendars: 'sync_due_calendars',
   syncHealthSource: 'sync_health_source',
   syncStatus: 'sync_status',
+  takeOverBackups: 'take_over_backups',
   takePracticeOffers: 'take_practice_offers',
   talkStats: 'talk_stats',
   tapBrief: 'tap_brief',
@@ -2862,6 +2872,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'cancel_turn',
   'cancel_upload',
   'cancel_voice_model_download',
+  'carry_on_backups',
   'category_counts',
   'change_lesson',
   'change_password',
@@ -3228,6 +3239,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'model_sources',
   'money_cash_flow',
   'money_category_months',
+  'money_currency',
   'money_daily',
   'money_merchants',
   'money_month',
@@ -3467,6 +3479,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'screen_time_timeline',
   'screener',
   'screener_count',
+  'seal_origin_files',
   'search',
   'search_document',
   'search_documents',
@@ -3499,6 +3512,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'set_item_status',
   'set_memory_origin',
   'set_model_key',
+  'set_money_currency',
   'set_practice_card_state',
   'set_practice_mark',
   'set_priority',
@@ -3557,6 +3571,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'sync_due_calendars',
   'sync_health_source',
   'sync_status',
+  'take_over_backups',
   'take_practice_offers',
   'talk_stats',
   'tap_brief',
@@ -3688,6 +3703,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'cancel_turn',
   'cancel_upload',
   'cancel_voice_model_download',
+  'carry_on_backups',
   'change_lesson',
   'change_password',
   'check_bank_link',
@@ -4003,6 +4019,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'say_in_practice_case',
   'score_eloquence',
   'screen_sender',
+  'seal_origin_files',
   'seed_areas',
   'seen_practice_item',
   'send_draft',
@@ -4024,6 +4041,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'set_item_status',
   'set_memory_origin',
   'set_model_key',
+  'set_money_currency',
   'set_practice_card_state',
   'set_practice_mark',
   'set_priority',
@@ -4064,6 +4082,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'sync_calendar',
   'sync_due_calendars',
   'sync_health_source',
+  'take_over_backups',
   'take_practice_offers',
   'tap_brief',
   'test_push',
@@ -4146,6 +4165,7 @@ export const CHANGE_KINDS = {
   cancel_job: 'job',
   cancel_speech_model_download: 'settings',
   cancel_voice_model_download: 'settings',
+  carry_on_backups: 'settings',
   change_lesson: 'learned',
   change_password: 'settings',
   check_connection: 'settings',
@@ -4430,6 +4450,7 @@ export const CHANGE_KINDS = {
   say_in_practice_case: 'practiceItem',
   score_eloquence: 'transcript',
   screen_sender: 'settings',
+  seal_origin_files: 'settings',
   seed_areas: 'area',
   seen_practice_item: 'practiceItem',
   send_draft: 'draft',
@@ -4451,6 +4472,7 @@ export const CHANGE_KINDS = {
   set_item_status: 'item',
   set_memory_origin: 'memory',
   set_model_key: 'settings',
+  set_money_currency: 'moneyCategory',
   set_practice_card_state: 'practiceItem',
   set_practice_mark: 'practiceItem',
   set_priority: 'assistantBook',
@@ -4484,6 +4506,7 @@ export const CHANGE_KINDS = {
   sync_calendar: 'event',
   sync_due_calendars: 'event',
   sync_health_source: 'healthSample',
+  take_over_backups: 'settings',
   take_practice_offers: 'practiceItem',
   tap_brief: 'settings',
   think_now: 'routineRun',

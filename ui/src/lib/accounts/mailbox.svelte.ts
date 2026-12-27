@@ -117,7 +117,7 @@ export class Mailbox {
   readonly preset = $derived(accounts.preset(this.provider))
   readonly guide = $derived(APP_PASSWORDS[this.provider] ?? null)
   /** Who the mail would be sent to: nobody, until a provider is connected. */
-  readonly canAllow = $derived(models.acknowledgement != null && models.usable('medium'))
+  readonly canAllow = $derived(models.acknowledgement != null && models.mailReady)
   /** The provider's own sign-in works here with nothing to set up first. */
   readonly oneTap = $derived.by(() => {
     const which = householdProvider(this.preset?.oauth?.authUrl)

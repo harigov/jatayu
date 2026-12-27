@@ -72,6 +72,11 @@
           },
           "send": {
             "type": "boolean"
+          },
+          "sendUnasked": {
+            "default": false,
+            "description": "With [`send`](AgentMailAccess::send) on, what another tool sends leaves\nwithout the person approving it; off, it is suggested and waits for\nthem. It is read for [`Account::mcp_access`] only: Jatayu itself asks in\nthe chat whatever this says.",
+            "type": "boolean"
           }
         },
         "required": [
@@ -362,7 +367,8 @@
           "edit": true,
           "read": true,
           "remove": true,
-          "send": false
+          "send": false,
+          "sendUnasked": false
         }
       },
       "assistantProviderAcknowledged": {
@@ -440,7 +446,8 @@
           "edit": true,
           "read": true,
           "remove": true,
-          "send": false
+          "send": false,
+          "sendUnasked": false
         }
       },
       "provider": {
@@ -776,6 +783,10 @@
           "type": "string"
         },
         "type": "array"
+      },
+      "heard": {
+        "description": "A [`Role::Assistant`] message written by nobody's asking -- something\nJatayu sent of its own, or a finished job's follow-up -- from whatever\nit had read. A later turn of the conversation counts it as a\nstranger's words, since no call of the thread says what went into it.",
+        "type": "boolean"
       },
       "id": {
         "format": "uuid",
@@ -1456,6 +1467,72 @@
   },
   "BodyCheckin": {
     "$defs": {
+      "BodyFatFrom": {
+        "description": "Where a check-in's body fat came from.",
+        "oneOf": [
+          {
+            "description": "The person gave the number.",
+            "properties": {
+              "type": {
+                "const": "typed",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "A model judged it.",
+            "properties": {
+              "name": {
+                "default": "",
+                "type": "string"
+              },
+              "type": {
+                "const": "model",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Copied from a body scan's reading.",
+            "properties": {
+              "type": {
+                "const": "scan",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "description": "Copied from an earlier check-in: `from` is the day it was first had.",
+            "properties": {
+              "from": {
+                "format": "date",
+                "type": "string"
+              },
+              "type": {
+                "const": "carried",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "from"
+            ],
+            "type": "object"
+          }
+        ]
+      },
       "CheckinPhoto": {
         "description": "One photo kept with a check-in, and the view it shows.",
         "properties": {
@@ -1497,6 +1574,17 @@
       "at": {
         "format": "date-time",
         "type": "string"
+      },
+      "bodyFatFrom": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/BodyFatFrom"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Where `body_fat_pct` came from; `None` is not known."
       },
       "bodyFatPct": {
         "default": null,
@@ -2832,6 +2920,16 @@
         "default": "",
         "type": "string"
       },
+      "offsetMin": {
+        "description": "The UTC offset, in minutes, of the clock the dose was logged by: what\nsays which local day and time it was, wherever it is read from. `None`\nis not known, which is not the same as UTC.",
+        "format": "int16",
+        "maximum": 32767,
+        "minimum": -32768,
+        "type": [
+          "integer",
+          "null"
+        ]
+      },
       "origin": {
         "$ref": "#/$defs/DoseOrigin",
         "default": "manual"
@@ -2943,6 +3041,12 @@
             ]
           },
           "uid": {
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "uidValidity": {
+            "description": "The mailbox's `UIDVALIDITY` that `uid` was recorded under: the number\nnames this copy only while the mailbox is still numbered so. 0 when it\nis not known.",
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
@@ -4240,6 +4344,11 @@
       "namePlaces": {
         "default": false,
         "description": "Whether a photo's coordinates may be sent to OpenStreetMap\n(Nominatim) to name the place it was taken. Off unless switched on:\nit puts where somebody was on the network.",
+        "type": "boolean"
+      },
+      "readingAsked": {
+        "default": true,
+        "description": "Whether the person has been asked if pictures and recordings may be\nread by a model by themselves ([`FilesSettings::describe_pictures`],\n[`FilesSettings::transcribe_recordings`]). A new vault starts with both\noff and this `false` ([`crate::vault::Vault::save_first_settings`]),\nand Files asks once. A vault from before the question carries on as it\nwas and is not asked.",
         "type": "boolean"
       },
       "skipFolders": {
@@ -10830,6 +10939,33 @@
         ],
         "type": "string"
       },
+      "MedicationTerm": {
+        "description": "A medication's status and schedule from one day on.",
+        "properties": {
+          "from": {
+            "description": "The first day it is in force. The first term of a medication also\nstands for every day before it.",
+            "format": "date",
+            "type": "string"
+          },
+          "schedule": {
+            "$ref": "#/$defs/MedSchedule",
+            "default": {
+              "times": [
+                "08:00:00"
+              ],
+              "type": "daily"
+            }
+          },
+          "status": {
+            "$ref": "#/$defs/MedStatus",
+            "default": "active"
+          }
+        },
+        "required": [
+          "from"
+        ],
+        "type": "object"
+      },
       "Nutrients": {
         "description": "Nutrients for some amount of food. Energy, protein, carbohydrate and fat\nalways; the rest when the source knew.",
         "properties": {
@@ -11087,6 +11223,13 @@
         },
         "type": "array"
       },
+      "terms": {
+        "description": "Which status and schedule were in force from which day, oldest first,\nso that a past day is judged by what was asked of it then. Empty until\none of the two first changes. The vault writes it in\n`Vault::save_medication`; what a client sends is not read.",
+        "items": {
+          "$ref": "#/$defs/MedicationTerm"
+        },
+        "type": "array"
+      },
       "updatedAt": {
         "format": "date-time",
         "type": "string"
@@ -11341,7 +11484,7 @@
         "type": "boolean"
       },
       "budget": {
-        "description": "The monthly budget, in minor units of the vault's main currency, as a\npositive number. `None` is no budget. Only an expense category has one.",
+        "description": "The monthly budget, in minor units of the vault's main currency\n([`report::counted_in`]), as a\npositive number. `None` is no budget. Only an expense category has one.",
         "format": "int64",
         "type": [
           "integer",
@@ -11699,7 +11842,7 @@
         "type": "object"
       },
       "Retention": {
-        "description": "How long a source's stories are kept, in days.\n\nNews expires and saving keeps it: a saved story is never expired, and\neverything else goes once it is older than this. What is left of an\nexpired story is a tombstone -- see [`Story::expired`].",
+        "description": "How long a source's stories are kept, in days.\n\nNews expires and saving keeps it: a saved story is never expired, and\neverything else goes once it is older than this. What is left of an\nexpired story is a tombstone -- see [`Story::expired`] -- which is kept as\nlong as its source is, so a feed that still lists the item does not bring\nit back as new.",
         "properties": {
           "readDays": {
             "format": "uint32",
@@ -16094,10 +16237,14 @@
             "type": "object"
           },
           {
-            "description": "Send a mail draft the assistant already wrote. The draft is its own\nrecord, with its own origin; this only points at it.",
+            "description": "Send a mail draft that is already written. The draft is its own\nrecord, with its own origin; this only points at it.",
             "properties": {
               "draftId": {
                 "format": "uuid",
+                "type": "string"
+              },
+              "fingerprint": {
+                "description": "[`send_fingerprint`] of the draft as it was when this was\nsuggested: accepting refuses a draft that says or goes anywhere\nelse by then. Empty on a suggestion saved without one, which is\naccepted unchecked.",
                 "type": "string"
               },
               "type": {
@@ -17113,6 +17260,22 @@
               }
             ],
             "description": "How this task comes back once it is done. Code owns the repeat: on\nDone the next one is written as a new task with this repeat, and this\none drops it, so history stays one task per time it was done."
+          },
+          "series": {
+            "description": "The first task of the repetition this one belongs to, the same on\nevery occurrence, the first included. Set by the vault when a repeating\ntask is done and the next one written, and kept after the repeat is\ntaken off, as history.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seriesStart": {
+            "description": "The due date of that first task, when it had one. Set with\n[`Task::series`].",
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "session": {
             "anyOf": [
@@ -25132,6 +25295,22 @@
           }
         ],
         "description": "How this task comes back once it is done. Code owns the repeat: on\nDone the next one is written as a new task with this repeat, and this\none drops it, so history stays one task per time it was done."
+      },
+      "series": {
+        "description": "The first task of the repetition this one belongs to, the same on\nevery occurrence, the first included. Set by the vault when a repeating\ntask is done and the next one written, and kept after the repeat is\ntaken off, as history.",
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "seriesStart": {
+        "description": "The due date of that first task, when it had one. Set with\n[`Task::series`].",
+        "format": "date",
+        "type": [
+          "string",
+          "null"
+        ]
       },
       "session": {
         "anyOf": [

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Jatayu</title>
+    <link rel="icon" href="icons/icon-32.png" />
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body class="popup">
+    <main>
+      <h1 id="title">Jatayu</h1>
+      <p id="what" role="status" aria-live="polite">Looking…</p>
+      <p class="muted" id="address" hidden></p>
+      <div class="popup-actions" id="choice" hidden>
+        <button type="button" id="yes" class="primary">Allow</button>
+        <button type="button" id="no">Don’t allow</button>
+      </div>
+    </main>
+    <script src="ui.js"></script>
+    <script src="ask.js"></script>
+  </body>
+</html>

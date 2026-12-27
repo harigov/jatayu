@@ -134,6 +134,22 @@ mod header_tests {
     }
 
     #[test]
+    fn a_later_client_that_only_added_things_is_served_and_beta_4_is_not() {
+        let mut later = with("x-jatayu-protocol", &(PROTOCOL + 2).to_string());
+        later.insert(
+            "x-jatayu-min-protocol",
+            HeaderValue::from_str(&MIN_PROTOCOL.to_string()).unwrap(),
+        );
+        assert!(check_protocol(&later).is_ok());
+        // Beta 4 speaks 4 and names no minimum.
+        let Err(Failure(refused)) = check_protocol(&with("x-jatayu-protocol", "4")) else {
+            panic!("beta 4 was accepted");
+        };
+        assert_eq!(refused.code, "protocol");
+        assert!(refused.message.contains("Update Jatayu on this device"), "{}", refused.message);
+    }
+
+    #[test]
     fn a_writes_id_is_read_from_its_header() {
         assert_eq!(request_id(&with("x-jatayu-request", "a")).as_deref(), Some("a"));
         assert_eq!(request_id(&HeaderMap::new()), None);
@@ -1379,7 +1395,8 @@ mod personal_stays_personal_tests {
         assert_eq!(status, StatusCode::OK);
         assert_eq!(
             answer,
-            json!({"name":"Test","protocol":PROTOCOL,"fingerprint":"","locked":true,
+            json!({"name":"Test","protocol":PROTOCOL,"minProtocol":MIN_PROTOCOL,
+                   "version":env!("CARGO_PKG_VERSION"),"fingerprint":"","locked":true,
                    "pairing":false}),
             "a personal server says nothing of there being any other kind"
         );
@@ -1397,6 +1414,16 @@ mod personal_stays_personal_tests {
             let (status, _) = send(app, method, path, json!({})).await;
             assert_eq!(status, StatusCode::NOT_FOUND, "{path} answered on a personal server");
         }
+    }
+
+    #[tokio::test]
+    async fn a_personal_server_takes_a_recovery_code_only_while_pairing_is_open() {
+        let (server, _dir) = server();
+        let app = router(server, Transport::Network);
+        let body = json!({"code": "0000", "password": "a password chosen again",
+                          "deviceName": "Phone"});
+        let (_, answer) = send(app, "POST", "/v1/recover", body).await;
+        assert_eq!(answer["code"], "bad_code", "{answer}");
     }
 
     #[tokio::test]

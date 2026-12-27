@@ -16,6 +16,10 @@
 # on later ones: a new one would stop every pass until each phone has opened
 # the app again. One copy at most, since the limits are counted in memory;
 # none while nobody pushes, since passes are sealed, not stored.
+#
+# Cloud Run writes a log line with the caller's address for every request. An
+# exclusion on the project's _Default sink keeps this service's lines out of
+# the stored logs.
 set -euo pipefail
 
 die() { echo "cloud-run: $*" >&2; exit 1; }
@@ -51,7 +55,7 @@ fi
 
 echo "==> Getting $project ready"
 g services enable run.googleapis.com cloudbuild.googleapis.com \
-  artifactregistry.googleapis.com secretmanager.googleapis.com
+  artifactregistry.googleapis.com secretmanager.googleapis.com logging.googleapis.com
 g artifacts repositories describe "$service" --location "$region" >/dev/null 2>&1 ||
   g artifacts repositories create "$service" --location "$region" --repository-format docker
 g iam service-accounts describe "$account" >/dev/null 2>&1 ||
@@ -90,6 +94,20 @@ trap 'rm -rf "$stage"' EXIT
   tar --null -T - -cf - | tar -xf - -C "$stage")
 cp "$here/Dockerfile" "$stage/Dockerfile"
 g builds submit "$stage" --region "$region" --tag "$image" --machine-type e2-highcpu-8
+
+# Added before the service takes requests, and only once: a second exclusion of
+# the same name is an error.
+exclusion=$service-request-logs
+sink=$(g logging sinks describe _Default --format=json)
+case $sink in
+  *"\"$exclusion\""*) ;;
+  *)
+    requests="projects/$project/logs/run.googleapis.com%2Frequests"
+    filter="resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"$service\""
+    filter="$filter AND logName=\"$requests\""
+    g logging sinks update _Default --add-exclusion="name=$exclusion,filter=$filter" >/dev/null
+    ;;
+esac
 
 echo "==> Deploying $service"
 deploy=(run deploy "$service" --image "$image" --region "$region"

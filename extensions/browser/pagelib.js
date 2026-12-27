@@ -300,7 +300,12 @@
         selection: selection.text,
       };
     }
-    if (a.act === true) body.act = true;
+    // A panel that lends its tab also asks the person, before acting on a
+    // site, once something of their own has been read (tabs.js).
+    if (a.act === true) {
+      body.act = true;
+      body.asksPrivate = true;
+    }
     return { body, notes };
   }
 

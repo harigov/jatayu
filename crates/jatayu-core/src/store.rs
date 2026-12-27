@@ -1366,6 +1366,15 @@ pub trait JournalStore: Send + Sync {
         Ok(Vec::new())
     }
 
+    /// Every record that will not open or decode, in every table.
+    ///
+    /// Where [`JournalStore::check_integrity`] is about the database's
+    /// structure, this is about what is in it. It reads and opens everything,
+    /// so it is for asking on purpose.
+    fn check_rows(&self) -> Result<Vec<bad_rows::BadRow>> {
+        Ok(Vec::new())
+    }
+
     /// [`JournalStore::check_integrity`], packaged to run on a thread of its
     /// own, and to stop early once `cancel` is set.
     ///
@@ -1646,6 +1655,7 @@ impl BackendRegistry {
 
 pub mod accounts;
 pub mod agent;
+pub mod bad_rows;
 pub mod calendars;
 pub mod files;
 pub mod health;

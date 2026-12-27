@@ -46,9 +46,9 @@ fn the_command_surface_is_what_was_written_down() {
         "the command surface has changed.\n\n\
          This is the wire that every client is generated from, so the change is worth \
          looking at rather than accepting:\n\
-         * removing a command, or an argument, or narrowing one, needs PROTOCOL bumped in \
-           `service.rs`;\n\
-         * adding a command, or an optional argument, does not.",
+         * removing a command, or an argument, or narrowing one, needs PROTOCOL and \
+           MIN_PROTOCOL raised in `service.rs`, and the old way answered for 90 days first;\n\
+         * adding a command, or an optional argument, raises at most PROTOCOL.",
         "UPDATE_SURFACE=1 cargo test -p jatayu-service --test surface\n\
          and:  npm --prefix ui run gen:api",
     );

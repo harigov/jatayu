@@ -77,18 +77,30 @@ pub(super) fn forgotten(_app: &tauri::AppHandle, _id: &str) {}
 /// Nothing: see [`forgotten`].
 pub(super) async fn after_forget(_app: &tauri::AppHandle) {}
 
-/// The assistant's own click is not the person's yes.
+/// The assistant's own click is not the person's yes. One that is theirs is
+/// noted: see `screen::answered_here`.
 pub(super) fn refuse_own_click(name: &str, args: &Value) -> CommandResult<()> {
-    if name == "confirm_tool_call"
-        && args.get("approved").and_then(Value::as_bool) == Some(true)
-        && crate::screen::acting()
-    {
-        return Err(CommandError::new(
-            "invalid",
-            "Jatayu was using the mouse just then. Press it again.",
-        ));
+    if name == "confirm_tool_call" && args.get("approved").and_then(Value::as_bool) == Some(true) {
+        if crate::screen::acting() {
+            return Err(CommandError::new(
+                "invalid",
+                "Jatayu was using the mouse just then. Press it again.",
+            ));
+        }
+        crate::screen::answered_here();
     }
     Ok(())
+}
+
+/// Nothing: a computer's kept key goes only with its own switch
+/// (`vault::set_opens_itself`).
+pub(super) async fn locking(
+    _app: &tauri::AppHandle,
+    _state: &AppState,
+    _name: &str,
+    _args: &Value,
+) -> Option<tokio::sync::MutexGuard<'static, ()>> {
+    None
 }
 
 /// Nothing: a computer keeps no key for a password typed into it.

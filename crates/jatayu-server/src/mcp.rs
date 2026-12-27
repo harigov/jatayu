@@ -115,9 +115,10 @@
 //!
 //! # Outward tools over MCP
 //!
-//! `send_draft` -- the one tool in the catalogue with
-//! [`Effect::Outward`](jatayu_assistant::tools::Effect::Outward) -- is
-//! not covered by `allow_destructive` at all, because it is not the same
+//! A tool with
+//! [`Effect::Outward`](jatayu_assistant::tools::Effect::Outward) --
+//! `send_draft`, `respond_to_invite`, a calendar call that reaches guests --
+//! is not covered by `allow_destructive` at all, because it is not the same
 //! risk. A destructive call is refused for *every* MCP client until this
 //! server's own switch says otherwise; a send is refused for a given
 //! *account* until that account's own `mcp_access.send` switch says so, in
@@ -128,18 +129,22 @@
 //! switch says here.
 //!
 //! What is genuinely different about MCP is that there is no confirmation
-//! card to show. The chat assistant stops and asks a person in the window;
-//! an MCP client has no such window, and a server that blocked every send
-//! behind a question nobody could ever answer would simply have never
-//! implemented the switch at all. So a send permitted by the account's own
-//! `mcp_access.send` proceeds straight to
+//! card to show inside the call. So the account says which of two things a
+//! permitted send is, in `mcp_access.send_unasked`.
+//!
+//! Without it -- the person is asked first. `send_draft` sends nothing and
+//! does not wait: it suggests the send, raises a notice that opens the draft,
+//! and answers that the message was not sent. What has no draft to show -- an
+//! invitation, a change or a cancellation that guests are told of, an answer
+//! to an invitation, an unsubscribe -- is refused.
+//!
+//! With it, a send proceeds straight to
 //! [`jatayu_core::vault::Vault::queue_draft_send`], which is not the same
 //! as proceeding straight to the network: it still queues through the undo
 //! window (`not_before`, a few seconds to half a minute out) every send
 //! goes through, person or agent, and `send_draft`'s own result says as
-//! much when the caller was MCP. The person who turned that switch on
-//! turned it on knowing what it does; the undo window is what still stands
-//! between that and a send with genuinely no way back -- and, since
+//! much when the caller was MCP. The undo window is what still stands between
+//! that and a send with genuinely no way back -- and, since
 //! `jatayu_service::agent::aftermath::change_of_direct_call`, that window is one
 //! an open client actually learns about the moment it opens: `run_tool`
 //! raises the same `Draft`/`Updated` [`Change`](jatayu_service::Change) a
@@ -607,7 +612,7 @@ impl jatayu_mcp::Host for VaultHost {
             // which is a different switch about a different risk -- see the
             // module doc's "Outward tools over MCP". MCP has no
             // confirmation UI of its own to ask in, so the real gate is the
-            // per-account `mcp_access.send` switch `send_draft` checks for
+            // per-account `mcp_access` switches `send_draft` checks for
             // itself before this ever matters; what setting this to `true`
             // does is let a *permitted* send reach that check at all,
             // rather than being refused two layers too early by a generic
@@ -615,7 +620,7 @@ impl jatayu_mcp::Host for VaultHost {
             // asked. The call's own effect, not the tool's: a calendar call
             // that reaches guests (`create_event` with attendees, a delete
             // that cancels on them) is outward too, and is gated the same way
-            // -- by the account's `mcp_access.send`, which the calendar tools
+            // -- by the account's `mcp_access`, which the calendar tools
             // check for an MCP caller before anything is sent.
             let outward = effect == Some(Effect::Outward);
             let args = json!({

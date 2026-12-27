@@ -16,6 +16,18 @@ use std::borrow::Cow;
 
 use crate::InitializationScript;
 
+/// Jatayu: Android adds every document-start script to every frame, and the
+/// injection below goes into every HTML response, a frame's too. Neither reads
+/// `for_main_frame_only`, so a script meant for the main frame alone asks which
+/// frame it is in. A block rather than a function: a script's `var`s and
+/// functions stay global.
+pub fn keep_to_main_frame(mut scripts: Vec<InitializationScript>) -> Vec<InitializationScript> {
+  for script in scripts.iter_mut().filter(|s| s.for_main_frame_only) {
+    script.script = format!("if (window === window.top) {{\n{}\n}}", script.script);
+  }
+  scripts
+}
+
 pub fn inject_scripts_into_html(
   mut response: HttpResponse<Cow<'static, [u8]>>,
   scripts: &[InitializationScript],
@@ -86,6 +98,23 @@ fn hash_script(script: &str) -> String {
 mod tests {
   use super::*;
   use http::StatusCode;
+
+  #[test]
+  fn a_main_frame_script_asks_which_frame_it_is_in() {
+    let script = |script: &str, for_main_frame_only| InitializationScript {
+      script: script.to_string(),
+      for_main_frame_only,
+    };
+    let kept = keep_to_main_frame(vec![
+      script("var key = 1; // a comment", true),
+      script("delete window.RTCPeerConnection;", false),
+    ]);
+    assert_eq!(
+      kept[0].script,
+      "if (window === window.top) {\nvar key = 1; // a comment\n}"
+    );
+    assert_eq!(kept[1].script, "delete window.RTCPeerConnection;");
+  }
 
   #[test]
   fn test_no_scripts_returns_original_response() {

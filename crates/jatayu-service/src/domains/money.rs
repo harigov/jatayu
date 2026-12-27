@@ -42,6 +42,7 @@ use crate::money::{SyncReport, refresh, subscriptions};
 use crate::service::{Service, blocking};
 use jatayu_core::money::recurring::Recurring;
 use jatayu_core::money::report::{self, CashFlowMonth, MonthSummary, NetWorthPoint};
+use jatayu_core::money::text::{NO_CRYPTO, is_crypto};
 use jatayu_core::money::{
     AccountKind, BankAccount, BankLink, ImportReport, LinkProvider, LinkSummary, MoneyCategory,
     MoneyRule, NewTxn, PlaidCredentials, PlaidEnvironment, PlaidSetup, Txn, TxnPage, TxnPatch,
@@ -202,6 +203,12 @@ pub struct RuleRef {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct MainCurrency {
+    pub currency: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ApplyRules {
     #[serde(default)]
     pub rule_id: Option<MoneyRuleId>,
@@ -336,7 +343,7 @@ async fn list_bank_links(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<LinkSummary>> {
-    let links = svc.on_vault(|vault| vault.bank_link_summaries()).await?;
+    let links = svc.on_vault_listing(|vault| vault.bank_link_summaries()).await?;
     Ok(links.into_iter().map(scrub_link).collect())
 }
 
@@ -432,7 +439,7 @@ async fn list_bank_accounts(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<BankAccount>> {
-    let accounts = svc.on_vault(|vault| vault.bank_accounts()).await?;
+    let accounts = svc.on_vault_listing(|vault| vault.bank_accounts()).await?;
     Ok(accounts.into_iter().map(scrub_account).collect())
 }
 
@@ -468,7 +475,7 @@ async fn list_transactions(svc: Arc<Service>, _ctx: Ctx, args: ListTxns) -> Comm
         return Err(CommandError::new(codes::INVALID, "that search is too long"));
     }
     query.limit = query.limit();
-    let mut page = svc.on_vault(move |vault| vault.transactions(&query)).await?;
+    let mut page = svc.on_vault_listing(move |vault| vault.transactions(&query)).await?;
     page.txns = page.txns.into_iter().map(scrub_txn).collect();
     Ok(page)
 }
@@ -499,8 +506,8 @@ async fn delete_transactions(svc: Arc<Service>, _ctx: Ctx, args: TxnIds) -> Comm
 /// What a file holds, before anything is stored: the columns, the first
 /// rows, a guessed mapping and the first lines it would make.
 ///
-/// Amounts are read in the currency given, else the one most accounts are
-/// kept in -- what an OFX file that states its own overrides either way.
+/// Amounts are read in the currency given, else the vault's main one -- what
+/// an OFX file that states its own overrides either way.
 async fn preview_import(
     svc: Arc<Service>,
     _ctx: Ctx,
@@ -512,8 +519,11 @@ async fn preview_import(
     blocking(move || {
         let currency = match currency.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
             Some(code) => currency_code(code)?,
-            None => report::main_currency(&vault.bank_accounts()?),
+            None => vault.money_currency()?,
         };
+        if is_crypto(&currency) {
+            return Err(CommandError::new(codes::INVALID, NO_CRYPTO));
+        }
         let format = format.unwrap_or_else(|| import::detect(&content));
         import::check_limits(&content, format)
             .map_err(|why| CommandError::new(codes::TOO_LARGE, why))?;
@@ -605,7 +615,7 @@ async fn list_money_categories(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<MoneyCategory>> {
-    svc.on_vault(|vault| vault.money_categories()).await
+    svc.on_vault_listing(|vault| vault.money_categories()).await
 }
 
 async fn save_money_category(
@@ -629,7 +639,7 @@ async fn list_money_rules(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<MoneyRule>> {
-    svc.on_vault(|vault| vault.money_rules()).await
+    svc.on_vault_listing(|vault| vault.money_rules()).await
 }
 
 async fn save_money_rule(svc: Arc<Service>, _ctx: Ctx, args: SaveRule) -> CommandResult<()> {
@@ -642,6 +652,22 @@ async fn delete_money_rule(svc: Arc<Service>, _ctx: Ctx, args: RuleRef) -> Comma
 
 async fn apply_money_rules(svc: Arc<Service>, _ctx: Ctx, args: ApplyRules) -> CommandResult<u32> {
     svc.on_vault(move |vault| vault.apply_money_rules(args.rule_id)).await
+}
+
+// ---- the main currency -----------------------------------------------------
+
+/// The currency kept for the vault; `null` while it is still worked out from
+/// the accounts.
+async fn money_currency(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    _args: Nothing,
+) -> CommandResult<Option<String>> {
+    svc.on_vault(|vault| vault.kept_currency()).await
+}
+
+async fn set_money_currency(svc: Arc<Service>, _ctx: Ctx, args: MainCurrency) -> CommandResult<()> {
+    svc.on_vault(move |vault| vault.set_money_currency(&args.currency)).await
 }
 
 // ---- reports ---------------------------------------------------------------
@@ -1047,6 +1073,19 @@ pub static COMMANDS: &[crate::command::Command] = &[
         run: apply_money_rules,
     },
     // ---- reports ----
+    command! {
+        name: "money_currency", scope: Money, effect: Read,
+        args: Nothing, returns: "string | null", signature: &[],
+        run: money_currency,
+    },
+    command! {
+        name: "set_money_currency", scope: Money, effect: Write,
+        // What every budget and total is read in.
+        change: MoneyCategory / Updated,
+        args: MainCurrency, returns: "void",
+        signature: &[("currency", "string", true)],
+        run: set_money_currency,
+    },
     command! {
         name: "money_month", scope: Money, effect: Read,
         args: Month, returns: "MonthSummary",

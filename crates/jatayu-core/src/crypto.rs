@@ -340,6 +340,14 @@ pub const SERVER_MAX_KDF_MEMORY_KIB: u32 = 256 * 1024;
 pub const SERVER_MAX_KDF_ITERATIONS: u32 = 4;
 
 impl KdfParams {
+    /// Whether `value` holds a field these parameters do not have: a
+    /// derivation of another kind, which a newer build wrote.
+    pub(crate) fn has_unknown_fields(value: &serde_json::Value) -> bool {
+        value.as_object().is_some_and(|fields| {
+            fields.keys().any(|k| !["memoryKib", "iterations", "lanes"].contains(&k.as_str()))
+        })
+    }
+
     /// Deliberately weak parameters for tests, so the suite does not spend
     /// seconds burning memory. Never use outside `cfg(test)` code paths.
     pub fn insecure_fast() -> Self {

@@ -19,7 +19,9 @@
 //!
 //! `Authorization: Bearer <token>` on the TLS transport, and nothing on the
 //! socket -- the operating system already said who is on the other end.
-//! `X-Jatayu-Protocol` always; a mismatch is refused rather than attempted.
+//! `X-Jatayu-Protocol` always, with `X-Jatayu-Min-Protocol` from a client that
+//! says the oldest it speaks with; two copies too far apart are refused rather
+//! than attempted (`wire::speaks`).
 //! `X-Jatayu-Request` on a write, which is what makes a retry safe.
 //! `X-Jatayu-Window` from a paired desktop, naming the window of its own the
 //! call came from, so that the change is stamped `{device}#{window}` and the
@@ -42,7 +44,7 @@ use jatayu_core::id::{FileId, MailMessageId, StoryId};
 use jatayu_service::command::Secret;
 use jatayu_service::ctx::{Caller, Ctx, Scope};
 use jatayu_service::error::CommandError;
-use jatayu_service::{PROTOCOL, Service};
+use jatayu_service::{MIN_PROTOCOL, PROTOCOL, Service};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -53,7 +55,7 @@ use crate::host::{Authed, Host, UserRuntime};
 use crate::sse::Broadcaster;
 use crate::wire::{
     EnrollRequest, Hello, KeyboardToken, KeyboardTokenRequest, KeyboardTokenRevoked, LoginRequest,
-    PairRequest, Paired, headers as wire_headers, path,
+    PairRequest, Paired, RecoverRequest, headers as wire_headers, path,
 };
 
 mod blobs;
@@ -83,8 +85,12 @@ use mail::{
     get_mail_body, get_mail_image, get_mail_image_legacy, get_mail_part, mail_bytes_response,
 };
 use news::{get_news_body, get_news_image};
-use pairing::{enroll, hello, keyboard_token, keyboard_token_revoke, login, oauth_callback, pair};
-use sockets::{desk_socket, dictation, listen, listen_audio, listen_timeline, voice};
+use pairing::{
+    enroll, hello, keyboard_token, keyboard_token_revoke, login, oauth_callback, pair, recover,
+};
+use sockets::{
+    Holder, desk_socket, dictation, disallowed, listen, listen_audio, listen_timeline, voice,
+};
 pub use video::{VIDEO_PAGE, VIDEO_PAGE_POLICY};
 pub(crate) use video::{VIDEO_PAGE_ROUTE, get_video_page};
 
@@ -187,6 +193,9 @@ impl Server {
         fingerprint: String,
         sessions: Option<Arc<crate::web::session::Sessions>>,
     ) -> Arc<Self> {
+        if let Some(sessions) = &sessions {
+            host.registry().watch_sessions(sessions);
+        }
         Arc::new(Self {
             registry: host.registry(),
             name: host.name.clone(),
@@ -318,6 +327,10 @@ pub fn router(server: Arc<Server>, transport: Transport) -> Router {
             // default for some later route can never widen what a stranger with
             // no token may make this server buffer.
             .route(path::PAIR, post(pair).layer(DefaultBodyLimit::max(UNAUTHENTICATED_BODY_BYTES)))
+            .route(
+                path::RECOVER,
+                post(recover).layer(DefaultBodyLimit::max(UNAUTHENTICATED_BODY_BYTES)),
+            )
             .route(path::KEYBOARD_TOKEN, post(keyboard_token).delete(keyboard_token_revoke))
             .route(path::EVENTS, get(events))
             // The two routes collectors speak to, for a machine with no copy of
@@ -792,12 +805,20 @@ fn vault_cache_control(transport: Transport, desktop: &'static str) -> &'static 
 /// it is refused the stream outright -- the same refusal [`get_blob`] gives it
 /// -- and any other token's stream is filtered by its scopes (see
 /// `crate::sse::is_for`).
+///
+/// It ends when a socket opened by the same caller would ([`disallowed`]).
 async fn events(
+    State((server, transport)): Ctxt,
+    headers: HeaderMap,
     Api(Authed { ctx, rt, .. }): Api,
 ) -> Answer<Sse<impl Stream<Item = Result<Event, std::convert::Infallible>> + use<>>> {
     refuse_write_only(&ctx)?;
     let me = ctx.caller.origin().unwrap_or("").to_string();
-    Ok(rt.broadcaster.stream_until(me, ctx.scopes, rt.stop.subscribe()))
+    // The token was looked at once, to open the stream; the device is looked
+    // for again for as long as it stays open.
+    let holder = Holder::of(transport, &ctx, &headers);
+    let ended = disallowed(server, holder, rt.clone());
+    Ok(rt.broadcaster.stream_while(me, ctx.scopes, ended))
 }
 
 // ---- the parts every route shares ----------------------------------------

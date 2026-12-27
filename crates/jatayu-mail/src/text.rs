@@ -25,6 +25,7 @@
 //! reads back does not eat the model's whole context window for one message.
 
 use std::ops::Range;
+use std::rc::Rc;
 
 use crate::mime::ParsedMessage;
 
@@ -44,13 +45,10 @@ const MODEL_TEXT_MAX_CHARS: usize = 4_000;
 /// content removed first. See the module docs for why removal happens
 /// before conversion rather than after.
 pub fn html_to_text(html: &str) -> String {
-    // html2text (and the HTML parser under it) walk the tree recursively,
-    // and a stack overflow is not a panic `catch_unwind` can catch: it
-    // aborts the whole app, again on every launch since a sync resumes at
-    // the same message. A hundred thousand nested `<b>` is a few hundred
-    // kilobytes of mail, so the depth is measured first, with a linear scan
-    // that builds nothing, and a message nested past any real layout is
-    // read as its words alone.
+    // The parser takes time by the square of how deep markup goes, so what
+    // plainly leaves more open than any layout does is not handed to it. This
+    // is about time only: how deep the tree comes out is measured on the
+    // tree, by `flatten_deep`.
     if nesting_too_deep(html) {
         return strip_tags(html);
     }
@@ -79,9 +77,13 @@ pub fn html_to_text(html: &str) -> String {
         .unwrap_or_default()
 }
 
-/// How deep markup may nest before it is not read as a tree. Real mail
+/// How many elements markup may leave open before it is not parsed. Real mail
 /// layouts, tables inside tables inside tables, stay well under a hundred.
 const MAX_NESTING_DEPTH: usize = 1_000;
+
+/// How deep the parsed tree may be when it is laid out. What lies deeper is
+/// lifted up to here.
+const MAX_TREE_DEPTH: usize = 512;
 
 /// Whether `html` opens more than [`MAX_NESTING_DEPTH`] elements at once, by
 /// one pass over its tags. It over-counts what a parser would close for the
@@ -137,8 +139,7 @@ fn nesting_too_deep(html: &str) -> bool {
 /// nested to parse. Not a renderer: the common character references are
 /// read, block ends are not turned into line breaks, and the contents of
 /// `<script>` and `<style>` are not dropped, so the reply is a worse read
-/// than the tree would give. It is what a message built to exhaust the
-/// stack gets instead of the whole app.
+/// than the tree would give.
 fn strip_tags(html: &str) -> String {
     let mut out = String::with_capacity(html.len() / 4);
     let mut in_tag = false;
@@ -178,9 +179,84 @@ fn render_text(html: &str, width: usize) -> Result<String, html2text::Error> {
     let config = html2text::config::plain().raw_mode(true);
     let dom = config.parse_html(html.as_bytes())?;
     strip_invisible(&dom.document);
+    flatten_deep(&dom.document);
     drop_zero_rowspans(&dom.document);
     let tree = config.dom_to_render_tree(&dom)?;
     config.render_to_string(tree, width)
+}
+
+/// Lift whatever lies deeper than [`MAX_TREE_DEPTH`] up to it, in its order.
+///
+/// html2text takes a stack frame or more for each level of the tree, and a
+/// stack overflow is not a panic `catch_unwind` can catch: it aborts the whole
+/// app, again on every launch since a sync resumes at the same message. How
+/// deep a tree comes out cannot be told from the markup -- an end tag that
+/// closes nothing is ignored -- so it is measured here, on the tree, with a
+/// loop. html2text's own tree frees itself with one too.
+fn flatten_deep(root: &html2text::Handle) {
+    let mut stack = vec![(root.clone(), 0usize)];
+    while let Some((node, depth)) = stack.pop() {
+        if depth >= MAX_TREE_DEPTH && !holds_only_rows(&node) {
+            let lifted = innermost(&node);
+            *node.children.borrow_mut() = lifted;
+            continue;
+        }
+        stack.extend(node.children.borrow().iter().map(|child| (child.clone(), depth + 1)));
+    }
+}
+
+/// Take everything under `node` out of it and give back, in document order,
+/// the text and the elements that hold no element of their own: a paragraph or
+/// a link stays whole, and what only wraps others is let go. A table's parts
+/// are let go whatever they hold, since html2text reads them only in a table.
+fn innermost(node: &html2text::Handle) -> Vec<html2text::Handle> {
+    let mut out = Vec::new();
+    let mut stack: Vec<html2text::Handle> = node.children.borrow_mut().drain(..).rev().collect();
+    while let Some(child) = stack.pop() {
+        let wraps = child
+            .children
+            .borrow()
+            .iter()
+            .any(|inner| matches!(inner.data, html2text::Element { .. }));
+        if wraps || is_table_part(&child) {
+            stack.extend(child.children.borrow_mut().drain(..).rev());
+        } else {
+            child.parent.set(Some(Rc::downgrade(node)));
+            out.push(child);
+        }
+    }
+    out
+}
+
+fn element_name(node: &html2text::Handle) -> Option<&str> {
+    match &node.data {
+        html2text::Element { name, .. } => Some(&*name.local),
+        _ => None,
+    }
+}
+
+/// A table and what groups its rows and cells: nothing but rows belongs in one.
+fn holds_only_rows(node: &html2text::Handle) -> bool {
+    matches!(element_name(node), Some("table" | "thead" | "tbody" | "tfoot" | "tr" | "colgroup"))
+}
+
+fn is_table_part(node: &html2text::Handle) -> bool {
+    holds_only_rows(node) || matches!(element_name(node), Some("caption" | "col" | "td" | "th"))
+}
+
+/// Whether `html`, parsed, is deeper than [`MAX_TREE_DEPTH`].
+fn tree_too_deep(html: &str) -> bool {
+    let Ok(dom) = html2text::config::plain().parse_html(html.as_bytes()) else {
+        return true;
+    };
+    let mut stack = vec![(dom.document.clone(), 0usize)];
+    while let Some((node, depth)) = stack.pop() {
+        if depth > MAX_TREE_DEPTH {
+            return true;
+        }
+        stack.extend(node.children.borrow().iter().map(|child| (child.clone(), depth + 1)));
+    }
+    false
 }
 
 /// html2text 0.17.1 reads a cell's `rowspan` with `parse::<usize>()` and
@@ -212,9 +288,14 @@ fn drop_zero_rowspans(root: &html2text::Handle) {
 /// stripping; callers that feed this into a prompt should still go through
 /// [`model_text`] for the parts of the pipeline that matter for that.
 pub fn html_to_markdown(html: &str) -> String {
-    // The same recursion as `html_to_text`'s, so the same guard.
+    // htmd walks the tree as html2text does, so the same bounds. It takes
+    // markup rather than a tree that could be cut down, so markup that comes
+    // out too deep is given as its text.
     if nesting_too_deep(html) {
         return strip_tags(html);
+    }
+    if tree_too_deep(html) {
+        return html_to_text(html);
     }
     htmd::convert(html).unwrap_or_default()
 }
@@ -758,6 +839,45 @@ mod tests {
         assert!(!nesting_too_deep(&"<p>one".repeat(5_000)));
         assert!(!nesting_too_deep(&"<li>x".repeat(5_000)));
         assert!(nesting_too_deep(&"<div>".repeat(1_001)));
+    }
+
+    #[test]
+    fn markup_deeper_than_it_looks_is_read_without_running_out_of_stack() {
+        // An end tag that closes nothing is ignored by the parser.
+        let html = format!("{}deep words", "<blockquote></i>".repeat(5_000));
+        assert!(!nesting_too_deep(&html));
+        // The stack a blocking-pool thread has, whatever this test runs on.
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || {
+                assert!(html_to_text(&html).contains("deep words"));
+                assert!(html_to_markdown(&html).contains("deep words"));
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn what_lies_below_the_depth_limit_keeps_its_order_and_stays_hidden() {
+        let html = format!(
+            "{}<p>first</p><p style=\"display:none\">secret</p><p>second</p>",
+            "<div></i>".repeat(2_000)
+        );
+        let text = html_to_text(&html);
+        let first = text.find("first").expect("the first paragraph");
+        let second = text.find("second").expect("the second paragraph");
+        assert!(first < second, "{text}");
+        assert!(!text.contains("firstsecond"), "{text}");
+        assert!(!text.contains("secret"), "{text}");
+    }
+
+    #[test]
+    fn tables_nested_past_the_depth_limit_still_give_their_words() {
+        let html =
+            format!("{}cell{}", "<table><tr><td>".repeat(200), "</td></tr></table>".repeat(200));
+        assert!(tree_too_deep(&html));
+        assert!(html_to_text(&html).contains("cell"));
     }
 
     use super::*;

@@ -17,7 +17,8 @@
 //! # The same reading twice
 //!
 //! The vault knows a reading by its metric, its start second, its length
-//! and its value, not by who sent it (`chunk::merge`). A step count the
+//! and its value, not by who sent it (`chunk::merge`, which also allows the
+//! rounding an export prints with when the sender is the same). A step count the
 //! phone read from HealthKit and the same step count in an `export.zip`
 //! are therefore one sample, provided they come out of here and out of the
 //! export reader as the same numbers: the export writes times to the second
@@ -292,6 +293,9 @@ pub struct PhoneDose {
     #[serde(default)]
     pub codes: Vec<Code>,
     pub at: Timestamp,
+    /// The UTC offset at `at`, in minutes, as the phone recorded the event.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub offset_min: Option<i16>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub scheduled_at: Option<Timestamp>,
     /// `taken` or `skipped`; other values are counted as skipped, not filed.
@@ -482,6 +486,7 @@ fn raw_dose(dose: &PhoneDose, out: &mut HealthBatch) -> Option<RawDose> {
         aliases,
         codes,
         at: dose.at,
+        offset_min: dose.offset_min.filter(|m| m.unsigned_abs() <= 18 * 60),
         scheduled_at: dose.scheduled_at,
         status,
         amount: dose.amount.filter(|a| a.is_finite()),
@@ -1345,6 +1350,7 @@ mod tests {
             nickname: " Thyroid pill ".into(),
             codes,
             at: at("2026-11-01T08:00:00Z"),
+            offset_min: Some(-420),
             scheduled_at: Some(at("2026-11-01T07:55:00Z")),
             status: "Taken".into(),
             amount: Some(50.0),
@@ -1368,6 +1374,7 @@ mod tests {
         assert_eq!(d.aliases, ["Thyroid pill"]);
         assert_eq!(d.status, DoseStatus::Taken);
         assert_eq!(d.scheduled_at, Some(at("2026-11-01T07:55:00Z")));
+        assert_eq!(d.offset_min, Some(-420));
         assert_eq!((d.amount, d.unit.as_str(), d.source.as_str()), (Some(50.0), "mg", "Health"));
         // RxNorm first, shortened, deduplicated, deterministic; display is the name.
         assert_eq!(d.codes.len(), 2, "{:?}", d.codes);
@@ -1382,6 +1389,7 @@ mod tests {
             nickname: String::new(),
             codes: Vec::new(),
             at: at("2026-11-01T08:00:00Z"),
+            offset_min: None,
             scheduled_at: None,
             status: "skipped".into(),
             amount: None,

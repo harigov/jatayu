@@ -3,11 +3,11 @@
 //
 // What was due is worked out from the schedule rather than asked of the
 // vault, so a list of thirty medicines does not make thirty reads: the
-// schedule says which days a dose falls on, `started` and `stopped` bound
-// them, and the doses already on screen say what was taken.
+// schedule in force says which days a dose falls on, `started` and `stopped`
+// bound them, and the doses already on screen say what was taken.
 
 import { addDays, daysApart, isoDate, startOfDay } from '../time'
-import type { Dose, Medication } from '../types'
+import type { Dose, Medication, MedicationTerm, MedSchedule } from '../types'
 
 /** 1 Monday .. 7 Sunday, as a schedule's `days` count them. */
 function isoWeekday(iso: string): number {
@@ -20,10 +20,19 @@ function isoWeekday(iso: string): number {
  * runs on: the vault's own rule (`schedule::due_times`), so this count and
  * the vault's adherence agree. A stop ends it on its `stopped` day, else the
  * day it was stopped; a pause the day before it was paused (or its `stopped`
- * day, if that is earlier). The day it changed is read in this computer's
- * zone, as every day here is.
+ * day, if that is earlier). Where its terms say when that was, they do; else
+ * the day it last changed, read in this computer's zone.
  */
 export function lastDueDay(med: Medication): string | null {
+  const terms = med.terms ?? []
+  if (terms.length > 0) {
+    let running = terms.length
+    while (running > 0 && terms[running - 1]?.status !== 'active') running--
+    const ended = terms[running]
+    if (!ended) return med.stopped ?? null
+    const before = addDays(ended.from, -1)
+    return med.stopped && med.stopped < before ? med.stopped : before
+  }
   const changed = isoDate(new Date(med.updatedAt))
   switch (med.status) {
     case 'active':
@@ -37,15 +46,30 @@ export function lastDueDay(med: Medication): string | null {
   }
 }
 
+/** The term in force on `day`: the last to have begun by then, else the
+ *  first. */
+function termOn(med: Medication, day: string): MedicationTerm | undefined {
+  const terms = med.terms ?? []
+  return [...terms].reverse().find((term) => term.from <= day) ?? terms[0]
+}
+
+/** The schedule that asked for doses on `day`, null when `med` was paused or
+ *  stopped then. */
+function scheduleOn(med: Medication, day: string): MedSchedule | null {
+  const term = termOn(med, day)
+  if (term) return term.status === 'active' ? term.schedule : null
+  const last = lastDueDay(med)
+  return last && day > last ? null : med.schedule
+}
+
 /** How many doses `med`'s schedule puts on local days `from..=to`. */
 export function expectedDoses(med: Medication, from: string, to: string): number {
-  const s = med.schedule
-  if (s.type === 'asNeeded' || s.times.length === 0) return 0
-  const last = lastDueDay(med)
   let count = 0
   for (let day = from, guard = 0; day <= to && guard < 400; day = addDays(day, 1), guard++) {
     if (med.started && day < med.started) continue
-    if (last && day > last) continue
+    if (med.stopped && day > med.stopped) continue
+    const s = scheduleOn(med, day)
+    if (!s || s.type === 'asNeeded' || s.times.length === 0) continue
     if (s.type === 'weekly' && !s.days.includes(isoWeekday(day))) continue
     if (s.type === 'everyNDays') {
       const gap = daysApart(s.from, day)
@@ -54,6 +78,14 @@ export function expectedDoses(med: Medication, from: string, to: string): number
     count += s.times.length
   }
   return count
+}
+
+/** The local day a dose answers for: the day it was due, or taken, where it
+ *  was taken when that is known. */
+export function doseDay(dose: Dose): string {
+  if (dose.offsetMin == null) return isoDate(new Date(dose.at))
+  const there = Date.parse(dose.scheduledAt ?? dose.at) + dose.offsetMin * 60_000
+  return new Date(there).toISOString().slice(0, 10)
 }
 
 export interface Steadiness {
@@ -71,7 +103,7 @@ export function steadiness(med: Medication, doses: Dose[], from: string, to: str
   let skipped = 0
   for (const d of doses) {
     if (d.medicationId !== med.id) continue
-    const day = isoDate(new Date(d.at))
+    const day = doseDay(d)
     if (day < from || day > to) continue
     if (d.status === 'taken') taken += 1
     else if (d.status === 'skipped') skipped += 1

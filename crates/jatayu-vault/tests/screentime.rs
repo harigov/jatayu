@@ -208,8 +208,14 @@ fn titles_are_dropped_on_arrival_unless_kept() {
             idle_minutes: 3,
             keep_titles: true,
             limits: Vec::new(),
+            off: false,
         }
     );
+    // Switched off as an app, the computer's collector is told so.
+    let mut progress = vault.setup_progress().unwrap().unwrap_or_default();
+    progress.apps_off = vec!["screentime".into()];
+    vault.save_setup_progress(&progress).unwrap();
+    assert!(vault.collector_config().unwrap().off);
 }
 
 #[test]

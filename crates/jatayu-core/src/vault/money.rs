@@ -33,7 +33,7 @@ use crate::id::{BankAccountId, BankLinkId, MoneyCategoryId, MoneyRuleId, TxnId};
 use crate::money::recurring::{self, Recurring};
 use crate::money::report::{self, CashFlowMonth, MonthSummary, NetWorthPoint};
 use crate::money::stocks::{self, PortfolioPoint};
-use crate::money::text::spelt_out;
+use crate::money::text::{NO_CRYPTO, is_crypto, spelt_out};
 use crate::money::{
     AccessToken, AccountKind, BANK_LINK_SECRET_OWNER_KIND, BalanceSnapshot, BankAccount, BankLink,
     CategorizedBy, CategoryKind, CurrencySum, ImportReport, ImportedTxn, LinkState, LinkSummary,
@@ -200,6 +200,7 @@ impl Vault {
                         needs_login: state.as_ref().is_some_and(|s| s.needs_login),
                         next_at: state.as_ref().map(|s| s.next_at),
                         accounts: count,
+                        left_out: state.as_ref().and_then(|s| s.left_out.clone()),
                         link,
                     })
                 })
@@ -375,7 +376,12 @@ impl Vault {
             if stored.is_manual() {
                 stored.kind = account.kind;
                 stored.subtype = person_text("an account’s type", &account.subtype, MAX_NAME)?;
-                stored.currency = currency_code(&account.currency)?;
+                let currency = currency_code(&account.currency)?;
+                // One already kept in crypto can still be renamed or hidden.
+                if currency != stored.currency {
+                    ordinary_currency(&currency)?;
+                }
+                stored.currency = currency;
                 if let Some(balance) = account.balance {
                     sane_amount("that balance", balance)?;
                 }
@@ -411,6 +417,7 @@ impl Vault {
         self.writable()?;
         let name = name_text("an account’s name", name)?;
         let currency = currency_code(currency)?;
+        ordinary_currency(&currency)?;
         let account = BankAccount::manual(name, kind, currency);
         self.write_in(&self.gates.money, |u| u.money()?.put_account(&account))?;
         self.wrote(RecordKind::BankAccount, account.id);
@@ -710,6 +717,7 @@ impl Vault {
                         .into(),
                 ));
             }
+            ordinary_currency(&target.currency)?;
             let mut held: HashSet<String> =
                 money.txn_keys(account)?.into_iter().map(|(k, _)| k).collect();
             let rules = ordered_rules(money)?;
@@ -911,6 +919,8 @@ impl Vault {
             money.put_category(&category)
         })?;
         self.wrote(RecordKind::MoneyCategory, category.id);
+        // The budget is saved either way; a later read keeps the currency.
+        let _ = self.keep_currency_for_budgets();
         Ok(())
     }
 
@@ -1153,14 +1163,67 @@ impl Vault {
         Ok(u32::try_from(changed.len()).unwrap_or(u32::MAX))
     }
 
+    // ---- the main currency ----------------------------------------------
+
+    /// The currency kept for this vault, if one is.
+    pub fn kept_currency(&self) -> Result<Option<String>> {
+        Ok(self.with_money(|m| m.stock_book())?.and_then(|book| book.main_currency))
+    }
+
+    /// The currency budgets, totals and rule amounts are counted in.
+    pub fn money_currency(&self) -> Result<String> {
+        let accounts = self.with_money(|m| m.list_accounts())?;
+        self.counted_in(&accounts)
+    }
+
+    /// [`report::counted_in`] over `accounts`. Takes the store itself, so it
+    /// is not called from inside [`Vault::with_money`].
+    pub(super) fn counted_in(&self, accounts: &[BankAccount]) -> Result<String> {
+        Ok(report::counted_in(self.kept_currency()?.as_deref(), accounts))
+    }
+
+    /// Count in `currency` from now on. Nothing stored is converted.
+    pub fn set_money_currency(&self, currency: &str) -> Result<()> {
+        let currency = currency_code(currency)?;
+        ordinary_currency(&currency)?;
+        self.update_stock_book(|book| {
+            book.main_currency = Some(currency);
+            Ok(())
+        })
+    }
+
+    /// Once there are budgets, keep the currency they are counted in, so an
+    /// account added later cannot change what they mean. What is kept is what
+    /// is worked out now; with no account to work it out from, and in a vault
+    /// this process may not write, nothing is.
+    fn keep_currency_for_budgets(&self) -> Result<()> {
+        if self.writable().is_err() || self.kept_currency()?.is_some() {
+            return Ok(());
+        }
+        if !self.with_money(|m| Ok(m.list_categories()?.iter().any(|c| c.budget.is_some())))? {
+            return Ok(());
+        }
+        let accounts = self.with_money(visible_accounts)?;
+        if accounts.is_empty() {
+            return Ok(());
+        }
+        self.update_stock_book(|book| {
+            book.main_currency.get_or_insert_with(|| report::main_currency(&accounts));
+            Ok(())
+        })
+    }
+
     // ---- reports --------------------------------------------------------
 
     /// The month `month` (any day of it) falls in, in the vault's main
-    /// currency ([`crate::money::report::main_currency`]).
+    /// currency ([`Vault::money_currency`]).
     pub fn money_month(&self, month: Date) -> Result<MonthSummary> {
+        // Never a reason for the month not to be read.
+        let _ = self.keep_currency_for_budgets();
+        let kept = self.kept_currency()?;
         self.with_money(|m| {
             let accounts = visible_accounts(m)?;
-            let currency = report::main_currency(&accounts);
+            let currency = report::counted_in(kept.as_deref(), &accounts);
             let txns =
                 txns_in(m, &accounts, Some(month.first_of_month()), Some(month.last_of_month()))?;
             let categories = m.list_categories()?;
@@ -1177,9 +1240,10 @@ impl Vault {
             .filter_map(|back| last.checked_sub(Span::new().months(i64::from(back))).ok())
             .collect();
         let from = wanted.first().copied().unwrap_or(last);
+        let kept = self.kept_currency()?;
         self.with_money(|m| {
             let accounts = visible_accounts(m)?;
-            let currency = report::main_currency(&accounts);
+            let currency = report::counted_in(kept.as_deref(), &accounts);
             let txns = txns_in(m, &accounts, Some(from), Some(end.last_of_month()))?;
             let categories = m.list_categories()?;
             Ok(report::cash_flow(&wanted, &currency, &txns, &categories, &accounts))
@@ -1196,9 +1260,10 @@ impl Vault {
             return Ok(Vec::new());
         }
         let lookback = from.checked_sub(Span::new().years(1)).unwrap_or(from);
+        let kept = self.kept_currency()?;
         let points = self.with_money(|m| {
             let accounts = visible_accounts(m)?;
-            let currency = report::main_currency(&accounts);
+            let currency = report::counted_in(kept.as_deref(), &accounts);
             let snapshots = m.balances(lookback, to)?;
             Ok(report::net_worth(from, to, &currency, &accounts, &snapshots))
         })?;
@@ -1209,8 +1274,9 @@ impl Vault {
     /// already counts came to on each day of `from..=to`, in the main
     /// currency.
     pub fn money_holdings(&self, from: Date, to: Date) -> Result<Vec<PortfolioPoint>> {
+        let kept = self.kept_currency()?;
         let (currency, account_ids) = self.with_money(|m| {
-            let currency = report::main_currency(&visible_accounts(m)?);
+            let currency = report::counted_in(kept.as_deref(), &visible_accounts(m)?);
             // Hidden ones too: what is in a hidden account is left out with
             // it, and must not come back as shares.
             let ids: HashSet<BankAccountId> = m.list_accounts()?.iter().map(|a| a.id).collect();
@@ -1357,6 +1423,14 @@ fn currency_code(text: &str) -> Result<String> {
             text.trim()
         ))
     })
+}
+
+/// Refuse a currency whose amounts cannot be kept here.
+fn ordinary_currency(code: &str) -> Result<()> {
+    if is_crypto(code) {
+        return Err(Error::Invalid(NO_CRYPTO.into()));
+    }
+    Ok(())
 }
 
 /// A currency a bank or a sync named, upper-cased. Plaid sends ISO codes
@@ -1577,6 +1651,11 @@ fn apply_sync(
         }
         let mut account = match mine.get(provider_id) {
             Some(stored) => stored.clone(),
+            // Left out whole: its transactions name no account known here.
+            None if is_crypto(&synced.currency) => {
+                applied.outcome.crypto_accounts = applied.outcome.crypto_accounts.saturating_add(1);
+                continue;
+            }
             None => {
                 applied.outcome.new_accounts = applied.outcome.new_accounts.saturating_add(1);
                 let mut fresh = BankAccount::manual(

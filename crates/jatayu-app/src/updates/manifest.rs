@@ -9,9 +9,11 @@
 //! signed.
 //!
 //! The signature is minisign's, made in the release workflow by
-//! `tauri signer sign` and checked against `updater.pub`, which is built in.
-//! That file is empty until a key has been made (`scripts/updater-key.sh`),
-//! and a build without a key looks for nothing.
+//! `tauri signer sign` and checked against two keys that are built in:
+//! `updater.pub`, whose private half the workflow holds, and
+//! `updater-spare.pub`, whose private half is kept offline. Either one's
+//! signature is believed. `updater.pub` is empty until a key has been made
+//! (`scripts/updater-key.sh`), and a build without it looks for nothing.
 //!
 //! `scripts/update-manifest.mjs` writes what is read here.
 
@@ -26,6 +28,9 @@ use serde::{Deserialize, Serialize};
 /// The public half of the key releases are signed with, as
 /// `tauri signer generate` writes it.
 const PUBLIC_KEY: &str = include_str!("../../updater.pub");
+/// The public half of the spare key, written the same way. A file that holds
+/// no key adds none.
+const SPARE_KEY: &str = include_str!("../../updater-spare.pub");
 
 /// `latest.json` as it is downloaded.
 #[derive(Debug, Deserialize)]
@@ -92,9 +97,16 @@ pub struct Platform {
     pub kind: Option<Kind>,
 }
 
-/// The public key, or `None` while there is none.
-pub fn public_key() -> Option<PublicKey> {
-    parse_key(PUBLIC_KEY)
+/// The keys a release may be signed with; none while there is no first one.
+/// A key is retired by shipping a build whose list leaves it out.
+pub fn public_keys() -> Vec<PublicKey> {
+    trusted(PUBLIC_KEY, SPARE_KEY)
+}
+
+/// `main`, and `spare` beside it if it is a key: a spare alone is not trusted.
+fn trusted(main: &str, spare: &str) -> Vec<PublicKey> {
+    let Some(main) = parse_key(main) else { return Vec::new() };
+    std::iter::once(main).chain(parse_key(spare)).collect()
 }
 
 fn unwrap_base64(text: &str) -> Option<String> {
@@ -106,16 +118,19 @@ pub(super) fn parse_key(text: &str) -> Option<PublicKey> {
     PublicKey::decode(&unwrap_base64(text)?).ok()
 }
 
-/// The manifest in `body`, if `key` signed it.
-pub fn read(body: &[u8], key: &PublicKey) -> Result<Manifest, String> {
+/// The manifest in `body`, if one of `keys` signed it.
+pub fn read(body: &[u8], keys: &[PublicKey]) -> Result<Manifest, String> {
     let envelope: Envelope =
         serde_json::from_slice(body).map_err(|e| format!("it couldn’t be read: {e}"))?;
     let signature = unwrap_base64(&envelope.signature)
         .and_then(|text| Signature::decode(&text).ok())
         .ok_or("its signature couldn’t be read")?;
     // `false`: only the current kind of signature, over a hash of the text.
-    key.verify(envelope.signed.as_bytes(), &signature, false)
-        .map_err(|_| "it wasn’t signed by the people who make Jatayu")?;
+    let signed =
+        |key: &PublicKey| key.verify(envelope.signed.as_bytes(), &signature, false).is_ok();
+    if !keys.iter().any(signed) {
+        return Err("it wasn’t signed by the people who make Jatayu".into());
+    }
     let manifest: Manifest =
         serde_json::from_str(&envelope.signed).map_err(|e| format!("it couldn’t be read: {e}"))?;
     Ok(manifest)
@@ -162,10 +177,12 @@ mod tests {
     /// and `tauri signer sign` made it with that key. Remade by the commands
     /// in `tests/fixtures/updates/README.md`.
     const KEY: &str = include_str!("../../tests/fixtures/updates/test.pub");
+    /// A second throwaway key, which signed nothing.
+    const OTHER: &str = include_str!("../../tests/fixtures/updates/other.pub");
     const LATEST: &str = include_str!("../../tests/fixtures/updates/latest.json");
 
     fn read_fixture() -> Manifest {
-        read(LATEST.as_bytes(), &parse_key(KEY).unwrap()).unwrap()
+        read(LATEST.as_bytes(), &[parse_key(KEY).unwrap()]).unwrap()
     }
 
     fn linux(kind: Option<Kind>) -> Platform {
@@ -176,7 +193,42 @@ mod tests {
     /// an app that can never be updated, and say nothing.
     #[test]
     fn the_built_in_key_is_absent_or_a_key() {
-        assert!(PUBLIC_KEY.trim().is_empty() || public_key().is_some(), "updater.pub is not a key");
+        assert!(
+            PUBLIC_KEY.trim().is_empty() || !public_keys().is_empty(),
+            "updater.pub is not a key"
+        );
+    }
+
+    /// The same for the spare, which may also still be waiting for its key.
+    #[test]
+    fn the_built_in_spare_is_a_key_or_the_placeholder() {
+        let spare = SPARE_KEY.trim();
+        assert!(
+            spare == "SPARE-KEY-GOES-HERE" || parse_key(spare).is_some(),
+            "updater-spare.pub is not a key"
+        );
+    }
+
+    #[test]
+    fn a_spare_is_trusted_only_beside_a_first_key_and_only_if_it_is_one() {
+        assert_eq!(trusted(KEY, OTHER).len(), 2);
+        assert_eq!(trusted(KEY, "SPARE-KEY-GOES-HERE\n").len(), 1);
+        assert!(trusted("", KEY).is_empty());
+        assert!(trusted("SPARE-KEY-GOES-HERE", KEY).is_empty());
+    }
+
+    #[test]
+    fn either_key_is_believed_and_no_other() {
+        // The key that signed the fixture, and one that did not.
+        let signer = || parse_key(KEY).unwrap();
+        let other = || parse_key(OTHER).unwrap();
+        let body = LATEST.as_bytes();
+        assert!(read(body, &[signer(), other()]).is_ok(), "signed by the first");
+        assert!(read(body, &[other(), signer()]).is_ok(), "signed by the spare");
+        for keys in [vec![other()], Vec::new()] {
+            let why = read(body, &keys).unwrap_err();
+            assert!(why.contains("wasn’t signed"), "{why}");
+        }
     }
 
     #[test]
@@ -206,13 +258,13 @@ mod tests {
 
     #[test]
     fn a_changed_manifest_is_refused() {
-        let key = parse_key(KEY).unwrap();
+        let keys = [parse_key(KEY).unwrap()];
         let changed = LATEST.replace("9.9.9-alpha.2", "9.9.9-alpha.3");
         assert_ne!(changed, LATEST);
-        let why = read(changed.as_bytes(), &key).unwrap_err();
+        let why = read(changed.as_bytes(), &keys).unwrap_err();
         assert!(why.contains("wasn’t signed"), "{why}");
-        assert!(read(b"<html>not found</html>", &key).is_err());
-        assert!(read(br#"{"signed":"{}","signature":"AAAA"}"#, &key).is_err());
+        assert!(read(b"<html>not found</html>", &keys).is_err());
+        assert!(read(br#"{"signed":"{}","signature":"AAAA"}"#, &keys).is_err());
     }
 
     #[test]

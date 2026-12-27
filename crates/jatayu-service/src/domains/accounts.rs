@@ -28,6 +28,7 @@ use jatayu_core::account::{
     Provider,
 };
 use jatayu_core::id::AccountId;
+use jatayu_core::llm::acknowledgement_in_words;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -132,7 +133,7 @@ async fn list_accounts(
     let vault = svc.require()?;
     blocking(move || {
         let mut out = Vec::new();
-        for account in vault.accounts()? {
+        for account in jatayu_core::store::bad_rows::skipping(|| vault.accounts()).0? {
             let secret = vault.account_secret(account.id)?;
             out.push(AccountView::new(account, secret.as_ref()));
         }
@@ -349,9 +350,9 @@ async fn check_receiving(svc: Arc<Service>, _ctx: Ctx, args: AccountRef) -> Comm
 /// the model endpoints configured right now.
 ///
 /// The mail gate offers the assistant an account's mail only when
-/// [`Account::assistant_provider_acknowledged`] equals
-/// `ModelSettings::acknowledgement_name` exactly, and the interface writes
-/// that string itself -- taken from `model_settings`'s own answer, now, so
+/// [`Account::assistant_provider_acknowledged`] names the endpoints the model
+/// is reached at (`Vault::acknowledgement_to_ask` names them all), and the
+/// interface writes that string itself -- taken from `model_settings`'s own answer, now, so
 /// the two are made in one place. It used to write the provider's display name
 /// instead -- "OpenAI" where the gate compared `https://api.openai.com/v1` --
 /// so every acknowledgement anybody gave was stored, shown ticked, and
@@ -375,13 +376,14 @@ fn check_acknowledgement(
     if stored.as_deref() == Some(given) {
         return Ok(());
     }
-    let current = vault.model_settings()?.acknowledgement_name();
+    let current = vault.acknowledgement_to_ask(&vault.model_settings()?);
     if given == current {
         return Ok(());
     }
     Err(jatayu_core::Error::Invalid(format!(
-        "your AI provider is now {current}, not {given}. Open the account again and check the \
-         box once more."
+        "your AI provider is now {}, not {}. Open the account again and check the box once more.",
+        acknowledgement_in_words(&current),
+        acknowledgement_in_words(given)
     )))
 }
 

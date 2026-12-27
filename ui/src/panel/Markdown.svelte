@@ -9,9 +9,16 @@
     text,
     pending = false,
     compact = false,
-  }: { text: string; pending?: boolean; compact?: boolean } = $props()
+    hosts = true,
+  }: {
+    text: string
+    pending?: boolean
+    compact?: boolean
+    /** Say where each link goes. Off for a note's own words. */
+    hosts?: boolean
+  } = $props()
 
-  const html = $derived(renderMarkdown(text))
+  const html = $derived(renderMarkdown(text, { linkHosts: hosts }))
 </script>
 
 <div class="md" class:compact>
@@ -24,6 +31,11 @@
   .md {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  .md :global(.link-host) {
+    color: var(--fg-subtle);
+    font-size: 0.92em;
   }
 
   .md :global(> * + *) {

@@ -52,15 +52,21 @@ says which of the two is older.
 
 `latest.json` is `{ signed, signature }`. `signed` is the description as text:
 the version, and each installer's address, size and SHA-256. `signature` is
-minisign's over that text, checked against `crates/jatayu-app/updater.pub`,
-which is built in. So one signature covers every file, and an old release
-cannot be offered as a new one by somebody who can write to the release page
-but does not have the key. What such a person can do is keep new versions from
-being heard of.
+minisign's over that text, checked against two keys that are built in:
+`crates/jatayu-app/updater.pub`, whose private half the release workflow holds,
+and `updater-spare.pub`, whose private half is kept offline and never in CI.
+Either is believed, so losing or dropping one still leaves a way to send an
+update; a key is retired by shipping a build whose list leaves it out (the
+steps are under "Releasing" in the README). One signature covers every file,
+and an old release cannot be offered as a new one by somebody who can write to
+the release page but does not have a key. What such a person can do is keep new
+versions from being heard of.
 
 The workflow signs in a job with no build scripts and no token that can write
-to the repository, and checks its signature against `updater.pub` before
-anything is published. A build whose `updater.pub` is empty never looks.
+to the repository, and checks its signature against those keys before anything
+is published. A build whose `updater.pub` is empty never looks. Every job that
+reads a signing secret or publishes runs in the `release` environment, from
+`main` only.
 
 ## Backups
 
@@ -89,8 +95,9 @@ recogniser are asked about without a claim. Nothing is made executable while
 running and no library signed by others is loaded, so neither is claimed.
 
 The app is compiled before the certificate is there, and packed after
-(`tauri build --no-bundle`, then `tauri bundle`), so that no crate's build
-script is ever run beside it.
+(`tauri build --no-bundle`, then `tauri bundle`), and for a release the packing
+is a job of its own on a runner that compiles nothing, so that no crate's build
+script is ever run beside it. `scripts/pack-mac-app.sh` does the packing.
 
 ## Why not `tauri-plugin-updater`
 

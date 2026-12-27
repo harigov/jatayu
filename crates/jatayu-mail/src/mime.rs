@@ -135,8 +135,40 @@ pub struct ParsedMessage {
 /// this function does with that result is infallible pattern matching. See
 /// the proptest below.
 pub fn parse(raw: &[u8]) -> Result<ParsedMessage> {
-    let message = MessageParser::default().parse(raw).ok_or(Error::Unparseable)?;
-    Ok(ParsedMessage::from_raw(&message))
+    let message = Parsed::new(raw)?;
+    Ok(ParsedMessage::from_raw(&message.0))
+}
+
+/// A message as `mail-parser` read it.
+///
+/// A message carried inside a message comes out as a value inside a value, as
+/// many deep as the sender wrote, and dropping those as they stand takes a
+/// stack frame each. So they are taken out of one another first, in a loop.
+struct Parsed<'x>(RawMessage<'x>);
+
+impl<'x> Parsed<'x> {
+    fn new(raw: &'x [u8]) -> Result<Self> {
+        MessageParser::default().parse(raw).map(Self).ok_or(Error::Unparseable)
+    }
+}
+
+impl Drop for Parsed<'_> {
+    fn drop(&mut self) {
+        let mut nested = Vec::new();
+        take_nested(&mut self.0, &mut nested);
+        while let Some(mut message) = nested.pop() {
+            take_nested(&mut message, &mut nested);
+        }
+    }
+}
+
+/// Move the messages `message` carries directly out of it and onto `into`.
+fn take_nested<'x>(message: &mut RawMessage<'x>, into: &mut Vec<RawMessage<'x>>) {
+    for part in &mut message.parts {
+        if let PartType::Message(inner) = std::mem::take(&mut part.body) {
+            into.push(inner);
+        }
+    }
 }
 
 /// Re-parses `raw` and returns the bytes of the part named `part_id`, as
@@ -167,13 +199,12 @@ pub fn part_bytes(raw: &[u8], part_id: &str) -> Result<Vec<u8>> {
 /// count. Part ids are the same ones [`parse`] gives, because both come
 /// from the same parser walking the same bytes.
 pub struct PartReader<'x> {
-    message: RawMessage<'x>,
+    message: Parsed<'x>,
 }
 
 impl<'x> PartReader<'x> {
     pub fn new(raw: &'x [u8]) -> Result<Self> {
-        let message = MessageParser::default().parse(raw).ok_or(Error::Unparseable)?;
-        Ok(Self { message })
+        Ok(Self { message: Parsed::new(raw)? })
     }
 
     /// The decoded bytes of the part named `part_id` -- exactly what
@@ -181,7 +212,7 @@ impl<'x> PartReader<'x> {
     pub fn bytes(&self, part_id: &str) -> Result<&[u8]> {
         let index: u32 = part_id.parse().map_err(|_| Error::NoSuchPart(part_id.to_string()))?;
         let part =
-            self.message.part(index).ok_or_else(|| Error::NoSuchPart(part_id.to_string()))?;
+            self.message.0.part(index).ok_or_else(|| Error::NoSuchPart(part_id.to_string()))?;
         Ok(part.contents())
     }
 }
@@ -480,6 +511,45 @@ Hello.\r\n";
         assert_eq!(offset("Thu, 5 Nov 2026 11:00:00 GMT"), Some(0));
         let raw = b"From: a@example.com\r\n\r\nHi\r\n";
         assert_eq!(parse(raw).unwrap().date_offset, None);
+    }
+
+    #[test]
+    fn mail_nested_in_mail_far_past_any_thread_is_read_and_let_go() {
+        let mut raw = "Content-Type: message/rfc822\r\n\r\n".repeat(150_000);
+        raw.push_str("Content-Type: text/plain\r\n\r\nhi\r\n");
+        // The stack a blocking-pool thread has, whatever this test runs on.
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || {
+                let parsed = parse(raw.as_bytes()).unwrap();
+                assert_eq!(parsed.parts.len(), 1);
+                assert_eq!(parsed.parts[0].content_type, "message/rfc822");
+                let reader = PartReader::new(raw.as_bytes()).unwrap();
+                assert!(reader.bytes(&parsed.parts[0].part_id).is_ok());
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn mail_nested_in_an_encoded_message_is_read_only_so_deep() {
+        // Nothing in it that quoted-printable writes another way.
+        let mut raw = String::from(
+            "Content-Type: message/rfc822\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n",
+        );
+        raw.push_str(&"Content-Type: message/rfc822\r\n\r\n".repeat(150_000));
+        raw.push_str("Content-Type: text/plain\r\n\r\nhi\r\n");
+        std::thread::Builder::new()
+            .stack_size(2 << 20)
+            .spawn(move || {
+                let parsed = parse(raw.as_bytes()).unwrap();
+                assert_eq!(parsed.parts.len(), 1);
+                assert_eq!(parsed.parts[0].content_type, "message/rfc822");
+            })
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     #[test]

@@ -63,6 +63,7 @@ fn medication(name: &str) -> Medication {
         stop_reason: String::new(),
         history: Vec::new(),
         dose_steps: Vec::new(),
+        terms: Vec::new(),
         condition_ids: Vec::new(),
         prescriber: String::new(),
         pharmacy: String::new(),
@@ -84,6 +85,7 @@ fn dose(medication: &Medication, at: Timestamp, status: DoseStatus, amount: Opti
         medication_id: medication.id,
         scheduled_at: None,
         at,
+        offset_min: None,
         status,
         amount,
         origin: DoseOrigin::Manual,
@@ -101,6 +103,7 @@ fn raw_dose(name: &str, codes: Vec<Code>, at: Timestamp) -> RawDose {
         aliases: Vec::new(),
         codes,
         at,
+        offset_min: None,
         scheduled_at: None,
         status: DoseStatus::Taken,
         amount: None,
@@ -211,6 +214,7 @@ fn checkin(at: Timestamp, photos: Vec<CheckinPhoto>) -> BodyCheckin {
         source: if photos.is_empty() { CheckinSource::Hand } else { CheckinSource::Photos },
         photos,
         body_fat_pct: Some(20.0),
+        body_fat_from: None,
         sizes: std::collections::BTreeMap::from([(SizeGroup::Chest, 0.2)]),
         summary: String::new(),
         note: String::new(),
@@ -311,6 +315,26 @@ fn a_change_the_caller_dated_is_not_written_a_second_time() {
     let saved = vault.save_medication(&raised).unwrap();
     assert_eq!(saved.history.len(), 1);
     assert_eq!(saved.history[0].note, "after the October labs");
+}
+
+#[test]
+fn a_save_by_a_client_that_sends_no_terms_keeps_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let pills = vault.save_medication(&medication("Metformin")).unwrap();
+    assert!(pills.terms.is_empty(), "a first prescription is not a change");
+
+    let mut paused = pills.clone();
+    paused.status = MedStatus::Paused;
+    let paused = vault.save_medication(&paused).unwrap();
+    assert_eq!(paused.terms.last().map(|term| term.status), Some(MedStatus::Paused));
+    assert!(paused.terms.len() >= 2, "{:?}", paused.terms);
+
+    let mut older = paused.clone();
+    older.terms = Vec::new();
+    older.notes = "with water".into();
+    assert_eq!(vault.save_medication(&older).unwrap().terms, paused.terms);
+    assert_eq!(vault.get_medication(pills.id).unwrap().terms, paused.terms);
 }
 
 #[test]

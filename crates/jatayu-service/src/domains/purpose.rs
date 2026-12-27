@@ -151,7 +151,7 @@ async fn list_areas(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResu
     let vault = svc.require()?;
     blocking(move || {
         let mut out = Vec::new();
-        for area in vault.areas()? {
+        for area in jatayu_core::store::bad_rows::skipping(|| vault.areas()).0? {
             // Two `COUNT(*)`s over a clear index column, so a sidebar of six
             // areas decrypts six records and nothing else.
             let (goals, open) = vault.count_goals(area.id).unwrap_or((0, 0));
@@ -187,7 +187,7 @@ async fn seed_areas(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResu
 }
 
 async fn list_goals(svc: Arc<Service>, _ctx: Ctx, args: Goals) -> CommandResult<Vec<Goal>> {
-    svc.on_vault(move |vault| vault.goals(&args.query)).await
+    svc.on_vault_listing(move |vault| vault.goals(&args.query)).await
 }
 
 async fn get_goal(svc: Arc<Service>, _ctx: Ctx, args: GoalRef) -> CommandResult<Goal> {
@@ -327,7 +327,7 @@ async fn list_experiments(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<ExperimentRow>> {
-    svc.on_vault(move |vault| vault.experiments()).await
+    svc.on_vault_listing(move |vault| vault.experiments()).await
 }
 
 /// Where a goal stands this week: plan, measures, sessions, tasks, weeks

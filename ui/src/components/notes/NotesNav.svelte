@@ -60,6 +60,7 @@
   import ListBar from '../ui/ListBar.svelte'
   import ProposalGhost from '../assistant/ProposalGhost.svelte'
   import RecordingRows from './RecordingRows.svelte'
+  import SealOffer from '../files/SealOffer.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import SideRow from '../ui/sidebar/SideRow.svelte'
 
@@ -438,6 +439,10 @@
 >
   {#if !phoneDrawer && !phoneHome}
     <ListBar spec={listSpec} />
+  {/if}
+
+  {#if !phoneDrawer && !searching}
+    <SealOffer origin="notes" />
   {/if}
 
   {#if !phoneDrawer && !searching}

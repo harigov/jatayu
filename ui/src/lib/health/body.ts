@@ -261,6 +261,13 @@ function isNewer(a: string | null | undefined, b: string | null | undefined): bo
   return Number.isFinite(at) && Number.isFinite(bt) && at > bt
 }
 
+/** When a check-in's body fat was given: the check-in's own time, or, for a
+ *  number carried on from an earlier one, that day. */
+export function checkinFatAt(checkin: BodyCheckin): string {
+  const from = checkin.bodyFatFrom
+  return from?.type === 'carried' ? `${from.from}T12:00:00` : checkin.at
+}
+
 function cleanSizes(
   sizes: Partial<Record<SizeGroup, number>> | null | undefined,
 ): Partial<Record<SizeGroup, number>> {
@@ -296,10 +303,11 @@ export function shapeFromProfile(
 
   // With weights read, a check-in's body fat gives way to them as a
   // reading's does once they are well past it.
+  const fatAt = checkin ? checkinFatAt(checkin) : null
   const checkinFat =
     checkin?.bodyFatPct != null &&
     Number.isFinite(checkin.bodyFatPct) &&
-    (!shapeFromWeight || fatKeepsUp(checkin.at, readings?.weightAt))
+    (!shapeFromWeight || fatKeepsUp(fatAt, readings?.weightAt))
       ? checkin.bodyFatPct
       : null
   const readFat =
@@ -311,8 +319,7 @@ export function shapeFromProfile(
       : null
   let bodyFatPct: number | null = null
   if (checkinFat !== null) {
-    bodyFatPct =
-      readFat !== null && isNewer(readings?.bodyFatAt, checkin?.at) ? readFat : checkinFat
+    bodyFatPct = readFat !== null && isNewer(readings?.bodyFatAt, fatAt) ? readFat : checkinFat
   } else if (readFat !== null) {
     bodyFatPct = readFat
   }

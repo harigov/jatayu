@@ -11,6 +11,8 @@ use super::mind::BodyRegion;
 use crate::error::{Error, Result};
 use crate::id::{BodyCheckinId, FileId};
 use jiff::Timestamp;
+use jiff::civil::Date;
+use jiff::tz::Offset;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -129,6 +131,24 @@ pub enum CheckinSource {
     Hand,
 }
 
+/// Where a check-in's body fat came from.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum BodyFatFrom {
+    /// The person gave the number.
+    Typed,
+    /// A model judged it.
+    Model {
+        #[serde(default)]
+        name: String,
+    },
+    /// Copied from a body scan's reading.
+    Scan,
+    /// Copied from an earlier check-in: `from` is the day it was first had.
+    Carried { from: Date },
+}
+
 /// A dated look at the body: photos and what was read from them, or sizes set
 /// by hand. The 3D body is shaped by the newest one on or before the day drawn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -143,6 +163,9 @@ pub struct BodyCheckin {
     pub photos: Vec<CheckinPhoto>,
     #[serde(default)]
     pub body_fat_pct: Option<f64>,
+    /// Where `body_fat_pct` came from; `None` is not known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_fat_from: Option<BodyFatFrom>,
     #[serde(default)]
     pub sizes: BTreeMap<SizeGroup, f64>,
     /// The model's one or two sentences on what changed, kept with the record.
@@ -167,12 +190,44 @@ impl BodyCheckin {
             .body_fat_pct
             .filter(|pct| pct.is_finite())
             .map(|pct| pct.clamp(MIN_BODY_FAT_PCT, MAX_BODY_FAT_PCT));
+        if self.body_fat_pct.is_none() {
+            self.body_fat_from = None;
+        }
         self.photos.truncate(MAX_PHOTOS);
         let mut seen = std::collections::HashSet::new();
         if !self.photos.iter().all(|photo| seen.insert(photo.file)) {
             return Err(Error::Invalid("a check-in's photos must be different files".into()));
         }
         Ok(())
+    }
+
+    /// The day the body fat was first had: the one it was carried from, else
+    /// the check-in's own where it was made.
+    fn body_fat_day(&self) -> Date {
+        if let Some(BodyFatFrom::Carried { from }) = self.body_fat_from {
+            return from;
+        }
+        Offset::from_seconds(i32::from(self.offset_min) * 60)
+            .unwrap_or(Offset::UTC)
+            .to_datetime(self.at)
+            .date()
+    }
+
+    /// The body fat and when it was had, for choosing the newest figure. A
+    /// carried number is as old as the day it came from (its noon), so it is
+    /// not taken for newer than a measurement made since.
+    pub fn body_fat_reading(&self) -> Option<(Timestamp, f64)> {
+        let pct = self.body_fat_pct?;
+        let at = match self.body_fat_from {
+            Some(BodyFatFrom::Carried { from }) => {
+                Offset::from_seconds(i32::from(self.offset_min) * 60)
+                    .unwrap_or(Offset::UTC)
+                    .to_timestamp(from.at(12, 0, 0, 0))
+                    .map_or(self.at, |noon| noon.min(self.at))
+            }
+            _ => self.at,
+        };
+        Some((at, pct))
     }
 }
 
@@ -182,6 +237,9 @@ impl BodyCheckin {
 #[serde(rename_all = "camelCase")]
 pub struct BodyEstimate {
     pub body_fat_pct: Option<f64>,
+    /// Where `body_fat_pct` came from, to be saved with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body_fat_from: Option<BodyFatFrom>,
     pub sizes: BTreeMap<SizeGroup, f64>,
     pub summary: String,
     /// Things that made the photos hard to read ("The back photo is too dark").
@@ -192,11 +250,12 @@ pub struct BodyEstimate {
 
 /// Fills what a new check-in leaves out from the one before it, so a group
 /// the photos did not show (a front photo hides the back) keeps its last
-/// size rather than falling back to average, and the body fat carries on.
-/// Answers the groups it filled.
+/// size rather than falling back to average, and the body fat carries on,
+/// marked with the day it was first had. Answers the groups it filled.
 pub fn carry_forward(
     sizes: &mut BTreeMap<SizeGroup, f64>,
     body_fat_pct: &mut Option<f64>,
+    body_fat_from: &mut Option<BodyFatFrom>,
     earlier: &BodyCheckin,
 ) -> Vec<SizeGroup> {
     let mut filled = Vec::new();
@@ -206,8 +265,11 @@ pub fn carry_forward(
             filled.push(*group);
         }
     }
-    if body_fat_pct.is_none() {
-        *body_fat_pct = earlier.body_fat_pct.filter(|pct| pct.is_finite());
+    if body_fat_pct.is_none()
+        && let Some(pct) = earlier.body_fat_pct.filter(|pct| pct.is_finite())
+    {
+        *body_fat_pct = Some(pct);
+        *body_fat_from = Some(BodyFatFrom::Carried { from: earlier.body_fat_day() });
     }
     filled
 }
@@ -227,6 +289,7 @@ mod tests {
             source: CheckinSource::Photos,
             photos: Vec::new(),
             body_fat_pct: Some(20.0),
+            body_fat_from: Some(BodyFatFrom::Typed),
             sizes: BTreeMap::from([
                 (SizeGroup::Back, 0.4),
                 (SizeGroup::Arms, 0.2),
@@ -239,15 +302,48 @@ mod tests {
         };
         let mut sizes = BTreeMap::from([(SizeGroup::Arms, 0.3)]);
         let mut fat = None;
-        let filled = carry_forward(&mut sizes, &mut fat, &earlier);
+        let mut from = None;
+        let filled = carry_forward(&mut sizes, &mut fat, &mut from, &earlier);
         assert_eq!(filled, vec![SizeGroup::Back, SizeGroup::Calves]);
         assert_eq!(sizes.get(&SizeGroup::Arms), Some(&0.3), "what was read is kept");
         assert_eq!(sizes.get(&SizeGroup::Back), Some(&0.4));
         assert_eq!(fat, Some(20.0));
+        assert_eq!(from, Some(BodyFatFrom::Carried { from: earlier.body_fat_day() }));
 
         let mut fat = Some(18.0);
-        carry_forward(&mut sizes, &mut fat, &earlier);
+        let mut from = Some(BodyFatFrom::Typed);
+        carry_forward(&mut sizes, &mut fat, &mut from, &earlier);
         assert_eq!(fat, Some(18.0), "a body fat that was read is kept");
+        assert_eq!(from, Some(BodyFatFrom::Typed));
+    }
+
+    #[test]
+    fn a_body_fat_carried_on_is_as_old_as_the_day_it_came_from() {
+        let at: Timestamp = "2026-12-20T09:00:00Z".parse().unwrap();
+        let mut first = BodyCheckin {
+            id: BodyCheckinId::new(),
+            at: "2026-06-01T09:00:00Z".parse().unwrap(),
+            offset_min: 0,
+            source: CheckinSource::Hand,
+            photos: Vec::new(),
+            body_fat_pct: Some(22.0),
+            body_fat_from: Some(BodyFatFrom::Typed),
+            sizes: BTreeMap::new(),
+            summary: String::new(),
+            note: String::new(),
+            created_at: at,
+            updated_at: at,
+        };
+        assert_eq!(first.body_fat_reading(), Some((first.at, 22.0)));
+
+        // Carried twice over, it still dates from June.
+        for _ in 0..2 {
+            let (mut fat, mut from) = (None, None);
+            carry_forward(&mut BTreeMap::new(), &mut fat, &mut from, &first);
+            first = BodyCheckin { at, body_fat_pct: fat, body_fat_from: from, ..first };
+        }
+        let noon: Timestamp = "2026-06-01T12:00:00Z".parse().unwrap();
+        assert_eq!(first.body_fat_reading(), Some((noon, 22.0)));
     }
 
     #[test]
@@ -281,6 +377,7 @@ mod tests {
                 .map(|_| CheckinPhoto { file: FileId::new(), view: PhotoView::Front })
                 .collect(),
             body_fat_pct: Some(99.0),
+            body_fat_from: None,
             sizes: BTreeMap::from([
                 (SizeGroup::Chest, 3.0),
                 (SizeGroup::Arms, -3.0),

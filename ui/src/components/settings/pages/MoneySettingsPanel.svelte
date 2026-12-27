@@ -68,6 +68,16 @@
 
   // Fresh each time the tab opens, and the environment picker starts at
   // whatever the saved keys are for.
+  // The accounts and the kept currency, for the picker below.
+  void money.start()
+
+  /** The currencies the accounts use, and the one in force. */
+  const currencies = $derived(
+    [...new Set([money.mainCurrency, ...money.visibleAccounts.map((a) => a.currency)])]
+      .sort()
+      .map((code) => ({ value: code, label: code })),
+  )
+
   void money.loadPlaid().then(() => {
     const saved = money.plaid?.environment
     if (saved) environment = saved
@@ -160,6 +170,18 @@
     }
   }
 </script>
+
+{#if money.accounts.length > 0}
+  <SettingsSection title="Currency">
+    <ChoiceRow
+      label="Main currency"
+      hint="Budgets and totals are in this currency. Changing it does not convert budgets you have set."
+      value={money.mainCurrency}
+      options={currencies}
+      onchange={(next: string) => money.setCurrency(next)}
+    />
+  </SettingsSection>
+{/if}
 
 <SettingsSection
   title="Banks"

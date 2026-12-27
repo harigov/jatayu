@@ -339,7 +339,7 @@ impl Vault {
     pub(super) fn write<T>(&self, f: impl FnOnce(&mut Unlocked) -> Result<T>) -> Result<T> {
         let mut guard = self.state_write();
         let unlocked = guard.as_mut().ok_or(Error::Locked)?;
-        let out = f(unlocked);
+        let out = crate::store::bad_rows::strictly(|| f(unlocked));
         drop(guard);
         out
     }
@@ -356,7 +356,7 @@ impl Vault {
         let guard = self.state_read();
         let unlocked = guard.as_ref().ok_or(Error::Locked)?;
         let held = take_gate(gate);
-        let out = f(unlocked);
+        let out = crate::store::bad_rows::strictly(|| f(unlocked));
         drop(held);
         drop(guard);
         out

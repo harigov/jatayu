@@ -49,6 +49,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Instant;
 
 use bytes::Bytes;
+use jatayu_core::xml;
 use jiff::Timestamp;
 use reqwest::header::{CONTENT_TYPE, HeaderMap};
 use reqwest::{Method, StatusCode};
@@ -214,6 +215,11 @@ impl S3Target {
     /// The names of every object under `prefix` (`""` for all of them),
     /// following the listing to its last page.
     pub async fn list(&self, prefix: &str) -> TargetResult<Vec<String>> {
+        Ok(self.list_sized(prefix).await?.into_iter().map(|(name, _)| name).collect())
+    }
+
+    /// [`S3Target::list`], with how long the bucket says each object is.
+    pub async fn list_sized(&self, prefix: &str) -> TargetResult<Vec<(String, Option<u64>)>> {
         let wanted = self.folder.list_prefix(prefix)?;
         let mut names = Vec::new();
         let mut token: Option<String> = None;
@@ -255,7 +261,8 @@ impl S3Target {
                     ))
                 })?;
             let last = page.keys.last().cloned();
-            names.extend(page.keys.iter().filter_map(|key| self.folder.name_of(key)));
+            let sized = page.keys.iter().zip(&page.sizes);
+            names.extend(sized.filter_map(|(key, size)| Some((self.folder.name_of(key)?, *size))));
             if !page.truncated {
                 break;
             }
@@ -758,12 +765,17 @@ fn hex(bytes: &[u8]) -> String {
 #[derive(Debug, Default, PartialEq, Eq)]
 struct ListPage {
     keys: Vec<String>,
+    /// Each key's length, in the same order.
+    sizes: Vec<Option<u64>>,
     truncated: bool,
     next_token: Option<String>,
 }
 
-fn parse_list_page(xml: &str) -> Result<ListPage, String> {
-    let doc = roxmltree::Document::parse(xml).map_err(|e| e.to_string())?;
+fn parse_list_page(listing: &str) -> Result<ListPage, String> {
+    if !xml::fit_to_parse(listing, xml::MAX_DEPTH) {
+        return Err("a listing nested deeper than any store writes one".into());
+    }
+    let doc = roxmltree::Document::parse(listing).map_err(|e| e.to_string())?;
     let root = doc.root_element();
     if root.tag_name().name() != "ListBucketResult" {
         return Err(format!("expected a ListBucketResult, found {}", root.tag_name().name()));
@@ -773,12 +785,14 @@ fn parse_list_page(xml: &str) -> Result<ListPage, String> {
         match node.tag_name().name() {
             "Contents" => {
                 // Not trimmed: a key can begin or end with a space.
-                let key = node
-                    .children()
-                    .find(|child| child.tag_name().name() == "Key")
-                    .and_then(|k| k.text());
-                if let Some(key) = key.filter(|key| !key.is_empty()) {
+                let text = |name: &str| {
+                    node.children()
+                        .find(|child| child.tag_name().name() == name)
+                        .and_then(|child| child.text())
+                };
+                if let Some(key) = text("Key").filter(|key| !key.is_empty()) {
                     page.keys.push(key.to_string());
+                    page.sizes.push(text("Size").and_then(|size| size.trim().parse().ok()));
                 }
             }
             "IsTruncated" => {
@@ -809,6 +823,9 @@ struct ErrorBody {
 /// body, a proxy's HTML page -- reads as saying nothing.
 fn parse_error_body(body: &[u8]) -> ErrorBody {
     let Ok(text) = std::str::from_utf8(body) else { return ErrorBody::default() };
+    if !xml::fit_to_parse(text, xml::MAX_DEPTH) {
+        return ErrorBody::default();
+    }
     let Ok(doc) = roxmltree::Document::parse(text) else { return ErrorBody::default() };
     let root = doc.root_element();
     if root.tag_name().name() != "Error" {
@@ -1312,6 +1329,7 @@ mod tests {
 </ListBucketResult>"#;
         let page = parse_list_page(xml).unwrap();
         assert_eq!(page.keys, ["backups/jatayu-backup.json", "backups/chunks/3f/a&b"]);
+        assert_eq!(page.sizes, [Some(812), Some(1)]);
         assert!(page.truncated);
         assert_eq!(
             page.next_token.as_deref(),

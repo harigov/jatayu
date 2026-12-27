@@ -19,10 +19,13 @@
 use bytes::Bytes;
 use jatayu_core::Vault;
 use jatayu_core::backup::{
-    BackupKeys, BackupReport, Destination, S3Keys, StagedFile, list_files, parse_snapshot_name,
-    snapshot_name,
+    BackupKeys, BackupReport, Destination, S3Keys, Scheme, StagedFile, list_files,
+    parse_snapshot_name, real_path, snapshot_name,
 };
+use jatayu_core::crypto::NONCE_LEN;
 use jiff::Timestamp;
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use std::collections::{HashMap, HashSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -40,6 +43,9 @@ use super::{BackupError, BackupPhase, Progress};
 pub const DATABASE_CHUNK: usize = 64 * 1024;
 /// Where anything else is cut.
 pub const FILE_CHUNK: usize = 1024 * 1024;
+/// How much longer a sealed chunk is than what it holds: the nonce before it
+/// and the tag after.
+const SEAL_OVERHEAD: u64 = NONCE_LEN as u64 + 16;
 
 /// Everything one backup needs to know besides the vault.
 #[derive(Debug, Clone)]
@@ -63,6 +69,10 @@ pub struct Plan {
     /// every time.
     pub cache_dir: Option<PathBuf>,
     pub host: String,
+    /// Which computer and copy of the vault this is, so that two of them
+    /// writing to one place are told apart -- see [`repo::claim`]. `None` on a
+    /// server, whose own copies are its to write.
+    pub writer: Option<String>,
 }
 
 /// What a backup is made from, as the engine needs it: the keys to seal under,
@@ -116,7 +126,16 @@ pub async fn run(
         Arc::new(blocking(move || Ok(vault.backup_keys()?)).await?)
     };
     let header = vault.backup_header()?;
+    {
+        let (vault, destination) = (vault.clone(), plan.destination.clone());
+        blocking(move || {
+            super::check_apart(&vault, &destination)
+                .map_err(|e| BackupError::Refused(e.to_string()))
+        })
+        .await?;
+    }
     let (config, with_files) = (plan.config_dir.clone(), plan.files);
+    let destination = plan.destination.clone();
     let source = SourceKind {
         keys,
         header_object: repo::HEADER,
@@ -137,7 +156,7 @@ pub async fn run(
                     );
                 }
                 let files_folder = if with_files {
-                    stage_files_folder(&vault, &mut files)
+                    stage_files_folder(&vault, &destination, &mut files)
                 } else {
                     FilesFolder::Left
                 };
@@ -155,6 +174,11 @@ pub(super) async fn run_source(
     progress: Arc<Progress>,
 ) -> Result<BackupReport, BackupError> {
     let started = Instant::now();
+    if super::bring_back::backups_held(&source.root) {
+        return Err(BackupError::Refused(
+            "Some files could not be restored. Look at them first.".into(),
+        ));
+    }
     let target = Arc::new(Target::open(&plan.destination, plan.s3_keys.clone())?);
 
     progress.set_phase(BackupPhase::Listing);
@@ -170,7 +194,14 @@ pub(super) async fn run_source(
         .map_err(|e| BackupError::Vault(jatayu_core::Error::io(&source.root, e)))?;
     let result = match Lock::acquire(&target, &plan.host).await {
         Ok(mut lock) => {
-            let result = run_locked(source, &plan, &target, &staging, &progress, &mut lock).await;
+            let claimed = match &plan.writer {
+                Some(writer) => repo::claim(&target, writer).await,
+                None => Ok(()),
+            };
+            let result = match claimed {
+                Ok(()) => run_locked(source, &plan, &target, &staging, &progress, &mut lock).await,
+                Err(e) => Err(e),
+            };
             lock.release(&target).await;
             result
         }
@@ -194,16 +225,18 @@ async fn run_locked(
     let SourceKind { keys, header_object, header, vault_name, root: _, stage } = source;
     // The header first: everything after it is sealed under the key it
     // opens, and a copy with no header beside it opens for nobody.
+    let cache_dir = plan.cache_dir.as_deref();
     if let Some(header) = header {
-        target.put(header_object, Bytes::from(header)).await?;
+        put_header(target, &keys, header_object, header, cache_dir).await?;
     }
     let keys = &keys;
 
     let cache = ManifestCache::new(plan.cache_dir.clone());
     let existing = repo::snapshots(target).await?;
     // This copy will be the newest (see `next_name`), so the copies that
-    // stay are it and the newest `keep - 1` of these *that open*; the rest
-    // of those that open go.
+    // stay are it and the newest `keep - 1` of these *that open* -- and what
+    // `Retention` spares for the last week -- and the rest of those that open
+    // go.
     //
     // By what opens, not by name. The destination is a place somebody else
     // may be able to write to, and a name is only a name: a file called for
@@ -214,8 +247,9 @@ async fn run_locked(
     // does not open is left exactly where it is -- it may be somebody's
     // plant, or a real copy that could not be read just now, and nothing
     // here knows which.
-    let keep = plan.keep.max(1) as usize;
-    let mut staying = 0usize;
+    let mut retention =
+        Retention::new(plan.keep, progress.manual, Timestamp::now(), TimeZone::system());
+    let mut oldest_kept: Option<Timestamp> = None;
     let mut gone: Vec<String> = Vec::new();
     let mut readable: Vec<String> = Vec::new();
     // Names that did not open, newest first.
@@ -236,10 +270,10 @@ async fn run_locked(
         match repo::load_manifest(target, keys, name, &cache).await {
             Ok(m) => {
                 readable.push(name.clone());
-                if staying + 1 < keep {
-                    staying += 1;
+                if retention.stays(m.created, m.manual) {
                     referenced.extend(m.chunks().map(str::to_string));
                     oldest_staying = Some(name.clone());
+                    oldest_kept = Some(oldest_kept.map_or(m.created, |t| t.min(m.created)));
                 } else {
                     gone.push(name.clone());
                 }
@@ -273,7 +307,7 @@ async fn run_locked(
                 .is_some_and(|(stamp, limit)| stamp > limit);
             in_window && !implausible
         });
-    let present = repo::chunks(target).await?;
+    let present = repo::chunk_sizes(target).await?;
     let previous_files_folder = previous.as_ref().and_then(|m| m.files_folder.clone());
     let previous: HashMap<(Area, String), FileEntry> = previous
         .map(|m| m.files.into_iter().map(|f| ((f.area, f.path.clone()), f)).collect())
@@ -288,7 +322,7 @@ async fn run_locked(
     let Staged { files, files_folder, header: late_header, vault_name: staged_name, server } =
         staged;
     if let Some(header) = late_header {
-        target.put(header_object, Bytes::from(header)).await?;
+        put_header(target, keys, header_object, header, cache_dir).await?;
     }
     let vault_name = staged_name.unwrap_or(vault_name);
     progress.totals(files.len() as u64, files.iter().map(|(_, f)| f.size).sum());
@@ -296,11 +330,14 @@ async fn run_locked(
 
     // A files folder that could not be read is not recorded empty: the last
     // copy's files go into this one as they were, each only if the
-    // destination still has every chunk of it.
+    // destination still has every chunk of it, whole.
     let carried: Vec<FileEntry> = if matches!(files_folder, FilesFolder::Unavailable(_)) {
         let mut kept: Vec<FileEntry> = previous
             .values()
-            .filter(|f| f.in_files_folder() && f.chunks.iter().all(|c| present.contains(c)))
+            .filter(|f| {
+                f.in_files_folder()
+                    && f.chunks.iter().enumerate().all(|(i, c)| whole(&present, c, piece_len(f, i)))
+            })
             .cloned()
             .collect();
         kept.sort_by(|a, b| a.path.cmp(&b.path));
@@ -378,6 +415,7 @@ async fn run_locked(
         format: FORMAT,
         created: now,
         app_version: env!("CARGO_PKG_VERSION").to_string(),
+        schema_version: Some(jatayu_vault::SCHEMA_VERSION),
         host: plan.host.clone(),
         vault_name,
         // Where the files folder was: as it says now, or -- when it cannot
@@ -388,6 +426,7 @@ async fn run_locked(
         },
         server,
         files: entries,
+        manual: progress.manual,
     };
     let manifest = repo::store_manifest(target, keys, &snapshot, manifest, &cache).await?;
     let snapshot_progress = progress.snapshot();
@@ -399,6 +438,7 @@ async fn run_locked(
         uploaded_chunks: snapshot_progress.uploaded_chunks,
         skipped: produced.skipped,
         files_folder_unavailable: matches!(files_folder, FilesFolder::Unavailable(_)),
+        oldest: Some(oldest_kept.map_or(now, |t| t.min(now))),
         ..BackupReport::default()
     };
 
@@ -422,6 +462,84 @@ async fn run_locked(
         );
     }
     Ok(report)
+}
+
+/// Put the header beside the copies, keeping one that may be another copy's
+/// (see [`repo::keep_header`]), and note what was written from here.
+async fn put_header(
+    target: &Target,
+    keys: &BackupKeys,
+    object: &str,
+    header: Vec<u8>,
+    cache_dir: Option<&Path>,
+) -> Result<(), BackupError> {
+    let plain = match keys.scheme() {
+        Scheme::Vault => header.clone(),
+        Scheme::Server => keys.open_header(&header)?,
+    };
+    let record = cache_dir.map(|dir| (dir, dir.join("header")));
+    let last = record.as_ref().and_then(|(_, path)| std::fs::read(path).ok());
+    repo::keep_header(target, keys, object, &plain, last.as_deref()).await?;
+    target.put(object, Bytes::from(header)).await?;
+    if let Some((dir, path)) = record
+        && jatayu_core::fsutil::create_private_dir(dir).is_ok()
+    {
+        let _ = std::fs::write(path, plain);
+    }
+    Ok(())
+}
+
+/// Which of the copies there stay beside the one being made, asked newest
+/// first: the newest `keep - 1`. When "Back up now" made one of those, or
+/// this one, the newest copy of each of the last seven days stays as well, so
+/// that pressing it does not use up the days there are to go back to.
+struct Retention {
+    keep: usize,
+    counted: usize,
+    by_hand: bool,
+    /// The days that already have their newest copy.
+    days: HashSet<Date>,
+    week_before: Date,
+    zone: TimeZone,
+}
+
+impl Retention {
+    fn new(keep: u32, by_hand: bool, now: Timestamp, zone: TimeZone) -> Self {
+        let today = now.to_zoned(zone.clone()).date();
+        Self {
+            keep: keep.max(1) as usize,
+            counted: 0,
+            by_hand,
+            // The copy being made is today's newest.
+            days: HashSet::from([today]),
+            week_before: today.checked_sub(jiff::Span::new().days(7)).unwrap_or(Date::MIN),
+            zone,
+        }
+    }
+
+    fn stays(&mut self, created: Timestamp, by_hand: bool) -> bool {
+        let day = created.to_zoned(self.zone.clone()).date();
+        let newest_of_its_day = self.days.insert(day);
+        if self.counted + 1 < self.keep {
+            self.counted += 1;
+            self.by_hand |= by_hand;
+            return true;
+        }
+        self.by_hand && newest_of_its_day && day > self.week_before
+    }
+}
+
+/// How long the `index`th chunk of `file` is before it is sealed.
+fn piece_len(file: &FileEntry, index: usize) -> u64 {
+    let cut = u64::from(file.chunk_size);
+    if index + 1 < file.chunks.len() { cut } else { file.size.saturating_sub(cut * index as u64) }
+}
+
+/// Whether the destination holds the whole of a chunk of `plain` bytes: it is
+/// there and, where the destination says how long it is, no shorter than
+/// sealing made it. One cut short on its way is sent again.
+fn whole(present: &HashMap<String, Option<u64>>, name: &str, plain: u64) -> bool {
+    present.get(name).is_some_and(|size| size.is_none_or(|size| size >= plain + SEAL_OVERHEAD))
 }
 
 /// The name for a copy made at `now`: its date stamp -- or, when the clock
@@ -487,7 +605,7 @@ struct Produced {
 fn produce(
     files: Vec<(Area, StagedFile)>,
     previous: HashMap<(Area, String), FileEntry>,
-    mut known: HashSet<String>,
+    present: HashMap<String, Option<u64>>,
     keys: &BackupKeys,
     tx: &tokio::sync::mpsc::Sender<Sealed>,
     progress: &Progress,
@@ -496,6 +614,7 @@ fn produce(
     let mut entries = Vec::with_capacity(files.len());
     let mut skipped = Vec::new();
     let mut buffer = vec![0u8; FILE_CHUNK];
+    let mut sent: HashSet<String> = HashSet::new();
     for (area, file) in files {
         if abort.load(Ordering::Relaxed) || progress.cancelled() {
             return Err(BackupError::Cancelled);
@@ -508,7 +627,11 @@ fn produce(
             && prev.modified == file.modified_ns
             && prev.size == file.size
             && prev.chunk_size as usize == chunk_size
-            && prev.chunks.iter().all(|c| known.contains(c))
+            && prev
+                .chunks
+                .iter()
+                .enumerate()
+                .all(|(i, c)| sent.contains(c) || whole(&present, c, piece_len(prev, i)))
         {
             entries.push(prev.clone());
             progress.read(file.size);
@@ -545,7 +668,8 @@ fn produce(
             }
             let piece = &buffer[..n];
             let name = keys.chunk_name(piece);
-            if known.insert(name.clone()) {
+            if !sent.contains(&name) && !whole(&present, &name, n as u64) {
+                sent.insert(name.clone());
                 let sealed = keys.seal_chunk(&name, piece)?;
                 // The sending side gone means the run is over.
                 tx.blocking_send(Sealed { name: name.clone(), sealed, plain: n as u64 })
@@ -568,6 +692,8 @@ fn produce(
         });
         progress.file_done();
     }
+    let mut known: HashSet<String> = present.into_keys().collect();
+    known.extend(sent);
     Ok(Produced { entries, skipped, known })
 }
 
@@ -662,7 +788,11 @@ impl FilesFolder {
 /// is usable -- before the listing, and again after it, so a volume that
 /// locked halfway through is not taken for a folder that has lost most of
 /// its files.
-fn stage_files_folder(vault: &Vault, into: &mut Vec<(Area, StagedFile)>) -> FilesFolder {
+fn stage_files_folder(
+    vault: &Vault,
+    destination: &Destination,
+    into: &mut Vec<(Area, StagedFile)>,
+) -> FilesFolder {
     if !vault.supports_files() {
         return FilesFolder::Left;
     }
@@ -679,19 +809,36 @@ fn stage_files_folder(vault: &Vault, into: &mut Vec<(Area, StagedFile)>) -> File
     if !usable() {
         return FilesFolder::Unavailable(Some(root));
     }
-    let listed =
-        match list_files(folder.root(), FILES_PREFIX.trim_end_matches('/'), &left_out_of_files) {
-            Ok(listed) => listed,
-            Err(e) => {
-                tracing::warn!(error = %e, "backup: the files folder could not be read");
-                return FilesFolder::Unavailable(Some(root));
-            }
-        };
+    let destination = match destination {
+        Destination::Folder { path } => Some(real_path(Path::new(path))),
+        _ => None,
+    };
+    let left_out = |path: &str| {
+        left_out_of_files(path) || holds_backups(folder.root(), path, destination.as_deref())
+    };
+    let listed = match list_files(folder.root(), FILES_PREFIX.trim_end_matches('/'), &left_out) {
+        Ok(listed) => listed,
+        Err(e) => {
+            tracing::warn!(error = %e, "backup: the files folder could not be read");
+            return FilesFolder::Unavailable(Some(root));
+        }
+    };
     if !usable() {
         return FilesFolder::Unavailable(Some(root));
     }
     into.extend(listed.into_iter().map(|f| (Area::Vault, f)));
     FilesFolder::Listed(root)
+}
+
+/// Whether `path` (`files/…`, under the files folder at `root`) is a folder
+/// of backups: one a repository's marker is in, or where this run is writing.
+/// Copying copies would grow every backup by the last.
+fn holds_backups(root: &Path, path: &str, destination: Option<&Path>) -> bool {
+    let Some(rest) = path.strip_prefix(FILES_PREFIX) else { return false };
+    let folder = root.join(rest);
+    folder.is_dir()
+        && (folder.join(repo::MARKER).is_file()
+            || destination.is_some_and(|to| real_path(&folder) == to))
 }
 
 /// Left out of a copy of the files folder, by path as the copy names it
@@ -737,6 +884,8 @@ fn leave_out_of_config(path: &str) -> bool {
         "vault.json",
         "vault.json.bak",
         "vault.lock",
+        // Which copy of the vault this folder is: a restored one is another.
+        super::task::WRITER_FILE,
         // When this vault's store was last checked clean: true of this copy
         // of it, not of one restored somewhere else.
         "vault.checked",
@@ -881,5 +1030,42 @@ mod tests {
         let copied: Vec<String> =
             config_files(root, &nested).unwrap().into_iter().map(|f| f.path).collect();
         assert!(!copied.iter().any(|p| p.starts_with("Vaults/")), "{copied:?}");
+    }
+
+    #[test]
+    fn a_few_presses_of_back_up_now_leave_the_last_week_there() {
+        let now: Timestamp = "2026-11-14T12:00:00Z".parse().unwrap();
+        let at = |day: u8, hour: u8| -> Timestamp {
+            format!("2026-11-{day:02}T{hour:02}:00:00Z").parse().unwrap()
+        };
+        let mut there = vec![(at(14, 11), true), (at(14, 10), true), (at(14, 9), true)];
+        there.extend((6..14).rev().map(|day| (at(day, 3), false)));
+        let kept = |by_hand: bool, copies: &[(Timestamp, bool)]| -> Vec<Timestamp> {
+            let mut retention = Retention::new(3, by_hand, now, TimeZone::UTC);
+            copies.iter().filter(|(t, m)| retention.stays(*t, *m)).map(|(t, _)| *t).collect()
+        };
+
+        // Two are counted beside this one; then the newest of each day back to
+        // the 8th, which with today's makes seven.
+        let mut expected = vec![at(14, 11), at(14, 10)];
+        expected.extend((8..14).rev().map(|day| at(day, 3)));
+        assert_eq!(kept(true, &there), expected);
+        // The schedule's run after them spares the same.
+        assert_eq!(kept(false, &there), expected);
+        // With none made by hand, only the count.
+        assert_eq!(kept(false, &there[3..]), [at(13, 3), at(12, 3)]);
+    }
+
+    #[test]
+    fn a_chunk_cut_short_is_not_one_the_destination_holds() {
+        let present = HashMap::from([
+            ("whole".to_string(), Some(100 + SEAL_OVERHEAD)),
+            ("short".to_string(), Some(99 + SEAL_OVERHEAD)),
+            ("unsaid".to_string(), None),
+        ]);
+        assert!(whole(&present, "whole", 100));
+        assert!(!whole(&present, "short", 100));
+        assert!(whole(&present, "unsaid", 100));
+        assert!(!whole(&present, "absent", 100));
     }
 }

@@ -27,6 +27,9 @@ targetTemplates:
         RUST_LOG: info
     settings:
       groups: [app]
+# Each target's own folder holds its PrivacyInfo.xcprivacy, which XcodeGen
+# bundles with it as a resource: which of Apple's required-reason APIs it uses, and
+# that the developer collects nothing. A new use of one of them goes there.
 targets:
   jatayu-app_iOS:
     type: application

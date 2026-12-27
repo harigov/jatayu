@@ -102,7 +102,7 @@ fn proposal_round_trips_every_payload_and_outcome(store: &dyn JournalStore) {
             Payload::Delete { kind: ProposalKind::Note, id: NoteId::new().to_string() },
             "Delete note",
         ),
-        (Payload::SendMail { draft_id: DraftId::new() }, "Send mail"),
+        (Payload::SendMail { draft_id: DraftId::new(), fingerprint: String::new() }, "Send mail"),
         (
             Payload::Create { record: ProposedRecord::Memory(Memory::new("likes Wednesdays")) },
             "Remember",

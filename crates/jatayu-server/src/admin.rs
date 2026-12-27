@@ -262,6 +262,12 @@ pub trait UserAdmin: Send + Sync + 'static {
     fn set_backup_key(&self, _code: &str, _tail: &str) -> CommandResult<wire::BackupKeyInfo> {
         Err(not_offered("setting the backup key"))
     }
+
+    /// Say where the server's backups go, how often and how many are kept, and
+    /// let the coordinator know.
+    fn save_backups(&self, _choice: wire::BackupChoice) -> CommandResult<()> {
+        Err(not_offered("choosing where backups go"))
+    }
 }
 
 /// The administrator's router. See the module doc for who may use it.
@@ -294,7 +300,7 @@ pub(crate) fn admin_routes(host: Arc<Host>) -> Router {
         .route("/models", get(get_models).put(save_models))
         .route("/models/key", put(set_model_key))
         .route("/models/key/{tier}", delete(clear_model_key))
-        .route("/backups", get(backups))
+        .route("/backups", get(backups).put(save_backups))
         .route("/backups/run", post(run_backup))
         .route("/usage", get(usage))
         .route("/limits", get(get_limits).put(set_limits))
@@ -339,41 +345,38 @@ async fn gate(State(host): State<Arc<Host>>, mut req: Request, next: Next) -> Re
         });
         return next.run(req).await;
     }
-    let source = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip());
-    if host.admin_turned_away(source) {
-        return refuse(
-            StatusCode::TOO_MANY_REQUESTS,
-            "too_many_attempts",
-            "too many wrong tokens from that address; try again in a few minutes",
-        );
-    }
-    let Some(token) = crate::auth::bearer(req.headers(), crate::auth::Leniency::Exact) else {
-        host.admin_failed(source);
-        return refuse(StatusCode::UNAUTHORIZED, "unauthorized", "This request carried no token.");
-    };
+    let peer = req.extensions().get::<ConnectInfo<SocketAddr>>().map(|c| c.0.ip());
+    let source = host.client_address(peer, req.headers());
+    let token = crate::auth::bearer(req.headers(), crate::auth::Leniency::Exact);
     // The registry compares in constant time; a person's token, a token with
     // no row and an expired one all read the same.
-    match host.registry().authenticate_user(token) {
-        Ok(known) if known.admin => {
-            host.admin_ok(source);
-            let id = known.ctx.caller.device_id().map(str::to_string);
-            let name = id
-                .as_deref()
-                .and_then(|id| host.registry().device(id))
-                .map(|d| d.name)
-                .unwrap_or_default();
-            req.extensions_mut().insert(Asker { via: Via::Token, token_id: id, token_name: name });
-            next.run(req).await
+    let admin = token
+        .and_then(|token| host.registry().authenticate_user(token).ok())
+        .filter(|known| known.admin);
+    let Some(known) = admin else {
+        // Only what fails is counted and held back: the administrator's own
+        // token is admitted even while its address is refused.
+        if host.admin_turned_away(source) {
+            return refuse(
+                StatusCode::TOO_MANY_REQUESTS,
+                "too_many_attempts",
+                "too many wrong tokens from that address; try again in a few minutes",
+            );
         }
-        _ => {
-            host.admin_failed(source);
-            refuse(
-                StatusCode::UNAUTHORIZED,
-                "unauthorized",
-                "This token is not an administrator's.",
-            )
-        }
-    }
+        host.admin_failed(source);
+        let why = if token.is_none() {
+            "This request carried no token."
+        } else {
+            "This token is not an administrator's."
+        };
+        return refuse(StatusCode::UNAUTHORIZED, "unauthorized", why);
+    };
+    host.admin_ok(source);
+    let id = known.ctx.caller.device_id().map(str::to_string);
+    let name =
+        id.as_deref().and_then(|id| host.registry().device(id)).map(|d| d.name).unwrap_or_default();
+    req.extensions_mut().insert(Asker { via: Via::Token, token_id: id, token_name: name });
+    next.run(req).await
 }
 
 /// What the directory-backed half is, or a refusal if this host has none.
@@ -721,6 +724,23 @@ async fn clear_model_key(State(host): State<Arc<Host>>, Path(tier): Path<String>
 
 async fn backups(State(host): State<Arc<Host>>) -> Response {
     answer(stats::backups(&host).await)
+}
+
+/// Say where the server's backups go.
+async fn save_backups(
+    State(host): State<Arc<Host>>,
+    Json(choice): Json<wire::BackupChoice>,
+) -> Response {
+    let outcome = async {
+        let admin = admin_of(&host)?;
+        // Writes the system vault, which may take a moment.
+        tokio::task::spawn_blocking(move || admin.save_backups(choice))
+            .await
+            .map_err(|e| CommandError::new(codes::INTERNAL, e.to_string()))??;
+        stats::backups(&host).await
+    }
+    .await;
+    answer(outcome)
 }
 
 #[derive(Deserialize, Default)]

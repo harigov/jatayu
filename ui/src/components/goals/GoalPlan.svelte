@@ -191,7 +191,7 @@
            text before it converts any of it, so every angle bracket that
            comes back was written by that module. -->
       <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-      <div class="prose">{@html renderMarkdown(plan.prose)}</div>
+      <div class="prose">{@html renderMarkdown(plan.prose, { linkHosts: true })}</div>
       <VideoLinks text={plan.prose} />
     {/if}
 
@@ -253,7 +253,7 @@
               </button>
               {#if readVersion === i}
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                <div class="prose old">{@html renderMarkdown(v.prose)}</div>
+                <div class="prose old">{@html renderMarkdown(v.prose, { linkHosts: true })}</div>
                 {#if v.guardrails.trim()}
                   <p class="about"><b>Never more than:</b> {v.guardrails}</p>
                 {/if}

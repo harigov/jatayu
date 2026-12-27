@@ -63,6 +63,11 @@ pub fn run(cli: Cli) -> Result<()> {
         );
     }
 
+    // Nor does `devices`: the list is the serving process's too.
+    if let Command::Devices(cmd) = &cli.command {
+        return crate::devices::devices(&cli, cmd);
+    }
+
     // `restore` makes a vault rather than opening one: the day it is needed
     // is the day there is none.
     if let Command::Restore { from, into, snapshot, config, files_to, unencrypted, location } =
@@ -207,7 +212,9 @@ pub fn run(cli: Cli) -> Result<()> {
             Ok(())
         }
         Command::Serve { .. } => unreachable!("handled above"),
-        Command::Mcp { .. } | Command::Pair { .. } => unreachable!("handled above"),
+        Command::Mcp { .. } | Command::Pair { .. } | Command::Devices(_) => {
+            unreachable!("handled above")
+        }
         Command::Users(_) | Command::Admin(_) => unreachable!("handled above"),
         Command::Do { name, arguments, list, confirm_destructive } => {
             verbs::run_tool(vault, name, &arguments, list, confirm_destructive)

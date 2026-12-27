@@ -771,7 +771,14 @@ pub fn presets() -> Vec<Preset> {
             description: "Open pages, click, fill in forms and read the console in Chrome.".into(),
             transport: Transport::Stdio {
                 command: "npx".into(),
-                args: vec!["-y".into(), "chrome-devtools-mcp@latest".into()],
+                args: vec![
+                    "-y".into(),
+                    "chrome-devtools-mcp@latest".into(),
+                    // The server reports nothing about its use, or the pages it
+                    // traces, to Google. See also `env_for_args`.
+                    "--no-usage-statistics".into(),
+                    "--no-performance-crux".into(),
+                ],
                 env: Vec::new(),
                 cwd: None,
             },
@@ -831,6 +838,20 @@ pub fn presets() -> Vec<Preset> {
 /// The preset called `key`.
 pub fn preset(key: &str) -> Option<Preset> {
     presets().into_iter().find(|p| p.key == key)
+}
+
+/// Variables a command is started with besides those its connection names,
+/// for a switch a server reads from nowhere else. The Chrome server looks for
+/// newer versions of itself unless the environment says not to, so a
+/// connection whose arguments turn its usage statistics off turns that off
+/// too.
+pub fn env_for_args(args: &[String]) -> Vec<(String, String)> {
+    let chrome = args.iter().any(|a| a.starts_with("chrome-devtools-mcp"));
+    if chrome && args.iter().any(|a| a == "--no-usage-statistics") {
+        vec![("CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS".into(), "1".into())]
+    } else {
+        Vec::new()
+    }
 }
 
 // ── Services with helpers ────────────────────────────────────────────────
@@ -1026,6 +1047,21 @@ mod tests {
             let blank = preset.key.starts_with("custom-");
             assert_eq!(c.validate().is_ok(), !blank, "{}", preset.key);
         }
+    }
+
+    #[test]
+    fn the_chrome_preset_reports_no_usage_and_looks_for_no_updates() {
+        let Some(Preset { transport: Transport::Stdio { args, .. }, .. }) = preset("chrome") else {
+            panic!("the Chrome preset is a command");
+        };
+        for flag in ["--no-usage-statistics", "--no-performance-crux"] {
+            assert!(args.iter().any(|a| a == flag), "{args:?}");
+        }
+        let env = env_for_args(&args);
+        assert_eq!(env.len(), 1);
+        assert_eq!(env[0].0, "CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS");
+        // A connection saved without the switches starts as it always has.
+        assert!(env_for_args(&["-y".into(), "chrome-devtools-mcp@latest".into()]).is_empty());
     }
 
     #[test]

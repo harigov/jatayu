@@ -95,13 +95,13 @@ class Transfer {
         this.stage = { at: 'working', what: 'Saving', done: 0, total: started.bytes }
         const saved = await api.saveExport(started.handle, started.name)
         this.stage = { at: 'idle' }
-        this.outcome = saved ? `Saved ${started.name}.` : null
+        this.outcome = saved ? `Saved ${started.name}.${leftOut(started.manifest)}` : null
         return
       }
       const bytes = await this.pull(started.handle, started.bytes)
       download(started.name, bytes)
       this.stage = { at: 'idle' }
-      this.outcome = `Downloaded ${started.name}.`
+      this.outcome = `Downloaded ${started.name}.${leftOut(started.manifest)}`
     } catch (e) {
       this.stage = { at: 'failed', message: message(e) }
     }
@@ -230,6 +230,14 @@ class Transfer {
     this.outcome = null
     this.stage = { at: 'idle' }
   }
+}
+
+/** What to say after an export that had to leave something out. */
+function leftOut(manifest: ArchiveManifest): string {
+  const n = manifest.leftOut?.length ?? 0
+  if (n === 0) return ''
+  if (n === 1) return ' One item couldn’t be read and isn’t in it.'
+  return ` ${n} items couldn’t be read and aren’t in it.`
 }
 
 /** Tell the vault to drop a transfer. Nothing waits for it, and a failure

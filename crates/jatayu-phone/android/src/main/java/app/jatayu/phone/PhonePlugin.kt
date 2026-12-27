@@ -1190,8 +1190,12 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     val prefix = args.optString("prefix", "")
     folderWork(invoke) {
       val names = JSONArray()
-      for (name in folders.list(uri, prefix)) names.put(name)
-      JSObject().put("names", names)
+      val sizes = JSONArray()
+      for ((name, size) in folders.list(uri, prefix)) {
+        names.put(name)
+        sizes.put(size ?: JSONObject.NULL)
+      }
+      JSObject().put("names", names).put("sizes", sizes)
     }
   }
 

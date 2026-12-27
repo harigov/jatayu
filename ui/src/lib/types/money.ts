@@ -40,6 +40,8 @@ export interface LinkSummary {
   needsLogin: boolean
   nextAt: string | null
   accounts: number
+  /** What the last sync left out, in words to show. */
+  leftOut?: string
 }
 
 export type AccountKind = 'cash' | 'credit' | 'loan' | 'investment' | 'other'

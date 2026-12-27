@@ -146,6 +146,7 @@ impl Inner {
             )?;
             // A vault with no journal is a dead end; give it one.
             vault.save_journal(&Journal::new("Journal"))?;
+            vault.save_first_settings()?;
             // Their days are theirs, not the server's: the zone of the device
             // they joined from. Best effort -- the setting can be changed.
             if let Some(zone) = timezone.filter(|z| usable_zone(z)) {
@@ -350,6 +351,9 @@ impl Inner {
     /// The address devices dial, with the port: the saved public address, or
     /// the one this server listens on.
     pub(super) fn link_address(&self) -> String {
+        if let Some(address) = self.proxied_address() {
+            return crate::server_settings::with_port(&address, 443);
+        }
         let saved = self.settings.read().unwrap_or_else(|e| e.into_inner()).public_address.clone();
         match saved {
             Some(address) => crate::server_settings::with_port(&address, self.listen.port()),
@@ -357,8 +361,22 @@ impl Inner {
         }
     }
 
+    /// The saved public address when a reverse proxy answers at it: the
+    /// server has no certificate of its own and the address names no port,
+    /// so it is https, on https's own port.
+    fn proxied_address(&self) -> Option<String> {
+        if !self.no_tls {
+            return None;
+        }
+        let saved = self.settings.read().unwrap_or_else(|e| e.into_inner()).public_address.clone();
+        saved.filter(|a| crate::server_settings::with_port(a, 443) != *a)
+    }
+
     /// Where the administrator's page is, for the log.
     pub(super) fn page_address(&self) -> String {
+        if let Some(address) = self.proxied_address() {
+            return format!("https://{address}/");
+        }
         format!("{}://{}/", if self.no_tls { "http" } else { "https" }, self.link_address())
     }
 
@@ -458,6 +476,8 @@ impl Inner {
             settings,
             prefix: person_prefix(&user.to_string()),
             keys,
+            // Names their copies in a bucket reached with a stored key.
+            s3_keys: system.vault.backup_s3_keys().ok().flatten(),
             observer: None,
         })
     }

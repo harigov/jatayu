@@ -50,7 +50,7 @@ pub fn run_news_suite(store: &dyn JournalStore) {
     expiry_leaves_tombstones_and_spares_saved_stories(news);
     deleting_stories_leaves_tombstones_and_takes_what_hangs_off_them(news);
     live_story_ids_leave_out_tombstones_and_optionally_saved(news);
-    old_tombstones_are_removed_and_their_keys_forgotten(news);
+    old_tombstones_are_kept_and_their_keys_remembered(news);
     deleting_a_source_takes_its_stories_bodies_and_fetch_state(news);
     blob_refs_name_icons_and_cached_pictures(store);
     newsletter_stories_follow_their_message(store);
@@ -1056,7 +1056,7 @@ fn live_story_ids_leave_out_tombstones_and_optionally_saved(news: &dyn NewsStore
     forget(news, &[&a, &b]);
 }
 
-fn old_tombstones_are_removed_and_their_keys_forgotten(news: &dyn NewsStore) {
+fn old_tombstones_are_kept_and_their_keys_remembered(news: &dyn NewsStore) {
     let source = followed(news, "purge");
     let rules = [ExpiryRule {
         source_id: source.id,
@@ -1082,22 +1082,22 @@ fn old_tombstones_are_removed_and_their_keys_forgotten(news: &dyn NewsStore) {
     keys.sort();
     assert_eq!(keys, ["doomed", "fresh", "kept"], "a young tombstone is kept");
 
-    // A year and more on: the tombstone is four hundred days old and goes,
-    // and the unread story that has meanwhile aged out becomes a young one.
+    // A year and more on: the tombstone is four hundred days old and stays,
+    // and the unread story that has meanwhile aged out becomes one too.
     let later = now() + SignedDuration::from_hours(24 * 300);
     let report = news.expire(&rules, later).unwrap();
-    assert_eq!(report, ExpireReport { expired: 1, removed: 1, mail: Vec::new() });
+    assert_eq!(report, ExpireReport { expired: 1, removed: 0, mail: Vec::new() });
     let mut keys = news.keys_for_source(source.id).unwrap();
     keys.sort();
-    assert_eq!(keys, ["fresh", "kept"], "the old tombstone's key is forgotten");
-    super::assert_not_found(news.get_story(doomed.id));
+    assert_eq!(keys, ["doomed", "fresh", "kept"], "the old tombstone's key is remembered");
+    assert!(news.get_story(doomed.id).unwrap().expired);
     assert!(news.get_story(fresh.id).unwrap().expired);
 
-    // Forgotten means a feed that still lists it brings it back as new.
+    // So a feed that still lists it does not bring it back as new.
     let back = new_story(&source, "doomed", "Doomed, again", ago(100));
-    assert_eq!(insert(news, &[&back]), vec![back.id]);
+    assert!(insert(news, &[&back]).is_empty());
 
-    // A saved story is never expired, and never purged: it is not a tombstone.
+    // A saved story is never expired: it is not a tombstone.
     let kept = news.get_story(saved.id).unwrap();
     assert!(kept.saved && !kept.expired);
     assert_eq!(news.get_body(saved.id).unwrap(), Some(kept_body));

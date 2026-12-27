@@ -16,8 +16,11 @@
 //!
 //! A later refactor that changes either golden file has changed
 //! persistence -- see `docs/plans/architecture-refactor.md`'s "the one
-//! rule". Regenerate both fixture and goldens with
-//! `fixture_writer.rs`'s own doc comment.
+//! rule".
+//!
+//! `tests/fixtures/frozen-1.0/` is the same for 1.0, with the kinds of
+//! record added since: it is read and compared, and nothing is appended.
+//! `fixture_writer.rs` says how a generation is written.
 
 mod support;
 
@@ -26,6 +29,10 @@ use support::fixture::{ENCRYPTED_PASSWORD, GEN_APPENDED, GEN_FROZEN, TS_APPENDED
 
 fn fixtures_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/frozen")
+}
+
+fn fixtures_1_0_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/frozen-1.0")
 }
 
 fn golden_path(name: &str, generation: &str) -> PathBuf {
@@ -101,6 +108,41 @@ fn run(name: &str, password: Option<&str>) {
     assert_blob_bytes(&vault, GEN_APPENDED);
 }
 
+fn run_1_0(name: &str, password: Option<&str>) {
+    let fixture = fixtures_1_0_dir().join(name);
+    assert!(
+        fixture.is_dir(),
+        "no fixture at {}; see fixture_writer.rs to build one",
+        fixture.display()
+    );
+
+    let work = tempfile::tempdir().unwrap();
+    jatayu_core::fsutil::copy_tree(&fixture, work.path()).unwrap();
+    let vault = jatayu_vault::open(work.path()).unwrap();
+    if let Some(password) = password {
+        vault.unlock(Some(password)).unwrap();
+    }
+
+    support::compare(
+        &fixtures_1_0_dir().join(format!("{name}.frozen.json")),
+        &support::dump::dump_1_0(&vault),
+        "the 1.0 fixture reads back differently than it did when it was written down: what a \
+         vault from then holds is no longer read the same way.",
+        "UPDATE_SURFACE=1 ./scripts/test.sh -p jatayu-vault --test frozen_vault from_1_0",
+    );
+    assert_blob_bytes(&vault, GEN_FROZEN);
+}
+
+#[test]
+fn an_encrypted_vault_from_1_0_reads_back_the_same() {
+    run_1_0("encrypted", Some(ENCRYPTED_PASSWORD));
+}
+
+#[test]
+fn a_plaintext_vault_from_1_0_reads_back_the_same() {
+    run_1_0("plaintext", None);
+}
+
 #[test]
 fn an_encrypted_vault_from_before_reads_back_the_same() {
     run("encrypted", Some(ENCRYPTED_PASSWORD));
@@ -118,15 +160,16 @@ fn a_plaintext_vault_from_before_reads_back_the_same() {
 /// directory itself was not touched.
 #[test]
 fn the_checked_in_fixtures_are_left_alone() {
-    for name in ["encrypted", "plaintext"] {
-        let dir = fixtures_dir().join(name);
+    let checked_in = [fixtures_dir(), fixtures_1_0_dir()];
+    for dir in checked_in.iter().flat_map(|root| [root.join("encrypted"), root.join("plaintext")]) {
         // Nothing beside the database -- a log or a lock -- which would mean
         // it had been opened in place.
         for leftover in ["store/jatayu.db-wal", "store/jatayu.db-shm", "vault.lock"] {
             assert!(
                 !Path::new(&dir).join(leftover).exists(),
-                "{name}'s checked-in fixture has a {leftover} it should not: something opened \
-                 it in place instead of copying it first"
+                "{} has a {leftover} it should not: something opened it in place instead of \
+                 copying it first",
+                dir.display()
             );
         }
     }

@@ -184,6 +184,7 @@ const KEYS: &[(&str, Option<&str>, Option<&str>)] = &[
     ("mail", Some("mail"), Some("mail")),
     ("mail-new", Some("mail"), Some("mail")),
     ("mail-send", Some("mail"), None),
+    ("mail-ask", Some("questions"), None),
     ("mail-deadline", Some("reminders"), Some("mail")),
     ("reminder", Some("reminders"), Some("todo")),
     ("deadline", Some("reminders"), Some("todo")),
@@ -255,6 +256,7 @@ pub(super) fn key_prefix(key: Option<&str>) -> &str {
 /// | `mail:{message}` | one new mail (`arrivals`) | mail |
 /// | `mail-new:{account}:{message}` | several new mails (`arrivals`) | mail |
 /// | `mail-send:{draft}` | not sent yet / not sent (`mail::outbox`) | mail |
+/// | `mail-ask:{draft}` | another tool waiting to send (`notices::sending`) | questions |
 /// | `mail-deadline:{task}` | a deadline found in a mail (`mail::deadlines`) | reminders |
 /// | `event-new:{calendar}:{uid}` | a new event after a sync (`arrivals`) | calendar |
 /// | `calendar-new:{calendar}` | several new events (`arrivals`) | calendar |
@@ -358,6 +360,7 @@ mod tests {
             (Some("mail:0193a1b2-7c00-7000-8000-000000000001"), Some("mail"), "mail"),
             (Some("mail-new:0193-account:0193-message"), Some("mail"), "mail"),
             (Some("mail-send:0193-draft"), Some("mail"), "mail"),
+            (Some("mail-ask:0193-draft"), Some("mail"), "questions"),
             (Some("mail-deadline:0193-task"), Some("tasks"), "reminders"),
             (Some("event-new:0193-calendar:uid-1@example.com"), Some("calendars"), "calendar"),
             (Some("calendar-new:0193-calendar"), Some("calendars"), "calendar"),

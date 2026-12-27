@@ -8,6 +8,7 @@
   import { onDestroy } from 'svelte'
   import { endpointOf, KNOWN_LLM_ENDPOINTS, providerLabel } from '../../../lib/accounts/accounts'
   import { isLoopback } from '../../../lib/assistant/agent'
+  import { HOME_NETWORK_NOTE, isHomeHttp, needsNoKey } from '../../../lib/models/address'
   import { api } from '../../../lib/api'
   import { sentence } from '../../../lib/settings/backup'
   import { meetings } from '../../../lib/meetings/meetings.svelte'
@@ -108,10 +109,11 @@
   const url = $derived(chosen?.baseUrl ?? '')
 
   /** Providers a model can be asked at with no key to type here: those with a
-   *  key stored, those on this computer, and whichever is chosen already. */
+   *  key stored, those on this computer or the home network, and whichever is
+   *  chosen already. */
   const providers = $derived.by(() => {
     const keyed = models.view?.keyed ?? []
-    const usable = (u: string) => keyed.includes(endpointOf(u)) || isLoopback(u || null)
+    const usable = (u: string) => keyed.includes(endpointOf(u)) || needsNoKey(u)
     const listed = KNOWN_LLM_ENDPOINTS.filter((p) => usable(p.url)).map((p) => ({
       value: p.url,
       label: p.label,
@@ -153,6 +155,7 @@
   // Named before the switch is pressed, so it is known where the words would go.
   const judge = $derived(chosen ?? models.settings?.medium ?? null)
   const local = $derived(isLoopback(judge?.baseUrl ?? null))
+  const home = $derived(isHomeHttp(judge?.baseUrl))
   const judgeName = $derived(
     judge?.model.trim()
       ? `${judge.model.trim()} (${providerLabel(judge.baseUrl ?? null)})`
@@ -171,7 +174,9 @@
     label="Score how well you put things"
     hint={local
       ? `Scored on this computer by ${judgeName}.`
-      : `Sends up to 800 of your words per meeting, with what led to them, to ${judgeName}.`}
+      : `Sends up to 800 of your words per meeting, with what led to them, to ${judgeName}.${
+          home ? ` ${HOME_NETWORK_NOTE}` : ''
+        }`}
     checked={value.enabled}
     onchange={(on: boolean) => onchange({ ...value, enabled: on })}
   />

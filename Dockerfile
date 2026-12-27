@@ -99,9 +99,11 @@ ENV XDG_DATA_HOME=/srv/jatayu/machine
 VOLUME /srv/jatayu
 EXPOSE 7397
 
-# The server's own certificate is self-signed, hence -k.
+# The server's own certificate is self-signed, hence -k. With --no-tls it
+# answers plain http, so that is tried second.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-  CMD curl -fsSk https://127.0.0.1:7397/v1/hello >/dev/null || exit 1
+  CMD curl -fsSk https://127.0.0.1:7397/v1/hello >/dev/null 2>&1 \
+      || curl -fsS http://127.0.0.1:7397/v1/hello >/dev/null || exit 1
 
 # --root and --runtime are global flags; `serve` listens on 0.0.0.0:7397 by
 # default. Add --no-tls behind a reverse proxy that holds a real certificate.

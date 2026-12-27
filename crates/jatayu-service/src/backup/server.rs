@@ -33,7 +33,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use jatayu_core::backup::{BackupKeys, BackupSettings, BackupStatus, Destination};
+use jatayu_core::backup::{BackupKeys, BackupSettings, BackupStatus, Destination, S3Keys};
 use jatayu_core::host::UserLayout;
 use jatayu_core::id::UserId;
 use jatayu_core::server_backup::ServerBackupKey;
@@ -288,14 +288,18 @@ async fn run_loop(inner: Arc<Inner>, mut stop: watch::Receiver<bool>) {
     }
 }
 
-/// What the system vault says: the server's backup settings, and its key.
-fn server_state(system: &Vault) -> Result<(BackupSettings, Option<ServerBackupKey>), String> {
+/// What the system vault says: the server's backup settings, its backup key,
+/// and the access key its destination signs in with, when it has one.
+type ServerState = (BackupSettings, Option<ServerBackupKey>, Option<S3Keys>);
+
+fn server_state(system: &Vault) -> Result<ServerState, String> {
     if !system.is_unlocked() {
         return Err("the server’s backup key is locked: unlock the server’s vault".into());
     }
     let settings = system.backup_settings().map_err(|e| e.to_string())?;
     let key = system.server_backup_key().map_err(|e| e.to_string())?;
-    Ok((settings, key))
+    let s3_keys = system.backup_s3_keys().map_err(|e| e.to_string())?;
+    Ok((settings, key, s3_keys))
 }
 
 /// One look: who is due, and a backup for each, one at a time.
@@ -312,7 +316,7 @@ async fn pass(inner: &Arc<Inner>, stop: &watch::Receiver<bool>) {
             .unwrap_or_else(|e| Err(e.to_string()))
     };
     let blocked = |why: Option<String>| *held(&inner.blocked) = why;
-    let (settings, key) = match state {
+    let (settings, key, s3_keys) = match state {
         Ok(state) => state,
         Err(why) => return blocked(Some(why)),
     };
@@ -356,7 +360,8 @@ async fn pass(inner: &Arc<Inner>, stop: &watch::Receiver<bool>) {
         }
         let Some(person) = people.iter().find(|p| p.id == id) else { continue };
         let manual = due.iter().any(|(d, _, m)| *d == id && *m);
-        backup_one(inner, &key, &settings, &root, person, manual, stop.clone()).await;
+        let server = (&settings, s3_keys.as_ref());
+        backup_one(inner, &key, server, &root, person, manual, stop.clone()).await;
     }
 }
 
@@ -388,7 +393,7 @@ async fn stopped(stop: &mut watch::Receiver<bool>) {
 async fn backup_one(
     inner: &Arc<Inner>,
     key: &ServerBackupKey,
-    settings: &BackupSettings,
+    (settings, s3_keys): (&BackupSettings, Option<&S3Keys>),
     root: &Destination,
     person: &BackupPerson,
     manual: bool,
@@ -427,6 +432,7 @@ async fn backup_one(
                     display_name: person.display_name.clone(),
                     is_admin: person.is_admin,
                 },
+                s3_keys: s3_keys.cloned(),
             };
             let fut = keyless::run_for_person(user_key, run, progress.clone());
             tokio::pin!(fut);
@@ -586,7 +592,10 @@ pub async fn drill_person(
     let restored = restore::restore_opened(target, &keys, header_json.clone(), options, None).await;
     let result = match restored {
         Ok(restored) => {
-            let mut problems = Vec::new();
+            // A restore leaves out what it cannot write and carries on; a
+            // drill says so.
+            let mut problems: Vec<String> =
+                restored.skipped.iter().map(|s| format!("{}: {}", s.path, s.why)).collect();
             match serde_json::from_slice::<VaultHeader>(&header_json) {
                 Ok(header) => {
                     let store = scratch.join("store");

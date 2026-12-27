@@ -5,12 +5,15 @@
 //     --tag v1.0.0 --repo owner/name --out manifest.txt
 //   tauri signer sign manifest.txt          # writes manifest.txt.sig
 //   node scripts/update-manifest.mjs seal --manifest manifest.txt \
-//     --key crates/jatayu-app/updater.pub --out latest.json
+//     --key crates/jatayu-app/updater.pub \
+//     --key crates/jatayu-app/updater-spare.pub --out latest.json
 //
 // `describe` lists the installers in a folder with their sizes and sums.
 // `seal` puts that text and its signature in one file, after checking the
-// signature against the key the app has built in: a release signed with any
-// other would be refused by every copy of the app, in silence.
+// signature against the keys the app has built in, given as one `--key` each:
+// a release signed with any other would be refused by every copy of the app,
+// in silence. The first has to hold a key; a later one that holds none is
+// passed over, as the app passes over it.
 
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -65,32 +68,46 @@ const line = (text) => Buffer.from(text.split("\n")[1] ?? "", "base64");
 const unwrap = (path) =>
   Buffer.from(readFileSync(path, "utf8").trim(), "base64").toString();
 
-function seal({ manifest, key, out }) {
-  const signed = readFileSync(manifest, "utf8");
-  const signature = readFileSync(`${manifest}.sig`, "utf8").trim();
-  // Two letters for the kind, eight bytes naming the key, then the key or
-  // the signature itself.
-  const publicKey = line(unwrap(key));
-  const made = line(unwrap(`${manifest}.sig`));
-  if (publicKey.length !== 42)
-    throw new Error(`${key} holds no key; see scripts/updater-key.sh`);
-  if (made.subarray(0, 2).toString() !== "ED")
-    throw new Error("not the kind of signature expected");
+/** The key in a `.pub` file, or nothing when it holds none. */
+function publicKeyIn(path) {
+  const bytes = line(unwrap(path));
+  return bytes.length === 42 ? bytes : undefined;
+}
+
+/** Whether `made`, over `signed`, is that key's signature. */
+function isSignedBy(publicKey, made, signed) {
   const der = Buffer.concat([
     Buffer.from("302a300506032b6570032100", "hex"),
     publicKey.subarray(10),
   ]);
-  const good =
+  return (
     made.subarray(2, 10).equals(publicKey.subarray(2, 10)) &&
     verify(
       null,
       createHash("blake2b512").update(signed).digest(),
       createPublicKey({ key: der, format: "der", type: "spki" }),
       made.subarray(10),
-    );
+    )
+  );
+}
+
+function seal({ manifest, key, out }) {
+  const signed = readFileSync(manifest, "utf8");
+  const signature = readFileSync(`${manifest}.sig`, "utf8").trim();
+  // Two letters for the kind, eight bytes naming the key, then the key or
+  // the signature itself.
+  const keys = key.map(publicKeyIn);
+  const made = line(unwrap(`${manifest}.sig`));
+  if (!keys[0])
+    throw new Error(`${key[0]} holds no key; see scripts/updater-key.sh`);
+  if (made.subarray(0, 2).toString() !== "ED")
+    throw new Error("not the kind of signature expected");
+  const good = keys.some(
+    (publicKey) => publicKey && isSignedBy(publicKey, made, signed),
+  );
   if (!good)
     throw new Error(
-      `the signature was not made with the key ${key} is the public half of`,
+      `the signature was not made with a key whose public half is in ${key.join(" or ")}`,
     );
   writeFileSync(out, JSON.stringify({ signed, signature }) + "\n");
 }
@@ -104,7 +121,7 @@ try {
   if (!wanted)
     throw new Error("say describe or seal; see the top of this file");
   const options = Object.fromEntries(
-    wanted.map((name) => [name, { type: "string" }]),
+    wanted.map((name) => [name, { type: "string", multiple: name === "key" }]),
   );
   const { values } = parseArgs({ args: rest, options });
   const missing = wanted.filter((name) => !values[name]);

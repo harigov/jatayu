@@ -231,6 +231,9 @@ pub(super) async fn get_file_page(
         read_file_slice(&vault, id, None, version.as_deref())
     })
     .await?;
+    // Held to the same as a page made now, however long it has been kept.
+    let bytes = jatayu_service::host::pages::without_outside(&String::from_utf8_lossy(&bytes))?
+        .into_bytes();
     Response::builder()
         .status(StatusCode::OK)
         .header(header::CONTENT_TYPE, "text/html; charset=utf-8")

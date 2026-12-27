@@ -183,7 +183,8 @@ async fn open(app: &AppHandle, section: &str, focus: bool) -> CommandResult<()> 
         .on_navigation(crate::navigation::guard(crate::navigation::dev_url(app)))
         .on_new_window(crate::navigation::new_window(app.clone()));
     // Framed as the main window is. See `frame`.
-    let window = crate::frame::frame(keep::build(builder, put.as_ref(), app))
+    let builder = crate::frame::frame(keep::build(builder, put.as_ref(), app));
+    let window = crate::webview_locks::window(builder)
         .build()
         .map_err(|e| CommandError::new("window_failed", e.to_string()))?;
     keep::built(app, &window, put.as_ref());

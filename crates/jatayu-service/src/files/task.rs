@@ -117,6 +117,16 @@ fn handles(vault: &Vault) -> (Arc<Mutex<()>>, Arc<AtomicBool>) {
     (entry.pass.clone(), entry.scanning.clone())
 }
 
+/// Run `change` while no pass of this vault is under way, and keep one from
+/// starting until it ends: for moving a file in or out of the folder, which a
+/// pass comparing the folder with the catalog must not see half done.
+/// Blocking.
+pub(crate) fn between_passes<T>(vault: &Vault, change: impl FnOnce() -> T) -> T {
+    let (pass_lock, _) = handles(vault);
+    let _turn = pass_lock.lock().unwrap_or_else(|e| e.into_inner());
+    change()
+}
+
 /// Start the task if it is not already running. Idempotent; called from
 /// every unlock ([`Service::start_refreshers`]).
 ///

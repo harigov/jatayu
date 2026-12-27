@@ -11,6 +11,8 @@ const require = createRequire(import.meta.url);
 require("../lib.js");
 require("../pagelib.js");
 require("../actlib.js");
+require("../blake3.js");
+require("../proof.js");
 const R = require("../reader.js");
 
 const APP = "http://127.0.0.1:7399";
@@ -28,6 +30,8 @@ function browser() {
     time: 1000,
     config: { endpoint: APP, token: "t", can: ["ask", "read"] },
     status: { helloAt: 500 },
+    // This computer's own app, showing its own vault.
+    own: true,
     local: { readRefusedPages: true },
     session: {},
     permitted: true,
@@ -182,6 +186,7 @@ beforeEach(() => {
     ext: b.ext,
     getConfig: async () => b.config,
     getStatus: async () => b.status,
+    ownVault: async () => b.own,
     call: async (config, method, path, body, timeoutMs) => {
       b.calls.push({ path, body, timeoutMs, pings: b.pings });
       if (path === "/v1/extension/page") {
@@ -538,4 +543,111 @@ test("a say over downloads is needed only where a browser can give it", async ()
   await reader.wake();
   assert.equal(b.needed.at(-1).permissions, undefined);
   assert.equal(b.posted[0].ok, true);
+});
+
+// ----- A vault that is not this computer's own --------------------------------
+
+// Answers each question in its window as ask.js does, and keeps what each
+// one asked.
+function answering(yes) {
+  const asked = [];
+  let seen = 0;
+  b.onSleep = () => {
+    const windows = b.created.filter((c) => c.window);
+    if (windows.length === seen) return;
+    seen = windows.length;
+    const id = new URL(windows.at(-1).window.url).searchParams.get("id");
+    asked.push(reader.handlers.readerQuestion({ id }));
+    void reader.handlers.readerAnswer({ id, yes });
+  };
+  return asked;
+}
+
+test("for a vault elsewhere a new site is asked about, once", async () => {
+  b.own = false;
+  const asked = answering(true);
+  b.answers = [want(), want("https://www.news.example/other")];
+  await reader.wake();
+  assert.deepEqual(await Promise.all(asked), [
+    {
+      ok: true,
+      site: "news.example",
+      server: "The vault on another computer that Jatayu is showing",
+      url: "",
+    },
+  ]);
+  assert.deepEqual(
+    b.posted.map((answer) => answer.ok),
+    [true, true],
+  );
+  assert.deepEqual(b.local.readerSites.sites, ["news.example"]);
+});
+
+test("a no, or no answer in time, refuses the page", async () => {
+  b.own = false;
+  answering(false);
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[0].error, R.SAY.no);
+
+  b.onSleep = () => {};
+  b.slept.length = 0;
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(b.posted[1].error, R.SAY.no);
+  assert.ok(b.slept.reduce((a, ms) => a + ms, 0) < 60000);
+  assert.ok(
+    b.created.every((c) => c.window),
+    "the page is never opened",
+  );
+  assert.equal(b.local.readerSites, undefined);
+});
+
+test("an address that may change something is asked about every time", async () => {
+  b.own = false;
+  const url = "https://news.example/unsubscribe?u=1";
+  const asked = answering(true);
+  b.answers = [want(url), want(url)];
+  await reader.wake();
+  assert.deepEqual(
+    (await Promise.all(asked)).map((q) => q.url),
+    [url, url],
+  );
+  assert.equal(b.local.readerSites, undefined);
+});
+
+test("a yes belongs to the connection it was given for", async () => {
+  b.own = false;
+  b.local.readerSites = { for: "another", sites: ["news.example"] };
+  const asked = answering(true);
+  b.answers = [want()];
+  await reader.wake();
+  assert.equal(asked.length, 1);
+  assert.equal(
+    b.local.readerSites.for,
+    globalThis.JatayuProof.connectionId("t"),
+  );
+});
+
+test("a notification with buttons asks where the browser has one", async () => {
+  b.own = false;
+  const notes = [];
+  let press;
+  b.ext.notifications = {
+    create: async (id, options) => notes.push({ id, options }),
+    clear: async (id) => notes.push({ cleared: id }),
+    onButtonClicked: { addListener: (heard) => (press = heard) },
+    onClicked: { addListener: () => {} },
+  };
+  b.onSleep = () => notes.length && press(notes[0].id, 0);
+  b.answers = [want()];
+  reader.listen();
+  await reader.wake();
+  assert.equal(notes[0].options.buttons.length, 2);
+  assert.equal(notes.at(-1).cleared, notes[0].id);
+  assert.equal(b.posted[0].ok, true);
+  assert.ok(
+    b.created.every((c) => c.tab),
+    "no window is needed",
+  );
 });

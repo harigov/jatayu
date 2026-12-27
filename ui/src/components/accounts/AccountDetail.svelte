@@ -47,7 +47,6 @@
     SYNC_INTERVALS,
     mailNotifyForChoice,
     mailNotifyOf,
-    providersLabel,
     statusLabel,
     withChosen,
   } from '../../lib/accounts/accounts'
@@ -94,7 +93,7 @@
   void agent.loadSettings()
 
   const original = $derived(accounts.account(id))
-  const providerName = $derived(providersLabel(models.settings))
+  const providerName = $derived(models.sentTo)
   /** What a tick is stored as, and compared with: every configured model's
    *  endpoint, in the server's own spelling -- see `ModelSettingsView`.
    *  `providerName` is only what the sentence beside the checkbox says. */
@@ -1009,8 +1008,7 @@
               assistantAccess={original.assistantAccess}
               mcpAccess={original.mcpAccess}
               {providerName}
-              acknowledged={providerAck != null &&
-                original.assistantProviderAcknowledged === providerAck}
+              acknowledged={models.covers(original.assistantProviderAcknowledged)}
               {ackUnavailable}
               onchange={(caller: AgentCallerKind, access: AgentMailAccess) =>
                 void accounts.setAccess(original.id, caller, access)}

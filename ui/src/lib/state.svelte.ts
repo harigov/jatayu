@@ -566,12 +566,13 @@ class AppState {
    * the check that this is the right computer happens before anything secret
    * is sent. See `jatayu_server::client::RemoteClient::pair`. The vault's
    * password goes with the code: that computer checks it before it adds this
-   * one, and a wrong one leaves the code good to try again.
+   * one, and a wrong one leaves the code good to try again. `desktop` is the
+   * person's yes to Jatayu there using this computer.
    */
-  async connectRemote(link: string, password: string) {
+  async connectRemote(link: string, password: string, desktop = false) {
     this.screen = 'loading'
     try {
-      const connected = await api.connectRemote(link, password)
+      const connected = await api.connectRemote(link, password, desktop)
       this.#paired(connected)
       await this.afterConnect(connected)
     } catch (e) {
@@ -614,6 +615,38 @@ class AppState {
       await this.afterConnect(connected, recoveryCode)
     } catch (e) {
       this.#joined = false
+      this.failedRemote = { id: null }
+      this.fail(e)
+      this.screen = 'error'
+    }
+  }
+
+  /**
+   * A new password set with the recovery code, from a device that is not
+   * paired. As joining does, the person is held on the page of the code that
+   * replaces the one used.
+   */
+  async recoverRemote(
+    link: string,
+    user: string,
+    code: string,
+    password: string,
+    desktop: boolean,
+    signOutOthers: boolean,
+  ) {
+    this.screen = 'loading'
+    try {
+      const { recoveryCode, ...connected } = await api.recoverRemote(
+        link,
+        user,
+        code,
+        password,
+        desktop,
+        signOutOthers,
+      )
+      this.#paired(connected)
+      await this.afterConnect(connected, recoveryCode)
+    } catch (e) {
       this.failedRemote = { id: null }
       this.fail(e)
       this.screen = 'error'
@@ -687,7 +720,7 @@ class AppState {
    * Unlocks with it, then shows the NEW recovery code -- the one used is
    * spent -- before entering the vault.
    */
-  async resetWithRecovery(code: string, next: string) {
+  async resetWithRecovery(code: string, next: string, signOutOthers = false) {
     this.error = null
     let made: { code: string }
     try {
@@ -697,8 +730,24 @@ class AppState {
       if (gapOf(e)) this.fail(e)
       throw e
     }
+    // The password is changed by now and the new code has to be shown, so a
+    // failure here is only said.
+    if (signOutOthers) await this.signOutOtherDevices()
     this.screenOnly = false
     this.showRecovery(made.code, () => this.enterMain())
+  }
+
+  /** Unpair every other device and browser of this person's, after their
+   *  password changed. A failure is said and nothing else: the password
+   *  stands, and each can still be removed under Settings → Devices. */
+  async signOutOtherDevices() {
+    try {
+      await api.signOutOtherDevices()
+    } catch {
+      notify.error('Your other devices are still signed in', {
+        body: 'Your password was changed. Remove them in Settings → Devices.',
+      })
+    }
   }
 
   /** Reconnect to one this copy has paired with before. */
@@ -760,6 +809,19 @@ class AppState {
     this.remote = null
     this.stayAway = true
     await this.start()
+  }
+
+  /** Say whether Jatayu on the computer the connection `id` is to may use
+   *  this one. */
+  async setLendsDesk(id: string, on: boolean) {
+    try {
+      await api.setLendsDesk(id, on)
+    } catch (e) {
+      this.fail(e)
+      return
+    }
+    this.remotes = this.remotes.map((r) => (r.id === id ? { ...r, lendsDesk: on } : r))
+    if (this.remote?.id === id) this.remote = { ...this.remote, lendsDesk: on }
   }
 
   /** Forget a pairing: the connection and the token in the keychain. */
@@ -1424,29 +1486,39 @@ class AppState {
    * person back in.
    */
   async lockNow() {
-    await (appLock.on ? this.lockScreen() : this.lock())
+    await (appLock.on ? this.lockScreen() : this.lock({ byHand: true }))
   }
 
-  async lock() {
+  /**
+   * Lock the vault. `byHand` is the person's own press, as against a lock sent
+   * because something found the vault locked: see `#lock`.
+   */
+  async lock({ byHand = false }: { byHand?: boolean } = {}) {
     // Re-entrant: `flush` below routes a "locked" failure back here, and the
     // auto-lock poll can arrive while a manual lock is already in flight.
     if (this.#locking) return
     this.#locking = true
     try {
-      await this.#lock()
+      await this.#lock(byHand)
     } finally {
       this.#locking = false
     }
   }
 
-  async #lock() {
+  async #lock(byHand: boolean) {
     // Write before dropping anything, or a lock taken within the autosave
     // window throws away whatever was typed in it. *Everything*, not just the
     // open entry: `#teardown` below blanks every app's store, so a note or a
     // task half-written a moment ago has nowhere left to be written from.
     await this.flushAll()
     this.#teardown()
-    this.status = await api.lock()
+    // A phone keeps the key of a vault of its own, so that it opens by itself.
+    // The person's own Lock has the key forgotten, and the shell is told this
+    // is that press. With the app lock on, the key stays.
+    this.status =
+      byHand && mobileShell && !appLock.on
+        ? await callCommand<VaultStatus>('lock', { byHand: true })
+        : await api.lock()
     this.screenOnly = false
     this.screen = 'locked'
   }
@@ -2796,7 +2868,11 @@ if (typeof window !== 'undefined' && typeof window.addEventListener === 'functio
 // `errors.ts` states the policy; this is the line that gives it the session to
 // apply it to. Here rather than in that file so it depends on nothing, which
 // is what lets `autosave.ts` be tested without a window. See its header.
-setPolicy({ lock: () => app.lock(), report: (_, e) => app.fail(e) })
+setPolicy({
+  lock: () => app.lock(),
+  report: (_, e) => app.fail(e),
+  elsewhere: () => isWeb || !!app.remote,
+})
 
 /** Whether a document is the empty page a new entry starts as: nothing, or one
  *  empty paragraph. Anything else came from a template. */

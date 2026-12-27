@@ -1,7 +1,7 @@
 # The Jatayu site
 
-The project’s web pages, live at https://getjatayu.app/: a home page and a
-Learn page, one stylesheet, two small scripts, and the app’s own brand assets
+The project’s web pages, live at https://getjatayu.app/: a home page, a
+Learn page, the privacy policy and the terms, one stylesheet, two small scripts, and the app’s own brand assets
 and fonts. The HTML is written by hand. No framework, no build step, nothing
 fetched from anywhere else (but by [the player](#the-player)), no cookies,
 analytics or trackers.
@@ -10,6 +10,8 @@ analytics or trackers.
 ```
 index.html            the home page
 learn/index.html      the Learn page: eighteen short videos and the film
+privacy/index.html    the privacy policy
+terms/index.html      the terms
 watch/                the page the app plays a video in (see “The player”)
 404.html              self-contained (served at any missing path)
 site.webmanifest      name, colors, icons
@@ -184,10 +186,13 @@ be again when either changes. In particular:
 - “Your own AI account, or no account at all”: every kind of model can run on
   the person’s own computer. Not “everything runs offline”.
 - “Speaks up on your terms”, not “only when something matters”.
-- Mail is never sent to somebody else without a yes. That is about mail: a
-  service you connect can be allowed to act without asking, and the page says
-  so.
-- The table under Privacy is the everyday part of the one in
+- Jatayu itself never sends mail to somebody else without a yes. Another AI
+  tool you connect can be allowed to send without asking, and a service you
+  connect can be allowed to act without asking. The page says both.
+- The privacy policy says only what the code does, and changes with it. Its
+  date changes when its words do.
+- Windows is alpha. The phone apps are “coming soon”.
+- The table under Privacy is the everyday part of the tables in
   `ui/src/help/privacy.md`, in its words. “No server of ours that holds your
   data”, not “no server”: notifications go to a phone through a relay.
 - Jatayu asks before it records a meeting, unless somebody chose Always. The

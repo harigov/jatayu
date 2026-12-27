@@ -1,7 +1,7 @@
 //! What a file says about itself: a photo's EXIF (when, on what, where, how
 //! it is turned), a film's movie header (how long, how big, when), a PDF's
-//! page count. Read with `kamadak-exif` and `mp4`, both pure Rust, and never
-//! written back into the file.
+//! page count. EXIF is read with `kamadak-exif`, pure Rust, a film's header
+//! and a PDF's count by hand here, and nothing is written back into the file.
 //!
 //! Everything here is best effort and total: a file that says nothing, says
 //! it wrongly, or is not what its name claims answers an empty
@@ -270,8 +270,8 @@ impl Family {
         let essence = mime.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
         match essence.as_str() {
             "application/pdf" => Family::Pdf,
-            // The ISO base media family: what `mp4` and the hand reader below
-            // understand. Matroska, AVI and the rest say nothing here.
+            // The ISO base media family: what the box reader below
+            // understands. Matroska, AVI and the rest say nothing here.
             "video/mp4" | "video/quicktime" | "video/x-m4v" | "video/3gpp" | "video/3gpp2"
             | "audio/mp4" | "audio/x-m4a" | "audio/m4a" | "audio/x-m4b" | "audio/3gpp"
             | "audio/3gpp2" => Family::Film,
@@ -579,61 +579,26 @@ struct Film {
     place: Option<GeoPoint>,
 }
 
-/// A film's (or a recording's) metadata.
+/// A film's (or a recording's) metadata, from its `moov` box, read by
+/// [`from_moov`]. A box's stated size is believed only as far as the bytes
+/// that are really there, so nothing is set aside on a file's word.
 ///
-/// Two readers, because neither is enough alone. `mp4` is a real parser and
-/// the better witness of the length, but it refuses a file on the first box
-/// it dislikes, takes the codec only for the few it knows (not an iPhone's
-/// `hvc1`), reports a video's coded size where it is the displayed size that
-/// is wanted, and has no idea of Apple's `©xyz`. So [`from_moov`] reads
-/// those out of the `moov` box by hand, and answers for the whole file when
-/// `mp4` has refused it.
-///
-/// A file with no `moov` box within reach, or one past [`MAX_MOOV`], is
-/// given to neither: `mp4` would read the whole of whatever box it was told
-/// to.
+/// A file with no `moov` box within reach, or one past [`MAX_MOOV`], says
+/// nothing.
 fn film<R: BufRead + Seek>(reader: &mut R, size: u64) -> MediaInfo {
     let Some(moov) = read_moov(reader, size) else {
         return MediaInfo::default();
     };
-    let by_hand = from_moov(&moov);
-    let by_crate = guarded(|| from_crate(reader, size)).flatten().unwrap_or_default();
+    let film = from_moov(&moov);
     MediaInfo {
-        duration_ms: by_crate.duration_ms.or(by_hand.duration_ms),
-        taken_at: by_crate.created.or(by_hand.created),
-        width: by_hand.size.or(by_crate.size).map(|(width, _)| width),
-        height: by_hand.size.or(by_crate.size).map(|(_, height)| height),
-        codec: by_hand.codec.or(by_crate.codec),
-        gps: by_hand.place,
+        duration_ms: film.duration_ms,
+        taken_at: film.created,
+        width: film.size.map(|(width, _)| width),
+        height: film.size.map(|(_, height)| height),
+        codec: film.codec,
+        gps: film.place,
         ..MediaInfo::default()
     }
-}
-
-/// What `mp4` makes of the film: its length, when it was made, and the first
-/// video track's size and codec (the first audio track's codec, for a
-/// recording).
-fn from_crate<R: BufRead + Seek>(reader: &mut R, size: u64) -> Option<Film> {
-    reader.rewind().ok()?;
-    let mp4 = mp4::Mp4Reader::read_header(&mut *reader, size).ok()?;
-    // Not `Mp4Reader::duration`, which divides by a timescale a hostile file
-    // can set to zero.
-    let movie = &mp4.moov.mvhd;
-    let mut film = Film {
-        duration_ms: movie_millis(movie.duration, movie.timescale),
-        created: classic_time(movie.creation_time),
-        ..Film::default()
-    };
-    let mut tracks: Vec<&mp4::Mp4Track> = mp4.tracks().values().collect();
-    tracks.sort_by_key(|track| track.track_id());
-    let video = tracks.iter().find(|t| matches!(t.track_type(), Ok(mp4::TrackType::Video)));
-    let audio = tracks.iter().find(|t| matches!(t.track_type(), Ok(mp4::TrackType::Audio)));
-    if let Some(track) = video {
-        film.size = pair(u32::from(track.width()), u32::from(track.height()));
-        film.codec = track.box_type().ok().map(|code| code.to_string());
-    } else if let Some(track) = audio {
-        film.codec = track.box_type().ok().map(|code| code.to_string());
-    }
-    Some(film)
 }
 
 /// The inside of a film's `moov` box, found by hopping over the boxes before
@@ -785,7 +750,8 @@ struct Track {
     /// `vide`, `soun`, `text`...
     handler: [u8; 4],
     /// The size it is shown at: the `tkhd` box's, which has any rotation
-    /// applied, unlike the coded size in the sample entry.
+    /// applied, unlike the coded size in the sample entry. That one stands in
+    /// for an H.264 track whose header states none.
     size: Option<(u32, u32)>,
     /// The first sample entry's name: `avc1`, `hvc1`, `mp4a`.
     codec: Option<String>,
@@ -795,18 +761,24 @@ fn track(trak: &[u8]) -> Option<Track> {
     let mdia = find(trak, b"mdia")?;
     // After the version, flags and the QuickTime "component type".
     let handler: [u8; 4] = find(mdia, b"hdlr")?.get(8..12)?.try_into().ok()?;
-    // After the version and flags, the entry count, and the entry's own size.
-    let entry = find(mdia, b"minf")
+    let stsd = find(mdia, b"minf")
         .and_then(|minf| find(minf, b"stbl"))
-        .and_then(|stbl| find(stbl, b"stsd"))
-        .and_then(|stsd| stsd.get(12..16));
+        .and_then(|stbl| find(stbl, b"stsd"));
+    // After the version and flags, the entry count, and the entry's own size.
+    let entry = stsd.and_then(|stsd| stsd.get(12..16));
     let codec = entry
         .filter(|name| name.iter().all(|b| b.is_ascii_graphic() || *b == b' '))
         .map(|name| String::from_utf8_lossy(name).trim_end().to_string());
     // Width and height close the box, as 16.16 fixed point, in both versions.
-    let size = find(trak, b"tkhd").and_then(|tkhd| {
+    let shown = find(trak, b"tkhd").and_then(|tkhd| {
         let end = tkhd.len();
         pair(be32(tkhd, end.checked_sub(8)?)? >> 16, be32(tkhd, end - 4)? >> 16)
+    });
+    // An H.264 track whose header states no size still has the coded one in
+    // its sample entry.
+    let size = shown.or_else(|| {
+        let stsd = stsd.filter(|_| codec.as_deref() == Some("avc1"))?;
+        pair(u32::from(be16(stsd, 40)?), u32::from(be16(stsd, 42)?))
     });
     Some(Track { handler, size, codec })
 }
@@ -1285,9 +1257,8 @@ mod tests {
         out
     }
 
-    /// A QuickTime movie as an iPhone writes one, as far as the hand reader
-    /// goes and no further -- `mp4` refuses it for being short of boxes it
-    /// insists on: 1920 by 1080 `hvc1`, five seconds, and `©xyz`.
+    /// A QuickTime movie as an iPhone writes one, as far as the reader goes
+    /// and no further: 1920 by 1080 `hvc1`, five seconds, and `©xyz`.
     fn quicktime_movie() -> Vec<u8> {
         let mut mvhd = vec![0u8; 100];
         mvhd[4..8].copy_from_slice(&3_792_147_725u32.to_be_bytes());
@@ -1326,6 +1297,36 @@ mod tests {
         let gps = info.gps.unwrap();
         assert!((gps.lat - 37.7749).abs() < 1e-9 && (gps.lon + 122.4194).abs() < 1e-9);
         assert_eq!(gps.alt, Some(12.345));
+    }
+
+    #[test]
+    fn a_track_with_no_shown_size_answers_its_coded_one() {
+        let mut film = written_film();
+        let at = film.windows(4).position(|w| w == b"tkhd").unwrap();
+        let length = u32::from_be_bytes(film[at - 4..at].try_into().unwrap());
+        let end = at - 4 + length as usize;
+        film[end - 8..end].fill(0);
+        let info = probe_bytes(&film, "video/mp4");
+        assert_eq!((info.width, info.height), (Some(640), Some(360)));
+    }
+
+    #[test]
+    fn a_box_that_claims_more_than_the_file_holds_is_not_taken_at_its_word() {
+        let mut mvhd = vec![0u8; 100];
+        mvhd[12..16].copy_from_slice(&1000u32.to_be_bytes());
+        mvhd[16..20].copy_from_slice(&2000u32.to_be_bytes());
+        // A `hdlr` whose 64-bit size says 64 terabytes.
+        let mut hdlr = 1u32.to_be_bytes().to_vec();
+        hdlr.extend_from_slice(b"hdlr");
+        hdlr.extend_from_slice(&(1u64 << 46).to_be_bytes());
+        hdlr.extend_from_slice(&[0u8; 32]);
+        let udta = boxed(b"udta", &boxed(b"meta", &[vec![0u8; 4], hdlr].concat()));
+        let moov = boxed(b"moov", &[boxed(b"mvhd", &mvhd), udta].concat());
+        let film = [boxed(b"ftyp", b"isom\0\0\0\0isom"), moov].concat();
+
+        let info = probe_bytes(&film, "video/mp4");
+        assert_eq!(info.duration_ms, Some(2000));
+        assert_eq!((info.width, info.codec), (None, None));
     }
 
     #[test]

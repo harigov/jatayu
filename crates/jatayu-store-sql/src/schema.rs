@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 18;
+pub const SCHEMA_VERSION: i64 = 19;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -35,6 +35,12 @@ pub const SCHEMA_VERSION: i64 = 18;
 /// removed feature: records are sealed JSON, and a new field is a
 /// `#[serde(default)]` inside the payload, so changing a table an older vault
 /// already has has never needed a rebuild.
+///
+/// A new field, enum variant or editor node in something sealed still raises
+/// [`SCHEMA_VERSION`], once per release, with an empty step when no table
+/// changes: an older build drops what it does not know when it saves a record,
+/// so it has to refuse the vault instead. `tests/shapes.rs` holds the shapes
+/// to the version.
 fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
     vec![
         (2, understanding(d)),
@@ -54,6 +60,8 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (16, phone_book(d)),
         (17, sittings(d)),
         (18, learning(d)),
+        // No table: records gained fields an older build would drop on saving.
+        (19, Vec::new()),
     ]
 }
 
@@ -133,6 +141,30 @@ pub fn migrate(
     // database that says what it is.
     versions.set_schema_version(&mut *tx, SCHEMA_VERSION)?;
     tx.commit()
+}
+
+/// What a handle without the vault's write lock does before [`migrate`]: it
+/// steps nothing. Whoever holds the lock may be an older build, which would go
+/// on writing into the newer shape, so a database at an older schema is
+/// refused until that one is closed. A database nobody has made yet is made,
+/// and one at [`SCHEMA_VERSION`] opens.
+///
+/// The version is read at every open, and only there. On a shared Postgres
+/// that is enough for a writer too: it holds the schema's lock for as long as
+/// it is open, and no handle without that lock steps the schema under it.
+pub fn refuse_to_step(
+    conn: &mut dyn crate::conn::Connection,
+    versions: &dyn VersionStore,
+) -> Result<()> {
+    let version = versions.schema_version(conn)?;
+    if (1..SCHEMA_VERSION).contains(&version) {
+        return Err(Error::Invalid(
+            "Jatayu is open somewhere else and hasn’t updated this vault yet. Unlock it there, or \
+             close it there, then quit this one and open it again."
+                .into(),
+        ));
+    }
+    Ok(())
 }
 
 /// Every statement that creates the schema, in order.
@@ -1763,10 +1795,10 @@ fn writing_help(d: Dialect) -> Vec<String> {
 /// One singleton, in the shape `mail_remote_image_settings` and
 /// `mail_contacts` already are (`mail`): one row, pinned by a `CHECK`, holding
 /// one sealed record, nothing in the clear -- not even how many categories
-/// there are. Which category a thread was sorted into is sealed inside the
-/// thread's own record rather than a column here or on `threads`: it is
-/// what a row draws, never what a list is filtered by, and the tab a thread
-/// is filed under is already the clear `category` it has always had.
+/// there are. Which category a thread was sorted into is not here: it is in
+/// the thread's own record and, since a list is filtered by it, in the clear
+/// in `thread_sort`. The built-in categories' ids are words (`receipts`,
+/// `codes`), so that column says what kind of mail a thread is.
 fn mail_sorting(d: Dialect) -> Vec<String> {
     let (blob, int) = (d.blob(), d.int());
     vec![format!(

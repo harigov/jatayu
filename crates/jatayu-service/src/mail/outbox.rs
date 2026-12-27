@@ -49,6 +49,14 @@
 //! happened *after* SMTP already accepted the message -- see
 //! [`already_sent`].
 //!
+//! # A renumbered mailbox
+//!
+//! An op that finds its mailbox under a new `UIDVALIDITY`
+//! ([`MailError::MailboxChanged`]) has touched nothing. It waits out the
+//! ordinary backoff as any retryable one does, and the account's task is
+//! nudged for the pass that learns the new uids -- or finds the message gone,
+//! in which case the retry has nothing left to do.
+//!
 //! # A draft's server copy, and a reply's `References` chain
 //!
 //! Both used to be approximated here -- a stale server copy remembered only
@@ -189,16 +197,22 @@ where
 {
     let vault = svc.require()?;
     let now = svc.now();
-    let mut ops = blocking({
-        let vault = vault.clone();
+    let ops = blocking({
+        let (svc, vault) = (svc.clone(), vault.clone());
         move || {
-            Ok(match which {
+            // A restored vault's outbox may have gone out since the copy was
+            // made: nothing leaves until that has been set aside.
+            if !crate::backup::bring_back::settle_outbox(&svc, &vault) {
+                return Ok(None);
+            }
+            Ok(Some(match which {
                 Due::All => vault.due_ops(account, now, DRAIN_BATCH)?,
                 Due::Sends => vault.due_unthreaded_ops(account, now, DRAIN_BATCH)?,
-            })
+            }))
         }
     })
     .await?;
+    let Some(mut ops) = ops else { return Ok(DrainReport::default()) };
 
     let mut report = DrainReport { pending: ops.len() as u32 == DRAIN_BATCH, ..Default::default() };
     if matches!(which, Due::Sends) {
@@ -428,6 +442,12 @@ async fn settle(
             op.transition_to(OpState::Pending)?;
             persist_op(vault, op).await?;
             note_send_retry(svc, vault, op).await;
+            // Only a pass learns what the mailbox's uids are now.
+            if err == MailError::MailboxChanged
+                && let Some(statuses) = svc.mail_statuses()
+            {
+                statuses.nudge(account);
+            }
             report.retried += 1;
         }
         Err(err) => {
@@ -709,17 +729,22 @@ async fn on_success(
         }
         Executed::Appended { uid, message_id, replaced } => {
             let OpTarget::Draft(id) = op.target else { return Ok(()) };
-            let drafts_mailbox = special_use(vault, op.account_id, MailboxRole::Drafts).await?;
+            let account = op.account_id;
             let vault = vault.clone();
             let removed = blocking(move || {
+                let drafts_mailbox =
+                    vault.mailboxes(account)?.into_iter().find(|m| m.role == MailboxRole::Drafts);
                 // The copy just uploaded, when it can be named. Without
                 // `APPENDUID` (and not found by its `Message-ID`) it cannot,
                 // and the next `AppendDraft` finds nothing to replace: an
                 // extra copy on such a server, never a wrong deletion.
                 let fresh = match (uid, drafts_mailbox) {
-                    (Some(uid), Some(mailbox)) => {
-                        Some(jatayu_core::mail::DraftServerCopy { mailbox, uid, message_id })
-                    }
+                    (Some(uid), Some(mailbox)) => Some(jatayu_core::mail::DraftServerCopy {
+                        mailbox: mailbox.remote_name,
+                        uid,
+                        uid_validity: mailbox.uidvalidity,
+                        message_id,
+                    }),
                     _ => None,
                 };
                 // `Vault::with_draft`, not a bare read-modify-save: only
@@ -1149,13 +1174,19 @@ fn forget_copy(
     // By `Message-ID` when the copy has a real one, through the keyed index
     // sync stores every message under -- one lookup -- and by uid only when
     // it has none. A copy never synced is not found, and has nothing here to
-    // forget.
+    // forget -- nor has one whose uid is from a numbering Drafts has left.
     let by_id = copy.real_message_id();
     let found = match by_id {
         Some(id) => match vault.mail_message_by_header(account, id)? {
             Some(id) => Some(vault.mail_message(id)?),
             None => None,
         },
+        None if copy.uid_validity != 0
+            && drafts.uidvalidity != 0
+            && copy.uid_validity != drafts.uidvalidity =>
+        {
+            None
+        }
         None => vault.message_by_uid(drafts.id, copy.uid)?,
     };
     let Some(message) = found else {
@@ -1348,6 +1379,16 @@ impl Lookups for VaultLookups {
         Ok(vault.mailbox(mailbox).map_err(vault_err)?.remote_name)
     }
 
+    fn uidvalidity(&self, mailbox: &str) -> jatayu_mail::session::Result<u32> {
+        let vault = self.vault().map_err(lookup_err)?;
+        Ok(vault
+            .mailboxes(self.account)
+            .map_err(vault_err)?
+            .into_iter()
+            .find(|m| m.remote_name == mailbox)
+            .map_or(0, |m| m.uidvalidity))
+    }
+
     fn mailbox_role(
         &self,
         mailbox: MailboxId,
@@ -1407,6 +1448,12 @@ impl Lookups for VaultLookups {
         let vault = self.vault().map_err(lookup_err)?;
         let draft = vault.draft(id).map_err(vault_err)?;
         Ok(draft.server_copy.map(|c| Located { mailbox: c.mailbox, uid: c.uid }))
+    }
+
+    fn draft_server_copy_uidvalidity(&self, id: DraftId) -> jatayu_mail::session::Result<u32> {
+        let vault = self.vault().map_err(lookup_err)?;
+        let draft = vault.draft(id).map_err(vault_err)?;
+        Ok(draft.server_copy.map_or(0, |c| c.uid_validity))
     }
 
     fn draft_server_copy_message_id(

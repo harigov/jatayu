@@ -6,7 +6,7 @@
 //! copy, sealing the pieces that must not be read without the data key, and
 //! the hex encoding those sealed pieces are stored in.
 
-use super::{HEADER_BACKUP_FILENAME, HEADER_FILENAME, STORE_DIRNAME};
+use super::{FORMAT_VERSION, HEADER_BACKUP_FILENAME, HEADER_FILENAME, STORE_DIRNAME};
 use crate::crypto::{
     AeadCipher, Cipher, KdfParams, NullCipher, Pinned, Pins, SUITE_NONE, SecretKey,
 };
@@ -133,7 +133,7 @@ pub struct KeySlot {
     /// The key derivation's cost, recorded with the slot so a later change
     /// to the header's own parameters does not strand it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub kdf: Option<KdfParams>,
+    pub kdf: Option<SlotKdf>,
     /// Hex of the Argon2 salt.
     #[serde(default)]
     pub salt: String,
@@ -143,6 +143,25 @@ pub struct KeySlot {
     /// Fields of a newer build's slot, kept.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// How a slot's key is derived: the parameters this build knows, or whatever
+/// a newer build wrote in their place, kept as it was and never run.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum SlotKdf {
+    Argon2id(KdfParams),
+    Other(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for SlotKdf {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(d)?;
+        Ok(match serde_json::from_value::<KdfParams>(value.clone()) {
+            Ok(params) if !KdfParams::has_unknown_fields(&value) => Self::Argon2id(params),
+            _ => Self::Other(value),
+        })
+    }
 }
 
 impl VaultHeader {
@@ -224,37 +243,47 @@ pub(super) fn refuse_downgrade(root: &Path, live: &VaultHeader) -> Result<()> {
 // ---- header i/o ---------------------------------------------------------
 
 /// Read the header, falling back to the backup copy if the live one is
-/// unreadable.
+/// missing or is not JSON.
 ///
 /// This is the single most valuable file in the vault: it holds the wrapped
 /// data key, which exists nowhere else. If it is lost, every entry in the
 /// store is ciphertext under a key nobody can derive any more -- so a
 /// header that fails to parse is worth a second look at the spare before
 /// reporting that there is no vault here.
+///
+/// A live file that is JSON was written whole, by this program or a newer
+/// one. It is believed or refused (see [`header_from`]) and never replaced
+/// with the spare, which would put an older header over it.
 pub(super) fn read_header(root: &Path) -> Result<VaultHeader> {
     let path = root.join(HEADER_FILENAME);
     let backup = root.join(HEADER_BACKUP_FILENAME);
 
     let live = match std::fs::read(&path) {
-        Ok(bytes) => match serde_json::from_slice::<VaultHeader>(&bytes) {
-            Ok(header) => return Ok(header),
+        Ok(bytes) => match serde_json::from_slice::<serde_json::Value>(&bytes) {
+            Ok(value) => return header_from(value),
             Err(e) => Some(Error::Serde(e)),
         },
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
-        Err(e) => Some(Error::io(&path, e)),
+        Err(e) => return Err(Error::io(&path, e)),
     };
 
-    // Either there is no live header or it did not parse. Try the spare.
+    // Either there is no live header or it is not JSON. Try the spare.
     if let Ok(bytes) = std::fs::read(&backup)
-        && let Ok(header) = serde_json::from_slice::<VaultHeader>(&bytes)
+        && let Ok(value) = serde_json::from_slice::<serde_json::Value>(&bytes)
     {
-        tracing::warn!(
-            path = %path.display(),
-            "vault header was unreadable; recovered it from the backup copy"
-        );
-        // Put the recovered copy back so the next open does not have to.
-        let _ = write_header(root, &header);
-        return Ok(header);
+        match header_from(value) {
+            Ok(header) => {
+                tracing::warn!(
+                    path = %path.display(),
+                    "vault header was unreadable; recovered it from the backup copy"
+                );
+                // Put the recovered copy back so the next open does not have to.
+                let _ = write_header(root, &header);
+                return Ok(header);
+            }
+            Err(newer @ Error::UnsupportedVaultVersion { .. }) => return Err(newer),
+            Err(_) => {}
+        }
     }
 
     match live {
@@ -264,6 +293,34 @@ pub(super) fn read_header(root: &Path) -> Result<VaultHeader> {
         Some(e) => Err(e),
         None => Err(Error::NoVault(root.to_path_buf())),
     }
+}
+
+/// The header a JSON document holds, or why this build cannot use it.
+///
+/// The format number and the kind of key derivation are looked at first,
+/// since a newer build may have changed the shape of everything else.
+fn header_from(value: serde_json::Value) -> Result<VaultHeader> {
+    let unsupported = |found: u64| Error::UnsupportedVaultVersion {
+        found: u32::try_from(found).unwrap_or(u32::MAX),
+        supported: FORMAT_VERSION,
+    };
+    if let Some(format) = value.get("format").and_then(serde_json::Value::as_u64) {
+        if format > u64::from(FORMAT_VERSION) {
+            return Err(unsupported(format));
+        }
+        if format < u64::from(FORMAT_VERSION) {
+            return serde_json::from_value(value).map_err(|_| unsupported(format));
+        }
+    }
+    if value.get("kdf").is_some_and(KdfParams::has_unknown_fields) {
+        return Err(unsupported(u64::from(FORMAT_VERSION)));
+    }
+    serde_json::from_value(value).map_err(|e| {
+        Error::Invalid(format!(
+            "{HEADER_FILENAME} isn’t a vault header this Jatayu can read ({e}). Nothing was \
+             changed. If it was edited, put it back from {HEADER_BACKUP_FILENAME}."
+        ))
+    })
 }
 
 /// Write the header durably, keeping the previous one as a spare.
@@ -604,6 +661,51 @@ mod tests {
 
         let other = SecretKey::from_bytes([8u8; 32]);
         assert!(vault_cipher(Some(&other), &upgraded).is_err(), "pins open only with their key");
+    }
+
+    /// A slot whose derivation this build does not know is read, kept and
+    /// written back as it was.
+    #[test]
+    fn a_slot_derived_another_way_is_kept_rather_than_refused() {
+        let newer = r#"{"format":2,"name":"x","backend":"sqlite","cipher":"xchacha20poly1305",
+            "createdAt":"2026-01-01T00:00:00Z",
+            "slots":[{"kind":"hardware-key","kdf":{"algorithm":"other","rounds":2}}]}"#;
+        let header: VaultHeader = serde_json::from_str(newer).unwrap();
+        assert!(matches!(header.slots[0].kdf, Some(SlotKdf::Other(_))));
+        let back: serde_json::Value =
+            serde_json::from_str(&serde_json::to_string(&header).unwrap()).unwrap();
+        assert_eq!(back["slots"][0]["kdf"]["algorithm"], "other");
+        assert_eq!(back["slots"][0]["kdf"]["rounds"], 2);
+    }
+
+    #[test]
+    fn a_newer_or_misshapen_header_is_refused_and_nothing_is_written_over_it() {
+        let dir = tempfile::tempdir().unwrap();
+        drop(Vault::create(dir.path(), config(Some("pw")), registry()).unwrap());
+        let live = dir.path().join(HEADER_FILENAME);
+        let spare = std::fs::read(dir.path().join(HEADER_BACKUP_FILENAME)).unwrap();
+        let good: serde_json::Value =
+            serde_json::from_slice(&std::fs::read(&live).unwrap()).unwrap();
+
+        let mut later = good.clone();
+        later["format"] = serde_json::json!(FORMAT_VERSION + 1);
+        later["name"] = serde_json::json!({ "a shape": "of its own" });
+        let mut derived = good.clone();
+        derived["kdf"] = serde_json::json!({ "algorithm": "other" });
+        let mut misshapen = good.clone();
+        misshapen["name"] = serde_json::json!(7);
+
+        for (header, code) in [
+            (later, "unsupported_version"),
+            (derived, "unsupported_version"),
+            (misshapen, "invalid"),
+        ] {
+            let bytes = serde_json::to_vec(&header).unwrap();
+            std::fs::write(&live, &bytes).unwrap();
+            assert_eq!(read_header(dir.path()).unwrap_err().code(), code);
+            assert_eq!(std::fs::read(&live).unwrap(), bytes);
+            assert_eq!(std::fs::read(dir.path().join(HEADER_BACKUP_FILENAME)).unwrap(), spare);
+        }
     }
 
     #[test]

@@ -93,9 +93,6 @@ const STOP_GRACE: Duration = Duration::from_secs(15);
 /// it for a crash's: longer than any recording takes to hear.
 const STALE_SCRATCH: Duration = Duration::from_secs(12 * 60 * 60);
 
-/// The folder scratch copies go in, inside the scratch root.
-const SCRATCH_NAME: &str = "jatayu-extract";
-
 /// The most settled outcomes remembered for waiters before they are let go.
 const MAX_SETTLED: usize = 2_000;
 
@@ -836,7 +833,9 @@ async fn work(
     let end = match ran {
         Ok(end) => end,
         Err(_) => {
-            tracing::warn!(name = %job.name, "extract: a job panicked");
+            // By id: what a file is called is the person's, and stays out of
+            // the log.
+            tracing::warn!(files = ?job.files, "extract: a job panicked");
             svc.state.extract.finish(&hash, Some(Settled::Failed("it could not be read".into())));
             discard(&job.subject);
             return lane;
@@ -1180,17 +1179,6 @@ fn prepare(
     }
 }
 
-/// Remove the scratch copies of `root` (the scratch base) at lock: a decrypted
-/// attachment is plaintext with no key to justify it.
-pub(crate) fn clear_scratch(root: &Path) {
-    let dir = root.join(SCRATCH_NAME);
-    if let Err(e) = std::fs::remove_dir_all(&dir)
-        && e.kind() != std::io::ErrorKind::NotFound
-    {
-        tracing::warn!(path = %dir.display(), error = %e, "could not delete extract copies at lock");
-    }
-}
-
 /// A picture's bytes from a scratch copy, refused over the size a picture
 /// is looked at up to.
 fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
@@ -1206,16 +1194,17 @@ fn read_capped(path: &Path) -> Result<Vec<u8>, String> {
 
 // ── Scratch copies ───────────────────────────────────────────────────────
 
-/// The folder scratch copies are made in: the person's own scratch directory
-/// on a server holding several people (memory-backed, wiped at lock), and in
-/// the cache directory otherwise. Outside the files folder, which a sync
-/// tool may be carrying to every device.
+/// The folder scratch copies are made in: this process's own
+/// ([`crate::scratch::own`]), under the person's scratch directory on a server
+/// holding several people (memory-backed, wiped at lock), and under the cache
+/// directory otherwise. Outside the files folder, which a sync tool may be
+/// carrying to every device.
 pub(crate) fn scratch_dir(vault: &Vault) -> PathBuf {
     let root = match vault.layout() {
         Some(layout) => layout.scratch,
         None => jatayu_core::files::disk::scratch_base(vault.path()),
     };
-    root.join(SCRATCH_NAME)
+    crate::scratch::own(&root.join(crate::scratch::EXTRACT))
 }
 
 /// A file on disk that can be read: its own, when plain, or a private copy

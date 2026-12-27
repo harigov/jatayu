@@ -57,27 +57,26 @@ Reproduced below in full:
   48. MiniJinja — © Armin Ronacher, https://github.com/mitsuhiko/minijinja
   49. Decision 3.0 models d3-lite, d3-nano and d3-mini — © vLLM Semantic Router, fine-tuned from Qwen3.5 (© Alibaba Cloud), https://huggingface.co/vllm-sr
   50. kamadak-exif — © KAMADA Ken'ichi, https://github.com/kamadak/exif-rs
-  51. mp4 — © Alfred Gutierrez, https://github.com/alfg/mp4-rust
-  52. notify — © Félix Saparelli and contributors, https://github.com/notify-rs/notify
-  53. sonora — © 2011 The WebRTC Project Authors, 2016 Arun Raghavan and contributors, 2026 dignifiedquire, https://github.com/dignifiedquire/sonora
-  54. Phonon 31M (model) — © Gradium, https://huggingface.co/gradium/phonon-31m-en
-  55. Opus (libopus) — © 2001-2023 Xiph.Org, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo, Mozilla, Amazon, https://opus-codec.org
-  56. opus (Rust bindings) — © 2016 Tad Hardesty, https://github.com/SpaceManiac/opus-rs
-  57. if-addrs — © 2018 MaidSafe.net limited, 2020 messense, https://github.com/messense/if-addrs
-  58. Phonon voices — © Gradium, https://huggingface.co/gradium/phonon-voices
-  59. ptts and xn — Gradium's text-to-speech runtime and the tensor library it runs on, https://github.com/gradium-ai/xn-ptts and https://github.com/LaurentMazare/xn
-  60. xn-gemm — © 2021 sarah, https://github.com/gradium-ai/gemm
-  61. tokenizers — © Hugging Face, https://github.com/huggingface/tokenizers
-  62. resvg (with usvg, tiny-skia and fontdb) — © 2017 the Resvg Authors, https://github.com/linebender/resvg
-  63. Qwen3-ASR 1.7B and 0.6B (models) — © Alibaba Cloud, https://huggingface.co/Qwen/Qwen3-ASR-1.7B
-  64. Kokoro 82M (model and voices) — © hexgrad, https://huggingface.co/hexgrad/Kokoro-82M
-  65. loqui-g2p — © 2026 Awakened Labs Inc., https://github.com/Awakened-Labs/loqui, with misaki's lexicons (© hexgrad, https://github.com/hexgrad/misaki), Peter Reid's grapheme-to-phoneme models (https://huggingface.co/PeterReid/graphemes_to_phonemes_en_us) and spaCy's English tokenizer rules (© ExplosionAI GmbH, https://github.com/explosion/spaCy)
-  66. pdf-extract and lopdf — © Jeff Muizelaar, https://github.com/jrmuizel/pdf-extract, and © 2016 Junfeng Liu, https://github.com/J-F-Liu/lopdf
-  67. FiveFilters site rules (ftr-site-config) — FiveFilters.org and contributors, https://github.com/fivefilters/ftr-site-config
-  68. openWakeWord's feature models and Google's speech embedding — © David Scripka, https://github.com/dscripka/openWakeWord, and © Google LLC, https://www.kaggle.com/models/google/speech-embedding
-  69. matrixmultiply — © 2016 bluss, https://github.com/bluss/matrixmultiply
-  70. Symphonia — © 2019-2022 The Project Symphonia Developers, https://github.com/pdeljanov/Symphonia
-  71. Ready-made skills — adapted from Jane Street's socratic-tutor (© 2026 Jane Street Group, LLC), Matt Pocock's skills (© 2026 Matt Pocock), Andy Bird's premortem (© 2026 Andy Bird), SkillHub's meal-and-grocery-planner (© 2026 SkillHub contributors), Murph's health skills, Cat Hicks's informed-patient, Open Accountant's skills (© 2026 Open Accountant) and Erich Owens's personal-finance-coach (© 2025 Erich Owens)
+  51. notify — © Félix Saparelli and contributors, https://github.com/notify-rs/notify
+  52. sonora — © 2011 The WebRTC Project Authors, 2016 Arun Raghavan and contributors, 2026 dignifiedquire, https://github.com/dignifiedquire/sonora
+  53. Phonon 31M (model) — © Gradium, https://huggingface.co/gradium/phonon-31m-en
+  54. Opus (libopus) — © 2001-2023 Xiph.Org, Skype Limited, Octasic, Jean-Marc Valin, Timothy B. Terriberry, CSIRO, Gregory Maxwell, Mark Borgerding, Erik de Castro Lopo, Mozilla, Amazon, https://opus-codec.org
+  55. opus (Rust bindings) — © 2016 Tad Hardesty, https://github.com/SpaceManiac/opus-rs
+  56. if-addrs — © 2018 MaidSafe.net limited, 2020 messense, https://github.com/messense/if-addrs
+  57. Phonon voices — © Gradium, https://huggingface.co/gradium/phonon-voices
+  58. ptts and xn — Gradium's text-to-speech runtime and the tensor library it runs on, https://github.com/gradium-ai/xn-ptts and https://github.com/LaurentMazare/xn
+  59. xn-gemm — © 2021 sarah, https://github.com/gradium-ai/gemm
+  60. tokenizers — © Hugging Face, https://github.com/huggingface/tokenizers
+  61. resvg (with usvg, tiny-skia and fontdb) — © 2017 the Resvg Authors, https://github.com/linebender/resvg
+  62. Qwen3-ASR 1.7B and 0.6B (models) — © Alibaba Cloud, https://huggingface.co/Qwen/Qwen3-ASR-1.7B
+  63. Kokoro 82M (model and voices) — © hexgrad, https://huggingface.co/hexgrad/Kokoro-82M
+  64. loqui-g2p — © 2026 Awakened Labs Inc., https://github.com/Awakened-Labs/loqui, with misaki's lexicons (© hexgrad, https://github.com/hexgrad/misaki), Peter Reid's grapheme-to-phoneme models (https://huggingface.co/PeterReid/graphemes_to_phonemes_en_us) and spaCy's English tokenizer rules (© ExplosionAI GmbH, https://github.com/explosion/spaCy)
+  65. pdf-extract and lopdf — © Jeff Muizelaar, https://github.com/jrmuizel/pdf-extract, and © 2016 Junfeng Liu, https://github.com/J-F-Liu/lopdf
+  66. FiveFilters site rules (ftr-site-config) — FiveFilters.org and contributors, https://github.com/fivefilters/ftr-site-config
+  67. openWakeWord's feature models and Google's speech embedding — © David Scripka, https://github.com/dscripka/openWakeWord, and © Google LLC, https://www.kaggle.com/models/google/speech-embedding
+  68. matrixmultiply — © 2016 bluss, https://github.com/bluss/matrixmultiply
+  69. Symphonia — © 2019-2022 The Project Symphonia Developers, https://github.com/pdeljanov/Symphonia
+  70. Ready-made skills — adapted from Jane Street's socratic-tutor (© 2026 Jane Street Group, LLC), Matt Pocock's skills (© 2026 Matt Pocock), Andy Bird's premortem (© 2026 Andy Bird), SkillHub's meal-and-grocery-planner (© 2026 SkillHub contributors), Murph's health skills, Cat Hicks's informed-patient, Open Accountant's skills (© 2026 Open Accountant) and Erich Owens's personal-finance-coach (© 2025 Erich Owens)
 
 The interface icons in `ui/src/lib/icons.ts` are drawn for this project, but
 follow the geometry conventions of Lucide (https://lucide.dev), which is ISC
@@ -316,7 +315,8 @@ SOFTWARE.
 
 `crates/jatayu-mail/src/mime.rs` reads every message through `mail-parser`
 (https://github.com/stalwartlabs/mail-parser), dual MIT/Apache-2.0 licensed;
-this project takes it under the MIT terms below.
+this project takes it under the MIT terms below. `vendor/mail-parser` is a
+copy with one change, described in its CHANGELOG.
 
 Copyright (C) 2020 Stalwart Labs LLC <hello@stalw.art>
 
@@ -3745,39 +3745,7 @@ SUCH DAMAGE.
 
 ---
 
-## 51. mp4
-
-`files::meta` reads a film's length, size and the time it was made with the
-`mp4` crate (https://github.com/alfg/mp4-rust), © Alfred Gutierrez, MIT
-licensed:
-
-```
-MIT License
-
-Copyright (c) 2020 Alfred Gutierrez
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
-```
-
----
-
-## 52. notify
+## 51. notify
 
 `files::watch` notices changes to the files folder as they happen with
 `notify` (https://github.com/notify-rs/notify), © Félix Saparelli and
@@ -3786,7 +3754,7 @@ required; this entry says where it came from.
 
 ---
 
-## 53. sonora
+## 52. sonora
 
 The assistant's voice mode cleans the microphone with `sonora`
 (https://github.com/dignifiedquire/sonora), a Rust port of WebRTC's audio
@@ -3829,7 +3797,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ---
 
-## 54. Phonon 31M
+## 53. Phonon 31M
 
 The voice that runs on this computer is Phonon 31M, English, by Gradium
 (`gradium/phonon-31m-en`, revision `92741c5b07d085ff840e26fea8ce43110b87852f`),
@@ -3840,7 +3808,7 @@ reproduced there rather than again. Used as published.
 
 ---
 
-## 55. Opus (libopus)
+## 54. Opus (libopus)
 
 A call's audio is encoded and decoded with libopus (https://opus-codec.org),
 built from the source the `opusic-sys` crate bundles. BSD-3-Clause licensed.
@@ -3894,7 +3862,7 @@ https://datatracker.ietf.org/ipr/1526/
 
 ---
 
-## 56. opus (Rust bindings)
+## 55. opus (Rust bindings)
 
 libopus is reached through the `opus` crate
 (https://github.com/SpaceManiac/opus-rs), dual MIT/Apache-2.0 licensed.
@@ -3924,7 +3892,7 @@ THE SOFTWARE.
 
 ---
 
-## 57. if-addrs
+## 56. if-addrs
 
 A server offers this machine's addresses, found with `if-addrs`
 (https://github.com/messense/if-addrs), dual MIT/BSD-3-Clause licensed.
@@ -3943,7 +3911,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ---
 
-## 58. Phonon voices
+## 57. Phonon voices
 
 The speakers Phonon 31M can take are Gradium's English voices
 (`gradium/phonon-voices`, revision `da6c9ec0d47be8df5c87c730a3aa97187f3229c3`,
@@ -3955,7 +3923,7 @@ reproduced there rather than again. Used as published.
 
 ---
 
-## 59. ptts and xn
+## 58. ptts and xn
 
 `speech::synth::local` runs Phonon with `ptts`
 (https://github.com/gradium-ai/xn-ptts), Gradium's pure Rust runtime for it,
@@ -3991,7 +3959,7 @@ DEALINGS IN THE SOFTWARE.
 
 ---
 
-## 60. xn-gemm
+## 59. xn-gemm
 
 `xn` multiplies matrices with `xn-gemm`, Gradium's fork of `gemm`
 (https://github.com/gradium-ai/gemm). MIT licensed.
@@ -4020,7 +3988,7 @@ SOFTWARE.
 
 ---
 
-## 61. tokenizers
+## 60. tokenizers
 
 `ptts` reads Phonon's `tokenizer.json` with Hugging Face's `tokenizers`
 (https://github.com/huggingface/tokenizers), built without its C parts. Apache-2.0
@@ -4029,7 +3997,7 @@ again.
 
 ---
 
-## 62. resvg
+## 61. resvg
 
 The assistant's drawings -- an SVG it writes, turned into a picture -- are
 drawn by `resvg` (https://github.com/linebender/resvg), with the `usvg`,
@@ -4060,7 +4028,7 @@ SOFTWARE.
 
 ---
 
-## 63. Qwen3-ASR 1.7B and 0.6B (models)
+## 62. Qwen3-ASR 1.7B and 0.6B (models)
 
 Two of the local recognisers `jatayu_core::speech::LocalModel` offers are
 Alibaba Cloud's Qwen3-ASR 1.7B and 0.6B (https://huggingface.co/Qwen/Qwen3-ASR-1.7B,
@@ -4073,7 +4041,7 @@ published.
 
 ---
 
-## 64. Kokoro 82M (model and voices)
+## 63. Kokoro 82M (model and voices)
 
 The second voice `jatayu_core::speech::LocalVoice` offers is hexgrad's
 Kokoro 82M v1.0 (https://huggingface.co/hexgrad/Kokoro-82M), with its English
@@ -4085,7 +4053,7 @@ licence text. Used as published.
 
 ---
 
-## 65. loqui-g2p
+## 64. loqui-g2p
 
 `speech::synth::kokoro` turns English text into Kokoro's phonemes with
 `loqui-g2p` (https://github.com/Awakened-Labs/loqui), a Rust port of misaki's
@@ -4133,7 +4101,7 @@ It embeds, and so this application's binary carries:
 
 ---
 
-## 66. pdf-extract and lopdf
+## 65. pdf-extract and lopdf
 
 `jatayu-service-docs`'s `formats::pdf` reads a PDF's text page by page
 with `pdf-extract` (https://github.com/jrmuizel/pdf-extract, by Jeff
@@ -4170,7 +4138,7 @@ SOFTWARE.
 
 ---
 
-## 67. FiveFilters site rules (ftr-site-config)
+## 66. FiveFilters site rules (ftr-site-config)
 
 "Fetch the full article" in the Feed reads where an article is on a page, and
 what around it to strip, from FiveFilters' site rules
@@ -4182,7 +4150,7 @@ came from.
 
 ---
 
-## 68. openWakeWord's feature models and Google's speech embedding
+## 67. openWakeWord's feature models and Google's speech embedding
 
 The wake word's own model for Jatayu (`speech::spotter`, bundled as
 `crates/jatayu-service/assets/wakeword/jatayu.jww`) begins with openWakeWord's
@@ -4207,7 +4175,7 @@ take any set.
 
 ---
 
-## 69. matrixmultiply
+## 68. matrixmultiply
 
 The wake word's network (`speech::spotter`) does its matrix products with
 `matrixmultiply` (https://github.com/bluss/matrixmultiply), © 2016 bluss,
@@ -4215,7 +4183,7 @@ dual MIT/Apache-2.0 licensed; see entry 32 above for the Apache-2.0 text.
 
 ---
 
-## 70. Symphonia
+## 69. Symphonia
 
 Every recording and film's sound is read with Symphonia
 (https://github.com/pdeljanov/Symphonia) -- MP3, AAC and Apple Lossless in
@@ -4231,7 +4199,7 @@ which is how the licence asks for it to be made available.
 
 ---
 
-## 71. Ready-made skills
+## 70. Ready-made skills
 
 The skills in `crates/jatayu-core/skills/` are written for Jatayu, adapting
 the process of published agent skills. Their sources, per file, are listed

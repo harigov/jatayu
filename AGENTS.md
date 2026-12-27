@@ -59,7 +59,10 @@ comes from and everywhere it is used, in the same commit.
   `lib/<app>/x.ts` is the rules, tested in `ui/scripts`. `components/ui` and
   `lib/ui` know of no app.
 - Stored bytes, seal labels and wire names never change. A new field is
-  `#[serde(default)]` inside the sealed record, with no schema step.
+  `#[serde(default)]` inside the sealed record. A new field, enum variant or
+  editor node in anything sealed also raises `SCHEMA_VERSION`, once a release,
+  with an empty step when no table changes, so that an older build refuses the
+  vault instead of dropping what it does not know.
 - An operating system's difference is one file per system behind one name,
   picked once.
 

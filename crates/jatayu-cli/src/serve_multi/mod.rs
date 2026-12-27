@@ -58,6 +58,7 @@ use crate::serve::bring_up;
 use crate::users::{
     apply, apply_ledger, control_socket, ensure_layout, server_layout, text, tls_fingerprint,
 };
+use jatayu_core::backup::{BackupSettings, S3Keys};
 use jatayu_core::crypto::KdfParams;
 use jatayu_core::host::{HostMode, set_host_mode};
 use jatayu_core::id::UserId;
@@ -66,7 +67,7 @@ use jatayu_core::server_backup::ServerBackupKey;
 use jatayu_core::usage::UsageSink;
 use jatayu_core::{Error, Journal, Result, Vault, VaultConfig};
 use jatayu_server::Registry;
-use jatayu_server::admin::wire::{BackupKeyInfo, ServerSettings, ServerSettingsView};
+use jatayu_server::admin::wire::{BackupChoice, BackupKeyInfo, ServerSettings, ServerSettingsView};
 use jatayu_server::admin::wire::{UsageLine, UsageReport};
 use jatayu_server::admin::{Invited, Person, PersonDetail, PersonState, UserAdmin};
 use jatayu_server::host::{Host, UserBackend, UserEntry, UserRuntime};
@@ -75,7 +76,9 @@ use jatayu_service::Service;
 use jatayu_service::backup::keyless::person_prefix;
 use jatayu_service::backup::restore::{RestoreUserOptions, restore_user};
 use jatayu_service::backup::server::{BackupPeople, BackupPerson, Coordinator, CoordinatorHandle};
-use jatayu_service::backup::{BackupSlot, ServerBackup, target::Target, under_prefix};
+use jatayu_service::backup::{
+    BackupSlot, LocationOptions, ServerBackup, server_destination, target::Target, under_prefix,
+};
 use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::startup::Background;
 use jatayu_vault::layout::ServerLayout;
@@ -124,6 +127,23 @@ struct Flags {
     site: Option<(jatayu_server::web::Assets, PathBuf)>,
     /// What the command line says people's devices reach the server by.
     public_address: Option<String>,
+    /// The reverse proxies believed about who is calling.
+    trusted_proxies: Vec<std::net::IpAddr>,
+}
+
+/// `--trusted-proxy`'s addresses. An empty one, as an environment variable set
+/// to nothing gives, names nobody.
+fn proxy_addresses(given: &[String]) -> Result<Vec<std::net::IpAddr>> {
+    given
+        .iter()
+        .map(|address| address.trim())
+        .filter(|address| !address.is_empty())
+        .map(|address| {
+            address.parse().map_err(|_| {
+                Error::Invalid(format!("--trusted-proxy takes IP addresses, not {address}"))
+            })
+        })
+        .collect()
 }
 
 /// `jatayu serve --multi-user`, from the parsed command line.
@@ -146,6 +166,7 @@ pub(crate) fn serve_from_cli(cli: &Cli) -> Result<()> {
         keychain,
         site_ui,
         public_address,
+        trusted_proxy,
         ..
     } = &cli.command
     else {
@@ -199,6 +220,7 @@ pub(crate) fn serve_from_cli(cli: &Cli) -> Result<()> {
                 Some(crate::server_settings::check_address(address).map_err(Error::Invalid)?)
             }
         },
+        trusted_proxies: proxy_addresses(trusted_proxy)?,
     };
 
     let runtime = tokio::runtime::Builder::new_multi_thread()
@@ -244,7 +266,7 @@ fn enable_engines() {
 
 async fn run(layout: ServerLayout, flags: Flags) -> Result<()> {
     jatayu_server::install_crypto_provider();
-    let Flags { config, mcp, mcp_listen, web, site, public_address } = flags;
+    let Flags { config, mcp, mcp_listen, web, site, public_address, trusted_proxies } = flags;
 
     let directory = UserDirectory::open(&layout.users_file())?;
     // One device list for every listener, as `serve` does: two of these over
@@ -318,6 +340,7 @@ async fn run(layout: ServerLayout, flags: Flags) -> Result<()> {
     let backend: Arc<dyn UserBackend> = Arc::new(MultiBackend { inner: inner.clone() });
     let host = Host::multi(registry.clone(), backend.clone(), SERVER_NAME.to_string());
     let _ = inner.host.set(Arc::downgrade(&host));
+    host.set_trusted_proxies(trusted_proxies);
 
     // The page the administrator sets the server up from, answered on the
     // same port as the API.
@@ -779,6 +802,15 @@ mod tests {
     }
 
     #[test]
+    fn trusted_proxies_are_addresses_and_an_empty_one_names_nobody() {
+        let given = |list: &[&str]| list.iter().map(|a| a.to_string()).collect::<Vec<_>>();
+        assert!(proxy_addresses(&given(&[""])).unwrap().is_empty());
+        let two = proxy_addresses(&given(&["127.0.0.1", " fd00::2 "])).unwrap();
+        assert_eq!(two.len(), 2);
+        assert!(proxy_addresses(&given(&["proxy.lan"])).is_err());
+    }
+
+    #[test]
     fn only_a_known_zone_is_taken_from_the_joining_device() {
         assert!(usable_zone("America/Los_Angeles"));
         assert!(usable_zone("UTC"));
@@ -815,6 +847,18 @@ mod tests {
             epochs: Mutex::new(HashMap::new()),
             stopping: AtomicBool::new(false),
         })
+    }
+
+    #[test]
+    fn behind_a_proxy_an_address_with_no_port_is_reached_over_https() {
+        let tmp = tempfile::tempdir().unwrap();
+        let inner = bare_inner(tmp.path());
+        inner.settings.write().unwrap().public_address = Some("jatayu.example.com".into());
+        assert_eq!(inner.link_address(), "jatayu.example.com:443");
+        assert_eq!(inner.page_address(), "https://jatayu.example.com/");
+        inner.settings.write().unwrap().public_address = Some("jatayu.example.com:8443".into());
+        assert_eq!(inner.link_address(), "jatayu.example.com:8443");
+        assert_eq!(inner.page_address(), "http://jatayu.example.com:8443/");
     }
 
     #[test]
@@ -909,6 +953,8 @@ mod tests {
         assert!(status.get("destination").is_none() && status.get("systemVault").is_none());
         assert!(inner.backups_run(None).unwrap_err().contains("system vault"));
         assert!(inner.backup_key_set("JBK1-x", "XXXXXXXX").unwrap_err().contains("system vault"));
+        let choice = BackupChoice { to: "/mnt/backups".into(), ..BackupChoice::default() };
+        assert!(inner.backup_destination_set(choice).unwrap_err().contains("system vault"));
     }
 
     #[test]

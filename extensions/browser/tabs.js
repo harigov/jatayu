@@ -5,7 +5,9 @@
 // read, actlib.js decides, the person is asked where it says so, the act is
 // done, and the page as it is then is read back. This file decides nothing
 // about what is allowed; it only makes sure that what was judged and shown
-// is what is done.
+// is what is done. The one question of its own: when the app says something
+// of the person's own has been read for this question (`private`), they are
+// asked before anything but a look acts on a site.
 //
 // Found on `globalThis.JatayuTab`, and by the tests under `test/` through
 // node's `require`. `JatayuAct` and `JatayuPageTools` are looked up when a
@@ -67,6 +69,9 @@
   // said yes to, and a driver lasts one turn. So they are kept against the
   // drawer's `granted` set, which lasts exactly as long.
   const linksByConversation = new WeakMap();
+  // The sites they let it go on in after it had read something of theirs,
+  // kept the same way.
+  const agreedByConversation = new WeakMap();
   // The calls of the page agent that give or go by element numbers.
   const NUMBERED = ["look", "facts", "act"];
 
@@ -106,6 +111,44 @@
     error.held = true;
     return error;
   }
+
+  // The sites a call reaches: the one it acts on, and the one a link or a
+  // form in it sends the tab to.
+  function reached(call, facts, here) {
+    const { siteOf } = root.JatayuAct;
+    if (call.tool === "tab_open") {
+      return [siteOf(String(call.arguments.url || "").trim())].filter(Boolean);
+    }
+    const element = facts && facts.elements[0];
+    const sites = [here];
+    if (call.tool === "tab_click" && element) {
+      const to =
+        element.submits && element.form ? element.form.action : element.href;
+      if (to) sites.push(siteOf(to));
+    }
+    if (call.tool === "tab_fill" && call.arguments.submit && facts) {
+      const pressed = facts.submit || element;
+      const to = pressed && pressed.form && pressed.form.action;
+      if (to) sites.push(siteOf(to));
+    }
+    return [...new Set(sites.filter(Boolean))];
+  }
+
+  // What they are asked then.
+  const privateCard = (site) => ({
+    kind: "private",
+    site,
+    title: "Jatayu has read your own notes or mail for this question.",
+    lines: [],
+    warning:
+      `Let it go on in ${site}? What it types or opens there can be seen ` +
+      "by the site.",
+    yes: "Yes",
+    no: "No",
+    said: `Go on in ${site}`,
+    grants: false,
+    element: null,
+  });
 
   function originOf(url) {
     try {
@@ -223,6 +266,10 @@
       linksByConversation.set(granted, new Set());
     }
     const links = linksByConversation.get(granted);
+    if (!agreedByConversation.has(granted)) {
+      agreedByConversation.set(granted, new Set());
+    }
+    const agreedSites = agreedByConversation.get(granted);
 
     function counted(value) {
       if (value && value.last > numbers.last) numbers.last = value.last;
@@ -723,7 +770,31 @@
       return { output: ran.output };
     }
 
-    async function one(name, args) {
+    // Before anything but a look, once something of theirs has been read:
+    // a yes for each site the call reaches, once a conversation. The tab may
+    // move while a card is up, so it must still be where it was.
+    async function letGoOn(call, facts, here) {
+      let asked = false;
+      for (const site of reached(call, facts, here)) {
+        if (agreedSites.has(site)) continue;
+        goOn();
+        inTime();
+        asked = true;
+        const card = privateCard(site);
+        const agreed = await yes((ms) => ask(card, ms));
+        goOn();
+        if (!agreed) {
+          throw fail(agreed === undefined ? UNANSWERED : SAID_NO);
+        }
+        agreedSites.add(site);
+      }
+      if (asked && call.tool !== "tab_open") {
+        const now = (await getTab()).url || "";
+        if (root.JatayuAct.siteOf(now) !== here) throw fail(PAGE_CHANGED);
+      }
+    }
+
+    async function one(name, args, isPrivate) {
       goOn();
       if (!TOOLS.includes(name)) throw fail(`There is no tool called ${name}.`);
       const call = { tool: name, arguments: args || {} };
@@ -768,6 +839,10 @@
         pageTools: tools,
       });
       if (verdict.verdict === "refuse") throw fail(verdict.why);
+      if (isPrivate && name !== "tab_look") {
+        const here = root.JatayuAct.siteOf((facts && facts.url) || url);
+        await letGoOn(call, facts, here);
+      }
       if (verdict.verdict === "ask") {
         const card = verdict.card;
         goOn();
@@ -832,13 +907,14 @@
       return next;
     }
 
-    // `until`, by `now`, is when the app gives the call up.
-    function run(name, args, until) {
+    // `until`, by `now`, is when the app gives the call up. `isPrivate`, the
+    // app's `private`, when something of theirs has been read.
+    function run(name, args, until, isPrivate) {
       const stoppedAnswer = { ok: false, error: STOPPED };
       if (stopped) return Promise.resolve(stoppedAnswer);
       const done = queue(() => {
         deadline = until === undefined ? Infinity : until;
-        return one(name, args);
+        return one(name, args, isPrivate === true);
       }).then(
         (result) => (stopped ? stoppedAnswer : { ok: true, result }),
         (error) => ({

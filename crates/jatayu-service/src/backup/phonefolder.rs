@@ -40,12 +40,18 @@ impl PhoneFolderTarget {
     /// encoded prefix, and the names it gives back are decoded and kept only
     /// when they start with the prefix the backup asked for.
     pub async fn list(&self, prefix: &str) -> TargetResult<Vec<String>> {
+        Ok(self.list_sized(prefix).await?.into_iter().map(|(name, _)| name).collect())
+    }
+
+    /// [`PhoneFolderTarget::list`], with how long each file is where the
+    /// folder's provider says.
+    pub async fn list_sized(&self, prefix: &str) -> TargetResult<Vec<(String, Option<u64>)>> {
         let access = reach()?;
         let stored = access.list(self.uri.clone(), encode(prefix)).await.map_err(map_error)?;
         Ok(stored
             .iter()
-            .filter_map(|name| decode(name))
-            .filter(|name| name.starts_with(prefix))
+            .filter_map(|(name, size)| Some((decode(name)?, *size)))
+            .filter(|(name, _)| name.starts_with(prefix))
             .collect())
     }
 

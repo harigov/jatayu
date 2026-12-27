@@ -96,7 +96,6 @@ pub(crate) mod reach;
 pub(crate) mod reminders;
 pub(crate) mod runtime;
 pub mod scheduler;
-pub(crate) mod scratch;
 pub(crate) mod seeing;
 pub mod service;
 pub mod session_asks;
@@ -121,8 +120,8 @@ pub(crate) mod writing_layout;
 
 // The bottom of this crate is a crate of its own (`jatayu-service-base`),
 // under the paths it has always had here.
-pub(crate) use jatayu_service_base::touched;
 pub use jatayu_service_base::{ctx, error, events, http, retry, supervisor};
+pub(crate) use jatayu_service_base::{scratch, touched};
 // How a model is talked to is another (`jatayu-service-engines`).
 pub(crate) use jatayu_service_engines::textstream;
 pub use jatayu_service_engines::{llm, quick, sights};
@@ -132,4 +131,4 @@ pub use ctx::{Caller, Ctx, Scope};
 pub use delivery::inert as inert_markdown;
 pub use error::{CommandError, CommandResult};
 pub use events::{Change, EventSink, Kind, Level, Notification, Op, Reach, Silent};
-pub use service::{PROTOCOL, Service, blocking};
+pub use service::{MIN_PROTOCOL, PROTOCOL, Service, blocking};

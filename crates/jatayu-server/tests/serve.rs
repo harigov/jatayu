@@ -1282,7 +1282,13 @@ async fn a_paired_desktop_lends_its_desk_to_the_computer_holding_the_vault() {
     let desk = Arc::new(Here(Default::default()));
     let (stop, stopped) = tokio::sync::watch::channel(false);
     let link = client.start_desk_link(
-        DeskOffer { desk: desk.clone(), asker: None, typist: None, presence: None },
+        DeskOffer {
+            desk: desk.clone(),
+            asker: None,
+            typist: None,
+            presence: None,
+            lent: Arc::new(|| true),
+        },
         stopped,
     );
 

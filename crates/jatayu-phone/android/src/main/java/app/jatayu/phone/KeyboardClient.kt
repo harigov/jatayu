@@ -65,6 +65,7 @@ class KeyboardClient(private val config: KeyboardConnection) {
   private fun bearer(request: Request.Builder): Request.Builder = request
     .header("Authorization", "Bearer ${config.token}")
     .header("X-Jatayu-Protocol", PROTOCOL)
+    .header("X-Jatayu-Min-Protocol", MIN_PROTOCOL)
     .header("X-Jatayu-Client", config.deviceId)
 
   private fun errorFrom(response: Response): KeyboardError {
@@ -117,6 +118,7 @@ class KeyboardClient(private val config: KeyboardConnection) {
 
   companion object {
     const val PROTOCOL = "5"
+    const val MIN_PROTOCOL = "5"
   }
 }
 

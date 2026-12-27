@@ -683,6 +683,9 @@ export interface Medication {
   history: DoseChange[]
   /** Dose changes still to come, soonest first: a taper written ahead. */
   doseSteps?: DoseChange[]
+  /** What its status and schedule were from each day they changed, written by
+   *  the vault. None until the first change. */
+  terms?: MedicationTerm[]
   conditionIds: ConditionId[]
   prescriber: string
   pharmacy: string
@@ -696,6 +699,13 @@ export interface Medication {
   updatedAt: string
 }
 
+/** A medication's status and schedule from one day on. */
+export interface MedicationTerm {
+  from: string
+  status: MedStatus
+  schedule: MedSchedule
+}
+
 export type DoseStatus = 'taken' | 'skipped' | 'missed'
 export type DoseOrigin = 'manual' | 'reminder' | 'source' | 'assistant'
 
@@ -704,6 +714,8 @@ export interface Dose {
   medicationId: MedicationId
   scheduledAt?: string | null
   at: string
+  /** Minutes east of UTC where it was taken; not known when absent. */
+  offsetMin?: number | null
   status: DoseStatus
   amount?: number | null
   origin: DoseOrigin
@@ -1129,6 +1141,8 @@ export interface BodyCheckin {
   source: CheckinSource
   photos?: CheckinPhoto[]
   bodyFatPct?: number | null
+  /** Where the body fat came from; not known when absent. */
+  bodyFatFrom?: BodyFatFrom | null
   sizes?: Partial<Record<SizeGroup, number>>
   summary?: string
   note?: string
@@ -1136,8 +1150,17 @@ export interface BodyCheckin {
   updatedAt: string
 }
 
+/** Where a check-in's body fat came from. `carried` is an earlier check-in's
+ *  number, dated the day it was first given. */
+export type BodyFatFrom =
+  | { type: 'typed' }
+  | { type: 'model'; name: string }
+  | { type: 'scan' }
+  | { type: 'carried'; from: string }
+
 export interface BodyEstimate {
   bodyFatPct: number | null
+  bodyFatFrom?: BodyFatFrom | null
   sizes: Partial<Record<SizeGroup, number>>
   summary: string
   problems: string[]
