@@ -157,7 +157,7 @@ resvg = { version = "0.45.0", default-features = false, features = ["text", "sys
 # Takes `http-equiv` off every `<meta>` of a page the assistant draws, read as
 # a browser reads it -- see `host::pages::without_refresh`. Pinned as
 # jatayu-mail pins it; already in the tree.
-lol_html = "=3.0.1"
+lol_html = "=3.0.3"
 # Files: what a photo or a video says about itself -- when it was taken, on
 # what, where, how big and how long -- read once when a file arrives and kept
 # in the catalog. See `files::meta`. Both pure Rust; kamadak-exif reads the
@@ -240,7 +240,7 @@ dom_query = "0.28"
 # plan's "chrono comes in with calcard" decision is kept to. `jmap`, its
 # default feature, pulls in JSCalendar conversion this application never
 # uses, so it is switched off.
-calcard = { version = "=0.3.13", default-features = false }
+calcard = { version = "=0.3.14", default-features = false }
 chrono = "0.4"
 # Backups to a bucket of the person's own -- see `backup::s3` and
 # `backup::gcs`: HMAC-SHA256 for S3's Signature Version 4, and RS256 for the
@@ -301,7 +301,7 @@ sherpa-onnx = { version = "2.0.1", optional = true }
 # -- the one way to size its worker pool without setting an environment
 # variable, and one whose behaviour `speech::synth::local` relies on.
 ptts = { version = "=0.7.1", optional = true, default-features = false, features = ["hf"] }
-xn = { version = "=0.2.14", optional = true }
+xn = { version = "=0.2.16", optional = true }
 # The other voice on this computer, Kokoro, runs in sherpa-onnx, which since
 # 2.0 skips any word its lexicon lacks; `speech::synth::kokoro` turns words
 # into Kokoro's phonemes itself with this. A Rust port of misaki's English

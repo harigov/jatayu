@@ -26,7 +26,7 @@ mail-parser = { version = "=0.11.9", default-features = false, features = ["full
 # HTML in, first pass: a streaming rewriter that touches every `src`,
 # `srcset`, `background` and CSS `url()` once, at sync, before the allow-list
 # runs. See `sanitize.rs` for why the two libraries divide the work this way.
-lol_html = "=3.0.1"
+lol_html = "=3.0.3"
 
 # HTML in, second pass: the allow-list that removes anything with behaviour.
 #
@@ -38,13 +38,13 @@ lol_html = "=3.0.1"
 # let this move off 4.1.4 and its advisories (RUSTSEC-2021-0157/0158,
 # RUSTSEC-2026-0373, RUSTSEC-2026-0533). 4.1.11 is for RUSTSEC-2026-0716, which
 # needs `math` and `set` on the tag list, and neither is.
-ammonia = "=4.1.11"
+ammonia = "=4.2.7"
 
 # HTML out: the plain-text body and the assistant's `model_text`. `css`
 # is the feature that lets it resolve `display: none` from inline and
 # document styles, which is load-bearing -- see `text.rs`'s module docs on
 # hidden content.
-html2text = { version = "=0.17.1", default-features = false, features = ["css"] }
+html2text = { version = "=0.17.4", default-features = false, features = ["css"] }
 
 # HTML out, for the assistant's Markdown prompts later.
 htmd = "=0.5.5"
@@ -166,13 +166,13 @@ reqwest = { version = "0.13", default-features = false, features = ["default-tls
 # for would be the risk this comment in that module warns about, just in a
 # second crate. `jmap`, its default feature, is switched off on the same
 # terms as there: this crate never converts to JSCalendar either.
-calcard = { version = "=0.3.13", default-features = false }
+calcard = { version = "=0.3.14", default-features = false }
 # The boundary `invite::to_jiff` is -- see that function's own docs, the twin
 # of `caldav::to_jiff`'s.
 chrono = "0.4"
 
 [dev-dependencies]
-proptest = "=1.11.0"
+proptest = "=1.12.0"
 tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util", "time"] }
 # The SMTP integration suite's HTTP client, reading what `make test-smtp`'s
 # throwaway Mailpit container delivered back through its own API -- see
