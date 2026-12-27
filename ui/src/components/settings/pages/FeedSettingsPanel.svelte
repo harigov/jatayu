@@ -26,6 +26,9 @@
   // there is an unsaved edit rather than asking the old questions.
 
   import { untrack, tick } from 'svelte'
+  import { api } from '../../../lib/api'
+  import { errorMessage } from '../../../lib/errors'
+  import { app } from '../../../lib/state.svelte'
   import { sameNewsletter } from '../../../lib/feed/automation'
   import { MAX_RETENTION_DAYS } from '../../../lib/feed/feed'
   import { panels } from '../../../lib/ui/panels.svelte'
@@ -64,6 +67,29 @@
     (id) => (picked = id),
   )
   const sub = $derived(shownTab(tabs, picked))
+
+  // ── Mobile data ──────────────────────────────────────────────────────
+  //
+  // The phone's own setting, not the draft's: saved as it is changed.
+
+  let mobileData = $state<boolean | null>(null)
+  let mobileProblem = $state<string | null>(null)
+  if (app.vaultOnThisPhone) {
+    void api
+      .phoneMobileDownloads()
+      .then((on) => (mobileData = on))
+      .catch((e) => (mobileProblem = errorMessage(e)))
+  }
+
+  async function setMobileData(on: boolean) {
+    mobileProblem = null
+    try {
+      await api.setPhoneMobileDownloads(on)
+      mobileData = on
+    } catch (e) {
+      mobileProblem = errorMessage(e)
+    }
+  }
 
   // ── The draft ────────────────────────────────────────────────────────
 
@@ -409,6 +435,15 @@
         options={DOWNLOADS}
         onchange={setDownload}
       />
+      {#if mobileData !== null}
+        <SwitchRow
+          label="Download new episodes over mobile data"
+          hint={mobileData ? null : 'Off: new episodes wait. One you play downloads.'}
+          checked={mobileData}
+          onchange={setMobileData}
+        />
+      {/if}
+      {#if mobileProblem}<p class="set-pad set-problem" role="alert">{mobileProblem}</p>{/if}
       {#if d.podcasts.download.type === 'newest'}
         {@render num(
           'download',

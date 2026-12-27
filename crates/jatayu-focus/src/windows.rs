@@ -7,7 +7,9 @@
 //!   grants on almost any process, elevated ones included). The executable's
 //!   file name (`Code.exe`) is the app id and its stem (`Code`) the name;
 //!   `GetWindowTextW` gives the title, and reads the window's caption
-//!   without sending a message, so a hung program cannot hang this.
+//!   without sending a message, so a hung program cannot hang this. A Store
+//!   app's window belongs to `ApplicationFrameHost.exe`, which frames them
+//!   all, so there the program is that of the window inside the frame.
 //! - **Idle**: `GetLastInputInfo` against `GetTickCount`. Both are 32-bit
 //!   millisecond counters that wrap every 49.7 days, so the difference is
 //!   taken with wrapping arithmetic.
@@ -25,7 +27,7 @@
 
 use std::time::Duration;
 
-use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND};
+use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM};
 use windows_sys::Win32::System::RemoteDesktop::{
     WTS_CURRENT_SERVER_HANDLE, WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTS_SESSIONSTATE_UNLOCK,
     WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx,
@@ -39,13 +41,18 @@ use windows_sys::Win32::System::Threading::{
 };
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW, GetWindowThreadProcessId,
+    EnumChildWindows, GetForegroundWindow, GetWindowTextLengthW, GetWindowTextW,
+    GetWindowThreadProcessId,
 };
+use windows_sys::core::BOOL;
 
 use crate::{Backend, Error, Focused, Result, Watcher};
 
 /// The lock screen's own program.
 const LOCK_APP: &str = "LockApp.exe";
+
+/// The program that draws the frame around a Store app's window.
+const FRAME_HOST: &str = "ApplicationFrameHost.exe";
 
 /// The longest path `QueryFullProcessImageNameW` can return, in UTF-16
 /// units (the limit of a `UNICODE_STRING`).
@@ -67,6 +74,10 @@ impl Lock {
 
     pub(crate) fn locked(&mut self) -> Result<bool> {
         Ok(screen_locked())
+    }
+
+    pub(crate) fn idle(&mut self) -> Result<Duration> {
+        since_input()
     }
 }
 
@@ -112,7 +123,54 @@ fn foreground() -> Result<Option<(HWND, String)>> {
     if pid == 0 {
         return Ok(None);
     }
-    Ok(Some((window, image_path(pid)?)))
+    let path = image_path(pid)?;
+    if is_frame_host(&path)
+        && let Some(hosted) = hosted_path(window, pid)
+    {
+        return Ok(Some((window, hosted)));
+    }
+    Ok(Some((window, path)))
+}
+
+fn is_frame_host(path: &str) -> bool {
+    exe_names(path).is_some_and(|(app_id, _)| app_id.eq_ignore_ascii_case(FRAME_HOST))
+}
+
+/// What [`first_other`] looks for and what it found.
+struct Hosted {
+    host: u32,
+    /// Zero until one is found.
+    found: u32,
+}
+
+/// The program of the first window inside `frame` that is not the frame's own
+/// (`host`). `None` when there is none, or it cannot be opened.
+fn hosted_path(frame: HWND, host: u32) -> Option<String> {
+    let mut hosted = Hosted { host, found: 0 };
+    // SAFETY: `frame` is a window handle, and the callback is given back the
+    // pointer passed here, to a value that outlives the call.
+    unsafe {
+        EnumChildWindows(frame, Some(first_other), std::ptr::from_mut(&mut hosted) as LPARAM);
+    }
+    if hosted.found == 0 {
+        return None;
+    }
+    image_path(hosted.found).ok()
+}
+
+/// One child window of a frame. Answers 0 to stop looking.
+unsafe extern "system" fn first_other(window: HWND, hosted: LPARAM) -> BOOL {
+    // SAFETY: the pointer `hosted_path` passed, which nothing else holds while
+    // the windows are gone through.
+    let hosted = unsafe { &mut *(hosted as *mut Hosted) };
+    let mut pid = 0u32;
+    // SAFETY: a window handle in, and a valid place to write.
+    unsafe { GetWindowThreadProcessId(window, &mut pid) };
+    if pid == 0 || pid == hosted.host {
+        return 1;
+    }
+    hosted.found = pid;
+    0
 }
 
 /// The full path of process `pid`'s executable.
@@ -169,6 +227,21 @@ fn exe_names(path: &str) -> Option<(String, String)> {
         _ => file,
     };
     Some((file.to_owned(), stem.to_owned()))
+}
+
+/// How long since the last input.
+fn since_input() -> Result<Duration> {
+    let mut info = LASTINPUTINFO {
+        cbSize: u32::try_from(std::mem::size_of::<LASTINPUTINFO>()).unwrap_or(0),
+        dwTime: 0,
+    };
+    // SAFETY: `info` is a `LASTINPUTINFO` with its size filled in.
+    if unsafe { GetLastInputInfo(&mut info) } == 0 {
+        return Err(last_error("GetLastInputInfo failed"));
+    }
+    // SAFETY: no arguments.
+    let now = unsafe { GetTickCount() };
+    Ok(Duration::from_millis(u64::from(idle_millis(now, info.dwTime))))
 }
 
 /// Milliseconds since the last input, from the two 32-bit tick counts.
@@ -284,17 +357,7 @@ impl Watcher for Windows {
     }
 
     fn idle(&mut self) -> Result<Duration> {
-        let mut info = LASTINPUTINFO {
-            cbSize: u32::try_from(std::mem::size_of::<LASTINPUTINFO>()).unwrap_or(0),
-            dwTime: 0,
-        };
-        // SAFETY: `info` is a `LASTINPUTINFO` with its size filled in.
-        if unsafe { GetLastInputInfo(&mut info) } == 0 {
-            return Err(last_error("GetLastInputInfo failed"));
-        }
-        // SAFETY: no arguments.
-        let now = unsafe { GetTickCount() };
-        Ok(Duration::from_millis(u64::from(idle_millis(now, info.dwTime))))
+        since_input()
     }
 
     fn locked(&mut self) -> Result<bool> {
@@ -318,6 +381,13 @@ mod tests {
         );
         assert_eq!(exe_names("notepad"), Some((String::from("notepad"), String::from("notepad"))));
         assert_eq!(exe_names(r"C:\dir\"), None);
+    }
+
+    #[test]
+    fn a_store_apps_frame_is_known_by_its_program() {
+        assert!(is_frame_host(r"C:\Windows\System32\ApplicationFrameHost.exe"));
+        assert!(is_frame_host("applicationframehost.EXE"));
+        assert!(!is_frame_host(r"C:\Windows\explorer.exe"));
     }
 
     #[test]

@@ -63,6 +63,11 @@ pub fn place(kind: Kind, env: &tauri::Env) -> Result<PathBuf, String> {
     platform::place(kind, env)
 }
 
+/// The file that starts this copy of the app again: what a login item names.
+pub(crate) fn program_to_start() -> std::io::Result<PathBuf> {
+    platform::program_to_start()
+}
+
 /// Do what can be done while the app runs, and say what is left. Blocking,
 /// and for a package as long as the person takes over the password.
 pub fn now(kind: Kind, file: &Path, place: &Path) -> Result<Finish, String> {

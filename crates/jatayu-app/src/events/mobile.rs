@@ -28,6 +28,7 @@ impl WindowSink {
                     &body,
                     notice.private,
                     notice.opens.as_deref(),
+                    notice.at,
                 )
                 .await;
             });
@@ -43,7 +44,11 @@ impl WindowSink {
     }
 
     /// A locked vault counts nothing, an unlocked one its own number.
-    pub(super) fn furniture_lock_state(&self, _locked: bool) {
+    pub(super) fn furniture_lock_state(&self, locked: bool) {
+        // What was written out to be shared is in the clear.
+        if locked {
+            crate::handoff::sweep(std::time::Duration::ZERO);
+        }
         crate::phone::badge::schedule_refresh(&self.app);
     }
 

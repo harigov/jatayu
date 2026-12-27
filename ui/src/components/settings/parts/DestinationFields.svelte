@@ -4,7 +4,7 @@
   // restoring one, for where they were put. What is done with the answer --
   // trying it, saving it, looking in it -- is theirs.
   import { untrack, type Snippet } from 'svelte'
-  import { api, isWeb, mobileShell } from '../../../lib/api'
+  import { api, mobileShell } from '../../../lib/api'
   import {
     DESTINATION_KINDS,
     blankDestination,
@@ -12,7 +12,7 @@
     type DestinationKind,
   } from '../../../lib/settings/backup'
   import { errorMessage } from '../../../lib/errors'
-  import { userAgentAndroid } from '../../../lib/platform'
+  import { backupFolderExample, isIOS, userAgentAndroid } from '../../../lib/platform'
   import { app } from '../../../lib/state.svelte'
   import type { Destination } from '../../../lib/types'
   import Advanced from '../Advanced.svelte'
@@ -48,7 +48,7 @@
 
   /** This phone holds its vault itself, or is about to: what means "this
    *  computer" (a path, its Google or AWS sign-in) is not on offer. */
-  const onPhone = $derived(mobileShell && (restoring || !!app.boot?.local))
+  const onPhone = $derived((mobileShell && restoring) || app.vaultOnThisPhone)
   /** Android's document tree is the one way to a folder on a phone. */
   const canPickPhoneFolder = $derived(onPhone && userAgentAndroid)
   // The platform's folder picker, where there is one and it belongs to the
@@ -56,7 +56,7 @@
   // looking at another computer's vault has one, but its picker would offer
   // this computer's folders for a backup that runs on that one. Both get the
   // text field alone. The mock answers with a made-up disk.
-  const canPick = $derived(!isWeb && !app.remote)
+  const canPick = $derived(app.vaultHere)
 
   const kind = $derived(destination?.type ?? null)
   const kinds = $derived.by((): { value: DestinationKind; label: string }[] => {
@@ -137,6 +137,15 @@
   {/each}
 </div>
 
+<!-- Said where somebody is looking for copies, so that theirs not being
+     offered is not taken for their being lost. -->
+{#if restoring && onPhone}
+  <p class="set-pad">
+    A copy in Google Cloud Storage opens on a computer.
+    {isIOS() ? 'So does a copy in a folder.' : ''}
+  </p>
+{/if}
+
 {#if destination}
   {@const d = destination}
   {#if d.type === 'phoneFolder'}
@@ -172,7 +181,7 @@
           id="backup-folder"
           class="field"
           bind:value={d.path}
-          placeholder="/media/you/Backup Disk/Jatayu"
+          placeholder={app.vaultHere ? backupFolderExample : 'A folder on that computer'}
           spellcheck="false"
           autocomplete="off"
         />
@@ -217,8 +226,8 @@
         {#if !onPhone}
           <PickRow
             group="backup-s3-credentials"
-            label="From this computer"
-            hint="Uses the AWS sign-in already on this computer."
+            label="From {app.vaultPlaceShort}"
+            hint="Uses the AWS sign-in already on {app.vaultPlaceShort}."
             info="Uses your AWS command line setup, including single sign-on."
             picked={d.credentials === 'thisComputer'}
             onpick={() => (d.credentials = 'thisComputer')}
@@ -271,9 +280,7 @@
     {:else}
       <TextRow
         label="Key file"
-        hint="Optional. If empty, this {mobileShell
-          ? 'phone'
-          : 'computer'}’s Google sign-in is used."
+        hint="Optional. If empty, {app.vaultPlaceShort}’s Google sign-in is used."
         info="Run gcloud auth application-default login once, or choose a service account’s JSON key file."
         value={d.credentialsFile ?? ''}
         placeholder="Optional"
@@ -288,9 +295,7 @@
     <Advanced label="Another S3-compatible service" open={endpointOpen}>
       <TextRow
         label="Service address"
-        hint="Leave empty for Amazon. Use https:// unless it’s on this {mobileShell
-          ? 'phone'
-          : 'computer'}."
+        hint="Leave empty for Amazon. Use https:// unless it’s on {app.vaultPlaceShort}."
         info="For Cloudflare R2, Backblaze B2, MinIO, Wasabi or Google Cloud Storage with HMAC keys."
         value={d.endpoint ?? ''}
         placeholder="https://<account>.r2.cloudflarestorage.com"

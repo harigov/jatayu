@@ -27,7 +27,8 @@
 
 use std::sync::{Arc, Mutex};
 
-use jatayu_service::error::{CommandError, CommandResult};
+use jatayu_service::domains::speech::{LocalModelInfo, info};
+use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::local::files;
 use jatayu_service::speech::cleanup::Cleanup;
 use jatayu_service::speech::owner::Strictness;
@@ -147,6 +148,18 @@ pub struct MicrophoneSettings {
     /// Why the filters were last turned off part-way, if they were: this
     /// computer could not keep up with them.
     pub problem: Option<String>,
+    /// The two filters' models on this computer: this is where they run,
+    /// whichever computer holds the vault.
+    pub models: Vec<LocalModelInfo>,
+}
+
+const FILTERS: [&str; 2] = [files::VOICE_ISOLATION_ID, files::NOISE_FILTER_ID];
+
+/// The filter `id` names; the models of speech are not this command's.
+fn filter_id(id: &str) -> CommandResult<&'static str> {
+    FILTERS.into_iter().find(|filter| *filter == id).ok_or_else(|| {
+        CommandError::new(codes::INVALID, format!("{id} is not a microphone filter"))
+    })
 }
 
 async fn settings(app: &AppHandle) -> MicrophoneSettings {
@@ -161,6 +174,7 @@ async fn settings(app: &AppHandle) -> MicrophoneSettings {
         voice_recorded: owner.is_some(),
         voice_sample: owner.is_some_and(|o| o.sample.is_some()),
         problem: crate::audio::engine::cleanup_trouble(),
+        models: FILTERS.into_iter().filter_map(files::spec).map(info).collect(),
     }
 }
 
@@ -198,9 +212,52 @@ pub async fn set_microphone_settings(
     Ok(settings(&app).await)
 }
 
+/// What to do with a filter's model.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ModelAction {
+    Download,
+    Cancel,
+    Delete,
+}
+
+/// Download a filter's model to this computer, stop downloading it, or remove
+/// it.
+#[tauri::command]
+pub async fn microphone_model(
+    app: AppHandle,
+    id: String,
+    action: ModelAction,
+) -> CommandResult<MicrophoneSettings> {
+    let id = filter_id(&id)?;
+    let done = match action {
+        ModelAction::Download => files::start_download(id),
+        ModelAction::Cancel => {
+            files::cancel_download(id);
+            Ok(())
+        }
+        ModelAction::Delete => files::delete(id),
+    };
+    done.map_err(|e| CommandError::new(codes::INVALID, e))?;
+    if action == ModelAction::Delete {
+        crate::audio::engine::clear_cleanup_trouble();
+        crate::wake::relisten(&app);
+    }
+    Ok(settings(&app).await)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_filters_models_are_handled_here() {
+        assert_eq!(filter_id("noiseFilter").unwrap(), files::NOISE_FILTER_ID);
+        assert_eq!(filter_id("voiceIsolation").unwrap(), files::VOICE_ISOLATION_ID);
+        for id in ["", "parakeet", "../noiseFilter"] {
+            assert_eq!(filter_id(id).unwrap_err().code, codes::INVALID, "{id}");
+        }
+    }
 
     #[test]
     fn everything_is_off_until_chosen() {

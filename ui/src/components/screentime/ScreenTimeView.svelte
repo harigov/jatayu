@@ -20,6 +20,9 @@
   import { screentime, type ScreenView as Pane } from '../../lib/screentime/screentime.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
+  import { phoneSync } from '../../lib/phone/phonesync.svelte'
+  import { handheld } from '../../lib/platform'
+  import { app } from '../../lib/state.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
   import type { MenuItem } from '../../lib/ui/menu'
@@ -37,6 +40,14 @@
   // yet" for the length of one read is a flash of the wrong sentence.
   let ready = $state(false)
   void screentime.start().finally(() => (ready = true))
+
+  // On a phone, what this phone itself sends; asks nothing anywhere else.
+  void phoneSync.load()
+  const phoneUsage = $derived(phoneSync.status?.usage)
+  /** An iPhone holding its own vault, which Apple doesn't let us count yet. */
+  const uncounted = $derived(
+    app.vaultOnThisPhone && phoneSync.status?.platform === 'ios' && !phoneUsage?.available,
+  )
 
   /** The catalogue of cards for the summary, opened from the bar. */
   let adding = $state(false)
@@ -234,7 +245,13 @@
   {#if blank}
     <EmptyState lead="No screen time recorded yet.">
       {#snippet note()}
-        {#if elsewhere}
+        {#if phoneUsage?.available && !phoneUsage.enabled}
+          See which apps take your time on this phone. Turn on recording in Settings → Screen time.
+        {:else if phoneUsage?.available}
+          Nothing has been sent from this phone yet. Check Settings → Screen time.
+        {:else if uncounted}
+          An {handheld()} can’t be counted yet: Apple has to allow it first.
+        {:else if elsewhere}
           Turn on recording on your computer, in Settings → Screen time.
         {:else if offer}
           {kept} Connect a browser to count websites.
@@ -250,7 +267,9 @@
         {/if}
       {/snippet}
       {#snippet action()}
-        {#if !elsewhere}
+        {#if phoneUsage?.available}
+          <button class="btn btn-primary" onclick={openSettings}>Set up this phone</button>
+        {:else if !elsewhere && !uncounted}
           <div class="actions">
             {#if offer}
               <button class="btn btn-primary" onclick={record}>

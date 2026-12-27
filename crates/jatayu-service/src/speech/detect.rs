@@ -13,7 +13,8 @@
 //! `Turns` decides what is a start and what is an end. It is pure: it takes a
 //! `RawVad`, four things any voice detector can say, and so is tested here
 //! with a scripted one and no model. `SileroVad` is the real `RawVad`, behind
-//! feature `speech` like everything else that loads a native model.
+//! feature `speech` like everything else that loads a native model; a build
+//! without it has [`super::rnnvad`].
 //!
 //! # Where an utterance began
 //!
@@ -91,8 +92,6 @@
 //! the pause alone, as before.
 
 use crate::error::CommandResult;
-#[cfg(not(feature = "speech"))]
-use crate::error::{CommandError, codes};
 use crate::speech::{SAMPLE_RATE, pcm, voicing};
 use tokio::sync::mpsc;
 
@@ -330,7 +329,6 @@ pub(crate) fn silero(tuning: Tuning) -> CommandResult<SileroVad> {
 /// logic, and `judge` when there is one, which stay in this process whatever
 /// runs Silero. `vad` must have been made for
 /// `tuning.for_silero(judge.is_some())`.
-#[cfg_attr(not(feature = "speech"), allow(dead_code))]
 pub(crate) fn detector_over<V: RawVad + 'static>(
     vad: V,
     tuning: Tuning,
@@ -362,10 +360,17 @@ pub fn build_detector(tuning: Tuning) -> CommandResult<Box<dyn SpeechDetector>> 
     Ok(detector_over(vad, tuning, judge))
 }
 
-/// Without feature `speech` there is nothing to detect with.
+/// Without feature `speech`, the small detector compiled into every build
+/// ([`super::rnnvad`]). Turns end on a pause alone: there is no judge.
 #[cfg(not(feature = "speech"))]
-pub fn build_detector(_tuning: Tuning) -> CommandResult<Box<dyn SpeechDetector>> {
-    Err(CommandError::new(codes::UNSUPPORTED, "this copy of Jatayu has no built-in speech"))
+pub fn build_detector(tuning: Tuning) -> CommandResult<Box<dyn SpeechDetector>> {
+    Ok(detector_over(super::rnnvad::RnnVad::new(tuning), tuning, None))
+}
+
+/// Whether what [`build_detector`] needs is on disk: the speech kit with
+/// feature `speech`, and nothing without it.
+pub fn detector_installed() -> bool {
+    !cfg!(feature = "speech") || crate::local::files::speech_kit_installed()
 }
 
 /// What the detector may hold unread, in seconds: two maximum turns, since a
@@ -1713,8 +1718,10 @@ mod tests {
 
     #[cfg(not(feature = "speech"))]
     #[test]
-    fn without_the_speech_feature_there_is_no_detector() {
-        let err = build_detector(Tuning::CONVERSATION).err().expect("an error");
-        assert_eq!(err.code, codes::UNSUPPORTED);
+    fn without_the_speech_feature_silence_still_starts_nothing() {
+        let mut detector = build_detector(Tuning::CONVERSATION).expect("a detector");
+        assert!(detector.push(&[0; 16_000]).is_empty());
+        detector.reset();
+        assert!(detector.push(&[0; 16_000]).is_empty());
     }
 }

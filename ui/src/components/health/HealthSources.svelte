@@ -299,7 +299,9 @@
   {:else}
     <SettingRow
       label="Last sync"
-      info="Sends when the app opens or you come back to it, every ten minutes while open, and in the background when iOS allows (usually hourly, phone unlocked)."
+      info={phone?.platform === 'ios'
+        ? 'Sends when the app opens or you come back to it, every ten minutes while open, and in the background when iOS allows (usually hourly, phone unlocked).'
+        : 'Sends when the app opens or you come back to it, and every ten minutes while open.'}
     >
       <span class="set-value">{h.lastAt ? relativeTime(h.lastAt) : 'Not yet'}</span>
     </SettingRow>

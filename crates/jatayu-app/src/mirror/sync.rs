@@ -407,7 +407,7 @@ async fn download_one(
         .create_new(true)
         .open(&temp)
         .map_err(|e| io_error(&temp, e))?;
-    let copied = shell_files::copy_down(&env.remote, &id.to_string(), &mut file, &temp).await;
+    let copied = crate::handoff::copy_down(&env.remote, &id.to_string(), &mut file, &temp).await;
     let synced = copied.and_then(|()| file.sync_all().map_err(|e| io_error(&temp, e)));
     drop(file);
     if let Err(e) = synced {

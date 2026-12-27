@@ -22,6 +22,8 @@ class BootReceiver : BroadcastReceiver() {
         // A session under way goes back on the Lock Screen.
         Sittings.restore(context)
       }
+      // The clock was moved: what was passed over is shown, the rest set again.
+      Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED -> Alarms.rearm(context)
     }
   }
 }

@@ -66,8 +66,10 @@ use jatayu_server::wire::RecoverRequest;
 //   be held until the connection is gone;
 // * `forgetting`, `forgotten` and `after_forget`, the same for a pairing that
 //   is dropped, with `forgotten` just before it goes;
-// * `attaching`, `may_unlock`, `unlocked_on_attach` and `attached`, what goes
-//   with a connection being made, in that order;
+// * `attaching`, `may_unlock`, `unlocked_on_attach`, `attached` and
+//   `connected`, what goes with a connection being made, in that order;
+// * `own_vault_aside`, `Bootstrap::own_vault_aside` for a window on another
+//   computer;
 // * `vault_created` and `vault_opened`, what the shell does once a vault in
 //   this process is made or opened: a phone keeps its key (`phone::local`).
 //
@@ -124,6 +126,10 @@ pub struct Bootstrap {
     /// vault, or one the phone keeps (`docs/plans/phone-own-vault.md`).
     /// False while looking at a vault on another computer.
     pub local: bool,
+    /// A phone that keeps a vault of its own and is using a computer's
+    /// instead, so the interface can offer the way back. See
+    /// `phone::local::has_vault`.
+    pub own_vault_aside: bool,
     /// What the host running the vault's service can do at all, so the
     /// interface hides what it cannot. See `jatayu_service::host`.
     pub capabilities: jatayu_service::host::Capabilities,
@@ -142,7 +148,9 @@ pub async fn bootstrap(
     // A window already looking at another machine's vault is not one that
     // should quietly open a local one underneath it.
     if state.is_remote() {
-        return Ok(remote_bootstrap(&state).await);
+        let mut boot = remote_bootstrap(&state).await;
+        boot.own_vault_aside = shell::own_vault_aside(&app);
+        return Ok(boot);
     }
     shell::bootstrap_local(app, state).await
 }
@@ -173,6 +181,7 @@ async fn remote_bootstrap(state: &AppState) -> Bootstrap {
             && session.connection().is_some_and(|c| remotes::trusts_login(&c.id)),
         mobile: shell::MOBILE,
         local: false,
+        own_vault_aside: false,
         // A computer serving the vault: everything a computer can.
         capabilities: jatayu_service::host::Capabilities::FULL,
         person_name: None,
@@ -689,8 +698,9 @@ pub(crate) async fn attach(
         shell::unlocked_on_attach(app);
     }
     let remote = Remote::start(client, sink, app);
-    shell::attached(app, &remote);
+    let leaving_own = shell::attached(app, &remote);
     state.connect(remote).await;
+    shell::connected(app, leaving_own);
     let status =
         state.session().as_session().status().await.ok_or_else(|| {
             CommandError::new("network", "that computer didn’t say what it holds")

@@ -168,12 +168,14 @@ mod files;
 mod mail;
 mod news;
 
+pub(crate) use blob::blob_to;
+#[cfg(desktop)]
+pub(crate) use blob::read_blob;
 use blob::*;
 use files::*;
 #[cfg(desktop)]
 pub(crate) use files::{FilePart, Refusal};
 pub(crate) use files::{FileRoute, read_file};
-#[cfg(desktop)]
 pub(crate) use mail::mail_part_bytes;
 use mail::*;
 use news::*;

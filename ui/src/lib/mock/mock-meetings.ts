@@ -509,7 +509,36 @@ export function mockMicrophoneSettings() {
     voiceRecorded: !!owner,
     voiceSample: !!owner?.hasSample,
     problem: null,
+    models: filterModels.map((m) => ({ ...m })),
   }
+}
+
+const filterModels: LocalModelInfo[] = [
+  {
+    id: 'voiceIsolation',
+    name: 'Voice isolation (VoxLock)',
+    description: 'Keeps your voice in the microphone and takes out other people talking over you.',
+    languages: 'Any',
+    bytes: 72_508_647,
+    installed: false,
+  },
+  {
+    id: 'noiseFilter',
+    name: 'Noise filter (DPDFNet)',
+    description:
+      'Takes noise that comes and goes out of the microphone: a fan, dishes, a keyboard.',
+    languages: 'Any',
+    bytes: 10_000_000,
+    installed: false,
+  },
+]
+
+/** A download finishes at once here. */
+export function mockMicrophoneModel(args: Record<string, unknown>) {
+  const model = filterModels.find((m) => m.id === args.id)
+  if (!model) throw new VaultError('invalid', `${str(args.id)} is not a microphone filter`)
+  if (args.action !== 'cancel') model.installed = args.action === 'download'
+  return mockMicrophoneSettings()
 }
 
 export function mockSetMicrophoneSettings(args: Record<string, unknown>) {
@@ -1394,6 +1423,7 @@ export const MOCK_MEETING_COMMANDS: ReadonlySet<string> = new Set([
 export const MOCK_MEETING_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'microphone_settings',
   'set_microphone_settings',
+  'microphone_model',
 ])
 
 /** Answers the commands above, as the service would. */
@@ -1551,6 +1581,9 @@ export async function mockMeetingCommands(
 
     case 'set_microphone_settings':
       return mockSetMicrophoneSettings(args)
+
+    case 'microphone_model':
+      return mockMicrophoneModel(args)
 
     // ── Dev-only triggers, mock-only -- no real command of either name.
     //    See `mock-meetings.ts`'s own doc. ───────────────────────────────

@@ -95,6 +95,7 @@ pub async fn app_lock_returned(app: AppHandle) -> View {
         });
         lock.with(|gate| gate.returned(away, opened));
     }
+    sweep_if_locked(&app);
     view(&app).await
 }
 
@@ -103,7 +104,15 @@ pub async fn app_lock_returned(app: AppHandle) -> View {
 #[tauri::command]
 pub async fn app_lock_now(app: AppHandle) -> View {
     app.state::<AppLock>().with(Gate::lock);
+    sweep_if_locked(&app);
     view(&app).await
+}
+
+/// What was written out to be shared goes when the app locks.
+fn sweep_if_locked(app: &AppHandle) {
+    if app.state::<AppLock>().with(|gate| gate.locked()) {
+        crate::handoff::sweep(Duration::ZERO);
+    }
 }
 
 /// Turn the lock on or off, or choose how long away it lets pass. Turning it

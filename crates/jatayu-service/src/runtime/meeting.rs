@@ -52,6 +52,10 @@ pub(crate) struct MeetingRuntime {
     /// sits in its last day. Cleared implicitly by never being consulted
     /// again once the recording is actually deleted or retried.
     expiry_warned: RwLock<HashSet<RecordingId>>,
+    /// Held while a recording is being begun, so that two computers asking at
+    /// once are answered one after the other. It holds the last claim that
+    /// named itself, and the recording it was given.
+    begin: Mutex<Option<(String, RecordingId)>>,
 }
 
 impl Default for MeetingRuntime {
@@ -61,6 +65,7 @@ impl Default for MeetingRuntime {
             reminded: RwLock::new(HashMap::new()),
             last_append: Mutex::new(HashMap::new()),
             expiry_warned: RwLock::new(HashSet::new()),
+            begin: Mutex::new(None),
         }
     }
 }
@@ -122,6 +127,11 @@ impl MeetingRuntime {
     /// was the first time -- `true` the first call, `false` after.
     pub(crate) fn expiry_warn_once(&self, id: RecordingId) -> bool {
         self.expiry_warned.write().unwrap().insert(id)
+    }
+
+    /// One recording is begun at a time: see `spool::begin`.
+    pub(crate) fn beginning(&self) -> std::sync::MutexGuard<'_, Option<(String, RecordingId)>> {
+        self.begin.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Deliberately empty. `close()` clears `MailRuntime`'s and

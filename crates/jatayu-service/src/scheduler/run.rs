@@ -526,9 +526,10 @@ pub(super) async fn resume(
                         let vault = vault.clone();
                         move || Ok(vault.agent_settings().unwrap_or_default())
                     });
-                    let manner = settings.await.unwrap_or_default().instructions;
+                    let settings = settings.await.unwrap_or_default();
+                    let (manner, hour24) = (&settings.instructions, settings.hour24 == Some(true));
                     let (extra, now) = (&routine.instructions, service.now());
-                    match crate::brief::keep(*digest, &turned.text, extra, &manner, now) {
+                    match crate::brief::keep(*digest, &turned.text, extra, manner, hour24, now) {
                         Some(mut brief) => {
                             tellings = crate::learning::tell::into_brief(vault, &mut brief).await;
                             run.finish(Outcome::Done, brief.markdown());

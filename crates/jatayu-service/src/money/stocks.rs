@@ -26,6 +26,7 @@
 
 use super::backoff;
 use super::prices::{self, PriceError, Series};
+use crate::background::{self, Work};
 use crate::ctx::Scope;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Level, Notification, Op};
@@ -218,6 +219,12 @@ pub fn wake(svc: &Service) {
     runtime.wake.notify_one();
 }
 
+/// Have the loop look again without forgetting that the key was refused:
+/// nothing about the stocks or the key has changed.
+pub(crate) fn ring(svc: &Service) {
+    svc.money.stocks.wake.notify_one();
+}
+
 /// Fetch these stocks now -- every one when empty -- and answer when done, or
 /// after [`ANSWER_WITHIN`] with the rest still coming. What the "Update
 /// prices" button does.
@@ -290,10 +297,12 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
         }
         // Raced with the signal, so a provider that has stopped answering, or
         // a wait for the minute's limit, does not hold up a lock.
+        let at_work = background::working(&svc, Work::Fetch);
         let work = turn_of_loop(&svc, &vault, &Origin::Real);
         let Some(turn) = worker::unless_stopped(&mut stop, work).await else {
             return Ok(Outcome::Done);
         };
+        drop(at_work);
         let sleep = match turn {
             Ok(sleep) => sleep,
             Err(e) if e.code == codes::LOCKED => LONGEST_SLEEP,

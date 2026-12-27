@@ -21,7 +21,7 @@
   // last section offers it again afterwards.
 
   import { onDestroy, onMount, untrack } from 'svelte'
-  import { api, isWeb, mobileShell } from '../../../lib/api'
+  import { api, isWeb } from '../../../lib/api'
   import { backup } from '../../../lib/settings/backup.svelte'
   import {
     ANOTHER_WRITER,
@@ -142,7 +142,7 @@
   /** The phone holds this vault itself: the destinations that mean "this
    *  computer" (a path on it, its Google sign-in, its AWS profile) are not
    *  on offer, because there is no such computer. */
-  const phoneVault = $derived(mobileShell && !!app.boot?.local)
+  const phoneVault = $derived(app.vaultOnThisPhone)
   /** Where a destination is, as a person would say it. */
   function placeName(d: Destination): string {
     return d.type === 'phoneFolder' ? d.label || 'A folder on this phone' : destinationUrl(d)
@@ -376,21 +376,24 @@
             <div class="error failing" role="alert">
               <b>Another computer is backing up to this place</b>
               <span>
-                Backups from here are paused. If this is the vault you use now, take them over; the
-                other computer is then the one that stops.
+                {app.mayChangeDestinations
+                  ? 'Backups from here are paused. If this is the vault you use now, take them over; the other computer is then the one that stops.'
+                  : `Backups from here are paused. ${app.destinationNote('Which copy backs up here')}`}
               </span>
             </div>
           </div>
-          <div class="set-pad set-buttons">
-            <button
-              type="button"
-              class="btn btn-primary"
-              disabled={starting || !!running}
-              onclick={() => void takeOver()}
-            >
-              Take over these backups
-            </button>
-          </div>
+          {#if app.mayChangeDestinations}
+            <div class="set-pad set-buttons">
+              <button
+                type="button"
+                class="btn btn-primary"
+                disabled={starting || !!running}
+                onclick={() => void takeOver()}
+              >
+                Take over these backups
+              </button>
+            </div>
+          {/if}
         {:else if status.lastError}
           <div class="set-pad">
             <div class="error failing" role="alert">
@@ -438,7 +441,7 @@
     <SettingsSection
       title="Where"
       note="Encrypted copies that open with this vault’s password."
-      info="Dated copies of your vault and this computer’s settings, made on a schedule. Each restores on its own, and only changes take new space."
+      info="Dated copies of your vault and {app.vaultPlaceShort}’s settings, made on a schedule. Each restores on its own, and only changes take new space."
     >
       {#if !view.encrypted}
         <p class="set-pad warning" role="note">
@@ -456,6 +459,14 @@
           Your server’s administrator chose where backups go. Copies are encrypted with your key:
           they can restore them but not read them.
         </p>
+      {:else if !app.mayChangeDestinations}
+        <SettingRow
+          label="Where copies go"
+          hint={savedDestination ? placeName(savedDestination) : 'Nowhere yet'}
+        />
+        <div class="set-pad">
+          <RemoteNote say={app.destinationNote('Where backups go')} />
+        </div>
       {:else}
         {#key seeded}
           <DestinationFields
@@ -497,9 +508,13 @@
     <SettingsSection title="When">
       <SwitchRow
         label="Back up automatically"
-        hint={d ? 'While the vault is open here.' : 'Choose where copies go first.'}
+        hint={!d
+          ? 'Choose where copies go first.'
+          : phoneVault
+            ? 'While Jatayu runs on this phone.'
+            : `While the vault is open on ${app.vaultPlaceShort}.`}
         info={d
-          ? 'A missed backup runs once the computer is awake and your vault is unlocked.'
+          ? `A missed backup runs once ${phoneVault ? 'Jatayu next runs' : `${app.vaultPlaceShort} is awake`} and your vault is unlocked.`
           : undefined}
         checked={draft.enabled}
         disabled={!d}
@@ -534,7 +549,7 @@
         <span class="set-unit">{pluralWord(draft.keep, 'copy', 'copies')}</span>
       </SettingRow>
       <SwitchRow
-        label="Include this {mobileShell ? 'phone' : 'computer'}’s settings"
+        label="Include {app.vaultPlaceShort}’s settings"
         hint="Connected devices, the server’s certificate and app access keys, encrypted like the rest."
         info="Everything in {view.configDir}. Downloaded models and the mail search index aren’t copied, because they can be rebuilt."
         checked={draft.includeConfig}

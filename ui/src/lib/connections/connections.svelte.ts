@@ -20,8 +20,8 @@
 // makes the wait reject with `cancelled`, which is the person's own doing
 // and so is not reported.
 
-import { api, hasShell } from '../api'
-import { beginCatching, withDelivery, type Catcher } from '../accounts/oauth-catch'
+import { api, hasShell, mobileShell } from '../api'
+import { beginCatching, catchesHere, withDelivery, type Catcher } from '../accounts/oauth-catch'
 import { registerApply } from '../live-apply'
 import { openExternal } from '../shell/open-external'
 import { app, errorMessage, quietly } from '../state.svelte'
@@ -196,8 +196,8 @@ class ConnectionsState {
     try {
       // A client of a server catches the provider's answer on this device
       // and hands the code over; the server finishes it (`oauth-catch.ts`).
-      const isClient = !!app.remote
-      const { begun, catcher } = await beginCatching(isClient, (redirect) =>
+      const here = catchesHere(!!app.remote, mobileShell)
+      const { begun, catcher } = await beginCatching(here, (redirect) =>
         api.beginConnectionSignIn(id, redirect),
       )
       // Pending before the browser opens, so a cancel is possible from the
@@ -208,7 +208,7 @@ class ConnectionsState {
         signInId: begun.signInId,
         url: begun.url,
         showUrl: false,
-        canPaste: !!catcher || !hasShell || isClient,
+        canPaste: !!catcher || !hasShell || here,
       }
       this.#catcher = catcher
       // Listening starts before the page opens. Only a cancel or a refused

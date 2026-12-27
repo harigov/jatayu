@@ -144,7 +144,7 @@
           placeholder: ({ node }) => (node.type.name === 'heading' ? 'Heading' : placeholder),
         }),
         Link.configure({
-          openOnClick: true,
+          openOnClick: false,
           autolink: true,
           protocols: ['http', 'https', 'mailto'],
         }),

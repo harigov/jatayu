@@ -10,6 +10,7 @@
   import { sendLaterChoices } from '../../lib/mail/mailwrite'
   import { toLocalInputValue } from '../../lib/format'
   import { accounts } from '../../lib/accounts/accounts.svelte'
+  import { app } from '../../lib/state.svelte'
   import type { AccountId, ScheduledSend } from '../../lib/types'
   import DateTimeField from '../ui/DateTimeField.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -69,6 +70,9 @@
   </EmptyState>
 {:else}
   <div class="scroll scheduled-rows">
+    {#if app.vaultOnThisPhone}
+      <p class="hint late">This phone sends it when it next runs, so it can be late.</p>
+    {/if}
     {#each sends as s (s.draft.id)}
       <div class="row">
         <div class="body">
@@ -130,6 +134,9 @@
   .scheduled-rows {
     flex: 1;
     min-height: 0;
+  }
+  .late {
+    padding: var(--sp-2) var(--sp-4);
   }
   .row {
     display: flex;

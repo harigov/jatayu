@@ -73,6 +73,12 @@ A new **domain** also needs its module and its `COMMANDS` in
 `jatayu-service/src/domains/mod.rs` (a test finds a table that is not in
 `catalog()`), a `Scope`, and a change `Kind`.
 
+A page that offers a command only some can use asks first. `app.can(…)` is what
+the device holding the vault can do; `app.mayChangeDestinations` and
+`app.mayAddPrograms` are what this caller may change (the command `caller_may`,
+which asks the functions that enforce it, so a new rule goes there); and
+`app.vaultHere`, `app.vaultPlace` and `app.elsewhere` say where the vault is.
+
 A command of **this computer**, not of the vault, is a Tauri command in
 `jatayu-app/src/commands/`, listed in the `generate_handler!` of `desktop.rs`,
 `mobile.rs` or both. The build script reads those lists.
@@ -274,6 +280,13 @@ declared. The rule, with an example, is "Platforms: the convention" in
 - What a phone does goes behind `jatayu-phone`, in Kotlin and in Swift.
 - Whether a host can do something at all is `jatayu_service::host::capabilities`, not
   a `cfg`.
+- A page asks `app.can(…)` about the host and `app.vaultHere` about where the
+  vault is. What this device can do is separate (`meetings.canRecord`), and its
+  own words are `handheld()` in `ui/src/lib/platform.ts`.
+  `platform-questions.test.mjs` fails a new component that reads `mobileShell`,
+  `isWeb` or `inShell` itself.
+- A file that leaves the app goes through `jatayu-app/src/handoff.rs` and
+  `ui/src/lib/files/handoff.ts`, never a save dialog or a download of its own.
 
 Linux checks do not compile the others. Android: `. scripts/android-env.sh`
 and clippy for `aarch64-linux-android`. macOS, Windows and iOS: run the

@@ -67,7 +67,7 @@
   {/each}
   {#if fields.length > 0}
     <p class="hint">
-      Everything is encrypted on this computer before it’s sent, so the database can’t read it. It
+      Everything is encrypted on {app.vaultPlace} before it’s sent, so the database can’t read it. It
       can see how much there is, and which days have something on them.
     </p>
   {:else if app.boot?.defaultPath}
@@ -79,14 +79,15 @@
     <input type="checkbox" bind:checked={open} onchange={() => (sure = false)} />
     <span>
       <b>Don’t use a password</b>
-      <small>Nothing is encrypted. Any program on this computer, and any backup, can read it.</small
+      <small
+        >Nothing is encrypted. Any program on {app.vaultPlace}, and any backup, can read it.</small
       >
     </span>
   </label>
   {#if open}
     <label class="check-row sure">
       <input type="checkbox" bind:checked={sure} />
-      <span>I understand that anyone who can open this computer can read everything</span>
+      <span>I understand that anyone who can open {app.vaultPlace} can read everything</span>
     </label>
   {/if}
 

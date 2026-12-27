@@ -15,6 +15,7 @@
   import { unitSystem, withSystem, type UnitSystem } from '../../../lib/health/health'
   import { health } from '../../../lib/health/health.svelte'
   import { openExternal } from '../../../lib/shell/open-external'
+  import { app } from '../../../lib/state.svelte'
   import type { HealthUnits } from '../../../lib/types'
   import ConfirmDialog from '../../ui/ConfirmDialog.svelte'
   import Loading from '../../ui/Loading.svelte'
@@ -160,7 +161,7 @@
 
 <SettingsSection
   title="Food lookup"
-  note="Only the words you search for, or the barcode, leave this computer."
+  note="Only the words you search for, or the barcode, leave {app.vaultPlace}."
   info="Food search uses USDA FoodData Central; barcodes use Open Food Facts. Without your own free key, you get only a few searches an hour."
 >
   <SecretRow

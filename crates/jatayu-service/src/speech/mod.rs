@@ -51,6 +51,8 @@ pub mod ready;
 pub mod recording;
 pub mod render;
 pub mod resample;
+#[cfg_attr(feature = "speech", allow(dead_code))]
+mod rnnvad;
 pub mod script;
 #[cfg(feature = "speech")]
 pub mod spotter;

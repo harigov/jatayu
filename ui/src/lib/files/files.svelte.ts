@@ -39,6 +39,7 @@
 import { api, fileUrl, fileVersion, hasShell, mobileShell } from '../api'
 import { inShell } from '../platform'
 import { plural } from '../format'
+import { downloadHref, sharesFiles } from './handoff'
 import { seen, type Showing } from '../shell/onscreen'
 import { notify } from '../ui/notify.svelte'
 import { pref } from '../prefs'
@@ -450,17 +451,19 @@ class FilesState {
   /** This window is on the vault's machine: it may choose the server-side
    *  folder with the system picker, which would otherwise offer the wrong
    *  machine's folders. Everything else about this computer's files is
-   *  `canPickNatively`. */
+   *  `canPickNatively`. A phone holds its own vault without having such a
+   *  picker. */
   get local(): boolean {
-    return this.status?.local === true
+    return !mobileShell && this.status?.local === true
   }
 
   /** The desktop shell can reach this computer's own files: pick and drop to
    *  import, open in another program, show in the folder. The shell reads
    *  them itself and, on a vault held by a server, uploads them -- so unlike
-   *  `local`, it holds on a remote vault too. A browser has neither. */
+   *  `local`, it holds on a remote vault too. A browser has neither, and nor
+   *  has a phone, which picks with the page's own input. */
   get canPickNatively(): boolean {
-    return (inShell && !mobileShell) || this.local
+    return !mobileShell && (inShell || this.local)
   }
 
   /** Every file here is sealed and the choice of keeping one plain in a
@@ -1561,8 +1564,9 @@ class FilesState {
 
   async openExternally(id: FileId): Promise<void> {
     if (!this.canPickNatively) return
-    // An encrypted file is opened as a copy, which is never read back.
-    const copy = this.fileById(id)?.storage.kind === 'sealed'
+    // An encrypted file, or one held by another computer, is opened as a
+    // copy, which is never read back.
+    const copy = this.fileById(id)?.storage.kind === 'sealed' || app.remote
     try {
       await api.openFileExternally(id)
       if (copy) notify.info('Changes made here are not saved back.', { key: 'files-copy' })
@@ -1575,14 +1579,23 @@ class FilesState {
     if (!this.canPickNatively) return
     try {
       await api.revealFile(id)
+      if (app.remote) notify.info('Changes made here are not saved back.', { key: 'files-copy' })
     } catch (e) {
       await this.#fail(e, 'Couldn’t show the file in its folder.')
     }
   }
 
-  /** Save copies elsewhere: the desktop asks where; a browser downloads. */
+  /** Save copies elsewhere: the desktop asks where, a phone shares them, a
+   *  browser downloads. */
   async exportFiles(ids: FileId[]): Promise<void> {
     if (ids.length === 0) return
+    // A phone on another computer's vault fetches them first, and the share
+    // sheet only comes up after.
+    if (sharesFiles) {
+      notify.info(ids.length === 1 ? 'Getting the file…' : 'Getting the files…', {
+        key: 'files-saved',
+      })
+    }
     try {
       const saved = hasShell ? await api.exportFiles(ids) : await this.#exportOrDownload(ids)
       if (saved > 0) notify.success(`Saved ${plural(saved, 'file')}.`, { key: 'files-saved' })
@@ -2156,10 +2169,7 @@ class FilesState {
     for (const id of ids) {
       const file = this.fileById(id)
       if (!file) continue
-      const link = document.createElement('a')
-      link.href = fileUrl(id, fileVersion(file))
-      link.download = file.name
-      link.click()
+      downloadHref(file.name, fileUrl(id, fileVersion(file)))
       n += 1
     }
     return n

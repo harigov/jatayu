@@ -92,7 +92,16 @@ async function tauriChannel(): Promise<OsChannel> {
     // and delivers nothing: see `crates/jatayu-app/src/notice.rs`. The
     // shell answers once the desktop has, so a rejection is what lets the
     // caller put up a toast on a session with no notification service.
-    send: (toast) => api.postNotification(toast.title, toast.body, toast.key),
+    // An address only where there is something to open: with none, a click
+    // just brings the window forward, where the person was.
+    send: (toast) =>
+      api.postNotification(
+        toast.title,
+        toast.body,
+        toast.key,
+        toast.opens ?? addressForKey(toast.key) ?? undefined,
+        toast.private,
+      ),
   }
 }
 
@@ -126,7 +135,14 @@ function phoneChannel(): OsChannel {
     ready: () => (phoneGate ? phoneGate.ready() : Promise.resolve(false)),
     // Never without an address: a tap on it opens something.
     send: (toast) =>
-      api.postNotification(toast.title, toast.body, toast.key, tapAddress(toast), toast.private),
+      api.postNotification(
+        toast.title,
+        toast.body,
+        toast.key,
+        tapAddress(toast),
+        toast.private,
+        toast.at,
+      ),
   }
 }
 
@@ -344,6 +360,7 @@ class Notifications {
         reach: n.reach,
         key: n.key ?? undefined,
         opens: n.opens ?? undefined,
+        at: n.at,
         private: n.private,
         action: n.key ? actionFor(n.key) : undefined,
       }),

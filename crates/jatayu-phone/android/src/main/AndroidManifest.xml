@@ -20,6 +20,14 @@
          the person turns that on and allows it (Contacts.kt). Read only. -->
     <uses-permission android:name="android.permission.READ_CONTACTS" />
 
+    <!-- The calendars on the phone, shown in Jatayu when the person chooses
+         them and allows it (Calendars.kt). Read only. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
+    <!-- Whether the network in use is mobile data, so that new episodes can
+         wait for one that isn't. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- The focus guard. Display over other apps is what lets a service
          bring the block screen up over another app (a foreground service
          alone may not start an activity from the background); the
@@ -244,6 +252,8 @@
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
             </intent-filter>
         </receiver>
 

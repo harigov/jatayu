@@ -30,9 +30,12 @@
 //! The app on their phone takes it as a notification when it can be reached
 //! ([`Service::tell_phone`]); otherwise the desktop has it.
 //!
-//! The iPhone app also schedules what is coming up by itself ([`for_phone`]),
-//! so that it is told with this computer off or asleep, and says which it has:
-//! those are not pushed to it as well.
+//! The phone apps also schedule what is coming up by themselves
+//! ([`for_phone`]), so that they are told with this computer off or asleep.
+//! An iPhone says which it has, and those are not pushed to it as well. An
+//! Android phone is pushed them all the same, and shows each once, by its key
+//! and moment, whichever comes first. It says which it has too, and is told of
+//! those no longer coming ([`Service::withdraw_phone_reminders`]).
 //!
 //! [`ReminderSettings::yours`]: jatayu_core::ReminderSettings::yours
 //! [`ReminderSettings::assistants`]: jatayu_core::ReminderSettings::assistants
@@ -42,7 +45,8 @@ use crate::events::{Change, Kind, Level, Notification, Op};
 use crate::service::{Service, blocking};
 use jatayu_core::store::jobs::JobQuery;
 use jatayu_core::store::tasks::TaskQuery;
-use jatayu_core::{Assignee, JobKind, ReminderTo, Task, Vault};
+use jatayu_core::text::time_of_day;
+use jatayu_core::{Assignee, JobKind, ReminderSettings, ReminderTo, Task, Vault};
 use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
 use std::sync::Arc;
@@ -50,6 +54,24 @@ use std::sync::Arc;
 /// How late a reminder may be and still be sent. A day: the evening's
 /// reminder is still worth having the next morning, last week's is not.
 pub const MISSED_AFTER: SignedDuration = SignedDuration::from_hours(24);
+
+/// Where reminders go on this host. A phone holding its own vault is not a
+/// desk anybody sits at, so there "this computer" means the phone too.
+/// Nothing stored changes.
+pub(crate) fn on_this_host(settings: ReminderSettings) -> ReminderSettings {
+    routes_on(crate::host::capabilities().is_phone(), settings)
+}
+
+fn routes_on(phone: bool, mut settings: ReminderSettings) -> ReminderSettings {
+    if phone {
+        for to in [&mut settings.yours, &mut settings.assistants, &mut settings.time_sensitive] {
+            if *to == ReminderTo::Desktop {
+                *to = ReminderTo::Both;
+            }
+        }
+    }
+    settings
+}
 
 /// One pass: everything whose reminder is due, sent or started. Called by
 /// the scheduler's tick, which has already checked the vault is open and
@@ -76,6 +98,10 @@ pub(crate) async fn sweep(service: &Arc<Service>) {
         service.events().changed(Change::new(Kind::Job, Op::Created));
         service.wake_jobs();
     }
+    // Off the tick's path too: what a phone has scheduled may have been
+    // finished, moved or deleted since it said.
+    let phones = service.clone();
+    tokio::spawn(async move { phones.withdraw_phone_reminders().await });
     for reminder in due.send {
         // Off the tick's path: pushing to a phone may take a moment, and the
         // routines due this same minute should not wait for it.
@@ -110,7 +136,7 @@ fn take_due(vault: &Vault, now: Timestamp) -> jatayu_core::Result<Due> {
     if !vault.supports_tasks() {
         return Ok(due);
     }
-    let routes = vault.agent_settings().map(|s| s.reminders).unwrap_or_default();
+    let routes = on_this_host(vault.agent_settings().map(|s| s.reminders).unwrap_or_default());
     let query = TaskQuery { reminders_due_by: Some(now), ..TaskQuery::open() };
     for task in vault.tasks(&query)? {
         // One task that cannot be dealt with -- the vault locked half way,
@@ -129,7 +155,7 @@ fn take_one(
     vault: &Vault,
     mut task: Task,
     now: Timestamp,
-    routes: jatayu_core::ReminderSettings,
+    routes: ReminderSettings,
     due: &mut Due,
 ) -> jatayu_core::Result<()> {
     let Some(at) = task.next_reminder() else { return Ok(()) };
@@ -189,29 +215,44 @@ async fn send(service: &Arc<Service>, vault: &Arc<Vault>, reminder: Reminder, no
         .agent_settings()
         .map(|s| s.now().time_zone().clone())
         .unwrap_or(jiff::tz::TimeZone::UTC);
+    let hour24 = vault.hour24();
     let late = (now.duration_since(reminder.at) > SignedDuration::from_mins(5))
-        .then(|| reminder.at.to_zoned(zone.clone()).strftime("%-I:%M %P").to_string());
-    let detail = detail(&reminder.task, late.as_deref(), now, &zone);
-    let notice = notice(&reminder.task, &detail);
+        .then(|| time_of_day(reminder.at.to_zoned(zone.clone()).time(), hour24));
+    let detail = detail(&reminder.task, late.as_deref(), now, &zone, hour24);
+    let notice = notice(&reminder.task, &detail, reminder.at);
     let mut desktop = reminder.to.desktop();
     // The moment is theirs: it sounds in quiet hours, as it would here.
-    if reminder.to.phone() && !service.remind_phone(&notice, None, false, Some(reminder.at)).await {
+    if reminder.to.phone() && !service.tell_phone(&notice, None, false).await {
         tracing::info!(task = %reminder.task.id, "a reminder went to the desktop instead");
         desktop = true;
     }
     if desktop {
-        service.events().notify(notice);
+        service.raise(notice);
     }
 }
 
-/// A reminder of `task` as a notification, with `detail` under its title.
-fn notice(task: &Task, detail: &str) -> Notification {
+/// A reminder of `task` set for `at`, as a notification with `detail` under
+/// its title.
+fn notice(task: &Task, detail: &str, at: Timestamp) -> Notification {
     let notice = Notification::new(Level::Info, task.title.trim())
         .domain(Scope::Tasks)
         .for_user()
-        .key(format!("reminder:{}", task.id));
+        .key(format!("reminder:{}", task.id))
+        .at(at);
     if detail.is_empty() { notice } else { notice.body(detail) }
 }
+
+/// What the one asking for the phone's list may see.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct MayHear {
+    pub tasks: bool,
+    pub calendars: bool,
+    pub health: bool,
+}
+
+/// Before a dose on a paired phone's list: the dose may have been logged on
+/// the computer since, and the phone not opened to hear of it.
+const IF_NOT_TAKEN: &str = "If you haven’t taken it yet.";
 
 /// A reminder for the app on the person's phone to show by itself when its
 /// moment comes, so it is told with this computer off too. What it says is
@@ -252,35 +293,50 @@ impl PhoneReminder {
 /// app is next opened, so no further.
 const PHONE_AHEAD: SignedDuration = SignedDuration::from_hours(3 * 24);
 
-/// The person's own reminders coming up that go to their phone, soonest first.
-/// `tasks` and `calendars`: which of the two the one asking may see.
+/// The person's own reminders coming up that go to their phone, soonest first:
+/// tasks, deadlines, events and doses, as far as `may` allows.
 pub(crate) fn for_phone(
     service: &Service,
     vault: &Vault,
-    tasks: bool,
-    calendars: bool,
+    may: MayHear,
 ) -> jatayu_core::Result<Vec<PhoneReminder>> {
     let now = service.now();
     let until = now.checked_add(PHONE_AHEAD).unwrap_or(now);
     let zone = service.zone();
-    let routes = vault.agent_settings().map(|s| s.reminders).unwrap_or_default();
+    let hour24 = vault.hour24();
+    let routes = on_this_host(vault.agent_settings().map(|s| s.reminders).unwrap_or_default());
     // An app they switched off says nothing, here or there.
     let off = vault.apps_off();
     let off = |notice: &Notification| crate::notices::sink::switched_off(notice, &off);
     let mut out = Vec::new();
-    if tasks && routes.yours.phone() && vault.supports_tasks() {
+    let mut add = |notice: Notification| {
+        if let Some(at) = notice.at.filter(|_| !off(&notice)) {
+            out.push(PhoneReminder::of(&notice, at));
+        }
+    };
+    if may.tasks && routes.yours.phone() && vault.supports_tasks() {
         let query = TaskQuery { reminders_due_by: Some(until), ..TaskQuery::open() };
         for task in vault.tasks(&query)? {
             let Some(at) = task.next_reminder() else { continue };
             if task.assignee == Assignee::Owner && at > now {
-                let notice = notice(&task, &detail(&task, None, at, &zone));
-                if !off(&notice) {
-                    out.push(PhoneReminder::of(&notice, at));
-                }
+                add(notice(&task, &detail(&task, None, at, &zone, hour24), at));
             }
         }
     }
-    if calendars && vault.supports_calendars() {
+    if may.tasks && routes.time_sensitive.phone() && vault.supports_tasks() {
+        crate::deadlines::coming(vault, now, until, &zone)?.into_iter().for_each(&mut add);
+    }
+    if may.health {
+        let paired = !crate::host::capabilities().is_phone();
+        for mut notice in crate::health::reminders::coming(vault, now, until)? {
+            if paired {
+                let due = notice.body.take().unwrap_or_default();
+                notice.body = Some(format!("{IF_NOT_TAKEN} {due}"));
+            }
+            add(notice);
+        }
+    }
+    if may.calendars && vault.supports_calendars() {
         let events = crate::arrivals::for_phone(vault, routes.events, now, until, &zone)?;
         out.extend(events.into_iter().filter(|(n, _)| !off(n)).map(|(_, reminder)| reminder));
     }
@@ -291,7 +347,13 @@ pub(crate) fn for_phone(
 
 /// The line under a reminder's title: when it is due, and when it was for if
 /// it is late.
-fn detail(task: &Task, late: Option<&str>, now: Timestamp, zone: &jiff::tz::TimeZone) -> String {
+fn detail(
+    task: &Task,
+    late: Option<&str>,
+    now: Timestamp,
+    zone: &jiff::tz::TimeZone,
+    hour24: bool,
+) -> String {
     let mut parts = Vec::new();
     if let Some(day) = task.due_date {
         let today = now.to_zoned(zone.clone()).date();
@@ -302,7 +364,7 @@ fn detail(task: &Task, late: Option<&str>, now: Timestamp, zone: &jiff::tz::Time
         };
         let when = if when.starts_with("was") { when } else { format!("Due {when}") };
         match task.due_time {
-            Some(time) => parts.push(format!("{when} at {}", time.strftime("%-I:%M %P"))),
+            Some(time) => parts.push(format!("{when} at {}", time_of_day(time, hour24))),
             None => parts.push(when),
         }
     }
@@ -371,7 +433,8 @@ mod tests {
         theirs.assignee = Assignee::Assistant;
         vault.save_task(&theirs).unwrap();
 
-        let list = || for_phone(&service, &vault, true, true).unwrap();
+        let may = MayHear { tasks: true, calendars: true, health: true };
+        let list = || for_phone(&service, &vault, may).unwrap();
         assert_eq!(list(), [], "reminders go to the desktop until somebody says otherwise");
         let mut settings = vault.agent_settings().unwrap();
         settings.reminders.yours = ReminderTo::Both;
@@ -381,7 +444,66 @@ mod tests {
         assert_eq!(given[0].key, format!("reminder:{}", dentist.id));
         assert_eq!((given[0].title.as_str(), given[0].at), ("Call the dentist", soon));
         assert!(!given[0].private);
-        assert_eq!(for_phone(&service, &vault, false, true).unwrap(), [], "not its to see");
+        let others = MayHear { tasks: false, ..may };
+        assert_eq!(for_phone(&service, &vault, others).unwrap(), [], "not its to see");
+    }
+
+    #[test]
+    fn this_computer_is_the_phone_too_only_on_a_phone_with_its_own_vault() {
+        let settings = ReminderSettings::default();
+        assert_eq!(routes_on(false, settings), settings);
+        let on_phone = routes_on(true, settings);
+        assert_eq!(on_phone.yours, ReminderTo::Both);
+        assert_eq!(on_phone.assistants, ReminderTo::Phone, "a choice of the phone stands");
+        assert_eq!(on_phone.time_sensitive, ReminderTo::Both);
+    }
+
+    #[test]
+    fn a_phone_is_given_the_deadline_mornings_still_to_come() {
+        let (_dir, service, vault, _) = setup();
+        let now = service.now();
+        let mut task = Task::new("File taxes");
+        task.created_at = now - SignedDuration::from_hours(1);
+        task.time_sensitive = true;
+        task.due_date = now.to_zoned(service.zone()).date().tomorrow().ok();
+        vault.save_task(&task).unwrap();
+        let may = MayHear { tasks: true, calendars: false, health: false };
+        let given = for_phone(&service, &vault, may).unwrap();
+        assert!(!given.is_empty());
+        for one in &given {
+            assert_eq!(one.key, format!("deadline:{}", task.id));
+            assert!(one.at > now && one.at <= now + PHONE_AHEAD, "{one:?}");
+        }
+        task.nudged_at = Some(now + PHONE_AHEAD);
+        vault.save_task(&task).unwrap();
+        assert_eq!(for_phone(&service, &vault, may).unwrap(), [], "already sent");
+    }
+
+    #[test]
+    fn a_dose_is_given_to_a_paired_phone_as_a_question_and_only_to_who_may_hear() {
+        let (_dir, service, vault, _) = setup();
+        let at = service.now() + SignedDuration::from_hours(2);
+        let now = service.now();
+        let medication = serde_json::from_value(serde_json::json!({
+            "id": jatayu_core::id::MedicationId::new(),
+            "name": "Metformin",
+            "schedule": {
+                "type": "daily",
+                "times": [at.to_zoned(vault.zone()).strftime("%H:%M:00").to_string()],
+            },
+            "createdAt": now,
+            "updatedAt": now,
+        }))
+        .unwrap();
+        vault.save_medication(&medication).unwrap();
+        let may = MayHear { tasks: false, calendars: false, health: true };
+        let given = for_phone(&service, &vault, may).unwrap();
+        assert!(!given.is_empty());
+        assert_eq!(given[0].title, "Time for Metformin");
+        let body = given[0].body.as_deref().unwrap_or_default();
+        assert!(body.starts_with("If you haven’t taken it yet. Due at "), "{body}");
+        let deaf = MayHear { health: false, ..may };
+        assert_eq!(for_phone(&service, &vault, deaf).unwrap(), []);
     }
 
     #[tokio::test]
@@ -422,12 +544,12 @@ mod tests {
         let zone = jiff::tz::TimeZone::UTC;
         let today = Timestamp::now().to_zoned(zone.clone()).date();
         let mut task = Task::new("Call the dentist");
-        assert_eq!(detail(&task, None, Timestamp::now(), &zone), "");
+        assert_eq!(detail(&task, None, Timestamp::now(), &zone, false), "");
         task.due_date = Some(today);
         task.due_time = Some(jiff::civil::time(17, 0, 0, 0));
-        assert_eq!(detail(&task, None, Timestamp::now(), &zone), "Due today at 5:00 pm");
+        assert_eq!(detail(&task, None, Timestamp::now(), &zone, false), "Due today at 5:00 pm");
         assert_eq!(
-            detail(&task, Some("9:00 am"), Timestamp::now(), &zone),
+            detail(&task, Some("9:00 am"), Timestamp::now(), &zone, false),
             "Due today at 5:00 pm \u{b7} This was for 9:00 am"
         );
     }

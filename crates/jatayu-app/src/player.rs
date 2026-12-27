@@ -11,9 +11,11 @@
 //! (`media_address`, `playUrl` in `ui/src/lib/api.ts`) and its files are
 //! answered here: http://127.0.0.1, a port the system picks, and a secret made
 //! when the server starts in every path. Nothing else is served -- only
-//! `/{secret}/file/{id}`, read by [`protocol::read_file`] from whichever vault
-//! the window is looking at, under the files route's rules (a locked vault
-//! serves nothing). The `Host` must be this address too, so a page in a
+//! `/{secret}/file/{id}`, read by [`protocol::read_file`], and
+//! `/{secret}/blob/{hash}`, a recording or a film inside a note or an entry,
+//! read by [`protocol::read_blob`]; both from whichever vault the window is
+//! looking at, under the files route's rules (a locked vault serves nothing).
+//! The `Host` must be this address too, so a page in a
 //! browser that gets a name of its own to resolve here is turned away even
 //! with the secret.
 //!
@@ -40,6 +42,7 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use futures_util::stream;
+use jatayu_core::BlobId;
 use jatayu_core::id::FileId;
 use jatayu_core::media;
 use tauri::Manager;
@@ -91,8 +94,8 @@ impl Player {
     }
 }
 
-/// Where the player plays a file from: [`Player::address`], for `playUrl` in
-/// `ui/src/lib/api.ts`. `None` means the files route.
+/// Where the player plays a file or a blob from: [`Player::address`], for
+/// `playUrl` and `playBlobUrl` in `ui/src/lib/api.ts`. `None` means the files route.
 #[tauri::command]
 pub async fn media_address(app: tauri::AppHandle) -> Option<String> {
     app.state::<Player>().address(&app)
@@ -113,6 +116,7 @@ fn start(app: tauri::AppHandle) -> std::io::Result<String> {
     let address = format!("http://{host}/{secret}");
     let router = axum::Router::new()
         .route("/{secret}/file/{id}", axum::routing::get(file))
+        .route("/{secret}/blob/{hash}", axum::routing::get(blob))
         .with_state(Arc::new(Served { app: app.clone(), secret, host }));
     let serving = address.clone();
     tauri::async_runtime::spawn(async move {
@@ -146,6 +150,24 @@ async fn file(
         protocol::read_file(session.clone(), FileRoute { id, version: None }, Some(range))
     })
     .await
+}
+
+/// A recording or a film kept inside a note or an entry, which is a blob
+/// rather than a file of the catalog.
+async fn blob(
+    State(served): State<Arc<Served>>,
+    Path((secret, hash)): Path<(String, String)>,
+    headers: HeaderMap,
+) -> Response {
+    if !admits(&served.secret, &served.host, &secret, &headers) {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let Ok(id) = BlobId::parse(&hash) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    let session = served.app.try_state::<AppState>().map(|state| state.session());
+    let range = headers.get(header::RANGE).and_then(|v| v.to_str().ok()).map(str::to_string);
+    stream_file(range, move |range| protocol::read_blob(session.clone(), id, Some(range))).await
 }
 
 /// Whether a request carries the server's `secret` and is addressed to its

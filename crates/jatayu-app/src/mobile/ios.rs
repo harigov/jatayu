@@ -47,3 +47,23 @@ pub fn window_built(window: &tauri::WebviewWindow) {
 
 /// An iPhone has no folder for the app to be given.
 pub fn install_folder_access(_app: &tauri::AppHandle) {}
+
+/// A tap on the session on the Lock Screen opens the app with this
+/// (`SittingWidget.swift`). Nothing else is taken from a link.
+const SESSIONS_LINK: &str = "jatayu://open?sessions=1";
+
+pub(super) fn on_event(app: &tauri::AppHandle, event: tauri::RunEvent) {
+    use jatayu_phone::PhoneExt;
+
+    if let tauri::RunEvent::Opened { urls } = event
+        && urls.iter().any(|url| url.as_str() == SESSIONS_LINK)
+    {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            // Waiting and told, as a tapped notification's address is.
+            if let Err(e) = app.phone().open_address("/?sessions=1").await {
+                tracing::debug!(error = %e, "phone: the session could not be opened");
+            }
+        });
+    }
+}

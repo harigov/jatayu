@@ -13,7 +13,7 @@ Notes is for anything you want to find again: a recipe, a list, what was said on
 
 ## Writing a note
 
-Press **C** for a new note, and **Enter** to start writing in the open one. The bar above the text has headings, lists, checklists, links and **Copy as Markdown**. Press **Esc** to stop writing, so single keys work again.
+Press **C** for a new note, and **Enter** to start writing in the open one. The bar above the text has headings, lists, checklists, links and **Copy as Markdown**. Press **Esc** to stop writing, so single keys work again. On a phone, the bar over the keyboard also has **Undo** and **Redo**. With the cursor in a table, press **Table** in the bar to add or delete a row or column, or the table.
 
 A note that says **Update Jatayu to edit this** was written by a newer version, or holds something this one can’t show. You see its words and can’t type in them. Changing its title, tags or pin leaves the text as it is.
 
@@ -21,7 +21,7 @@ A note that says **Update Jatayu to edit this** was written by a newer version, 
 
 ## Adding pictures and files
 
-Drag a file onto the note, or paste it. In a new vault with a password it is encrypted. Otherwise, on a computer with the Files app, it is kept in your Files folder, which is an ordinary folder that other apps can read. To keep these encrypted instead, turn on **Notes** under **Encryption** in [Settings → Files](settings:files), then press **Encrypt them** for those already there. A file you attach from Files or a chat stays where it is.
+Press **Add a photo or file**, the paperclip, or paste it. On a computer you can also drag it onto the note. In a new vault with a password it is encrypted. Otherwise, on a computer with the Files app, it is kept in your Files folder, which is an ordinary folder that other apps can read. To keep these encrypted instead, turn on **Notes** under **Encryption** in [Settings → Files](settings:files), then press **Encrypt them** for those already there. A file you attach from Files or a chat stays where it is.
 
 ## Playing a video
 

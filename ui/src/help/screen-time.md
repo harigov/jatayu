@@ -19,6 +19,8 @@ An app counts while its window is in front, you have used the keyboard or mouse 
 
 A computer records only once you say so. Choose **Screen time** among your apps in setup, or press **Record this computer’s screen time** on the Screen time page or in [Settings → Screen time](settings:screentime). Jatayu keeps the apps you use, their window titles and for how long, in your vault. Each computer is turned on by itself, and one that was already recording carries on.
 
+A Mac hides window titles until you allow Screen Recording; Jatayu takes no pictures for this. Quit and reopen Jatayu afterwards. On some Linux desktops only some apps are seen, and the setting says so.
+
 Nothing is recorded while Screen time is switched off in [Settings → General](settings:general).
 
 On GNOME, choose **Install the GNOME extension**, then log out and back in. If it says it’s turned off, press **Turn it on**.
@@ -28,12 +30,12 @@ On GNOME, choose **Install the GNOME extension**, then log out and back in. If i
 Websites need the browser extension. Without it, the time shows as the browser.
 
 1. Open [Settings → Connections](settings:connections), go to **Browser** and pick yours.
-2. Press **Get the extension**, then follow the steps shown to add it. For Firefox, download it from the releases page.
+2. Press **Get the extension**, then follow the steps shown to add it. For Firefox, download it from the releases page. Firefox removes the add-on when it quits, and Safari allows it only until Safari quits.
 3. Press **Connect a browser** and paste the code into the extension’s options.
 
 ## Counting your phone
 
-In the Jatayu phone app, open [Settings → Screen time](settings:screentime) and turn on **Record this phone’s app usage**. Android asks for **Usage access**, and the phone appears as its own device. An iPhone can’t be counted yet: Apple has to allow it first.
+In the Jatayu phone app, open [Settings → Screen time](settings:screentime) and turn on **Record this phone’s app usage**. Android asks for **Usage access**, and the phone appears as its own device. An iPhone can’t be counted yet: Apple has to allow it first. Websites you open on a phone count as the browser, and website limits don’t apply there.
 
 ## Reading the pages
 

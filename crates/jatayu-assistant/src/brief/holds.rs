@@ -250,6 +250,7 @@ pub(super) struct Kept {
     schedule: Schedule,
     today: Date,
     zone: TimeZone,
+    hour24: bool,
 }
 
 impl Kept {
@@ -291,7 +292,7 @@ impl Kept {
             let end = next.map_or(hold.end, |next| next.min(hold.end));
             schedule.add_own((!hold.quiet).then_some(hold.line.as_str()), hold.start, end);
         }
-        Some(Kept { schedule, today, zone: zone.clone() })
+        Some(Kept { schedule, today, zone: zone.clone(), hour24: vault.hour24() })
     }
 
     /// The times `text`, written at `at`, names that are still to come, each
@@ -317,8 +318,10 @@ impl Kept {
             .find_map(|n| {
                 let on = self.schedule.taken(n, &self.zone)?;
                 let itself = stems(on).iter().any(|word| about.contains(word));
-                (!itself)
-                    .then(|| format!("{} is taken: {on}.", super::list::by_words(n.day, n.from)))
+                (!itself).then(|| {
+                    let when = super::list::by_words(n.day, n.from, self.hour24);
+                    format!("{when} is taken: {on}.")
+                })
             })
     }
 }

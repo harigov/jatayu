@@ -27,7 +27,7 @@ Suggestions expire after a week at most.
 
 ## Adding a card
 
-1. Press **Add a card** in the bar, or right-click the page and choose **Add a card…**.
+1. Press **Add a card** in the bar, or right-click the page (on a phone, press and hold it) and choose **Add a card…**.
 2. Pick a card.
 3. Choose the card it should go in front of, or **At the end**.
 

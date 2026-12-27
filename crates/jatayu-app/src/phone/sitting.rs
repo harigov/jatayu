@@ -8,7 +8,7 @@
 //! taken off the queue only once it has been answered for, and the page hears
 //! what came of it (`phone-sitting`).
 
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use jatayu_core::SittingId;
 use jatayu_core::sitting::{Act, Did, Sitting, StampedAct, cards};
@@ -21,8 +21,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::native::{NATIVE_LIMIT, ask};
 use super::notify_shell::permission;
-use super::sync::{Holder, Shell};
-use crate::state::{AppState, SessionHandle};
+use super::sync::{Holder, Shell, reach};
 
 /// The event the page hears when presses from the lock screen were applied.
 const EVENT: &str = "phone-sitting";
@@ -33,9 +32,11 @@ struct Kept {
     front: Option<Sitting>,
     /// Whether the person reads weights in pounds, once something has said.
     pounds: Option<bool>,
+    /// The person turned sessions' sounds off.
+    silent: bool,
 }
 
-static KEPT: Mutex<Kept> = Mutex::new(Kept { front: None, pounds: None });
+static KEPT: Mutex<Kept> = Mutex::new(Kept { front: None, pounds: None, silent: false });
 /// One telling of the native side at a time, so an older one never lands last.
 static SHOWING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// One reading of the queue at a time.
@@ -51,10 +52,12 @@ pub async fn phone_show_sitting(
     app: AppHandle,
     sitting: Option<Sitting>,
     pounds: bool,
+    sound: Option<bool>,
 ) -> CommandResult<()> {
     let new = {
         let mut kept = kept();
         kept.pounds = Some(pounds);
+        kept.silent = sound == Some(false);
         let new = sitting.as_ref().is_some_and(|given| {
             given.is_open() && kept.front.as_ref().is_none_or(|have| have.id != given.id)
         });
@@ -130,28 +133,6 @@ fn read(press: &SittingPress) -> Option<(SittingId, StampedAct)> {
     Some((id, StampedAct::new(press.op.clone(), press.at.parse().ok()?, act)))
 }
 
-/// Who holds the vault. A launch in the background has no session with the
-/// computer, so one is resumed from the pairing.
-async fn holder(app: &AppHandle) -> Option<Holder> {
-    if let SessionHandle::Local(_) = app.state::<AppState>().session() {
-        let config = app.state::<Shell>().snapshot();
-        if !config.server.is_empty() && !config.server.starts_with("here") {
-            if config.disconnected {
-                return None;
-            }
-            return match crate::remote::resume(&config.server).await {
-                Ok(client) => Some(Holder::Computer(Arc::new(client))),
-                Err(e) => {
-                    tracing::debug!(code = %e.code, "phone: the computer could not be reached");
-                    None
-                }
-            };
-        }
-        super::local::open(app).await;
-    }
-    Some(super::sync::holder(app))
-}
-
 /// Send what was pressed on the lock screen, and show what came of it.
 pub(crate) async fn apply(app: &AppHandle) {
     let _turn = APPLYING.lock().await;
@@ -174,7 +155,7 @@ pub(crate) async fn apply(app: &AppHandle) {
             }
         }
     }
-    let Some(holder) = holder(app).await else { return };
+    let Some(holder) = reach(app).await else { return };
     let mut changed = false;
     for (id, acts) in batches {
         let ops = acts.iter().map(|a| a.op.clone()).collect::<Vec<_>>();
@@ -235,9 +216,9 @@ async fn took(app: &AppHandle, holder: &Holder, answer: Value) {
 /// Bring the lock screen up to what is kept.
 pub(super) async fn show(app: &AppHandle) {
     let _turn = SHOWING.lock().await;
-    let (front, pounds) = {
+    let (front, pounds, sound) = {
         let kept = kept();
-        (kept.front.clone(), kept.pounds.unwrap_or(false))
+        (kept.front.clone(), kept.pounds.unwrap_or(false), !kept.silent)
     };
     // With every step pressed past there are no cards, and the phone says to
     // open the app and finish.
@@ -251,7 +232,7 @@ pub(super) async fn show(app: &AppHandle) {
                 }
             }
             let hide = app.state::<Shell>().snapshot().notify.preview == Preview::Hidden;
-            Some(cards(&sitting, Timestamp::now(), pounds, hide))
+            Some(cards(&sitting, Timestamp::now(), pounds, hide, sound))
         }
         None => None,
     };

@@ -31,6 +31,7 @@
 // In the browser preview, `?window=todo` stands in for the label.
 
 import { APP_ORDER, type Section } from '../apps'
+import { mobileShell } from '../api'
 import { inShell } from '../platform'
 
 /** Every app window's label starts with this -- see `windows.rs`'s `PREFIX`. */
@@ -71,7 +72,7 @@ export const ownOrigin: string = pinned
 
 /**
  * Can an app be opened in a window of its own from here? Not from a window
- * that is already one app's. (In the browser preview it opens a tab, on the
+ * that is already one app's, nor on a phone, which has one screen. (In the browser preview it opens a tab, on the
  * preview's own sample vault.)
  */
-export const canOpenWindows: boolean = pinned === null
+export const canOpenWindows: boolean = pinned === null && !mobileShell

@@ -1,3 +1,5 @@
+import type { LocalModelInfo } from './meetings'
+
 // ── Keys, voice typing, updates and the panel ────────────────────────────
 
 /** The OS-wide keys, as the shell names them. */
@@ -22,6 +24,17 @@ export interface KeyStatus {
   asksDesktop: boolean
   /** Why it is not claimed, when it is wanted and is not. */
   problem?: string | null
+  /** This desktop lets no application take a key: no switch changes that. */
+  unavailable?: boolean
+  /** Where it is, what a system shortcut runs to open Jatayu. */
+  command?: string | null
+}
+
+/** Whether Jatayu starts when the person signs in to this computer. */
+export interface LoginStart {
+  on: boolean
+  /** Why the last change was not made. */
+  problem: string | null
 }
 
 /** Writing help's per-machine setting: the shortcut over text selected in any application. */
@@ -144,6 +157,10 @@ export interface WakeSettings {
   problem: string | null
   /** Why it is not listening right now, while switched on -- a moment that will pass. */
   waiting: string | null
+  /** Whether this computer can tell that another application has the
+   *  microphone. Where it cannot, neither stopping during calls nor offering
+   *  notes for another application's call does anything. */
+  micWatched: boolean
 }
 
 /** The microphone's per-machine settings: what is taken out of it before
@@ -168,6 +185,9 @@ export interface MicrophoneSettings {
   /** Why the filters were last turned off part-way: this computer could not
    *  keep up with them. */
   problem: string | null
+  /** The two filters' models, `voiceIsolation` and `noiseFilter`, on this
+   *  computer: this is where they run, whichever computer holds the vault. */
+  models: LocalModelInfo[]
 }
 
 // ── The tray ───────────────────────────────────────────────────────────

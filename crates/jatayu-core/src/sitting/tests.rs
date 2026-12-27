@@ -372,7 +372,7 @@ fn a_pause_holds_the_clock_and_is_not_counted() {
     assert_eq!(hand.sitting.clock.unwrap().ends_at, t(1240));
     assert_eq!(hand.sitting.seconds(t(1100)), 100);
     // A lock screen counts up from here, with nothing to take off it.
-    let shown = cards(&hand.sitting, t(1100), false, false);
+    let shown = cards(&hand.sitting, t(1100), false, false, true);
     assert_eq!(shown.started_at, t(1000));
     // Anything else pressed goes on with it.
     hand.press(1110, Act::Pause);

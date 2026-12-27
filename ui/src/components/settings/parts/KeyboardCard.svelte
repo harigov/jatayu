@@ -2,7 +2,7 @@
   import { onMount } from 'svelte'
   import Icon from '../../ui/Icon.svelte'
   import { api } from '../../../lib/api'
-  import { isIOS } from '../../../lib/platform'
+  import { handheld, isIOS } from '../../../lib/platform'
   import type { KeyboardStatus } from '../../../lib/types'
   import SettingsSection from '../SettingsSection.svelte'
 
@@ -16,6 +16,7 @@
   let problem = $state('')
 
   const ios = isIOS()
+  const device = handheld()
   const ready = $derived(
     !!status && status.enabled && status.connected && status.microphone === 'granted',
   )
@@ -25,7 +26,7 @@
       ? [
           {
             done: status.enabled,
-            label: 'Turned on in the phone’s keyboards',
+            label: `Turned on in the ${device}’s keyboards`,
             todo: ios
               ? 'In Keyboard settings, open Keyboards, turn on Jatayu and Allow Full Access.'
               : 'In Keyboard settings, turn on Jatayu.',

@@ -260,6 +260,11 @@ impl EventSink for RuntimeSink {
     fn ring(&self, ring: jatayu_service::events::Ring) {
         self.each(|s| s.ring(ring.clone()));
     }
+
+    fn recorders(&self) -> usize {
+        let extras = self.extras.read().unwrap_or_else(|p| p.into_inner());
+        self.broadcaster.recorders() + extras.iter().map(|s| s.recorders()).sum::<usize>()
+    }
 }
 
 /// A request that authenticated as somebody: who, the call's context, and

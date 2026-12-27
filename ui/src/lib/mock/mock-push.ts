@@ -103,9 +103,10 @@ function thisPhone(): PushPhone | null {
     id: 'phone-app',
     label: ios() ? 'iPhone' : 'Phone',
     added: new Date(Date.now() - 3_600_000).toISOString(),
-    lastOk: appKey() || flag('relay') ? new Date(Date.now() - 600_000).toISOString() : null,
-    kind: 'app',
-    reachable: appKey() !== null || flag('relay'),
+    lastOk:
+      !ios() || appKey() || flag('relay') ? new Date(Date.now() - 600_000).toISOString() : null,
+    kind: ios() ? 'app' : 'android',
+    reachable: !ios() || appKey() !== null || flag('relay'),
     relayed: flag('relay'),
     newPass: false,
     preview,
@@ -128,6 +129,7 @@ function status(): PhoneNotify {
     preview,
     relayed: ios() && flag('relay'),
     reminders,
+    own: false,
     problem: flag('notifyproblem') ? 'Apple did not give this phone an address.' : null,
   }
 }

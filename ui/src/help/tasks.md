@@ -12,7 +12,7 @@ Tasks holds what you have to do, grouped in projects, with due dates, reminders 
 
 ## Adding a task
 
-Press **C** and type in **Add a task**, then **Enter**. You can set details as you type:
+Press **C** (on a phone, **+**) and type in **Add a task**, then **Enter**. You can set details as you type:
 
 - `#tag`
 - `!urgent`, `!high`, `!medium` or `!low`
@@ -33,10 +33,12 @@ Anything else stays in the title.
 
 - **E** or the circle marks it done. Press again if you slipped.
 - **H** moves it to another day.
-- Right-click it to add a subtask or delete it. On a phone, press and hold, or swipe right for done and left to change the date.
+- Right-click it, or press and hold it, to add a subtask or delete it. On a phone, you can also swipe right for done and left to change the date. On the board, pressing and holding a card offers **Move up**, **Move down** and **Status**.
 - Open it to set **Status**, **Priority**, **Project**, **Due** and notes. **Add…** adds **Estimate**, **Repeat**, **Goal or area** and the rest. **Break it down**, in the **⋯** menu, suggests subtasks.
 
 A repeating task makes the next one when you finish this one.
+
+Jatayu isn’t in other apps’ share menus yet, so add the task here.
 
 A YouTube link in a task’s notes plays under them. A project has notes too, at the top of its page.
 

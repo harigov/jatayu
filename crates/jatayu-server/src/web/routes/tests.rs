@@ -659,3 +659,164 @@ fn frames_may_only_go_to_this_origin() {
         "{app}"
     );
 }
+
+// ---- /web/recover ---------------------------------------------------------------
+
+const NEW_PASSWORD: &str = "a password chosen again";
+const NO_SUCH_CODE: &str = "0000-0000-0000-0000-0000-0000-0000-0000";
+
+async fn recovery_code(service: &Arc<Service>) -> String {
+    let made = service
+        .call(Ctx::local(), "set_recovery_code", json!({ "password": PASSWORD }))
+        .await
+        .unwrap();
+    made["code"].as_str().unwrap().to_string()
+}
+
+async fn recover_with(rig: &Rig, body: Value) -> Response {
+    let request = post("/web/recover")
+        .header("content-type", "application/json")
+        .header("x-jatayu-web", "1")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    send(rig, request, PEER).await
+}
+
+#[tokio::test]
+async fn a_recovery_code_sets_a_password_from_a_browser() {
+    let rig = rig(Some(PASSWORD), Config::default());
+    let code = recovery_code(&rig.service).await;
+    let (other, _) = sign_in(&rig, OTHER_DEVICE).await;
+
+    let signed_out = send(&rig, get("/web/hello").body(Body::empty()).unwrap(), PEER).await;
+    let hello = json_of(signed_out).await;
+    assert_eq!(hello["status"]["recoverySet"], true, "{hello}");
+    assert_eq!(hello["capabilities"]["recordMeetings"], true, "{hello}");
+
+    let response = recover_with(
+        &rig,
+        json!({ "code": code, "password": NEW_PASSWORD, "signOutOthers": true }),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let cookie = response.headers()[header::SET_COOKIE].to_str().unwrap();
+    let cookie = cookie.split(';').next().unwrap().to_string();
+    let answer = json_of(response).await;
+    assert_ne!(answer["recoveryCode"].as_str().unwrap(), code);
+    assert!(answer["mediaToken"].is_string(), "{answer}");
+
+    assert_eq!(status_with(&rig, &cookie, PEER).await, StatusCode::OK);
+    assert_eq!(status_with(&rig, &other, OTHER_DEVICE).await, StatusCode::UNAUTHORIZED);
+    let ctx = Ctx::local();
+    let checked =
+        rig.service.call(ctx, "verify_password", json!({ "password": NEW_PASSWORD })).await;
+    assert!(checked.is_ok(), "{checked:?}");
+}
+
+#[tokio::test]
+async fn too_many_wrong_recovery_codes_lock_that_device_out() {
+    let rig = rig(Some(PASSWORD), Config::default());
+    let code = recovery_code(&rig.service).await;
+    let wrong = json!({ "code": NO_SUCH_CODE, "password": NEW_PASSWORD });
+    for _ in 0..5 {
+        let response = recover_with(&rig, wrong.clone()).await;
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+    let right = json!({ "code": code, "password": NEW_PASSWORD });
+    assert_eq!(recover_with(&rig, right).await.status(), StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
+async fn a_reset_needs_the_pages_header_and_leave_to_unlock() {
+    let rig = rig(Some(PASSWORD), Config { allow_unlock: false, ..Config::default() });
+    let code = recovery_code(&rig.service).await;
+    let body = json!({ "code": code, "password": NEW_PASSWORD });
+    let bare = post("/web/recover")
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    assert_eq!(send(&rig, bare, PEER).await.status(), StatusCode::FORBIDDEN);
+
+    rig.service.call(Ctx::local(), "lock", json!({})).await.unwrap();
+    assert_eq!(recover_with(&rig, body).await.status(), StatusCode::FORBIDDEN);
+    assert!(!rig.service.get().unwrap().is_unlocked());
+}
+
+/// One person on a server holding several.
+struct OnePerson(host::UserEntry, Arc<UserRuntime>);
+
+impl host::UserBackend for OnePerson {
+    fn by_handle(&self, handle: &str) -> Option<host::UserEntry> {
+        (self.0.handle == handle).then(|| self.0.clone())
+    }
+
+    fn by_id(&self, id: &UserId) -> Option<host::UserEntry> {
+        (self.0.id == *id).then(|| self.0.clone())
+    }
+
+    fn list(&self) -> Vec<host::UserEntry> {
+        vec![self.0.clone()]
+    }
+
+    fn enroll(
+        &self,
+        _code: &str,
+        _password: &str,
+        _timezone: Option<&str>,
+    ) -> futures::future::BoxFuture<'static, CommandResult<(UserId, String)>> {
+        Box::pin(async { Err(CommandError::new("bad_code", "no invitations here")) })
+    }
+
+    fn runtime(
+        &self,
+        _user: &UserId,
+    ) -> futures::future::BoxFuture<'static, CommandResult<Arc<UserRuntime>>> {
+        let rt = self.1.clone();
+        Box::pin(async move { Ok(rt) })
+    }
+}
+
+#[tokio::test]
+async fn a_household_name_nobody_has_reads_as_a_wrong_code_and_no_device_is_made() {
+    // Built as a personal rig and then re-hosted, for the vault and the page.
+    let personal = rig(Some(PASSWORD), Config::default());
+    let id = UserId::new();
+    personal.service.set_user(id);
+    let rt = UserRuntime::new(id, "ada".into(), personal.service.clone());
+    let entry = host::UserEntry { id, handle: "ada".into(), active: true, is_admin: false };
+    let registry = personal.state.registry.clone();
+    let backend = Arc::new(OnePerson(entry, rt.clone()));
+    let host = Host::multi(registry.clone(), backend, "Shared".into());
+    host.insert(rt);
+    let sessions = Arc::new(Sessions::for_users());
+    let mut gate = Gate::new(Network::default());
+    gate.skip_whois = true;
+    let state = Arc::new(WebState {
+        server: Server::for_host(host.clone(), String::new(), Some(sessions.clone())),
+        host,
+        sessions,
+        gate: Arc::new(gate),
+        assets: Assets::folder(personal._dirs[2].path().to_path_buf()),
+        registry: registry.clone(),
+        config: Config::default(),
+        origins: RwLock::new(vec![ORIGIN.into()]),
+    });
+    let household = Rig { state, service: personal.service.clone(), _dirs: personal._dirs };
+    let code = recovery_code(&household.service).await;
+
+    let mut said = Vec::new();
+    for (user, code) in [("nobody-at-all", code.as_str()), ("ada", NO_SUCH_CODE)] {
+        let body = json!({ "user": user, "code": code, "password": NEW_PASSWORD });
+        let response = recover_with(&household, body).await;
+        let status = response.status();
+        said.push((status, json_of(response).await));
+    }
+    assert_eq!(said[0].0, StatusCode::UNAUTHORIZED);
+    assert_eq!(said[0], said[1]);
+
+    let body = json!({ "user": "Ada", "code": code, "password": NEW_PASSWORD });
+    let response = recover_with(&household, body).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(json_of(response).await["user"], "ada");
+    assert!(registry.my_devices(Some(&id), None).is_empty());
+}

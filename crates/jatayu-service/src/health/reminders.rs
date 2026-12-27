@@ -23,6 +23,8 @@ use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::health::{DueDose, HealthSource};
 use jatayu_core::id::{BodyCheckinId, MedicationId};
+use jatayu_core::notice::source_for_key;
+use jatayu_core::text::time_of_day;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use std::collections::{HashMap, HashSet};
@@ -52,7 +54,7 @@ pub async fn sweep(svc: &Arc<Service>, vault: &Arc<Vault>, now: Timestamp) {
         }
     };
     for notice in notices {
-        svc.events().notify(notice);
+        svc.raise(notice);
     }
 }
 
@@ -75,17 +77,19 @@ fn look(vault: &Vault, memory: &Announced, now: Timestamp) -> Vec<Notification> 
     let announced = announced.get_or_insert_with(HashMap::new);
     announced.retain(|_, at| now.duration_since(*at) < REMEMBER);
 
+    let hour24 = vault.hour24();
     let mut notices = Vec::new();
     if settings.dose_reminders {
         match due_doses(vault, now, &tz, &zone) {
-            Ok(due) => notices.extend(dose_notices(&due.0, &due.1, now, &zone, announced)),
+            Ok(due) => notices.extend(dose_notices(&due.0, &due.1, now, &zone, hour24, announced)),
             Err(e) => tracing::warn!(code = e.code(), "could not look for doses that are due"),
         }
     }
     if settings.stale_hours > 0 {
         match vault.health_sources() {
             Ok(sources) => {
-                notices.extend(quiet_notices(&sources, settings.stale_hours, now, &zone, announced))
+                let after = settings.stale_hours;
+                notices.extend(quiet_notices(&sources, after, now, &zone, hour24, announced))
             }
             Err(e) => tracing::warn!(code = e.code(), "could not look for quiet health sources"),
         }
@@ -214,6 +218,7 @@ fn dose_notices(
     remind: &HashSet<MedicationId>,
     now: Timestamp,
     zone: &TimeZone,
+    hour24: bool,
     announced: &mut HashMap<String, Timestamp>,
 ) -> Vec<Notification> {
     let mut notices = Vec::new();
@@ -226,20 +231,61 @@ fn dose_notices(
         {
             continue;
         }
-        let key = format!("dose:{}:{}", dose.medication_id, dose.due_at.as_second());
-        if announced.insert(key.clone(), dose.due_at).is_some() {
+        let notice = dose_notice(dose, zone, hour24);
+        let Some(key) = notice.key.clone() else { continue };
+        if announced.insert(key, dose.due_at).is_some() {
             continue;
         }
-        let at = dose.due_at.to_zoned(zone.clone()).strftime("%-I:%M %P").to_string();
-        notices.push(
-            Notification::new(Level::Info, format!("Time for {}", dose.name.trim()))
-                .body(format!("Due at {at}"))
-                .domain(Scope::Health)
-                .for_user()
-                .key(key),
-        );
+        notices.push(notice);
     }
     notices
+}
+
+/// The reminder of one due time.
+fn dose_notice(dose: &DueDose, zone: &TimeZone, hour24: bool) -> Notification {
+    let at = time_of_day(dose.due_at.to_zoned(zone.clone()).time(), hour24);
+    Notification::new(Level::Info, format!("Time for {}", dose.name.trim()))
+        .body(format!("Due at {at}"))
+        .domain(Scope::Health)
+        .for_user()
+        .key(format!("dose:{}:{}", dose.medication_id, dose.due_at.as_second()))
+        .at(dose.due_at)
+}
+
+/// The dose reminders between `now` and `until`, for the phone to show by
+/// itself. None with dose reminders off, or muted: what the router would not
+/// send from here, the phone does not say either.
+pub(crate) fn coming(
+    vault: &Vault,
+    now: Timestamp,
+    until: Timestamp,
+) -> jatayu_core::Result<Vec<Notification>> {
+    let mut notices = Vec::new();
+    if !vault.supports_health() || !vault.health_settings()?.dose_reminders {
+        return Ok(notices);
+    }
+    let source = source_for_key(Some("dose:"), Some(Scope::Health.as_str()));
+    if vault.notice_settings()?.pref(source).is_some_and(|p| p.muted) {
+        return Ok(notices);
+    }
+    let tz = vault.zone_name();
+    let zone = TimeZone::get(&tz).unwrap_or(TimeZone::UTC);
+    let remind: HashSet<MedicationId> =
+        vault.list_medications()?.into_iter().filter(|m| m.remind).map(|m| m.id).collect();
+    let hour24 = vault.hour24();
+    let mut day = now.to_zoned(zone.clone()).date();
+    let last = until.to_zoned(zone.clone()).date();
+    while day <= last {
+        for dose in vault.doses_due(day, &tz)? {
+            let coming = dose.due_at > now && dose.due_at <= until;
+            if coming && dose.dose.is_none() && remind.contains(&dose.medication_id) {
+                notices.push(dose_notice(&dose, &zone, hour24));
+            }
+        }
+        let Ok(next) = day.tomorrow() else { break };
+        day = next;
+    }
+    Ok(notices)
 }
 
 /// One notice a day for each source that sends by itself -- Health Auto
@@ -256,6 +302,7 @@ fn quiet_notices(
     stale_hours: u32,
     now: Timestamp,
     zone: &TimeZone,
+    hour24: bool,
     announced: &mut HashMap<String, Timestamp>,
 ) -> Vec<Notification> {
     let after = SignedDuration::from_hours(i64::from(stale_hours));
@@ -286,7 +333,9 @@ fn quiet_notices(
         if announced.insert(key.clone(), now).is_some() {
             continue;
         }
-        let since = heard.to_zoned(zone.clone()).strftime("%a %-d %b, %-I:%M %P").to_string();
+        let heard_at = heard.to_zoned(zone.clone());
+        let since =
+            format!("{}, {}", heard_at.strftime("%a %-d %b"), time_of_day(heard_at.time(), hour24));
         // Its words are its connector's.
         if source.fetched {
             let info = connectors::registry().get(&source.connector).map(|e| &e.info);
@@ -372,10 +421,12 @@ mod tests {
             &asked(&[medication]),
             now,
             &TimeZone::UTC,
+            false,
             &mut announced,
         );
         assert_eq!(notices.len(), 1);
         assert_eq!(notices[0].title, "Time for Levothyroxine");
+        assert_eq!(notices[0].at, Some(due_at), "what a phone knows it by");
         assert_eq!(notices[0].body.as_deref(), Some("Due at 8:00 am"));
         assert_eq!(
             notices[0].key,
@@ -391,8 +442,9 @@ mod tests {
         let mut announced = HashMap::new();
         let list = [due(medication, "Metformin", due_at)];
         let remind = asked(&[medication]);
-        let mut sweep =
-            |now: &str| dose_notices(&list, &remind, at(now), &TimeZone::UTC, &mut announced).len();
+        let mut sweep = |now: &str| {
+            dose_notices(&list, &remind, at(now), &TimeZone::UTC, false, &mut announced).len()
+        };
         let counts = (sweep("2026-11-15T08:01:00Z"), sweep("2026-11-15T08:02:00Z"));
         assert_eq!(counts, (1, 0));
     }
@@ -405,7 +457,8 @@ mod tests {
         let remind = asked(&[medication]);
         for now in ["2026-11-15T07:59:59Z", "2026-11-15T08:05:01Z", "2026-11-15T09:00:00Z"] {
             let mut announced = HashMap::new();
-            let notices = dose_notices(&list, &remind, at(now), &TimeZone::UTC, &mut announced);
+            let notices =
+                dose_notices(&list, &remind, at(now), &TimeZone::UTC, false, &mut announced);
             assert!(notices.is_empty(), "announced at {now}");
             assert!(announced.is_empty(), "remembered what it did not say at {now}");
         }
@@ -434,6 +487,7 @@ mod tests {
             &asked(&[asked_for]),
             now,
             &TimeZone::UTC,
+            false,
             &mut announced,
         );
         assert!(notices.is_empty(), "{:?}", notices.iter().map(|n| &n.title).collect::<Vec<_>>());
@@ -451,6 +505,7 @@ mod tests {
             &asked(&[medication]),
             at("2026-11-15T16:00:10Z"),
             &zone,
+            false,
             &mut announced,
         );
         assert_eq!(notices[0].body.as_deref(), Some("Due at 8:00 am"));
@@ -463,17 +518,17 @@ mod tests {
         let quiet = source(Connector::APPLE_HEALTH, heard, at("2026-10-01T00:00:00Z"));
         let list = std::slice::from_ref(&quiet);
         let mut announced = HashMap::new();
-        let first = quiet_notices(list, 24, now, &TimeZone::UTC, &mut announced);
+        let first = quiet_notices(list, 24, now, &TimeZone::UTC, false, &mut announced);
         assert_eq!(first.len(), 1);
         let title = &first[0].title;
         assert!(title.starts_with("No health data from your phone since"), "{title}");
         let spell = at("2026-11-14T06:00:00Z").as_second();
         assert_eq!(first[0].key, Some(format!("health-stale:{}:{spell}", quiet.id)));
         let evening = at("2026-11-15T18:00:00Z");
-        let later = quiet_notices(list, 24, evening, &TimeZone::UTC, &mut announced);
+        let later = quiet_notices(list, 24, evening, &TimeZone::UTC, false, &mut announced);
         assert!(later.is_empty(), "said again the same spell");
         let tomorrow = at("2026-11-16T12:00:00Z");
-        let next_day = quiet_notices(list, 24, tomorrow, &TimeZone::UTC, &mut announced);
+        let next_day = quiet_notices(list, 24, tomorrow, &TimeZone::UTC, false, &mut announced);
         assert!(next_day.is_empty(), "still the same spell");
         let later_heard = source(
             Connector::APPLE_HEALTH,
@@ -485,6 +540,7 @@ mod tests {
             24,
             at("2026-11-18T12:00:00Z"),
             &TimeZone::UTC,
+            false,
             &mut announced,
         );
         assert_eq!(new_spell.len(), 1, "a new spell after hearing from it is told");
@@ -502,7 +558,7 @@ mod tests {
         let manual = source(Connector::MANUAL, None, long_ago);
         let mut announced = HashMap::new();
         let list = [recent, paused, export, manual];
-        let notices = quiet_notices(&list, 24, now, &TimeZone::UTC, &mut announced);
+        let notices = quiet_notices(&list, 24, now, &TimeZone::UTC, false, &mut announced);
         assert!(notices.is_empty());
     }
 
@@ -518,7 +574,7 @@ mod tests {
         let fresh = source(Connector::APPLE_HEALTH, Some(at("2026-11-15T11:00:00Z")), long_ago);
         let mut announced = HashMap::new();
         let list = [iphone.clone(), android.clone(), paused, fresh];
-        let notices = quiet_notices(&list, 24, now, &TimeZone::UTC, &mut announced);
+        let notices = quiet_notices(&list, 24, now, &TimeZone::UTC, false, &mut announced);
         assert_eq!(notices.len(), 2, "{:?}", notices.iter().map(|n| &n.key).collect::<Vec<_>>());
         let spell = at("2026-11-13T06:00:00Z").as_second();
         assert_eq!(notices[0].key, Some(format!("health-stale:{}:{spell}", iphone.id)));
@@ -550,7 +606,7 @@ mod tests {
         let imported = source(Connector::new("libreView").unwrap(), heard, long_ago);
         let mut announced = HashMap::new();
         let list = [sensor.clone(), waiting.clone(), imported];
-        let notices = quiet_notices(&list, 24, now, &TimeZone::UTC, &mut announced);
+        let notices = quiet_notices(&list, 24, now, &TimeZone::UTC, false, &mut announced);
         assert_eq!(notices.len(), 1, "{:?}", notices.iter().map(|n| &n.title).collect::<Vec<_>>());
         assert!(
             notices[0].title.starts_with("No glucose from Sam Lee since"),
@@ -562,12 +618,14 @@ mod tests {
         let spell = at("2026-11-13T06:00:00Z").as_second();
         assert_eq!(notices[0].key, Some(format!("health-stale:{}:{spell}", sensor.id)));
         let tomorrow = at("2026-11-16T12:00:00Z");
-        assert!(quiet_notices(&list, 24, tomorrow, &TimeZone::UTC, &mut announced).is_empty());
+        assert!(
+            quiet_notices(&list, 24, tomorrow, &TimeZone::UTC, false, &mut announced).is_empty()
+        );
 
         // Signed in again, and still nothing from the sensor: now it is told.
         waiting.status.needs_sign_in = false;
         let notices =
-            quiet_notices(&[waiting.clone()], 24, tomorrow, &TimeZone::UTC, &mut announced);
+            quiet_notices(&[waiting.clone()], 24, tomorrow, &TimeZone::UTC, false, &mut announced);
         assert_eq!(notices.len(), 1);
         assert_eq!(notices[0].key, Some(format!("health-stale:{}:{spell}", waiting.id)));
     }
@@ -582,7 +640,7 @@ mod tests {
             source(Connector::HEALTH_CONNECT, Some(at("2026-11-13T06:00:00Z")), long_ago);
         let mut announced = HashMap::new();
         let on = |when: &str, list: &[HealthSource], announced: &mut HashMap<_, _>| {
-            quiet_notices(list, 24, at(when), &TimeZone::UTC, announced).len()
+            quiet_notices(list, 24, at(when), &TimeZone::UTC, false, announced).len()
         };
         assert_eq!(on("2026-11-15T12:00:00Z", &[android.clone()], &mut announced), 1);
         assert_eq!(on("2026-11-16T12:00:00Z", &[android.clone()], &mut announced), 0);
@@ -665,8 +723,8 @@ mod tests {
         let now = at("2026-11-15T12:00:00Z");
         let mut announced = HashMap::new();
         let fresh = source(Connector::APPLE_HEALTH, None, at("2026-11-15T06:00:00Z"));
-        assert!(quiet_notices(&[fresh], 24, now, &TimeZone::UTC, &mut announced).is_empty());
+        assert!(quiet_notices(&[fresh], 24, now, &TimeZone::UTC, false, &mut announced).is_empty());
         let old = source(Connector::APPLE_HEALTH, None, at("2026-11-10T06:00:00Z"));
-        assert_eq!(quiet_notices(&[old], 24, now, &TimeZone::UTC, &mut announced).len(), 1);
+        assert_eq!(quiet_notices(&[old], 24, now, &TimeZone::UTC, false, &mut announced).len(), 1);
     }
 }

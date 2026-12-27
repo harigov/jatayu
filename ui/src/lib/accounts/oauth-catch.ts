@@ -26,6 +26,15 @@ export interface BegunCatch {
 }
 
 /**
+ * A sign-in's answer is caught by this app: in a window on another computer's
+ * vault, and in any phone app, whose own vault has no browser beside it that
+ * could come back to it.
+ */
+export function catchesHere(remote: boolean, mobile: boolean): boolean {
+  return remote || mobile
+}
+
+/**
  * Whether this window can catch a redirect at all: inside the app's shell,
  * desktop or phone. False in a plain browser and in the dev mock.
  */
@@ -50,6 +59,17 @@ export const oauthCatchCancel = (catchId: string) => shell<null>('oauth_catch_ca
 export function errorCode(e: unknown): string | undefined {
   const code = (e as { code?: unknown } | null)?.code
   return typeof code === 'string' ? code : undefined
+}
+
+/** Whether the sign-in page at `url` sends the browser back to a loopback
+ *  address, which only the computer that began the sign-in could answer. */
+export function returnsToLoopback(url: string): boolean {
+  try {
+    const back = new URL(url).searchParams.get('redirect_uri')
+    return back?.startsWith('http://127.0.0.1') === true
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -96,16 +116,16 @@ export interface Catcher {
 }
 
 /**
- * Begin a sign-in that this device catches, when it should: the app is a
- * client of a server (`isClient`) and can catch. `begin` gets the return
+ * Begin a sign-in that this device catches, when it should (`catchesHere`) and
+ * can. `begin` gets the return
  * address, or none, and starts the sign-in on the server. A server too old to
  * know `redirect` answers `invalid`; the sign-in then begins the old way.
  */
 export async function beginCatching<T extends { url: string }>(
-  isClient: boolean,
+  here: boolean,
   begin: (redirect?: string) => Promise<T>,
 ): Promise<{ begun: T; catcher: Catcher | null }> {
-  if (!isClient || !(await canCatch())) return { begun: await begin(), catcher: null }
+  if (!here || !(await canCatch())) return { begun: await begin(), catcher: null }
   let started: BegunCatch
   try {
     started = await oauthCatchBegin()

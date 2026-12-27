@@ -212,6 +212,8 @@ export interface ScreenTimeStatus {
   /** Collectors (browser extensions, the GNOME extension) heard from on
    *  this machine's listener, most recent first. */
   clients: ScreenClient[]
+  /** A Mac hides window titles until Screen Recording is allowed. */
+  titlesNeedPermission: boolean
 }
 
 export interface ScreenExtensionStatus {

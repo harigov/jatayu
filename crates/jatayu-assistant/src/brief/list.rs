@@ -20,7 +20,7 @@ use jatayu_core::store::calendars::EventQuery;
 use jatayu_core::store::mail::ThreadFilter;
 use jatayu_core::store::tasks::{BlockQuery, TaskQuery, TaskSort};
 use jatayu_core::task::{Assignee, Priority, Task, TaskSource, TaskStatus};
-use jatayu_core::text::{one_line_ellipsized, stems};
+use jatayu_core::text::{one_line_ellipsized, stems, time_of_day};
 use jiff::civil::{Date, Time};
 use jiff::tz::TimeZone;
 use jiff::{Span, Timestamp};
@@ -362,17 +362,17 @@ pub(super) fn day_words(day: Date) -> String {
     day.strftime("%A, %B %-d").to_string()
 }
 
-pub(super) fn time_words(time: Time) -> String {
+pub(super) fn time_words(time: Time, hour24: bool) -> String {
     if (time.hour(), time.minute()) == (12, 0) {
         return "noon".to_string();
     }
-    time.strftime("%-I:%M %P").to_string()
+    time_of_day(time, hour24)
 }
 
 /// "Wednesday, November 18, noon".
-pub(super) fn by_words(day: Date, time: Option<Time>) -> String {
+pub(super) fn by_words(day: Date, time: Option<Time>, hour24: bool) -> String {
     match time {
-        Some(time) => format!("{}, {}", day_words(day), time_words(time)),
+        Some(time) => format!("{}, {}", day_words(day), time_words(time, hour24)),
         None => day_words(day),
     }
 }
@@ -492,7 +492,8 @@ pub(super) fn from_mail(life: &Life, extras: &Extras) -> Vec<Found> {
             } else {
                 format!(", in \u{201c}{}\u{201d}", read.by_says)
             };
-            entry.facts.push(format!("The day it gives: {}{says}", by_words(day, time)));
+            let by = by_words(day, time, life.vault.hour24());
+            entry.facts.push(format!("The day it gives: {by}{says}"));
         }
         let wrote = match kind {
             EntryKind::Nudge => format!("In their own mail to {who}"),
@@ -605,7 +606,7 @@ fn notices(life: &Life, extras: &Extras) -> Vec<Found> {
             entry.by_time = time;
             entry.facts = vec![
                 format!("From a message {who} sent to many, \u{201c}{subject}\u{201d}."),
-                format!("The day it gives: {}", by_words(last.day, time)),
+                format!("The day it gives: {}", by_words(last.day, time, life.vault.hour24())),
                 format!("It says: \u{201c}{}\u{201d}", one_line_ellipsized(&sentence, QUOTE_CHARS)),
             ];
             let text = format!("{who} {sentence}");
@@ -1024,7 +1025,7 @@ pub(super) fn one_task(life: &Life, t: &Task, planned: bool) -> Found {
     entry.thread_id = t.source.as_ref().and_then(TaskSource::thread_id);
     entry.facts.push(format!("On their own list: {title}"));
     if let Some(due) = t.due_date {
-        let by = by_words(due, t.due_time);
+        let by = by_words(due, t.due_time, life.vault.hour24());
         entry.facts.push(if due < life.today {
             format!("It was due {by}, and is still open.")
         } else {

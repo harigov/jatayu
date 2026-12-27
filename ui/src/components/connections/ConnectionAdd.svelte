@@ -31,11 +31,11 @@
   } = $props()
 
   /** The services first, in the catalogue's order, and the two blanks last.
-   *  A host that cannot start programs (a phone) is not offered the ones
-   *  that run one. */
+   *  Where programs can't be added from here, the ones that run one are not
+   *  offered. */
   const presets = $derived(
     [...connections.presets]
-      .filter((p) => p.transport.type !== 'stdio' || app.can('runPrograms'))
+      .filter((p) => p.transport.type !== 'stdio' || app.mayAddPrograms)
       .sort((a, b) => Number(a.key.startsWith('custom-')) - Number(b.key.startsWith('custom-'))),
   )
 
@@ -71,7 +71,9 @@
   }
 
   function kindLabel(p: ConnectionPreset): string {
-    return p.transport.type === 'stdio' ? 'Runs a program on this computer' : 'Over the web'
+    return p.transport.type === 'stdio'
+      ? `Runs a program on ${app.vaultPlaceShort}`
+      : 'Over the web'
   }
 </script>
 
@@ -92,6 +94,13 @@
         </li>
       {/each}
     </ul>
+    {#if !app.mayAddPrograms && app.can('runPrograms')}
+      <p class="hint left-out">
+        {app.onSharedServer
+          ? 'Connections that run a program aren’t available on a shared server.'
+          : 'Add a connection that runs a program on the computer that holds your vault.'}
+      </p>
+    {/if}
     <div class="set-buttons end actions">
       <button class="btn" onclick={oncancel}>Cancel</button>
     </div>
@@ -144,6 +153,9 @@
 {/if}
 
 <style>
+  .left-out {
+    margin: var(--sp-3) 0 0;
+  }
   .presets {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));

@@ -112,6 +112,16 @@ pub(super) fn plain(payload: &Payload) -> Result<Vec<u8>, String> {
     if let Some(conversation) = payload.conversation {
         words["conversation"] = conversation.to_string().into();
     }
+    // Moments in seconds, as the phone keeps them: what to cancel, or the one
+    // reminder this is, which the phone may have scheduled and shows once.
+    match (payload.kind, payload.stands_for.as_slice()) {
+        (PayloadKind::Withdraw, gone) => {
+            let gone = gone.iter().map(|h| json!({ "key": h.key, "at": h.at.as_second() }));
+            words["withdraw"] = gone.collect::<Vec<_>>().into();
+        }
+        (_, [one]) => words["at"] = one.at.as_second().into(),
+        _ => {}
+    }
     serde_json::to_vec(&words).map_err(|e| e.to_string())
 }
 

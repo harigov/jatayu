@@ -49,6 +49,7 @@ line below. When a later note replaces one, say so on both lines.
 | [updates.md](updates.md)                                           | How the desktop app finds and installs its next version                                             |
 | [within-reach.md](within-reach.md)                                 | Contacts, meals and sessions put where people look, pages centered on a wide screen             |
 | [before-announcing.md](before-announcing.md)                       | What changed before announcing, as rules the code keeps: defaults, sealing, sending, the policy     |
+| [platform-gaps.md](platform-gaps.md)                               | The same app on every device: what each platform could not do, the shared causes, and what is still missing |
 
 ## The assistant
 

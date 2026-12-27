@@ -79,6 +79,21 @@ for (const p of PAGES) {
       settings.SETTINGS_PAGES.some((s) => s.label === name.trim()),
     )
 }
+// One page is read on every device, and by the assistant answering on any of
+// them: a paragraph or list item that names a pointer or a corner of the window
+// says what a phone does too.
+for (const p of PAGES) {
+  for (const block of p.body.split(/\n\s*\n|\n(?=\s*(?:[-*]|\d+\.) )/)) {
+    const said = block.replace(/\s+/g, ' ').trim()
+    const where = `${p.id}: “${said.slice(0, 60)}”`
+    if (/right[- ]click/i.test(said))
+      ok(
+        `${where} says press and hold, or On a computer`,
+        /press and hold|on a computer/i.test(said),
+      )
+    if (/top[- ](right|left)/i.test(said)) ok(`${where} says where on a phone`, /phone/i.test(said))
+  }
+}
 // The videos: each on a page, each whole, and only ever from the one site the
 // window's policy lets media come from.
 const csp = JSON.parse(readFileSync(join(root, '../crates/jatayu-app/tauri.conf.json'), 'utf8')).app
@@ -129,6 +144,7 @@ const ASKED = [
   ['follow a podcast', 'feed'],
   ['repeat a task every week', 'tasks'],
   ['add a google calendar', 'calendar'],
+  ['android calendar', 'calendar'],
   ['make it stop sending notifications', 'notifications'],
   ['connect slack', 'connections'],
   ['share with my family', 'sharing'],

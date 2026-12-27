@@ -17,6 +17,8 @@ Assistant runs on an AI model: either at a company you choose and pay directly, 
 - **Ollama** and **LM Studio** run models on your computer.
 - Another server that works like OpenAI’s: enter its **Server address**, under **Advanced**.
 
+From a phone, a browser or a connection that may not change where data goes, [Settings → Models](settings:models) shows providers and keys, but you can edit only model names, voices and pronunciations. Change the rest on the computer that holds your vault, or one connected for Jatayu to use. On a shared server, a phone or browser can too, after your password.
+
 ## If OpenRouter can’t verify your browser
 
 OpenRouter checks that the sign-in page is open in a browser it trusts, and sometimes refuses the one inside Jatayu. After you choose **Connect OpenRouter**, there are two other ways:
@@ -60,6 +62,8 @@ For language:
 3. Enter the **Model name** and choose **Save**.
 
 For speech, voice, pictures and sorting, turn on the model on its tab, choose the option that runs on this computer, and download it there. Speech also needs the **Speech kit** download. The built-in voice speaks English only.
+
+On Windows, the models Jatayu runs itself (mail sorting, speech, pictures) use the processor, not the graphics card. Ollama and LM Studio use the card as usual.
 
 ### On another computer at home
 

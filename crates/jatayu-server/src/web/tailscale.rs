@@ -36,6 +36,10 @@ mod none;
 #[cfg(not(unix))]
 use none as platform;
 
+/// Whether this system has a way to speak to tailscaled, without which there
+/// is no web access.
+pub use platform::SUPPORTED;
+
 /// Where tailscaled's socket lives, most likely first. `TS_SOCKET` wins when
 /// set, as it does for the `tailscale` command itself.
 const SOCKETS: &[&str] = &[

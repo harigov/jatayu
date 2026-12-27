@@ -58,6 +58,7 @@ pub fn popup_builder<'a>(
         .resizable(false)
         .skip_taskbar(true)
         .on_navigation(crate::navigation::guard(crate::navigation::dev_url(app)))
+        .on_new_window(crate::navigation::new_window(app.clone(), popup.label))
 }
 
 /// Make `window` float over every space, full-screen apps' included. Call

@@ -24,16 +24,18 @@
 //! the computer it is connected to (`jatayu_server::client::DeskOffer`), so
 //! the assistant there can open a link here, ask a question on this panel and
 //! type where this keyboard has focus. And files cross by upload and download
-//! ([`Session::import_paths`], [`Session::download_file`],
-//! [`Session::open_copy`]), since a path on this computer means nothing on
+//! ([`Session::import_paths`], [`Session::open_copy`]), since a path on this computer means nothing on
 //! that one.
 
-use jatayu_server::client::{Connection, RemoteClient, ServerEvent, UPDATE_HERE, UPDATE_THERE};
+use jatayu_server::client::{
+    Connection, RemoteClient, ServerEvent, StreamEnd, StreamNews, UPDATE_HERE, UPDATE_THERE,
+};
 use jatayu_service::error::{CommandError, CommandResult};
 use jatayu_service::events::EventSink;
 use jatayu_service::{Ctx, Service};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
+use tauri::Emitter;
 #[cfg(mobile)]
 use tauri::Manager;
 
@@ -167,6 +169,18 @@ fn version_notice(e: &CommandError) -> Option<jatayu_service::Notification> {
     )
 }
 
+/// What to tell the window when a stream opens at `at`, the last one having
+/// got to `last`: nothing was missed only if it starts where that one stopped.
+/// `tried` is whether an attempt has already ended, so that whatever the
+/// window asked for while nothing was listening is read again.
+fn stream_state(last: Option<&str>, at: &str, tried: bool) -> &'static str {
+    match last {
+        Some(last) if last == at => "up",
+        None if !tried => "up",
+        _ => "missed",
+    }
+}
+
 /// What a connection's origin means in this shell's own scheme: the one the
 /// interface compares a change's `origin` with its own to decide whether to
 /// reload.
@@ -226,31 +240,61 @@ impl Remote {
             let mut told = false;
             // Told that the two copies are of different versions.
             let mut told_version = false;
+            // Where the stream had got to, and whether one has ended before.
+            let mut last: Option<String> = None;
+            let mut tried = false;
             // What the other end says about its lock, now: the stream only
             // says when it *changes*.
             seed_unlocked(&weak, &client).await;
             loop {
                 if *rx.borrow() {
-                    return;
+                    break;
                 }
                 let sink_for_stream = sink.clone();
                 let cache_owner = client.clone();
                 let lock_owner = weak.clone();
                 let me = me.clone();
-                let stream = client.events(move |event| match event {
-                    ServerEvent::Notify(notification) => {
+                let (window, last_at) = (&loop_app, &mut last);
+                let stream = client.events(move |news| match news {
+                    StreamNews::At(at) => {
+                        let state = stream_state(last_at.as_deref(), &at, tried);
+                        *last_at = Some(at);
+                        let _ = window.emit(crate::events::STREAM_EVENT, state);
+                        // A mirror looks again after anything it did not hear.
+                        if state == "missed"
+                            && lock_owner.upgrade().is_some_and(|remote| remote.unlocked())
+                        {
+                            shell::on_unlocked(&me);
+                        }
+                    }
+                    StreamNews::Position(at) => *last_at = Some(at),
+                    StreamNews::Lagged => {
+                        let _ = window.emit(crate::events::STREAM_EVENT, "missed");
+                        // A lock may have been among what was lost.
+                        let (weak, client) = (lock_owner.clone(), cache_owner.clone());
+                        let sink = sink_for_stream.clone();
+                        tauri::async_runtime::spawn(async move {
+                            seed_unlocked(&weak, &client).await;
+                            if weak.upgrade().is_some_and(|remote| !remote.unlocked()) {
+                                client.clear_cache();
+                                copies::wipe(&client.connection().id);
+                                sink.lock_state(true);
+                            }
+                        });
+                    }
+                    StreamNews::Event(ServerEvent::Notify(notification)) => {
                         if shell::wants(&notification) {
                             sink_for_stream.notify(notification)
                         }
                     }
-                    ServerEvent::Changed(mut change) => {
+                    StreamNews::Event(ServerEvent::Changed(mut change)) => {
                         change.origin = localize_origin(&me, change.origin.take());
                         // A file changed by anybody but the mirror asks it
                         // for a pass. See `mirror::on_change`.
                         shell::on_change(&me, &change);
                         sink_for_stream.changed(change)
                     }
-                    ServerEvent::LockState { locked } => {
+                    StreamNews::Event(ServerEvent::LockState { locked }) => {
                         if let Some(remote) = lock_owner.upgrade() {
                             remote.set_unlocked(!locked);
                             // A lock heard over a live stream is a real Lock
@@ -274,8 +318,10 @@ impl Remote {
                         }
                         sink_for_stream.lock_state(locked);
                     }
-                    ServerEvent::MeetingOffer(offer) => sink_for_stream.meeting_offer(offer),
-                    ServerEvent::Ring(ring) => sink_for_stream.ring(ring),
+                    StreamNews::Event(ServerEvent::MeetingOffer(offer)) => {
+                        sink_for_stream.meeting_offer(offer)
+                    }
+                    StreamNews::Event(ServerEvent::Ring(ring)) => sink_for_stream.ring(ring),
                 });
 
                 // Raced against the stop signal, not merely checked before it.
@@ -287,46 +333,56 @@ impl Remote {
                 // at, and a lock screen appearing over a local one.
                 let outcome = tokio::select! {
                     outcome = stream => outcome,
-                    _ = rx.changed() => return,
+                    _ = rx.changed() => break,
                 };
                 if *rx.borrow() {
-                    return;
+                    break;
                 }
+                tried = true;
 
-                // Both endings are the same thing from here. `Ok` means the
-                // request succeeded and the body later finished, which for a
-                // stream that is meant to stay open all day means the server
-                // went away; `Err` means it never opened. Neither is
-                // distinguishable from the other by anything this can see, so
-                // both widen the delay.
-                match &outcome {
-                    Ok(()) => tracing::debug!("the event stream ended"),
-                    Err(e) => tracing::debug!(error = %e, "the event stream failed"),
-                }
-                failures += 1;
-
-                let of_versions = outcome.as_ref().err().and_then(version_notice);
-                if let Some(notice) = of_versions {
-                    if !told_version {
-                        told_version = true;
-                        sink.notify(notice);
+                if matches!(outcome, Ok(StreamEnd::Silent)) {
+                    // Most likely this computer slept: nothing has failed yet,
+                    // so ask again at once and say nothing.
+                    tracing::debug!("the event stream fell silent");
+                    failures = 0;
+                } else {
+                    // Both endings are the same thing from here. `Ok` means the
+                    // request succeeded and the body later finished, which for
+                    // a stream that is meant to stay open all day means the
+                    // server went away; `Err` means it never opened. Neither
+                    // is distinguishable from the other by anything this can
+                    // see, so both widen the delay.
+                    match &outcome {
+                        Ok(_) => tracing::debug!("the event stream ended"),
+                        Err(e) => tracing::debug!(error = %e, "the event stream failed"),
                     }
-                } else if should_warn(failures, told) {
-                    told = true;
-                    sink.notify(
-                        jatayu_service::Notification::warning("Not connected")
-                            .body(
-                                "This vault is on another computer and it isn’t answering. \
-                                 Your work is safe there; nothing can be saved until it is back.",
-                            )
-                            .for_user()
-                            .key("remote:unreachable"),
-                    );
-                }
+                    failures += 1;
+                    let _ = loop_app.emit(crate::events::STREAM_EVENT, "down");
 
-                tokio::select! {
-                    _ = tokio::time::sleep(reconnect_delay(failures)) => {}
-                    _ = rx.changed() => return,
+                    let of_versions = outcome.as_ref().err().and_then(version_notice);
+                    if let Some(notice) = of_versions {
+                        if !told_version {
+                            told_version = true;
+                            sink.notify(notice);
+                        }
+                    } else if should_warn(failures, told) && !window_seen(&loop_app).await {
+                        // A window somebody can see says this for itself.
+                        told = true;
+                        sink.notify(
+                            jatayu_service::Notification::warning("Not connected")
+                                .body(
+                                    "This vault is on another computer and it isn’t answering. \
+                                     Your work is safe there; nothing can be saved until it is back.",
+                                )
+                                .for_user()
+                                .key("remote:unreachable"),
+                        );
+                    }
+
+                    tokio::select! {
+                        _ = tokio::time::sleep(reconnect_delay(failures)) => {}
+                        _ = rx.changed() => break,
+                    }
                 }
 
                 // Whether the *next* attempt gets a fresh budget is decided by
@@ -379,6 +435,8 @@ impl Remote {
                     }
                 }
             }
+            // Nothing is being listened to any more, so nothing is down.
+            let _ = loop_app.emit(crate::events::STREAM_EVENT, "up");
         });
 
         remote
@@ -554,6 +612,21 @@ fn restarted_title(name: &str) -> String {
         "Jatayu restarted on the server".to_string()
     } else {
         format!("Jatayu restarted on {name}")
+    }
+}
+
+/// Whether the person can see the window.
+async fn window_seen(app: &tauri::AppHandle) -> bool {
+    #[cfg(mobile)]
+    {
+        app_in_front(app).await
+    }
+    #[cfg(desktop)]
+    {
+        use tauri::Manager;
+        app.get_webview_window(crate::MAIN_WINDOW).is_some_and(|window| {
+            window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
+        })
     }
 }
 
@@ -848,6 +921,16 @@ pub async fn resume(id: &str) -> CommandResult<RemoteClient> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stream_that_comes_back_where_it_left_off_has_missed_nothing() {
+        assert_eq!(stream_state(None, "a:4", false), "up");
+        assert_eq!(stream_state(Some("a:4"), "a:4", true), "up");
+        assert_eq!(stream_state(Some("a:4"), "a:5", true), "missed");
+        // The server restarted, or the first attempt never got through.
+        assert_eq!(stream_state(Some("a:4"), "b:4", true), "missed");
+        assert_eq!(stream_state(None, "a:4", true), "missed");
+    }
 
     /// Phase 9.3's pinning step for the fifth schedule, fixed here before
     /// `reconnect_delay` was rewritten to go through a shared `RetryPolicy`

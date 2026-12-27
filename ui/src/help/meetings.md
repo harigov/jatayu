@@ -8,7 +8,7 @@ related: calendar, notes, privacy, ai-models
 words: meeting notes, transcribe, transcription, record a call, otter, granola, fireflies, zoom, google meet, teams, minutes, note taker
 ---
 
-Jatayu can record a call, write it up as a note with action items, and tell you beforehand who’s coming and what to raise. Recording needs the desktop app, and nothing is recorded until you turn meeting notes on.
+Jatayu can record a call, write it up as a note with action items, and tell you beforehand who’s coming and what to raise. Recording needs the desktop app on a computer, and nothing is recorded until you turn meeting notes on. A phone that keeps its own vault has only the brief, template, speaking score and voices in [Settings → Meetings](settings:meetings), and you record your voice on a computer.
 
 ## Turning on meeting notes
 
@@ -19,16 +19,18 @@ On a Mac, hearing the other side of a call needs macOS 14.6 or later. Before tha
 
 ## Recording a meeting
 
-About a minute before a calendar event with other people invited, Jatayu offers to take notes. Press **Start recording** in the mini window, or **Take notes** in Jatayu. When the event has a call link, a second button joins the call too. All-day events and time marked free don’t count. On Linux, Jatayu also asks when another app starts using the microphone. You can also:
+About a minute before a calendar event with other people invited, Jatayu offers to take notes. Press **Start recording** in the mini window, or **Take notes** in Jatayu. When the event has a call link, a second button joins the call too. All-day events and time marked free don’t count. On a Linux computer or a Mac, Jatayu also asks when another app starts using the microphone. On Windows it can’t tell yet, so it goes by your calendar. On Windows and a Mac the notification has no buttons: click it, then answer in Jatayu, in the mini window or from the tray or menu bar. You can also:
 
 - choose **Take notes** on the event in [Calendar](help:calendar);
 - choose **Record a call** in the menu of the [Notes](help:notes) list, for a call that isn’t on your calendar.
 
-**When calls start** in [Settings → Meetings](settings:meetings) changes this. **Off** never offers. **Ask** is the default. **Always** records every meeting with others on the calendars you choose, without asking, so tell the people in them.
+**When calls start** in [Settings → Meetings](settings:meetings) changes this. **Off** never offers. **Ask** is the default. **Always** records every meeting with others on the calendars you choose, without asking, so tell the people in them. A locked computer never starts by itself. When another computer could record, one left untouched for 5 minutes, and not on the call, doesn’t either: it asks instead.
 
 **Not now** skips one offer. In Jatayu, **Never for this meeting** stops offers for the whole series. With **Ask**, you can also turn on **Start recording automatically after you join**, which starts after 15 seconds unless you cancel.
 
 ## While it records
+
+One computer records each meeting, and says it is recording only once it has started. Audio that couldn’t be sent to the computer with your vault is sent in the background, so keep Jatayu open until it says it arrived.
 
 A timer in the app bar shows it’s recording, with **Stop** and **Discard**. Discard deletes the audio and writes no note. Your microphone is one track and the computer’s sound another, so wear headphones. If Jatayu says it can’t hear the call, check your sound output.
 
@@ -62,8 +64,8 @@ It offers to record, writes the note and suggests tasks, and prepares briefs. It
 
 ## Questions
 
-**Can my phone record a meeting?**
-No. Record on the computer.
+**Can my phone or a browser record a meeting?**
+No. Record in Jatayu on a computer.
 
 **Why wasn’t I offered notes?**
 Check that **Take meeting notes** is on, **When calls start** isn’t **Off**, somebody else is invited, and you haven’t chosen **Never for this meeting**.
@@ -72,4 +74,4 @@ Check that **Take meeting notes** is on, **When calls start** isn’t **Off**, s
 Jatayu doesn’t tell them. Say so, and follow the law where you and they are.
 
 **Can I get the audio back?**
-No. It is deleted once the note is written.
+No. It is deleted once the note is written. Nor can Jatayu write a note from an audio file you already have.

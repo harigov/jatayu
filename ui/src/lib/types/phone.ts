@@ -148,8 +148,6 @@ export interface PhoneCalendarChoice {
 
 /** What the phone shell answers to every `phone_calendars*` command. */
 export interface PhoneCalendars {
-  /** This phone's calendars can be read at all: an iPhone's. */
-  available: boolean
   access: 'granted' | 'ask' | 'denied'
   /** Empty unless access is granted. */
   calendars: PhoneCalendarChoice[]

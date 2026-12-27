@@ -56,6 +56,9 @@ export interface NotifySpec {
   /** Where a tap goes on the system's own notification, when the key does not
    *  say: an address `openedBy` reads. */
   opens?: string
+  /** The moment a timed reminder was set for, so that a phone that already
+   *  showed this one by itself does not show it again. */
+  at?: string
   /** The body is not for a lock screen whose person wants it careful. */
   private?: boolean
   /** One button on the toast. Kept singular on purpose: a toast is not a dialog. */
@@ -81,6 +84,7 @@ export interface Toast {
   timeout: number | null
   key: string | null
   opens: string | null
+  at: string | null
   private: boolean
   action: NotifyAction | null
 }
@@ -180,6 +184,7 @@ export function toToast(spec: NotifySpec, id: number): Toast {
     timeout: spec.timeout === undefined ? DWELL[level] : spec.timeout,
     key: spec.key ?? null,
     opens: spec.opens ?? null,
+    at: spec.at ?? null,
     private: spec.private ?? false,
     action: spec.action ?? null,
   }

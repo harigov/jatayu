@@ -5,6 +5,12 @@ import type { Voice } from './meetings'
 
 // ── What the shell and a meeting tell the person ─────────────────────────
 
+/** What the stream of changes from the computer with the vault says of
+ *  itself, on `jatayu://stream` and from web access's own: it cannot be
+ *  reached, it carries on where it left off, or something may have happened
+ *  that this window was not told. */
+export type StreamState = 'up' | 'down' | 'missed'
+
 /**
  * A notification raised by the Rust shell, off `jatayu://notify`.
  *
@@ -20,6 +26,9 @@ export interface ShellNotification {
   body?: string | null
   /** Identity for a condition that recurs; replaces rather than stacks. */
   key?: string | null
+  /** The moment a timed reminder was set for, RFC 3339: with `key`, what a
+   *  phone that shows it by itself knows it by. */
+  at?: string
   /** Where a tap goes in the app, for the notification this page posts. An
    *  address `openedBy` reads; none from an older computer. */
   opens?: string | null
@@ -117,16 +126,16 @@ export type NoticeChannel =
 
 export type NoticeState = 'open' | 'answered' | 'resolved' | 'withdrawn' | 'expired'
 
-/** What a phone is: a browser with the web app's notifications, or the
- *  iPhone app, reached through Apple. */
-export type PushPhoneKind = 'web' | 'app'
+/** What a phone is: a browser with the web app's notifications, the iPhone
+ *  app (reached through Apple), or the Android one. */
+export type PushPhoneKind = 'web' | 'app' | 'android'
 
 /** How much of a notification a phone shows: what it says, whatever it is
  *  about; what it says, except the words of private ones (mail, health,
  *  money); or only that there is something. */
 export type PushPreview = 'full' | 'careful' | 'hidden'
 
-/** `phone_reminders`: a reminder the iPhone app shows by itself. */
+/** `phone_reminders`: a reminder a phone app shows by itself. */
 export interface PhoneReminder {
   key: string
   at: string
@@ -189,8 +198,10 @@ export interface PhoneNotify {
   /** How much of a notification this phone shows. */
   preview: PushPreview
   /** Reminders and events are shown by the phone itself, with the computer off
-   *  too (iPhone). */
+   *  or Jatayu closed. */
   reminders: boolean
+  /** The vault is this phone's own: there is no computer to push from. */
+  own: boolean
   /** This app is reached through the relay: no Apple key is needed. */
   relayed: boolean
   /** Why it is not working, in a sentence, when it is not. */

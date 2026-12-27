@@ -222,7 +222,11 @@ async fn events(server: &Arc<Server>, token: &str) -> axum::body::BodyDataStream
         .unwrap();
     let response = router(server.clone(), Transport::Network).oneshot(request).await.unwrap();
     assert_eq!(response.status(), StatusCode::OK);
-    response.into_body().into_data_stream()
+    let mut stream = response.into_body().into_data_stream();
+    // Where the stream starts from, which every one says first.
+    let first = next_frame(&mut stream, Duration::from_secs(5)).await;
+    assert!(matches!(&first, Ok(Some(frame)) if frame.contains("event: at")), "{first:?}");
+    stream
 }
 
 /// What the stream says next within `within`: `Err` if nothing, `Ok(None)` if
@@ -552,6 +556,24 @@ async fn a_device_can_unlock_the_vault_with_its_own_key_until_it_is_taken_away()
     let (status, answer) = call(&w.server, token, "unlock_device", json!({"deviceKey": key})).await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{answer}");
     assert_eq!(answer["code"], "no_device_key");
+}
+
+#[tokio::test]
+async fn a_wrong_password_at_an_open_vault_is_no_proof_of_the_person() {
+    let w = world().await;
+    let token = &w.ada.token;
+    let proof = || w.server.registry.authenticate(token).unwrap().proved_at;
+    assert!(w.ada.rt.service.get().unwrap().is_unlocked());
+
+    let (status, answer) = call(&w.server, token, "unlock", json!({"password": "not it"})).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED, "{answer}");
+    assert_eq!(answer["code"], "bad_password");
+    assert!(proof().is_none(), "nothing for a change of where data goes to lean on");
+
+    let (status, answer) =
+        call(&w.server, token, "unlock", json!({"password": w.ada.password})).await;
+    assert_eq!(status, StatusCode::OK, "{answer}");
+    assert!(proof().is_some());
 }
 
 #[tokio::test]

@@ -67,17 +67,19 @@
 //! open. Either way it is polled once a [`TICK`], and everything after the
 //! reading is the same as on Linux.
 //!
-//! **Windows** is not, because it cannot be built or tried on the machines
-//! this is written on, and an untested detector that offers notes during a
-//! person's private call is worse than none. For whoever does it later: each
-//! program that has used the microphone has a key under
-//! `HKCU\Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\microphone`
-//! (packaged apps directly, desktop programs under `NonPackaged`) with a
-//! `LastUsedTimeStart` and a `LastUsedTimeStop`; a `LastUsedTimeStop` of 0
-//! means it is using the microphone now. The key name is the program's
-//! path, which is a name to offer. Polling the registry once a second is
-//! enough; `RegNotifyChangeKeyValue` would make it event-driven. It would feed
-//! [`MicTracker`] the same way the other backends do.
+//! **Windows** is not watched yet ([`SUPPORTED`]), because it cannot be tried
+//! on the machines this is written on, and an untested detector that offers
+//! notes during a person's private call is worse than none. The page is told,
+//! and draws neither switch that rests on this. A watcher should poll WASAPI
+//! once a [`TICK`]: the active capture endpoints, each one's audio sessions,
+//! and for each active session that is not the system's sounds and not this
+//! process, its process id and program (`QueryFullProcessImageNameW` gives the
+//! path). Volume meters and always-on capture tools are left out as
+//! `sound_server` leaves them out, and what remains goes to [`MicTracker`] as
+//! on the other systems. A device or session that fails is skipped. The
+//! registry's record of microphone use is not the thing to read: it is
+//! undocumented, and a program that crashed can look as though it never let
+//! go.
 //!
 //! # Switching it off
 //!
@@ -101,6 +103,9 @@ mod none;
 use none as platform;
 #[cfg(any(target_os = "linux", test))]
 mod sound_server;
+
+/// Whether this system is watched at all.
+pub(crate) use platform::SUPPORTED;
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicBool, Ordering};

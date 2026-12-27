@@ -9,15 +9,19 @@
 
   let {
     what,
+    say,
   }: {
     /** What is set there, as the start of a sentence: "Web access",
      *  "Screen time". Left out, it says "This". */
     what?: string
+    /** The whole sentence, where "set up there" is not the whole of it. */
+    say?: string
   } = $props()
 </script>
 
 <p class="hint remote-note">
-  {what ?? 'This'} is set up on the computer that holds your vault. Open Settings there to change it.
+  {say ??
+    `${what ?? 'This'} is set up on the computer that holds your vault. Open Settings there to change it.`}
 </p>
 
 <style>

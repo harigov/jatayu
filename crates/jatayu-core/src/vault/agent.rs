@@ -55,19 +55,26 @@ impl Vault {
         // and a read under a held lock waits for itself once a writer
         // queues. The cache is filled when the vault unlocks and whenever the
         // settings are saved; until then, the machine's.
-        self.person_zone
+        self.person_clock
             .read()
             .unwrap_or_else(|e| e.into_inner())
-            .clone()
-            .unwrap_or_else(jiff::tz::TimeZone::system)
+            .as_ref()
+            .map_or_else(jiff::tz::TimeZone::system, |c| c.0.clone())
     }
 
     /// Read the person's zone into the cache [`Vault::zone`] answers from.
     /// Called once the vault has unlocked, outside every lock.
     pub(crate) fn prefill_person_zone(&self) {
         if let Ok(settings) = self.agent_settings() {
-            *self.person_zone.write().unwrap_or_else(|e| e.into_inner()) = Some(settings.zone());
+            self.keep_person_clock(&settings);
         }
+    }
+
+    /// Whether this person reads a twenty-four hour clock
+    /// ([`AgentSettings::hour24`]); twelve when nothing has said, or the
+    /// settings cannot be read. Cached with the zone, for the same reason.
+    pub fn hour24(&self) -> bool {
+        self.person_clock.read().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|c| c.1)
     }
 
     /// The IANA name of [`Vault::zone`], or `"UTC"` for a zone without one:
@@ -87,10 +94,15 @@ impl Vault {
         jiff::Timestamp::now().to_zoned(self.zone())
     }
 
+    fn keep_person_clock(&self, settings: &AgentSettings) {
+        *self.person_clock.write().unwrap_or_else(|e| e.into_inner()) =
+            Some((settings.zone(), settings.hour24 == Some(true)));
+    }
+
     /// Forget the cached zone, so the next [`Vault::zone`] reads the settings
     /// again. Called when the settings are written and when the vault locks.
     pub(crate) fn forget_person_zone(&self) {
-        *self.person_zone.write().unwrap_or_else(|e| e.into_inner()) = None;
+        *self.person_clock.write().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
     /// Replace the assistant's settings.
@@ -98,7 +110,7 @@ impl Vault {
         self.writable()?;
         settings.validate()?;
         self.with_agent(|a| a.put_settings(settings))?;
-        *self.person_zone.write().unwrap_or_else(|e| e.into_inner()) = Some(settings.zone());
+        self.keep_person_clock(settings);
         Ok(())
     }
 

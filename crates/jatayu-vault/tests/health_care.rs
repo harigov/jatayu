@@ -407,6 +407,11 @@ fn due_doses_are_answered_by_what_was_logged_and_adherence_counts_the_rest() {
     // hour the test runs at.
     let dir = tempfile::tempdir().unwrap();
     let vault = vault(dir.path());
+    // A dose keeps the offset of the person's zone, which is the machine's
+    // until they choose one.
+    let mut settings = vault.agent_settings().unwrap();
+    settings.timezone = Some("UTC".into());
+    vault.save_agent_settings(&settings).unwrap();
     let date = days_ago(3);
     let mut thyroid = medication("Levothyroxine");
     thyroid.schedule =

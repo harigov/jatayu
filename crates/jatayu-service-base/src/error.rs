@@ -130,6 +130,9 @@ pub mod codes {
     pub const UNSUPPORTED: &str = "unsupported";
     pub const VAULT_IN_USE: &str = "vault_in_use";
     pub const CONFLICT: &str = "conflict";
+    /// A recording that would start by itself has nothing to do: this meeting
+    /// is already being recorded, or has been.
+    pub const TAKEN: &str = "taken";
     pub const INVALID: &str = "invalid";
     pub const IO: &str = "io";
     pub const SERDE: &str = "serde";
@@ -216,6 +219,7 @@ pub mod codes {
         UNSUPPORTED,
         VAULT_IN_USE,
         CONFLICT,
+        TAKEN,
         INVALID,
         IO,
         SERDE,

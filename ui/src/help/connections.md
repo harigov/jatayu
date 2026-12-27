@@ -17,6 +17,8 @@ A connection lets Jatayu look things up and act in a service you use elsewhere, 
 3. Fill in the details and choose **Add connection**. **Where to find this** helps with keys.
 4. Choose **Sign in** if the service has it, then **Check connection** to see its tools.
 
+A connection that runs a program is added on the computer that holds your vault, and a shared server has none. From a phone, a browser or a connection that may not change where data goes, a connection’s address and sign-in are shown but can’t be changed.
+
 Add a service twice for two accounts. A connection works through MCP, a common standard.
 
 ## Choosing what it may do
@@ -51,7 +53,7 @@ If Brave or Exa fails, Jatayu uses DuckDuckGo and tells you.
 
 ## Letting other AI tools use Jatayu
 
-On a computer, the **Other AI tools** tab lets a tool such as Claude Desktop or Claude Code read your day, add tasks or write notes.
+On the computer that holds your vault, the **Other AI tools** tab lets a tool such as Claude Desktop or Claude Code read your day, add tasks or write notes.
 
 1. Turn on **Let other AI tools use this vault**.
 2. Check what the tool can reach. Money is shared only if you check it.
@@ -69,8 +71,8 @@ What a tool reads is shared with it and its provider. Deleting is off unless you
 
 The **Browser** tab gets you an extension that saves pages to Jatayu and counts time on websites.
 
-1. Choose **Get the extension** and follow the steps shown. For Firefox, download it from the releases page.
-2. To ask Jatayu about the page you’re on, turn on **Ask Jatayu about pages**. It can read your notes and mail, and anyone using that browser can ask.
+1. Choose **Get the extension** and follow the steps shown. For Firefox, download it from the releases page. Firefox removes the add-on when it quits, and Safari allows it only until Safari quits.
+2. To ask Jatayu about the page you’re on, turn on **Ask Jatayu about pages**. It can read your notes and mail, and anyone using that browser can ask. The panel can’t ask on a computer whose vault is on another computer, though Jatayu can still read pages there, as below.
 3. Choose **Connect a browser** and paste the code into the extension’s options.
 
 With **Act** on, Jatayu can work in the tab you’re on. Once it has read your notes or mail for a question, it asks you before it goes on in a site, because the site can see what is typed or opened there.

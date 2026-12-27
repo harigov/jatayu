@@ -194,8 +194,8 @@ is already set.
 
 **Nothing is asked that is already known.** The name starts from the saved
 profile, else from the computer's account (`jatayu_os::account`: the full name
-on Linux and macOS, never the login name or an installer's placeholder; not
-asked on Windows, and a phone does not say). On a phone the name, town and
+on Linux, macOS and Windows, never the login name or an installer's placeholder;
+a phone does not say). On a phone the name, town and
 address fields carry the `autocomplete` words that let the keyboard offer the
 person's own contact card. The town is guessed from the time zone, and it and
 the zone are kept even when that screen is passed over, since Weather needs a
@@ -399,18 +399,20 @@ product with a client id. The honest trade: **a feed is one way.** Nothing
 you do here reaches it; for a calendar you can add events to, sign in to its
 account instead.
 
-### The calendars already on an iPhone
+### The calendars already on a phone
 
-An iPhone has its owner's calendars before Jatayu is installed, so the app
-reads those rather than ask for an address and a password again. Setup and
-**Add a calendar** offer them first on an iPhone (so do *On this phone*, after
-pairing and under Settings → Accounts): one question from iOS, then
+An iPhone or an Android phone has its owner's calendars before Jatayu is
+installed, so the app reads those rather than ask for an address and a password
+again. Setup and **Add a calendar** offer them first on a phone (so do *On this
+phone*, after pairing and under Settings → Accounts): one question from the
+system, then
 a list with all of them checked but birthdays and any already in Jatayu. Each
 chosen one is a `Calendar` whose origin is
 `Device`, read-only like a feed, and never fetched from here: the phone sends
 it on a sync when something on it changed, a year back and two forward, with
 the repeats worked out by the phone. It works the same for a phone that keeps
-the vault and for one paired with a computer. When an account that signs in
+the vault and for one paired with a computer, except that a paired Android
+phone sends only while the app runs. When an account that signs in
 later brings a calendar of the same name, the phone's copy is taken away.
 See `docs/plans/iphone-calendars.md`.
 
@@ -566,6 +568,22 @@ offers at all. *"Never for this meeting"* turns the offer off for that
 whole series, not just the occurrence that prompted it; *"Not now"* only
 skips it for the rest of this session. A call that is not on the calendar
 can be started the same way from the notes app.
+
+**One computer records each meeting.** With **Always** on, every computer on the
+vault is offered the same call, so each waits according to who is at it
+(`jatayu_core::meeting::automatic_start_after`). A locked computer never starts
+by itself. A computer that is the only one listening (only computers
+allowed to record meetings count, not phones or browsers), or already on the call,
+starts at once. Otherwise one in use waits a few seconds, one whose use cannot
+be told waits longer, and one untouched for five minutes asks instead. The
+first to begin claims the meeting (`begin_recording` with `claim`): a later
+one is answered `taken` when that occurrence has a recording that is live or
+has audio, and drops its offer without a word. "Recording" is announced only
+once the microphone is open. Audio that has not reached the vault when a
+recording ends stays in memory and is retried for up to twelve hours while the
+app runs; only the person discards a recording. Windows has no watcher for
+another application taking the microphone yet (`micwatch::SUPPORTED`), so the
+switches that need one are not drawn there.
 
 **Two tracks, from the moment recording starts.** The microphone is you.
 Whatever the computer plays is everybody else, captured as its own track
@@ -1457,6 +1475,14 @@ in one reused sandboxed frame, never `allow-scripts`, with its own
 content-security-policy tag inside the document as a second wall, in case
 the first one missed something.
 
+A link that asks for a new window is answered the same way on every system (the
+vendored `wry` does it on iOS and Android too, on Android only for a real tap):
+`navigation::new_window` opens `http` and `https` in the browser, hands
+`mailto:` to Jatayu's own composer, and refuses the rest, `tel:` and `sms:`
+included, since a stranger wrote them. Printing is one function,
+`printDocument`: the system's print on a computer and in a browser, and on a
+phone a PDF in the share sheet, which can print it.
+
 ### The split inbox
 
 Conversations sort into categories — Priority, People, Newsletters,
@@ -1937,7 +1963,9 @@ joins heartbeats into runs:
 - **This computer**, from the desktop app itself: the foreground window on
   Windows and macOS, `_NET_ACTIVE_WINDOW` on X11, the foreground-toplevel
   protocol on Sway, Hyprland and other wlroots compositors, and a KWin
-  script on KDE. A computer records only once somebody said so: by ticking
+  script on KDE. A Mac hides window titles until Screen Recording is
+  allowed, which Screen time settings asks for; no picture is taken. On
+  Windows a Store app is named by the program inside `ApplicationFrameHost`. A computer records only once somebody said so: by ticking
   Screen time in setup, with **Record this computer’s screen time** on the
   app's page or in Settings → Screen time, or by installing the GNOME
   extension. A computer with no saved answer records if the vault already
@@ -2331,11 +2359,26 @@ case.
 **Every platform the app runs on.** The packaged app posts through
 [`tauri-plugin-notification`](https://v2.tauri.app/plugin/notification/), which
 is one API over UserNotifications on macOS, the XDG notification service on
-Linux, WinRT toasts on Windows, and the two mobile targets when their shells
-exist. The interface running in a browser on its mock backend (`make ui`) posts
+Linux, WinRT toasts on Windows, and the phones'. The interface running in a browser on its mock backend (`make ui`) posts
 through the web Notification API, so the routing above can be exercised while
-the interface is being designed. There is no per-platform code in either the
-service or the shell.
+the interface is being designed. Where the plugin cannot say that a
+notification was clicked, the shell posts it itself (`jatayu-app/src/notice/`):
+on Linux and Windows a click opens what it is about while Jatayu is running,
+falling back to the plugin if the Windows toast cannot be raised. On a Mac a
+click brings Jatayu forward.
+
+**A timed reminder is told ahead of time.** It is a `Notification` that carries
+its moment (`at`), built by the same function when the moment comes and for the
+list a phone schedules for the next three days: tasks, deadlines, events and
+medication doses. A phone recognises one by its key and moment, so it is shown
+once. An iPhone tells the computer what it holds and is not pushed it; an
+Android phone schedules as well, the computer goes on pushing, and whichever
+arrives second is dropped. The Android phone says what it
+scheduled too, and when a task is finished, moved or deleted on the computer
+with the app closed, a silent push has it cancel that alarm. A dose held by a paired phone begins "If you haven’t
+taken it yet.", since it may have been logged elsewhere. On a phone that keeps
+its own vault, "this computer" means the phone too; no stored setting changes.
+Times in these follow a 12- or 24-hour clock kept in the vault.
 
 **Every notification opens what it is about.** A tap goes to the first of these
 that there is: the question it asks, ready to answer; the place it names itself
@@ -3019,6 +3062,17 @@ so the answer is what is left to read. A model that streams its reasoning
 done is kept, a question it was waiting on is withdrawn as though declined,
 and the box stays writable throughout, so the next question can be typed
 while this one is answered.
+
+### A build without the local speech models
+
+A phone that keeps its own vault has no Silero, which needs a native library.
+Builds without the `speech` feature find speech with WebRTC's small recurrent
+network instead (`speech/rnnvad.rs`, its weights compiled in), behind the same
+turn logic, so voice mode and dictation work with the phone's own speech or a
+cloud engine. Turns end on a pause alone. Its thresholds were measured against
+Silero over recorded speech in household noise (`measured_over_recordings`): it
+finds sentences as often, a single word nine times in ten, and takes noise for
+speech more often, about twice a minute.
 
 ## An assistant that keeps its own appointments
 
@@ -3992,6 +4046,10 @@ name, a missing code and a wrong one read the same, and on a server holding
 one vault it takes the pairing code too, so it is open only while pairing is.
 `hello` says whether a server takes it (`recovery`).
 
+A browser does the same through `POST /web/recover`, behind the gate and the
+lockouts of sign-in, and needs no pairing code. It pairs nothing, and every
+device is told that the password was changed from a browser.
+
 ### The trade, stated where somebody turns it on
 
 A machine serving a vault can read it, because it is the machine holding the
@@ -4025,6 +4083,38 @@ belonging to the same user, always on while a vault is open. The second is not
 an afterthought: the operating system already vouches for the peer, so there
 is no token and no certificate, and it is how `jatayu` will write through a
 running app instead of coming up read-only beside it.
+
+### The event stream, and noticing a gap
+
+A client keeps one event stream open. The server numbers what it says: each
+event's id is the run of the server and a position, and one the client may not
+hear still goes as a bare id, so its position keeps up. A stream opens by saying
+where it starts. A client that comes back to the place it left has missed
+nothing and reads nothing again; a restart, a lag or any other place means it
+missed something, and it runs one catch-up (a window hears this from its shell
+as `jatayu://stream`: `up`, `down`, `missed`, and then does what a browser
+does). One rule covers silence and sleep: a stream that has heard nothing for 45
+seconds of wall clock, three keep-alives, is dropped and opened again.
+
+### What a caller may do, and where the vault is
+
+A page never draws a control that can only fail, and never works that out from
+the platform. `app.can` says what the device holding the vault can do.
+`app.mayChangeDestinations` and `app.mayAddPrograms` come from the command
+`caller_may`, which asks the functions that enforce them; where the answer is
+no, the saved value is shown read-only with a sentence saying what would allow
+it. Where the vault is, and what it is called on screen ("this phone", "this
+computer", "the computer that holds your vault"), is answered only by
+`ui/src/lib/shell/where.ts`, and `ui/scripts/platform-questions.test.mjs` holds the
+list of components that still ask what they run on, which may only shrink.
+
+On a server of several people, somebody signed in on a phone or a browser may
+change where their data or a key goes after typing their password again, and
+their other devices are told. A token for an AI tool or a keyboard never may,
+and a personal server still refuses: there a computer's link is made at the
+computer. A provider's sign-in on a computer's vault also accepts the address
+pasted by somebody signed in, as well as its own loopback, so an account can be
+added from a browser or a second computer.
 
 ### Copies of different ages
 
@@ -4133,8 +4223,9 @@ Once per machine: `sudo tailscale set --operator=$USER`, so the app may ask
 for that certificate. Then open `https://<machine>.<tailnet>.ts.net:7400/`.
 
 What only the desktop can do stays there: the tray, the OS-wide keys, windows
-of one app, recording a meeting, the screen-time collectors, and adding an
-account that signs in through Google or Microsoft. The design, and where a
+of one app, recording a meeting and the screen-time collectors. An account that
+signs in through Google or Microsoft is added by pasting back the address of the
+page the sign-in ends on. The design, and where a
 plain WireGuard network or a self-generated certificate would slot in, is in
 [`docs/plans/web-access.md`](plans/web-access.md).
 
@@ -4558,9 +4649,16 @@ memory instead, dropped when it has been read to the end, dropped after half
 an hour regardless, and **dropped the moment the vault locks**, along with the
 key.
 
-Neither direction sends a path across the boundary. On the desktop the shell
-opens the platform's own save dialog and pulls the archive straight into the
-file, so a four-gigabyte export costs four megabytes of memory; a browser
+Neither direction sends a path across the boundary. Everything the app writes
+out -- an export, an attachment, copies of files, a page made into a PDF -- goes
+through one module of the shell, `handoff.rs`. On the desktop it opens the
+platform's own save dialog and pulls the archive straight into the file, so a
+four-gigabyte export costs four megabytes of memory. A phone has no save
+dialog: it writes into a private folder of the app's cache and puts up the
+system's share sheet. Those copies are in the clear, and go when the sheet is
+done with them, and otherwise after ten minutes, at start, on lock and when a
+connection ends. A copy opened from another computer's vault says that changes
+to it are not saved back. A browser
 attached to a paired vault has no shell and assembles the chunks itself.
 Either way the vault is only ever asked for the next four megabytes, exactly
 as it is for a video being scrubbed. The one path with no ceiling at all is
@@ -4612,6 +4710,11 @@ without the password, and only the latest is kept, so a password changed since
 opens every copy and the old one opens none. Credentials inside the vault
 travel sealed as they are stored; the password and the keychain's copy of the
 key are never copied at all.
+
+A computer keeps each object of a backup at its own path in a folder; an Android
+phone, which can make no folders in one it was handed, keeps one flat file for
+each. Either reads and restores the other's, and neither writes into it: choose
+another folder.
 
 **What is in a copy:** the database, attachments, mail's packs, recordings
 not yet written up, and -- unless you uncheck it -- this
@@ -5218,8 +5321,9 @@ another language — a worse outcome than having no hotkey.
 
 A desktop refusing the key is an **ordinary answer rather than an error**:
 Wayland has no protocol for an application to claim a global key without the
-compositor's portal, and not every compositor implements one. Settings says
-whether it was granted and points at the tray instead. Nothing about the
+compositor's portal, and not every compositor implements one. There Settings
+draws no switch for the key: it says the desktop does not let apps take one and
+gives the command to put in a system shortcut of your own. Nothing about the
 bar depends on it. The desktop keeps such a key, so a different one is chosen in
 its settings; on GNOME, which may have no page to show it on, it is chosen in Settings
 here and confirmed in GNOME's dialog.
@@ -5323,9 +5427,18 @@ and on Linux, where a click on the icon raises no event at all, that menu is
 the only route there is.
 
 On Linux the icon needs a StatusNotifier host -- GNOME wants the AppIndicator
-extension -- and the `libayatana-appindicator3-1` package the `.deb` depends
-on. Where there is no host, Settings says so rather than leaving a switch
-that appears to do nothing.
+extension -- or, on X11, an old-style XEmbed tray (i3bar, tint2), and the
+`libayatana-appindicator3-1` package the `.deb` depends on. Where there is
+neither (`tray::host`), Settings says so rather than leaving a switch
+that appears to do nothing, and closing the window does not hide Jatayu there.
+
+**Start at sign-in** is a switch in Settings → General, off by default. The
+system's own list is the only record of it: an autostart entry, a launch agent
+or a `Run` key (`jatayu_os::login`), starting the app with `--hidden`, so it
+comes up in the tray with no window. If no tray icon has appeared after twenty
+seconds it shows the window minimised instead, so it is never running out of
+reach. Windows of single apps that were open last time come back when the main
+window is first brought up, not at sign-in.
 
 ## A number on the icon
 
@@ -5462,8 +5575,8 @@ on the routine and a filter in one function, and a review state is a side
 table like `purposes` — so the first person to want either can have it without
 undoing any of this.
 
-The phone apps, Android's and iOS's, are remote clients of a computer that
-holds the vault: see [docs/mobile.md](mobile.md).
+The phone apps, Android's and iOS's, keep a vault of their own or work as remote
+clients of a computer that holds one: see [docs/mobile.md](mobile.md).
 
 Not yet built: a map view, task recurrence, writing back to a
 subscribed calendar (see above for why not), and importers for Day One's export format.

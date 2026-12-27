@@ -1485,6 +1485,7 @@ function shellStatus(): ScreenTimeStatus {
       { collector: 'firefox', lastSeen: new Date(now - 8 * SECOND).toISOString() },
       { collector: 'gnome', lastSeen: new Date(now - 15 * SECOND).toISOString() },
     ],
+    titlesNeedPermission: false,
   }
 }
 
@@ -1566,6 +1567,7 @@ export const MOCK_SCREENTIME_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'screentime_set_device',
   'screentime_install_gnome_extension',
   'screentime_connect_browser',
+  'screentime_allow_titles',
   'browser_extension_folder',
   'browser_extension_install',
   'browser_extension_reveal',
@@ -1636,6 +1638,8 @@ export function mockScreenTime(cmd: string, args: Record<string, unknown>): unkn
       shell.installed = true
       shell.enabled = true
       return shellStatus()
+    case 'screentime_allow_titles':
+      return undefined
     case 'screentime_connect_browser':
       return connectBrowser(str(args.browser), args.clip !== false, args.ask === true)
     case 'browser_extension_folder':

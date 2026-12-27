@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { load } from './harness.mjs'
 
 const { module, close } = await load('/src/lib/platform.ts')
-const { deviceLabel, isIOS } = module
+const { canDial, deviceLabel, isIOS } = module
 
 const IPHONE =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
@@ -43,6 +43,10 @@ try {
   assert.equal(on(MAC_SAFARI, 0, isIOS), false)
   assert.equal(on(ANDROID, 5, isIOS), false)
   assert.equal(on(LINUX_FIREFOX, 10, isIOS), false, 'a laptop with a touch screen')
+  assert.equal(on(IPHONE, 5, canDial), true)
+  assert.equal(on(ANDROID, 5, canDial), true)
+  assert.equal(on(MAC_SAFARI, 0, canDial), true)
+  assert.equal(on(LINUX_FIREFOX, 0, canDial), false)
   console.log('platform: all checks passed')
 } finally {
   await close()

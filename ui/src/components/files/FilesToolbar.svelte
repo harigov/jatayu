@@ -18,7 +18,8 @@
   // them through `filesUi` and this is where they appear.
 
   import { untrack } from 'svelte'
-  import { api, mobileShell } from '../../lib/api'
+  import { api } from '../../lib/api'
+  import { giveWord, sharesFiles } from '../../lib/files/handoff'
   import { isReadable } from '../../lib/files/documents'
   import { formatSize } from '../../lib/files/files'
   import { files, type FilesView } from '../../lib/files/files.svelte'
@@ -300,10 +301,10 @@
             ]),
         },
         { id: 'tag', label: 'Tag…', icon: 'tag', run: tag },
-        !mobileShell && {
+        {
           id: 'export',
-          label: 'Export…',
-          icon: 'download',
+          label: `${giveWord}…`,
+          icon: sharesFiles ? 'share' : 'download',
           run: () => void files.exportFiles(ids),
         },
         pictures && {

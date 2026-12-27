@@ -20,6 +20,7 @@ import { isReadable } from './documents'
 import { openTranscript } from '../player/episodes'
 import { feed } from '../feed/feed.svelte'
 import { files } from './files.svelte'
+import { giveWord, sharesFiles } from './handoff'
 import { health } from '../health/health.svelte'
 import { library } from '../library/library.svelte'
 import { menu } from '../ui/menu.svelte'
@@ -454,7 +455,11 @@ export function fileMenu(file: FileEntry, hooks: MenuHooks = {}): MenuItem[] {
         for (const f of targets) await files.setEncrypted(f.id, !allSealed)
       },
     },
-    { label: 'Export…', icon: 'download', run: () => files.exportFiles(ids) },
+    {
+      label: `${giveWord}…`,
+      icon: sharesFiles ? 'share' : 'download',
+      run: () => files.exportFiles(ids),
+    },
     SEP,
     { label: 'Delete', icon: 'trash', danger: true, run: () => files.trash(ids) },
   ])

@@ -120,27 +120,16 @@ pub(super) fn emit<T: serde::Serialize + Clone>(app: &Option<AppHandle>, name: &
     }
 }
 
-/// How many times [`run`]'s stop path retries `sink.finish()` before
-/// leaving the recording for the service's own stale-recording recovery to
-/// pick up -- see the comment where this is called.
+/// How many times [`run`]'s stop path retries `sink.finish()` before handing
+/// the sink to the outbox.
 pub(super) const FINISH_RETRIES: u32 = 4;
 
-/// Retry `sink.finish()` a few times with growing backoff before giving up.
-/// Mirrors `RecordingSink::send_with_retry`'s own shape (and, for a
-/// `RecordingSink`, sits on top of it: `finish` calls `drain_pending`,
-/// which already retries each chunk) but one level up, for the "finish"
-/// call itself -- a vault that is briefly unreachable (a remote session's
-/// connection stuttering right as the person hangs up) should not cost the
-/// whole recording when every chunk might land fine a few seconds later.
-///
-/// Blocking is fine here: this runs on the capture thread, at the very end
-/// of its life, after every chunk has already been sent or given up on.
-pub(super) fn finish_with_retry(sink: &mut dyn ChunkSink) -> Result<(), CaptureError> {
-    finish_with_retry_from(sink, Duration::from_millis(500))
-}
-
-/// [`finish_with_retry`], with the starting backoff broken out so a test
-/// can shrink it without a real recording ever needing to.
+/// Retry `sink.finish()` a few times with growing backoff before giving up:
+/// one level above `RecordingSink`'s own retries of each chunk, for the
+/// "finish" call itself, since a vault briefly unreachable as the person hangs
+/// up is no reason to leave the recording for later. Blocking is fine here:
+/// this is the capture thread at the very end of its life. `delay` is the
+/// first wait, so that a test can shrink it.
 pub(super) fn finish_with_retry_from(
     sink: &mut dyn ChunkSink,
     mut delay: Duration,
@@ -157,6 +146,21 @@ pub(super) fn finish_with_retry_from(
         }
     }
     Err(last_err.expect("looped at least once"))
+}
+
+/// Finish the recording, or give the sink back when not all of it has
+/// reached the vault, for the outbox to carry on with.
+pub(super) fn finish_or_keep(
+    mut sink: Box<dyn ChunkSink>,
+    delay: Duration,
+) -> Option<Box<dyn ChunkSink>> {
+    match finish_with_retry_from(sink.as_mut(), delay) {
+        Ok(()) => None,
+        Err(e) => {
+            tracing::warn!(error = %e, "meeting capture: could not finish the recording yet");
+            Some(sink)
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -466,83 +470,43 @@ pub(super) fn run(
     drop(system_stream);
 
     let now_ms = elapsed_ms();
-    if let Some(reason) = &stopped_reason {
-        tracing::warn!(error = %reason, "meeting capture: stopped");
-        if let Some(events) = &events {
-            events.notify(
-                jatayu_service::events::Notification::warning("Recording stopped")
-                    .body(reason.clone())
-                    .domain(jatayu_service::Scope::Meetings)
-                    .for_user(),
-            );
+    // However capture ended, what was heard is kept: only a person's own
+    // "discard" throws it away.
+    let why = stopped_reason
+        .inspect(|reason| tracing::warn!(error = %reason, "meeting capture: stopped"))
+        .or_else(|| {
+            mic_gave_up.map(|reason| {
+                tracing::warn!(error = %reason, "meeting capture: the microphone did not come back; finishing with what was recorded");
+                mic_lost_text(&reason)
+            })
+        });
+    if let Some(body) = why
+        && let Some(events) = &events
+    {
+        events.notify(
+            jatayu_service::events::Notification::warning("Recording stopped")
+                .body(body)
+                .domain(jatayu_service::Scope::Meetings)
+                .for_user(),
+        );
+    }
+    // Both tracks, even when the first cannot be sent: what either holds
+    // stays with the sink, to be sent with the rest.
+    let flushed = mic.flush(now_ms, sink.as_mut());
+    if let Err(e) = flushed.and(system.flush(now_ms, sink.as_mut())) {
+        tracing::warn!(error = %e, "meeting capture: could not send the last chunk yet");
+    }
+    if discard_on_stop {
+        // Never retried past what the sink itself does: a person who asked
+        // to throw a recording away should not be kept waiting on a vault
+        // that has gone quiet.
+        if let Err(e) = sink.discard() {
+            tracing::warn!(error = %e, "meeting capture: could not discard the recording");
         }
-        let _ = sink.discard();
     } else {
-        if let Some(reason) = &mic_gave_up {
-            tracing::warn!(error = %reason, "meeting capture: the microphone did not come back; finishing with what was recorded");
-            if let Some(events) = &events {
-                events.notify(
-                    jatayu_service::events::Notification::warning("Recording stopped")
-                        .body(mic_lost_text(reason))
-                        .domain(jatayu_service::Scope::Meetings)
-                        .for_user(),
-                );
-            }
-        }
-        let flushed =
-            mic.flush(now_ms, sink.as_mut()).and_then(|()| system.flush(now_ms, sink.as_mut()));
-        let outcome = if discard_on_stop {
-            sink.discard()
-        } else {
-            match flushed {
-                Ok(()) => {
-                    sink.heard(mics.heard());
-                    finish_with_retry(sink.as_mut())
-                }
-                Err(e) => {
-                    tracing::warn!(error = %e, "meeting capture: could not flush the last chunk");
-                    sink.discard()
-                }
-            }
-        };
-        // `discard_on_stop`'s own `sink.discard()` above is never retried
-        // past whatever `RecordingSink` itself already does (a person who
-        // asked to throw a recording away should not be kept waiting on a
-        // vault that has gone quiet); only the ordinary "finish" path below
-        // gets the extra backoff, because unlike a discard it has real
-        // audio worth waiting for.
-        if let Err(e) = outcome {
-            // `finish_with_retry` exhausted its attempts (or the flush
-            // itself failed, in which case `sink.discard()` ran instead and
-            // this is *its* error). Either way, nothing here deletes the
-            // spool: every chunk `RecordingSink::append` already sent has
-            // landed on the vault regardless of what `finish` does next,
-            // and the sink is simply dropped, not asked to discard. The
-            // service is left holding a row still in `Stage::Recording`
-            // with no live capture behind it -- exactly what
-            // `jatayu_service::meeting::spool`'s own recovery already
-            // exists to notice: once `RECOVERY_STALE` (two minutes) passes
-            // with no further chunk appended, `begin`'s own reclaiming pass
-            // (or the periodic sweep at the next unlock) moves it on to
-            // `Stage::Transcribing` from wherever its last chunk left off,
-            // so a fresh recording is never blocked on this for more than
-            // that. The notification below says as much, so the person
-            // sees the audio as saved rather than lost.
-            tracing::warn!(
-                error = %e,
-                "meeting capture: could not finish the recording after retrying; it will be \
-                 recovered automatically"
-            );
-            if let Some(events) = &events {
-                events.notify(
-                    jatayu_service::events::Notification::warning(
-                        "Recording saved but not finished",
-                    )
-                    .body("Jatayu will finish it when it can reach your vault.")
-                    .domain(jatayu_service::Scope::Meetings)
-                    .for_user(),
-                );
-            }
+        sink.heard(mics.heard());
+        if let Some(unsent) = finish_or_keep(sink, Duration::from_millis(500)) {
+            outbox::keep(unsent, events.clone(), recording.title.clone());
         }
     }
 

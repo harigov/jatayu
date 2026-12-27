@@ -20,17 +20,19 @@
 //! it can carry "Take notes" and "Not now" and hear which was pressed. See
 //! [`crate::offers`] for what is said and when.
 //!
-//! # Buttons are Linux-only, for now
+//! # A click, and buttons
 //!
-//! The XDG notification service reports a button press as a signal on the
-//! session bus, which a process can simply listen for. The other two
-//! platforms report one only through an activation callback that
-//! `tauri-plugin-notification` does not surface on desktop, so elsewhere
-//! this is the plugin's plain title-and-body notification: pressing it
-//! does nothing the shell hears about. The in-window banner
-//! (`MeetingOfferBanner.svelte`) has the buttons everywhere, and so does the
-//! tray's "Take notes for ..." item; the notification is the reminder, not
-//! the only way to answer.
+//! The XDG notification service reports a button press and a click as signals
+//! on the session bus, which a process can simply listen for. Windows reports a
+//! click to a callback on the toast, which `tauri-plugin-notification` does not
+//! surface, so `windows` posts it itself and falls back to the plugin. Both
+//! hand the click to [`clicked`], which opens what the notification is about.
+//! On a Mac this is the plugin's plain title-and-body notification: a click
+//! brings the application forward and says nothing of which one it was.
+//!
+//! Buttons are Linux-only. Elsewhere the in-window banner
+//! (`MeetingOfferBanner.svelte`) has them, and so does the tray's "Take notes
+//! for ..." item; the notification is the reminder, not the only way to answer.
 //!
 //! # Why one worker, not a task per call
 //!
@@ -52,11 +54,13 @@ use tauri::AppHandle;
 ///
 /// `key` is the notification's identity, so a condition that recurs replaces
 /// its own banner. One with no identity gets one of its own, because the same
-/// map is what stops two notifications being taken for the same one. A click
-/// raises the window: see [`crate::offers::on_notice_action`].
+/// map is what stops two notifications being taken for the same one.
 ///
-/// `url`, on a phone, is where tapping the notification goes: `/?notice=<id>`;
-/// `private`, that its body is not for a lock screen its person wants careful.
+/// `url` is where a tap or a click on the notification goes: `/?notice=<id>`;
+/// without one, a click on a desktop only raises the window. `private`, that its body is not for a lock screen its person wants careful.
+///
+/// `at` is the moment a timed reminder was set for, by which a phone knows the
+/// ones it shows by itself.
 ///
 /// Answers once the desktop has, and with an error if it would not take it --
 /// a session with no notification service is an ordinary one -- because
@@ -70,12 +74,13 @@ pub async fn post_notification(
     key: Option<String>,
     url: Option<String>,
     private: Option<bool>,
+    at: Option<jiff::Timestamp>,
 ) -> CommandResult<()> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let key = key.unwrap_or_else(|| format!("plain:{}", NEXT.fetch_add(1, Ordering::Relaxed)));
     let body = body.unwrap_or_default();
     let private = private.unwrap_or_default();
-    if deliver(&app, &key, &title, &body, url.as_deref(), private).await {
+    if deliver(&app, &key, &title, &body, url.as_deref(), private, at).await {
         Ok(())
     } else {
         Err(CommandError::new(codes::UNSUPPORTED, "the desktop didn’t take the notification"))
@@ -83,8 +88,8 @@ pub async fn post_notification(
 }
 
 /// [`show`] with no buttons, answering whether the desktop took it. On a
-/// phone it is the system's own notification centre, and `url` is where a tap
-/// on it goes in the app; a desktop has nowhere to send a tap.
+/// phone it is the system's own notification centre. `url` is where a tap or a
+/// click on it goes in the app.
 async fn deliver(
     app: &AppHandle,
     key: &str,
@@ -92,7 +97,17 @@ async fn deliver(
     body: &str,
     url: Option<&str>,
     private: bool,
+    at: Option<jiff::Timestamp>,
 ) -> bool {
+    // This phone is showing that reminder by itself.
+    #[cfg(mobile)]
+    if crate::phone::notify_shell::holds(app, key, at)
+        && crate::phone::notify_shell::may_post(app).await
+    {
+        return true;
+    }
+    #[cfg(desktop)]
+    let _ = at;
     platform::deliver(app, key, summary, body, url, private).await
 }
 
@@ -109,13 +124,33 @@ pub(crate) async fn post_from_shell(
     body: &str,
     private: bool,
     opens: Option<&str>,
+    at: Option<jiff::Timestamp>,
 ) -> bool {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let key = key
         .map(str::to_owned)
         .unwrap_or_else(|| format!("shell:{}", NEXT.fetch_add(1, Ordering::Relaxed)));
     let url = crate::phone::notify::tap_address(opens, &key);
-    deliver(app, &key, title, body, Some(&url), private).await
+    deliver(app, &key, title, body, Some(&url), private, at).await
+}
+
+/// Its other half is `onNotificationOpened` in `ui/src/lib/api.ts`.
+#[cfg(desktop)]
+const OPENED_EVENT: &str = "jatayu://notification-opened";
+
+/// A notification was clicked: bring the window forward and, when the notice
+/// said where it goes, have the page go there. `token` is the desktop's proof
+/// of the click, which is what lets a window take focus on Wayland.
+#[cfg(desktop)]
+pub(crate) fn clicked(app: &AppHandle, address: Option<&str>, token: Option<String>) {
+    use tauri::Emitter;
+
+    crate::hotkey::raise_main(app, token);
+    if let Some(address) = address
+        && let Err(e) = app.emit_to(crate::MAIN_WINDOW, OPENED_EVENT, address)
+    {
+        tracing::debug!(error = %e, "a notification’s subject could not be opened");
+    }
 }
 
 #[cfg(desktop)]
@@ -152,11 +187,11 @@ pub fn withdraw(app: &AppHandle, key: &str) {
     platform::withdraw(app, key);
 }
 
-/// The system's side: Linux posts to the session bus itself, every other
-/// desktop goes through the plugin, and a phone through its own plugin. What
-/// only the freedesktop service has -- how loudly to ask, the markup it
-/// reads -- is in `freedesktop`, which `linux` uses and which is tested
-/// everywhere.
+/// The system's side: Linux posts to the session bus itself, Windows posts its
+/// own toast so that a click is heard, a Mac goes through the plugin, and a
+/// phone through its own plugin. What only the freedesktop service has -- how
+/// loudly to ask, the markup it reads -- is in `freedesktop`, which `linux`
+/// uses and which is tested everywhere.
 #[cfg(any(target_os = "linux", test))]
 mod freedesktop;
 #[cfg(target_os = "linux")]
@@ -169,8 +204,12 @@ mod phone;
 use phone as platform;
 #[cfg(all(desktop, not(target_os = "linux")))]
 mod plugin;
-#[cfg(all(desktop, not(target_os = "linux")))]
+#[cfg(all(desktop, not(any(target_os = "linux", target_os = "windows"))))]
 use plugin as platform;
+#[cfg(target_os = "windows")]
+mod windows;
+#[cfg(target_os = "windows")]
+use windows as platform;
 
 #[cfg(test)]
 mod tests {

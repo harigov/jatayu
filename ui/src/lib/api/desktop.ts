@@ -1,5 +1,6 @@
 import { invoke } from './transport'
 import type {
+  DeskAbilities,
   DeviceSpeech,
   DeviceSpeechView,
   KeyBinding,
@@ -33,7 +34,8 @@ export const desktopApi = {
     key: string | null,
     url: string | null = null,
     isPrivate = false,
-  ) => invoke<void>('post_notification', { title, body, key, url, private: isPrivate }),
+    at: string | null = null,
+  ) => invoke<void>('post_notification', { title, body, key, url, private: isPrivate, at }),
 
   /**
    * The picture on the system clipboard, as the bytes of the file it was
@@ -190,6 +192,9 @@ export const desktopApi = {
   /** Put the panel back in its corner and forget where it was dragged to. */
   panelResetPlace: () => invoke<void>('panel_reset_place'),
 
+  /** What the assistant can do at this computer. The desktop app's alone. */
+  deskAbilities: () => invoke<DeskAbilities>('desk_abilities'),
+
   /**
    * The wake word: calling the assistant by name instead of pressing the
    * talk key. Per machine, kept by the shell -- see
@@ -219,4 +224,8 @@ export const desktopApi = {
       isolateVoice,
       strongNoiseFilter,
     }),
+  /** Download a filter's model to this computer, stop downloading it, or
+   *  remove it. Progress is read from `microphoneSettings` again. */
+  microphoneModel: (id: string, action: 'download' | 'cancel' | 'delete') =>
+    invoke<MicrophoneSettings>('microphone_model', { id, action }),
 }

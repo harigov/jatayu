@@ -586,6 +586,7 @@ impl InnerWebView {
         webview.clone(),
         pending_scripts.clone(),
         has_download_handler,
+        attributes.new_window_req_handler.is_some(),
         attributes.navigation_handler,
         download_delegate.clone(),
         attributes.on_page_load_handler,

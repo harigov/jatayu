@@ -28,6 +28,10 @@
   import { focusOnMount } from '../../lib/ui/focus'
   import { coverRatio, library } from '../../lib/library/library.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
+  import { canDial } from '../../lib/platform'
+  import { contactWays, dialAddress } from '../../lib/library/contact'
+  import { openExternal } from '../../lib/shell/open-external'
+  import { openLink } from '../../lib/shell/open-link'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { asMenuItem, type TopBarAction } from '../../lib/ui/topbar'
   import { offer } from '../../lib/ui/offers'
@@ -100,6 +104,9 @@
   /** A person, whose log is catch-ups and who may be due one. */
   const person = $derived(isContactShelf(kind))
   const due = $derived(person ? library.dueOf(item.id) : null)
+  /** What on a person's card can be pressed to reach them. */
+  const ways = $derived(person ? contactWays(item.facts) : null)
+  const dials = canDial()
   /**
    * Catch-ups the assistant read out of the journal for this person and has
    * not been answered on: shown at the top of their history, where the
@@ -1008,16 +1015,43 @@
               />
             {:else}
               {@const choices = choicesFor(field)}
-              <input
-                id="fact-{field.key}"
-                class="field-quiet"
-                type={field.fieldType === 'number' ? 'number' : 'text'}
-                placeholder={field.placeholder}
-                value={item.facts[field.key] ?? ''}
-                list={choices.length > 0 ? `fact-choices-${field.key}` : undefined}
-                onfocus={() => reveal(field.key)}
-                oninput={(e) => setFact(field.key, e.currentTarget.value)}
-              />
+              <div class="reach">
+                <input
+                  id="fact-{field.key}"
+                  class="field-quiet"
+                  type={field.fieldType === 'number' ? 'number' : 'text'}
+                  placeholder={field.placeholder}
+                  value={item.facts[field.key] ?? ''}
+                  list={choices.length > 0 ? `fact-choices-${field.key}` : undefined}
+                  onfocus={() => reveal(field.key)}
+                  oninput={(e) => setFact(field.key, e.currentTarget.value)}
+                />
+                {#if field.key === 'email' && ways?.email}
+                  {@const email = ways.email}
+                  <IconButton
+                    icon="mail"
+                    label="Email"
+                    size={phone.on ? 'medium' : 'small'}
+                    onclick={() => void openLink(`mailto:${encodeURI(email)}`)}
+                  />
+                {:else if field.key === 'phone' && ways?.phone && dials}
+                  {@const number = ways.phone}
+                  <span class="calls">
+                    <IconButton
+                      icon="smartphone"
+                      label="Call"
+                      size={phone.on ? 'medium' : 'small'}
+                      onclick={() => void openExternal(dialAddress('tel', number))}
+                    />
+                    <IconButton
+                      icon="chat"
+                      label="Message"
+                      size={phone.on ? 'medium' : 'small'}
+                      onclick={() => void openExternal(dialAddress('sms', number))}
+                    />
+                  </span>
+                {/if}
+              </div>
               {#if choices.length > 0}
                 <datalist id="fact-choices-{field.key}">
                   {#each choices as choice (choice)}
@@ -1425,6 +1459,27 @@
 {/if}
 
 <style>
+  /* A field with the buttons that write to or call what it holds. */
+  .reach {
+    display: flex;
+    /* In a column too narrow for a number and its two buttons, they go to
+       the line under it. */
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--sp-1);
+  }
+  .reach .field-quiet {
+    flex: 1 1 10em;
+    min-width: 0;
+  }
+  :global([data-phone]) .reach .field-quiet {
+    flex-basis: 8em;
+  }
+  .calls {
+    display: flex;
+    gap: var(--sp-1);
+  }
   .head-actions {
     display: flex;
     flex: none;

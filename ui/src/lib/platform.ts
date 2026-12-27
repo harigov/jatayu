@@ -68,6 +68,19 @@ export function isIOS(): boolean {
   return /iPhone|iPad|iPod/.test(agent) || (/Macintosh/.test(agent) && navigator.maxTouchPoints > 1)
 }
 
+/** What to call the handheld device in the person's hand, in a sentence. */
+export function handheld(): 'iPad' | 'iPhone' | 'phone' {
+  if (!isIOS()) return 'phone'
+  return /iPhone|iPod/.test(navigator.userAgent) ? 'iPhone' : 'iPad'
+}
+
+/** Whether this device is likely to answer a call or a text message link: a
+ *  phone, or a Mac handing it to one. */
+export function canDial(): boolean {
+  if (typeof navigator === 'undefined') return false
+  return /Android|iPhone|iPad|iPod|Mac/.test(navigator.userAgent)
+}
+
 /** "iPhone · Safari": what Settings calls this browser among the phones. */
 export function deviceLabel(ua: string = navigator.userAgent): string {
   const device = /iPhone/.test(ua)
@@ -108,6 +121,13 @@ export const trayWord: string = userAgentMac
 
 /** And where the application's own icon is, on a desktop. */
 export const dockWord: string = userAgentMac ? 'Dock' : userAgentWindows ? 'taskbar' : 'dock'
+
+/** A folder on another disk, written the way this system writes one. */
+export const backupFolderExample: string = userAgentWindows
+  ? 'E:\\Backups\\Jatayu'
+  : userAgentMac
+    ? '/Volumes/Backup Disk/Jatayu'
+    : '/media/you/Backup Disk/Jatayu'
 
 /**
  * The webview serves the shell's custom scheme as `http://jatayu.localhost`

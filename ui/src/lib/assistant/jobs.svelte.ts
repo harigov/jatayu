@@ -153,6 +153,10 @@ class JobsState {
   /** Whether the list has been read since the vault opened: before that only
    *  the count on the bar is drawn. */
   #loaded = false
+  /** Whether it has been read since the vault opened: what `live.missed` reads again. */
+  get loaded() {
+    return this.#loaded
+  }
   /** The newest read asked for of each job being patched. See `#patch`. */
   #patches = new Map<JobId, number>()
   #patchCount = 0

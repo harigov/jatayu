@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use jatayu_core::deadline::{describe, due_nudge};
+use jatayu_core::deadline::{describe, due_nudge, nudge_points};
 use jatayu_core::store::tasks::TaskQuery;
 use jatayu_core::{Assignee, ReminderTo, Task, Vault};
 use jiff::Timestamp;
@@ -59,8 +59,11 @@ struct Due {
 /// One reminder, as it is sent.
 struct Nudge {
     task: Task,
+    /// The point it is for.
+    at: Timestamp,
     to: ReminderTo,
     zone: TimeZone,
+    hour24: bool,
 }
 
 /// Stamp every task whose reminder is due, and say which are to be sent.
@@ -70,7 +73,8 @@ fn take_due(vault: &Vault, now: Timestamp) -> jatayu_core::Result<Due> {
         return Ok(due);
     }
     let settings = vault.agent_settings().unwrap_or_default();
-    let (to, zone) = (settings.reminders.time_sensitive, settings.now().time_zone().clone());
+    let routes = crate::reminders::on_this_host(settings.reminders);
+    let (to, zone) = (routes.time_sensitive, settings.now().time_zone().clone());
     let query = TaskQuery { has_due: Some(true), ..TaskQuery::open() };
     for task in vault.tasks(&query)? {
         if !wants_nudge(&task) {
@@ -118,34 +122,69 @@ fn take_one(
         tracing::info!(task = %task.id, "a deadline reminder was missed by more than a day; not sent");
         return Ok((true, None));
     }
-    Ok((true, Some(Nudge { task, to, zone: zone.clone() })))
+    let hour24 = vault.hour24();
+    Ok((true, Some(Nudge { task, at, to, zone: zone.clone(), hour24 })))
 }
 
 /// The line under a reminder's title.
-fn detail(task: &Task, now: Timestamp, zone: &TimeZone) -> String {
-    format!("{} \u{b7} Time-sensitive", describe(task, now, zone))
+fn detail(task: &Task, now: Timestamp, zone: &TimeZone, hour24: bool) -> String {
+    format!("{} \u{b7} Time-sensitive", describe(task, now, zone, hour24))
+}
+
+/// The reminder of `task` for the point `at`, worded as of `now`.
+fn notice(
+    task: &Task,
+    at: Timestamp,
+    now: Timestamp,
+    zone: &TimeZone,
+    hour24: bool,
+) -> Notification {
+    // A warning, not the plain info of an ordinary reminder: this is a
+    // deadline that cannot move.
+    Notification::new(Level::Warning, task.title.trim())
+        .domain(Scope::Tasks)
+        .for_user()
+        .key(format!("deadline:{}", task.id))
+        .at(at)
+        .body(detail(task, now, zone, hour24))
+}
+
+/// The points between `now` and `until` still to be sent, for the phone to
+/// show by itself, each worded as of its own moment. See [`crate::reminders`].
+pub(crate) fn coming(
+    vault: &Vault,
+    now: Timestamp,
+    until: Timestamp,
+    zone: &TimeZone,
+) -> jatayu_core::Result<Vec<Notification>> {
+    let hour24 = vault.hour24();
+    let query = TaskQuery { has_due: Some(true), ..TaskQuery::open() };
+    let mut out = Vec::new();
+    for task in vault.tasks(&query)?.into_iter().filter(wants_nudge) {
+        let sent = task.nudged_at.map_or(task.created_at, |n| n.max(task.created_at));
+        let points = nudge_points(&task, zone).into_iter();
+        out.extend(
+            points
+                .filter(|p| *p > now && *p > sent && *p <= until)
+                .map(|p| notice(&task, p, p, zone, hour24)),
+        );
+    }
+    Ok(out)
 }
 
 /// Send one reminder where it is to go: for their phone, the app on it, else
 /// the desktop. A phone that does not take it leaves the reminder on the
 /// desktop instead.
 async fn send(service: &Arc<Service>, nudge: Nudge, now: Timestamp) {
-    let Nudge { task, to, zone } = nudge;
-    let detail = detail(&task, now, &zone);
-    // A warning, not the plain info of an ordinary reminder: this is a
-    // deadline that cannot move.
-    let notice = Notification::new(Level::Warning, task.title.trim())
-        .domain(Scope::Tasks)
-        .for_user()
-        .key(format!("deadline:{}", task.id))
-        .body(detail);
+    let Nudge { task, at, to, zone, hour24 } = nudge;
+    let notice = notice(&task, at, now, &zone, hour24);
     let mut desktop = to.desktop();
     if to.phone() && !service.tell_phone(&notice, None, false).await {
         tracing::info!(task = %task.id, "a deadline reminder went to the desktop instead");
         desktop = true;
     }
     if desktop {
-        service.events().notify(notice);
+        service.raise(notice);
     }
 }
 
@@ -159,7 +198,7 @@ mod tests {
         let mut task = Task::new("File taxes");
         task.due_date = Some(jiff::civil::date(2026, 4, 15));
         let now = "2026-04-14T09:00:00Z".parse().unwrap();
-        assert_eq!(detail(&task, now, &zone), "Due tomorrow \u{b7} Time-sensitive");
+        assert_eq!(detail(&task, now, &zone, false), "Due tomorrow \u{b7} Time-sensitive");
     }
 
     #[test]

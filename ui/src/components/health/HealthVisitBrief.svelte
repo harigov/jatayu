@@ -9,15 +9,15 @@
   //
   // The Markdown is drawn by the same renderer the assistant's replies use,
   // which escapes everything before it writes a single tag, so what is put in
-  // the page is safe by construction. Printing goes through a hidden frame
-  // holding only the rendered brief and its own small stylesheet, so the
-  // paper carries the brief and not the window around it. The frame is
-  // sandboxed and under its own CSP, like the other frames the app draws.
+  // the page is safe by construction. The paper carries the brief and not the
+  // window around it (`lib/shell/print.ts`).
 
   import { onDestroy } from 'svelte'
   import { health } from '../../lib/health/health.svelte'
   import { renderMarkdown } from '../../lib/editor/markdown'
   import { longDate } from '../../lib/format'
+  import { printDocument } from '../../lib/shell/print'
+  import { handle } from '../../lib/state.svelte'
   import { addMonths, todayIso } from '../../lib/time'
   import type { ConditionId, VisitBrief } from '../../lib/types'
   import DateField from '../ui/DateField.svelte'
@@ -89,45 +89,16 @@
     if (copiedTimer) clearTimeout(copiedTimer)
   })
 
-  const PRINT_CSS = `
-    body { font: 12pt/1.5 system-ui, sans-serif; color: #111; margin: 2cm; }
-    h1 { font-size: 18pt; margin: 0 0 0.6em; }
-    h2 { font-size: 14pt; margin: 1.4em 0 0.4em; }
-    h3 { font-size: 12pt; margin: 1.2em 0 0.3em; }
-    ul, ol { padding-left: 1.4em; }
-    li + li { margin-top: 0.2em; }
-    table { border-collapse: collapse; width: 100%; margin: 0.6em 0; }
-    th, td { border-bottom: 1px solid #bbb; padding: 4px 8px 4px 0; text-align: left; vertical-align: top; }
-    hr { border: none; border-top: 1px solid #bbb; margin: 1.2em 0; }
-    blockquote { margin-left: 0; padding-left: 0.9em; border-left: 2px solid #bbb; color: #444; }
-    code { font-family: ui-monospace, monospace; font-size: 0.9em; }
-  `
-
-  function print() {
+  async function print() {
     if (!brief) return
-    const frame = document.createElement('iframe')
-    frame.setAttribute('aria-hidden', 'true')
-    frame.setAttribute('tabindex', '-1')
-    // The page is rendered Markdown and a stylesheet, nothing that runs, and
-    // it is kept that way: no scripts, no forms, no navigation. Only the
-    // print dialog is allowed (`allow-modals`), and `allow-same-origin` so
-    // that this window can ask the frame to print -- without it the frame is
-    // an opaque origin and `contentWindow.print()` is refused.
-    frame.setAttribute('sandbox', 'allow-same-origin allow-modals')
-    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;'
-    frame.srcdoc =
-      '<!doctype html><html><head><meta charset="utf-8"><title>Visit brief</title>' +
-      `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">` +
-      `<style>${PRINT_CSS}</style></head><body>${renderMarkdown(brief.markdown, { linkHosts: true })}</body></html>`
-    frame.onload = () => {
-      try {
-        frame.contentWindow?.focus()
-        frame.contentWindow?.print()
-      } finally {
-        setTimeout(() => frame.remove(), 60_000)
-      }
+    try {
+      await printDocument({
+        title: 'Visit brief',
+        body: renderMarkdown(brief.markdown, { linkHosts: true }),
+      })
+    } catch (e) {
+      await handle(e)
     }
-    document.body.append(frame)
   }
 </script>
 
@@ -135,7 +106,7 @@
   <button class="btn btn-outline" onclick={() => void copy()}>
     {copied ? 'Copied' : 'Copy'}
   </button>
-  <button class="btn btn-outline" onclick={print}>Print</button>
+  <button class="btn btn-outline" onclick={() => void print()}>Print</button>
 {/snippet}
 
 <Sheet

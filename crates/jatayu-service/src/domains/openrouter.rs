@@ -456,6 +456,7 @@ async fn openrouter_connect_finish(
     let mut settings = blocking(move || Ok(vault.model_settings()?)).await?;
     let filled = fill_on_connect(&mut settings, &offered);
     save(&svc, &ctx, settings, Some(key)).await?;
+    crate::security::say_destination_changed(&svc, &ctx);
     Ok(connected(filled))
 }
 
@@ -478,6 +479,7 @@ async fn openrouter_use_everywhere(
     let mut settings = blocking(move || Ok(vault.model_settings()?)).await?;
     let filled = fill(&mut settings, &offered, true);
     save(&svc, &ctx, settings, None).await?;
+    crate::security::say_destination_changed(&svc, &ctx);
     Ok(connected(filled))
 }
 

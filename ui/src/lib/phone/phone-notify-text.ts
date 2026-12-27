@@ -25,6 +25,8 @@ export function stateLine(status: PhoneNotify, ios: boolean, hasKey: boolean | n
   if (status.problem) return status.problem
   if (!status.on) return 'Off.'
   if (status.permission !== 'granted') return 'Not allowed yet.'
+  // A phone with its own vault reminds itself: no computer has to know it.
+  if (status.own) return 'Allowed.'
   if (status.push && !status.relayed && hasKey === false)
     return 'Allowed. Waiting for your Apple push key, below.'
   if (status.push && !status.registered)
@@ -37,9 +39,14 @@ export function switchedOn(status: PhoneNotify): boolean {
   return status.on && status.permission === 'granted'
 }
 
+/** Whether a phone in the list is Jatayu's own app, rather than a browser. */
+export function isApp(phone: Pick<PushPhone, 'kind'>): boolean {
+  return phone.kind !== 'web'
+}
+
 /** What a phone in the list is. */
 export function kindLabel(phone: Pick<PushPhone, 'kind'>): string {
-  return phone.kind === 'app' ? 'The app' : 'Browser'
+  return isApp(phone) ? 'The app' : 'Browser'
 }
 
 /**
@@ -48,10 +55,11 @@ export function kindLabel(phone: Pick<PushPhone, 'kind'>): string {
  * nothing can be sent to it, and otherwise it has refused what was sent.
  */
 export function notReachedWhy(phone: PushPhone, hasKey: boolean | null): string | null {
-  if (phone.kind !== 'app' || phone.reachable) return null
+  if (!isApp(phone) || phone.reachable) return null
   if (phone.newPass) return 'Open Jatayu on that phone'
   if (phone.relayed) return 'Not answering'
-  return hasKey === false ? 'Needs your Apple push key' : 'Not answering'
+  // Only an iPhone is reached with an Apple key.
+  return phone.kind === 'app' && hasKey === false ? 'Needs your Apple push key' : 'Not answering'
 }
 
 /**
@@ -134,13 +142,12 @@ export function looksLikeKey(text: string): boolean {
 
 /**
  * What a routine's or a brief's "Where it goes" needs to know of the phones:
- * whether to offer "Your phone" (an app is registered, or it is already
- * chosen) and whether an app can be reached right now.
+ * whether to offer "Your phone" (a phone or a browser gets notifications, or
+ * it is already chosen) and whether one can be reached right now.
  */
 export function phoneDelivery(
-  phones: readonly Pick<PushPhone, 'kind' | 'reachable'>[],
+  phones: readonly Pick<PushPhone, 'reachable'>[],
   chosen: boolean,
 ): { offer: boolean; reached: boolean } {
-  const apps = phones.filter((p) => p.kind === 'app')
-  return { offer: chosen || apps.length > 0, reached: apps.some((p) => p.reachable) }
+  return { offer: chosen || phones.length > 0, reached: phones.some((p) => p.reachable) }
 }

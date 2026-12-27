@@ -185,6 +185,9 @@ cpal = { version = "0.18", features = ["pipewire"] }
 # `set_badge_count`. Already in the build: the opener and single-instance
 # plugins use the same crate, with the same default features.
 zbus = "5"
+# Whether an X11 desktop has an XEmbed tray: see `tray::host`. Already in the
+# build, under `jatayu-focus`.
+x11rb = "0.13"
 # Who else has the microphone open: `micwatch` lists PipeWire's capture
 # streams to notice a call that is not on the calendar. The same version
 # cpal's `pipewire` host already builds.
@@ -223,6 +226,11 @@ enigo = "0.6"
 # both display servers; this is built there too, unused, so that the
 # Windows and macOS path at least compiles where it is developed.
 arboard = "3"
+
+# A toast that says when it was clicked, which the notification plugin does
+# not: see `src/notice/windows.rs`. Already in the build, under the plugin.
+[target.'cfg(target_os = "windows")'.dependencies]
+tauri-winrt-notification = "0.7"
 
 # Pictures of the screen where an application may take them for the asking; on
 # Linux the ScreenCast portal hands them over. See `src/screen/direct.rs`.

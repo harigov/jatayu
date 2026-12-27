@@ -9,6 +9,7 @@
   import { plural, relativeTime } from '../../lib/format'
   import { phoneContacts } from '../../lib/phone/phone-contacts.svelte'
   import { phoneSync } from '../../lib/phone/phonesync.svelte'
+  import { handheld } from '../../lib/platform'
   import SwitchRow from '../settings/SwitchRow.svelte'
   import ChoiceDialog from '../ui/ChoiceDialog.svelte'
 
@@ -29,7 +30,7 @@
 
   const status = $derived(phoneContacts.status)
   const iphone = $derived(phoneSync.status?.platform === 'ios')
-  const device = $derived(iphone ? 'iPhone' : 'phone')
+  const device = handheld()
   const problem = $derived(phoneContacts.error ?? status?.lastError ?? null)
   /** Turning it off is waiting to hear what happens to the cards. */
   let stopping = $state(false)
@@ -52,7 +53,7 @@
   {#if status?.access === 'denied'}
     <p>
       This {device} isn’t sharing its contacts with Jatayu. To change that, open {iphone
-        ? 'the iPhone’s settings and allow Contacts.'
+        ? `the ${device}’s settings and allow Contacts.`
         : 'the phone’s settings, then Permissions, then Contacts, and choose Allow.'}
     </p>
     <button type="button" class="btn btn-outline" onclick={() => void api.openAppSettings()}>

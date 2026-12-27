@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -37,6 +38,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
+import java.io.InputStream
 import java.lang.reflect.InvocationTargetException
 
 /**
@@ -79,6 +82,9 @@ import java.lang.reflect.InvocationTargetException
  * | `contacts` | whether the contacts may be read | `{access}` |
  * | `contactsAllow` | the system's question, when it can still be asked | `{access}`, once back |
  * | `contactsRead` | every person in the contacts ([ContactsReader]) | `{contacts}` |
+ * | `calendars` | the calendars on the phone ([CalendarsReader]) | `{access, calendars}` |
+ * | `calendarsAllow` | the system's question, when it can still be asked | `{access, calendars}`, once back |
+ * | `calendarEvents` | what is on one calendar between `fromMs` and `toMs` | `{events}` |
  * | `notifyStatus` | whether notifications are allowed | `{permission}` |
  * | `notifyAsk` | the system's question, or the app's notification settings | `{permission}`, once back |
  * | `postNotification` | shows or replaces one ([Notifications]) | `{}` |
@@ -98,12 +104,14 @@ import java.lang.reflect.InvocationTargetException
  * | `vaultKeyStore`, `vaultKeyRecall`, `vaultKeyForget` | keep the vault's key under the Keystore ([VaultKey]) | `{}`, `{key}` (null if none), `{}` |
  * | `folderPick` | the system's folder picker, keeping the permission ([Folders]) | `{uri?, label?}`, empty if backed out |
  * | `folderPut`, `folderGet`, `folderList`, `folderDelete` | files in that folder | `{}`, `{data}` (null if none), `{names}`, `{}` |
+ * | `shareFiles` | asks what to do with files from the cache's `share/` folder: share, open, or save to the phone ([Share]) | `{}` |
  * | `watchBackground` | sends what the background says (a pass, the app moving) through a channel ([Background]) | `{}` |
  * | `backgroundDone` | a background pass is over | `{}` |
  * | `backgroundSchedule` | asks for the next pass ([Background]) | `{}` |
  * | `backgroundBusy` | work to keep going behind the app, or ended | `{}` |
  * | `appForeground` | whether the app is in front | `{foreground}` |
  * | `scheduleNotifications` | the notifications to show at their times ([Alarms]) | `{}` |
+ * | `showWords` | how much a scheduled notification shows ([Alarms]) | `{}` |
  * | `watchPlayer`, `playerLoad`, `playerArtwork`, `playerPlay`, `playerPause`, `playerSeek`, `playerSpeed`, `playerVolume`, `playerHasNext`, `playerSkipLengths`, `playerHold`, `playerUnload`, `playerBytes` | the phone's own audio player ([AudioPlayer], `jatayu-phone/src/player.rs`) | `{}` |
  *
  * No JavaScript calls it; the app shell does, from Rust. Commands arrive on
@@ -117,6 +125,7 @@ import java.lang.reflect.InvocationTargetException
     Permission(strings = [Manifest.permission.POST_NOTIFICATIONS], alias = "notifications"),
     Permission(strings = [Manifest.permission.RECORD_AUDIO], alias = "microphone"),
     Permission(strings = [Manifest.permission.READ_CONTACTS], alias = "contacts"),
+    Permission(strings = [Manifest.permission.READ_CALENDAR], alias = "calendar"),
   ],
 )
 class PhonePlugin(private val activity: Activity) : Plugin(activity) {
@@ -125,6 +134,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   private val usage = UsageReader(context)
   private val health = Health(context)
   private val addressBook = ContactsReader(context)
+  private val calendarBook = CalendarsReader(context)
   private val speech = Speech(context, scope)
   private val appLock = AppLock(activity)
   private val authSession = AuthSession(activity)
@@ -132,6 +142,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   private val pages = Pages(activity)
   private val reader = Reader(activity)
   private val folders = Folders(context)
+  private val share = Share(activity)
   private val notifications = Notifications(context).also {
     // A tap on a notification that started the app.
     it.heard(activity.intent)
@@ -448,6 +459,66 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         invoke.resolve(JSObject().put("contacts", addressBook.read()))
       } catch (e: Exception) {
         invoke.reject("The phone’s contacts couldn’t be read: ${describe(e)}")
+      }
+    }
+  }
+
+  // ----- Calendars ----------------------------------------------------------------
+
+  private fun calendarsAccess(): String = when {
+    ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) ==
+      PackageManager.PERMISSION_GRANTED -> "granted"
+    getPermissionState(CALENDAR) == PermissionState.DENIED -> "denied"
+    else -> "ask"
+  }
+
+  private fun calendarsAnswer(invoke: Invoke) {
+    val access = calendarsAccess()
+    scope.launch {
+      try {
+        val calendars = if (access == "granted") calendarBook.list() else JSONArray()
+        invoke.resolve(JSObject().put("access", access).put("calendars", calendars))
+      } catch (e: Exception) {
+        invoke.reject("The phone’s calendars couldn’t be read: ${describe(e)}")
+      }
+    }
+  }
+
+  @Command
+  fun calendars(invoke: Invoke) {
+    calendarsAnswer(invoke)
+  }
+
+  /** A refusal is not a failure: `access` says it. */
+  @Command
+  fun calendarsAllow(invoke: Invoke) {
+    if (calendarsAccess() == "ask") requestPermissionForAlias(CALENDAR, invoke, "calendarsAnswered")
+    else calendarsAnswer(invoke)
+  }
+
+  @PermissionCallback
+  fun calendarsAnswered(invoke: Invoke) {
+    calendarsAnswer(invoke)
+  }
+
+  /** Rejected, never empty, when the calendar cannot be read or is not here. */
+  @Command
+  fun calendarEvents(invoke: Invoke) {
+    if (calendarsAccess() != "granted") {
+      invoke.reject("Jatayu isn’t allowed to read this phone’s calendars")
+      return
+    }
+    val args = args(invoke)
+    val id = args.optString("id")
+    val from = args.optLong("fromMs", 0)
+    val to = args.optLong("toMs", 0)
+    scope.launch {
+      try {
+        val events = calendarBook.events(id, from, to)
+        if (events == null) invoke.reject("That calendar isn’t on this phone")
+        else invoke.resolve(JSObject().put("events", events))
+      } catch (e: Exception) {
+        invoke.reject("The phone’s calendars couldn’t be read: ${describe(e)}")
       }
     }
   }
@@ -1140,6 +1211,109 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     }
   }
 
+  // ----- Files given out -----------------------------------------------------------
+
+  /** Answers once the person has chosen what to do, or backed out. */
+  @Command
+  fun shareFiles(invoke: Invoke) {
+    val args = args(invoke)
+    val files = shared(args)
+    if (files == null) {
+      invoke.reject("Those files can’t be shared")
+      return
+    }
+    activity.runOnUiThread {
+      share.ask(
+        files,
+        open = args.optBoolean("open", false),
+        send = { shareWork(invoke) { share.send(files) } },
+        view = { shareWork(invoke) { share.view(files.first()) } },
+        save = {
+          try {
+            startActivityForResult(
+              invoke,
+              share.saveIntent(files),
+              if (files.size == 1) "sharedFileSaved" else "sharedFolderSaved",
+            )
+          } catch (e: ActivityNotFoundException) {
+            invoke.reject("This phone has no file picker")
+          }
+        },
+        cancel = {
+          share.remove(files)
+          invoke.resolve(JSObject())
+        },
+      )
+    }
+  }
+
+  private fun shared(args: JSObject): List<File>? {
+    val paths = args.optJSONArray("paths") ?: return null
+    return share.files((0 until paths.length()).map { paths.optString(it) })
+  }
+
+  private fun shareWork(invoke: Invoke, block: () -> Unit) {
+    try {
+      block()
+      invoke.resolve(JSObject())
+    } catch (e: ActivityNotFoundException) {
+      invoke.reject("No app on this phone opens this kind of file")
+    } catch (e: Exception) {
+      invoke.reject("The file could not be shared: ${describe(e)}")
+    }
+  }
+
+  @ActivityCallback
+  fun sharedFileSaved(invoke: Invoke, result: ActivityResult) {
+    saveShared(invoke, result, share::saveTo)
+  }
+
+  @ActivityCallback
+  fun sharedFolderSaved(invoke: Invoke, result: ActivityResult) {
+    saveShared(invoke, result, share::saveInto)
+  }
+
+  /**
+   * Copy the shared files to where the person picked, then remove them. They
+   * are opened here, before the app is back in front: coming back may lock
+   * the app, which removes what was written out, and an open file outlives
+   * its name.
+   */
+  private fun saveShared(
+    invoke: Invoke,
+    result: ActivityResult,
+    save: (Uri, List<Pair<String, InputStream>>) -> Unit,
+  ) {
+    val files = shared(args(invoke))
+    val uri = result.data?.data
+    if (result.resultCode != Activity.RESULT_OK || uri == null) {
+      files?.let { share.remove(it) }
+      invoke.resolve(JSObject())
+      return
+    }
+    val open = try {
+      files?.map { it.name to (it.inputStream() as InputStream) }
+    } catch (e: Exception) {
+      null
+    }
+    if (files == null || open == null) {
+      invoke.reject("The file is no longer there to save. Try again.")
+      return
+    }
+    scope.launch {
+      try {
+        save(uri, open)
+        share.remove(files)
+        activity.runOnUiThread { share.saved() }
+        invoke.resolve(JSObject())
+      } catch (e: Exception) {
+        invoke.reject("The file could not be saved: ${describe(e)}")
+      } finally {
+        open.forEach { (_, input) -> input.close() }
+      }
+    }
+  }
+
   @Command
   fun folderPut(invoke: Invoke) {
     val args = args(invoke)
@@ -1260,6 +1434,12 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
   }
 
   @Command
+  fun networkMetered(invoke: Invoke) {
+    val network = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+    invoke.resolve(JSObject().put("metered", network.isActiveNetworkMetered))
+  }
+
+  @Command
   fun backgroundBusy(invoke: Invoke) {
     Background.busy(context, text(args(invoke), "label"))
     invoke.resolve(JSObject())
@@ -1277,6 +1457,13 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
         .put("foreground", Background.foreground)
         .put("protectedDataAvailable", true),
     )
+  }
+
+  @Command
+  fun showWords(invoke: Invoke) {
+    val args = args(invoke)
+    Alarms.showWords(context, args.optJSONObject("hidden"), args.optBoolean("careful", false))
+    invoke.resolve(JSObject())
   }
 
   @Command
@@ -1460,6 +1647,7 @@ class PhonePlugin(private val activity: Activity) : Plugin(activity) {
     private const val NOTIFICATIONS = "notifications"
     private const val MICROPHONE = "microphone"
     private const val CONTACTS = "contacts"
+    private const val CALENDAR = "calendar"
     private const val USAGE_ACCESS = "usageAccess"
     private const val OVERLAY = "overlay"
     private const val BATTERY = "battery"

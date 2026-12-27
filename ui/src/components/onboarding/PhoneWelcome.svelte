@@ -1,7 +1,7 @@
 <script lang="ts">
   // "On this phone", once, after a phone is paired with a vault elsewhere:
   // somebody who joins that way never sees setup, so what the phone itself has
-  // to add is offered here -- its contacts, an iPhone's calendars and its
+  // to add is offered here -- its contacts, its calendars and its
   // health data. It does not come up where none of the three is there.
 
   import { untrack } from 'svelte'

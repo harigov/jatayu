@@ -8,7 +8,7 @@ related: ai-models, backup, devices, sharing
 words: privacy, security, encryption, encrypted, password, forgot, forgotten, reset, recovery code, lock, unlock, telemetry, tracking, data, cloud, sent, private, safe, biometrics, face id, fingerprint
 ---
 
-Your vault is the encrypted place on your computer where Jatayu keeps everything. There is no Jatayu account and no Jatayu server that holds your data. Jatayu sends no usage statistics and no crash reports.
+Your vault is the encrypted place on your computer, or on a phone that keeps its own, where Jatayu keeps everything. There is no Jatayu account and no Jatayu server that holds your data. Jatayu sends no usage statistics and no crash reports.
 
 ## What leaves your computer
 
@@ -115,15 +115,18 @@ Disconnect the account, remove the stock or leave the switch off to stop these.
 
 Remove a device in [Settings → Devices](settings:devices), a service or tool in [Settings → Connections](settings:connections), and backup in [Settings → Backup](settings:backup).
 
-| When you                                                                        | What is sent                                                         | To                                       |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------- |
-| Use a phone, browser or second computer, or paste a link to connect one         | What you see, type and share from it                                 | Your own computer or server              |
-| Choose a new password with a recovery code on a device that isn’t connected yet | The code and the new password                                        | The computer that holds your vault       |
-| Accept new devices                                                              | Its name and versions, even before pairing                           | Anything that reaches it on your network |
-| Let Jatayu on a connected computer use this one (off until you allow it)        | Pictures of this screen                                              | That computer and its AI provider        |
-| Connect another AI tool                                                         | What it reads                                                        | That tool and its provider               |
-| Use a connection, such as Slack. Some download their program first              | What the assistant asks it for                                       | That service                             |
-| Turn on backup                                                                  | An encrypted copy of your vault, and a random name for this computer | The storage you chose                    |
+| When you                                                                   | What is sent                                                         | To                                       |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------- | ---------------------------------------- |
+| Use a phone, browser or second computer, or paste a link to connect one    | What you see, type and share from it                                 | Your own computer or server              |
+| Choose a new password with a recovery code in a browser or on a new device | The code and the new password                                        | The computer that holds your vault       |
+| Accept new devices                                                         | Its name and versions, even before pairing                           | Anything that reaches it on your network |
+| Let Jatayu on a connected computer use this one (off until you allow it)   | Pictures of this screen                                              | That computer and its AI provider        |
+| Connect another AI tool                                                    | What it reads                                                        | That tool and its provider               |
+| Use a connection, such as Slack. Some download their program first         | What the assistant asks it for                                       | That service                             |
+| Turn on backup                                                             | An encrypted copy of your vault, and a random name for this computer | The storage you chose                    |
+| Share the calendars on a connected phone (off until you allow it)          | The events of the calendars you check                                | The computer that holds your vault       |
+
+Every device is told when your password is reset from a browser. On a shared server, your devices are also told when a phone or browser changes where your data is sent. These notices travel like other notifications.
 
 ## What reaches the Jatayu project
 
@@ -159,9 +162,12 @@ Some files aren’t encrypted:
 
 - **Your Files folder.** It’s an ordinary folder, so other apps can use it, and file names and what’s in most files can be read there. Chat attachments and documents Jatayu writes are in it. In a new vault with a password, photos and files you add in your journal and notes are encrypted. In an older one they are ordinary files until you turn encryption on in [Settings → Files](settings:files) and press **Encrypt them**, and backups made before still hold them. Health documents are always encrypted.
 - **Copies.** Exports, files opened in another program and Files copied to a second computer are plain. Reading or playing an encrypted file makes a temporary copy that is deleted afterwards.
+- **Sharing from a phone.** What you share is first copied, unencrypted, to a private folder of Jatayu’s on the phone. It is removed when sharing is done, within ten minutes while Jatayu runs, or when it locks.
 - **After a restore that left files out,** their names stay readable until you choose **Carry on backing up**.
 
 On a phone, Android’s own backup and phone-to-phone copy leave Jatayu out.
+
+A phone set to remind you by itself keeps the next three days of reminders, medication names included, and shows them on its lock screen. **What notifications show**, under **Devices** in [Settings → Notifications](settings:notices), can hide the words of private ones.
 
 ## If you forget your password
 
@@ -186,6 +192,7 @@ Without the password or the code, nobody can open your vault, including us. If y
 - **Switch off what Jatayu learns**, one prompt at a time, on the What Jatayu has learned page in the assistant’s Memory. Forget clears what it learned and its notes.
 - **This computer.** Opening apps, seeing the screen and using the mouse and keyboard are off until you turn them on, and screen time is recorded only after you say so.
 - **Choose whether your phone’s contacts come in**, in [Settings → Accounts](settings:accounts) on the phone, under **On this phone**. They go into your vault like any other card, and nothing is written back.
+- **Choose whether your phone’s calendars come in**, in the same place. They are only read.
 - **See what happened** in [Settings → Activity](settings:activity): what Jatayu read, changed and did on its own.
 
 Jatayu itself always asks before it sends. Another AI tool you connect asks too, unless you choose **Send without asking** for an account; then mail and invitations leave in your name without a question. After reading something of yours, Jatayu also asks before it clicks or types on a web page, and opens only a few links before asking. Money, once connected, can only be read: Jatayu can’t move any.

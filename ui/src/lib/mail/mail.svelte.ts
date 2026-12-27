@@ -447,6 +447,10 @@ class MailState {
     isCurrent: (token: number): boolean => token === this.#generation,
   }
   #loaded = false
+  /** Whether it has been read since the vault opened: what `live.missed` reads again. */
+  get loaded() {
+    return this.#loaded
+  }
 
   constructor() {
     app.onLock(() => this.reset())
@@ -2639,6 +2643,13 @@ class MailState {
     if (!accountId) return
     const draft = await mailApi.newDraft({ account: accountId })
     this.#show(draft, false)
+  }
+
+  /** Whether there is an account a new message could be written from. */
+  async canCompose(): Promise<boolean> {
+    const account =
+      this.selectedAccount ?? this.mailboxes[0]?.accountId ?? (await this.#mailAccountIds())[0]
+    return !!account
   }
 
   /**

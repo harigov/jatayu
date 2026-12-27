@@ -252,7 +252,7 @@
         </p>
         {#if box.signIn}
           <SignInLink url={box.signIn.url} />
-          {#if box.signIn.canPaste}<PasteSignInAddress />{/if}
+          {#if box.signIn.canPaste}<PasteSignInAddress url={box.signIn.url} />{/if}
         {/if}
       {:else if asks}
         <p class="lead">{address} is connected, and messages are arriving.</p>

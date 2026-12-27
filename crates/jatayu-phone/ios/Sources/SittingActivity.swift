@@ -20,6 +20,12 @@ import UserNotifications
 
 // ---- what the shell sends ------------------------------------------------------
 
+/// The words of the alarm at the end of a card's clock.
+struct SittingWords: Codable, Hashable, Sendable {
+  var title: String
+  var body: String
+}
+
 /// One card of `jatayu_core::sitting::SittingCards`, as far as it is drawn.
 /// Words that do not apply are empty.
 struct SittingCard: Codable, Hashable, Sendable {
@@ -41,6 +47,8 @@ struct SittingCard: Codable, Hashable, Sendable {
   var movesOn = false
   /// What the main button says.
   var button = ""
+  /// What is said when its clock runs out. None for a card with no clock.
+  var alarm: SittingWords?
 
   /// The length of the clock that starts with the step. A set held for a time
   /// waits to be told, as getting into it takes a moment.
@@ -61,6 +69,8 @@ struct SittingCards: Codable, Sendable {
   var pausedAt: String?
   /// The end of the clock on the first card, when one is running.
   var endsAt: String?
+  /// Whether the alarm is heard.
+  var sound: Bool?
   /// From the current step on, as if Done were pressed each time.
   var cards: [SittingCard]
 }
@@ -253,35 +263,52 @@ enum SittingStore {
   }
 }
 
-// ---- the alarm at the end of a rest --------------------------------------------
+// ---- the alarm at the end of a clock ---------------------------------------------
 
-/// A local notification with a sound when a rest is over. Nothing wakes the
+/// A local notification when a rest or a timed step is over. Nothing wakes the
 /// app at that moment, so it is scheduled ahead. The plugin does not show it
 /// while the app is in front (Notifications.swift).
 enum SittingAlarm {
   /// Not `later-`: scheduling reminders removes every one of those.
   static let prefix = "sitting-"
   private static let id = prefix + "rest"
+  /// The end of the timed step a rest leads to: nothing runs as the rest ends
+  /// to schedule it then.
+  private static let afterId = prefix + "after"
 
-  /// Schedule the alarm the record calls for, or none. `seen` also takes down
-  /// one already shown: its rest has been answered.
+  /// Schedule the alarms the record calls for, or none. `seen` also takes down
+  /// those already shown: their clocks have been answered.
   static func refresh(seen: Bool) async {
     let center = UNUserNotificationCenter.current()
-    center.removePendingNotificationRequests(withIdentifiers: [id])
+    center.removePendingNotificationRequests(withIdentifiers: [id, afterId])
     if seen {
-      center.removeDeliveredNotifications(withIdentifiers: [id])
+      center.removeDeliveredNotifications(withIdentifiers: [id, afterId])
     }
     guard let record = SittingStore.record(), record.pausedAt == nil,
-      record.list.cards.first?.movesOn == true, record.list.cards.count > 1,
-      let wait = record.endsAt?.timeIntervalSinceNow, wait > 0
+      let first = record.list.cards.first, let end = record.endsAt
     else { return }
+    let sound = record.list.sound ?? true
+    let wait = end.timeIntervalSinceNow
+    if let words = first.alarm, wait > 0 {
+      await add(id, words, wait: wait, sound: sound)
+    }
+    guard first.movesOn, record.list.cards.count > 1 else { return }
     let next = record.list.cards[1]
+    guard next.kind == "do", let seconds = next.seconds, let words = next.alarm,
+      wait + Double(seconds) > 0
+    else { return }
+    await add(afterId, words, wait: wait + Double(seconds), sound: sound)
+  }
+
+  private static func add(_ id: String, _ words: SittingWords, wait: TimeInterval, sound: Bool)
+    async
+  {
     let content = UNMutableNotificationContent()
-    content.title = next.title
-    content.body = next.place
-    content.sound = .default
+    content.title = words.title
+    content.body = words.body
+    content.sound = sound ? .default : nil
     let trigger = UNTimeIntervalNotificationTrigger(timeInterval: wait, repeats: false)
-    try? await center.add(
+    try? await UNUserNotificationCenter.current().add(
       UNNotificationRequest(identifier: id, content: content, trigger: trigger))
   }
 }

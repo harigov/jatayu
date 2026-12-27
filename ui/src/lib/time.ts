@@ -30,6 +30,12 @@ export function locale(): string {
   return navigator.language || 'en'
 }
 
+/** Whether this device writes times on a 24-hour clock. */
+export function deviceHour24(): boolean {
+  const { hourCycle } = new Intl.DateTimeFormat(locale(), { hour: 'numeric' }).resolvedOptions()
+  return hourCycle === 'h23' || hourCycle === 'h24'
+}
+
 /** Minutes a scheduled thing snaps to when dragged. */
 export const SNAP_MINUTES = 15
 

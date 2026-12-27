@@ -22,6 +22,7 @@
     UNTRUSTED_SCORE_WORDS,
   } from '../../lib/trackers/measures'
   import { measures } from '../../lib/trackers/measures.svelte'
+  import { app } from '../../lib/state.svelte'
   import { api } from '../../lib/api'
   import { notify } from '../../lib/ui/notify.svelte'
   import { quietly } from '../../lib/errors'
@@ -38,7 +39,7 @@
   const RECENT_DAYS = 90
 
   const followed = $derived(tracking.trackers.filter((t) => isMeasured(t) || isUnknownSource(t)))
-  const offered = $derived(offeredMeasurePresets(measures.entries))
+  const offered = $derived(offeredMeasurePresets(measures.entries, app.can('recordMeetings')))
 
   /** The tracker whose meetings are being chosen. */
   let open = $state<string | null>(null)

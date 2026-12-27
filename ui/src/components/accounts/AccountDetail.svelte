@@ -35,6 +35,7 @@
   import { agent } from '../../lib/assistant/agent.svelte'
   import { models } from '../../lib/models/models.svelte'
   import { api } from '../../lib/api'
+  import { app } from '../../lib/state.svelte'
   import {
     accounts,
     beginAccountSignIn,
@@ -77,6 +78,7 @@
   import Sheet from '../ui/Sheet.svelte'
   import SignInLink from './SignInLink.svelte'
   import PasteSignInAddress from './PasteSignInAddress.svelte'
+  import RemoteNote from '../settings/parts/RemoteNote.svelte'
   import SubTabs from '../ui/SubTabs.svelte'
   import ActionRow from '../settings/ActionRow.svelte'
   import ChoiceRow from '../settings/ChoiceRow.svelte'
@@ -719,7 +721,7 @@
               {#if signIn}
                 <SignInLink url={signIn.url} />
                 {#if signIn.canPaste}
-                  <PasteSignInAddress />
+                  <PasteSignInAddress url={signIn.url} />
                 {/if}
               {/if}
               <div class="set-buttons end">
@@ -914,10 +916,16 @@
           {/if}
         </SettingsSection>
       {:else if shownSub === 'servers'}
+        {#if !app.mayChangeDestinations}
+          <div class="servers-note">
+            <RemoteNote say={app.destinationNote('Server settings')} />
+          </div>
+        {/if}
         {#each [{ key: 'imap', label: 'Incoming (IMAP)' }, { key: 'smtp', label: 'Outgoing (SMTP)' }] as const as server (server.key)}
           <SettingsSection title={server.label}>
             <TextRow
               label="{server.label} server"
+              disabled={!app.mayChangeDestinations}
               value={draft[server.key].host}
               oninput={(v: string) => draft && (draft[server.key].host = v)}
             />
@@ -928,11 +936,13 @@
                 type="number"
                 min="1"
                 max="65535"
+                disabled={!app.mayChangeDestinations}
                 bind:value={draft[server.key].port}
               />
             </SettingRow>
             <ChoiceRow
               label="Security"
+              disabled={!app.mayChangeDestinations}
               value={draft[server.key].security}
               options={SECURITY}
               onchange={(v: Endpoint['security']) => draft && (draft[server.key].security = v)}
@@ -1062,6 +1072,9 @@
 {#if addingCalendar}<AddCalendar onclose={() => (addingCalendar = false)} />{/if}
 
 <style>
+  .servers-note {
+    margin-bottom: var(--sp-5);
+  }
   /* A fixed height rather than one fitted to the tab: switching from a short
      tab to a long one would otherwise grow the dialog under the pointer, and
      the footer with it. The address, the status and the tabs stay put and

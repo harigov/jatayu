@@ -6,7 +6,7 @@ use support::vault;
 
 use jatayu_core::llm::{ModelSettings, ModelSlot, ModelTier};
 use jatayu_core::meeting::{LocalModel, TranscriberConfig};
-use jatayu_core::speech::{GOOGLE_ENDPOINT, SpeechConfig};
+use jatayu_core::speech::{GOOGLE_ENDPOINT, SpeechConfig, SynthesiserConfig};
 
 fn google() -> TranscriberConfig {
     TranscriberConfig::Google { model: "gemini-2.5-flash".into() }
@@ -166,4 +166,28 @@ fn a_device_hears_and_speaks_with_its_own_choice_and_the_vault_keeps_its() {
     models.speech = Some(SpeechConfig::new(TranscriberConfig::Builtin));
     let refused = vault.save_model_settings(&models).unwrap_err().to_string();
     assert!(refused.contains("On this device"), "{refused}");
+}
+
+/// A host with speech built in uses it until something is chosen, and says
+/// nothing was: the vault's own settings are left as they are.
+#[test]
+fn the_systems_own_speech_stands_in_only_until_one_is_chosen() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    assert!(vault.speech_access().is_err());
+    assert!(vault.voice_access().is_err());
+
+    vault.set_own_speech_fallback(true);
+    assert_eq!(vault.speech_access().unwrap().config.transcriber, TranscriberConfig::Builtin);
+    assert_eq!(
+        vault.voice_access().unwrap().config.synthesiser,
+        SynthesiserConfig::Builtin { voice: None }
+    );
+    assert_eq!(vault.model_settings().unwrap().speech, None);
+
+    choose(&vault, Some(TranscriberConfig::Local { model: LocalModel::WhisperTurbo }));
+    assert_eq!(
+        vault.speech_access().unwrap().config.transcriber,
+        TranscriberConfig::Local { model: LocalModel::WhisperTurbo }
+    );
 }

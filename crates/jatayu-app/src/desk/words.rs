@@ -7,6 +7,7 @@
 //! [`Timer`](jatayu_service::desk::Timer), with no desktop anywhere near
 //! it, so it is worked out here and tested here.
 
+use jatayu_core::text::time_of_day;
 use jiff::civil::Time;
 
 /// The longest a label is allowed to run in a notification's title: the
@@ -20,13 +21,18 @@ const MAX_LABEL_CHARS: usize = jatayu_service::desk::timers::MAX_LABEL_CHARS;
 /// "Pasta: timer done" and "10 minutes, set at 2:05 pm".
 ///
 /// `seconds` is how long the timer was set for, `set_at` the time of day it
-/// was set (the person's own clock, not UTC).
-pub(super) fn timer_done(label: Option<&str>, seconds: i64, set_at: Time) -> (String, String) {
+/// was set (the person's own clock, not UTC), `hour24` how they read it.
+pub(super) fn timer_done(
+    label: Option<&str>,
+    seconds: i64,
+    set_at: Time,
+    hour24: bool,
+) -> (String, String) {
     let title = match label.and_then(tidy_label) {
         Some(label) => format!("{label}: timer done"),
         None => "Timer done".to_string(),
     };
-    let set = format!("set at {}", clock(set_at));
+    let set = format!("set at {}", time_of_day(set_at, hour24));
     // The service's wording, so the notification says what `list_timers`
     // told the model.
     let body = match jatayu_service::desk::spoken_length(seconds) {
@@ -50,17 +56,6 @@ fn tidy_label(label: &str) -> Option<String> {
     Some(format!("{}\u{2026}", cut.trim_end()))
 }
 
-/// A time of day on a twelve-hour clock: "2:05 pm", "12:00 am".
-fn clock(time: Time) -> String {
-    let hour = time.hour();
-    let twelve = match hour % 12 {
-        0 => 12,
-        h => h,
-    };
-    let half = if hour < 12 { "am" } else { "pm" };
-    format!("{twelve}:{:02} {half}", time.minute())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -72,7 +67,7 @@ mod tests {
     #[test]
     fn a_labelled_timer_says_which_one_it_was() {
         assert_eq!(
-            timer_done(Some("Pasta"), 600, at(14, 5)),
+            timer_done(Some("Pasta"), 600, at(14, 5), false),
             ("Pasta: timer done".to_string(), "10 minutes, set at 2:05 pm".to_string())
         );
     }
@@ -80,11 +75,11 @@ mod tests {
     #[test]
     fn an_unlabelled_timer_is_just_done() {
         assert_eq!(
-            timer_done(None, 90, at(0, 0)),
+            timer_done(None, 90, at(0, 0), false),
             ("Timer done".to_string(), "1 minute 30 seconds, set at 12:00 am".to_string())
         );
         // A label of nothing is no label.
-        assert_eq!(timer_done(Some("   "), 60, at(9, 30)).0, "Timer done");
+        assert_eq!(timer_done(Some("   "), 60, at(9, 30), false).0, "Timer done");
     }
 
     #[test]
@@ -97,15 +92,12 @@ mod tests {
     }
 
     #[test]
-    fn a_time_of_day_is_on_a_twelve_hour_clock() {
-        assert_eq!(clock(at(0, 5)), "12:05 am");
-        assert_eq!(clock(at(11, 59)), "11:59 am");
-        assert_eq!(clock(at(12, 0)), "12:00 pm");
-        assert_eq!(clock(at(23, 41)), "11:41 pm");
+    fn the_time_it_was_set_follows_their_clock() {
+        assert_eq!(timer_done(None, 0, at(23, 41), true).1, "set at 23:41");
     }
 
     #[test]
     fn a_timer_of_no_length_says_only_when_it_was_set() {
-        assert_eq!(timer_done(None, 0, at(7, 0)).1, "set at 7:00 am");
+        assert_eq!(timer_done(None, 0, at(7, 0), false).1, "set at 7:00 am");
     }
 }

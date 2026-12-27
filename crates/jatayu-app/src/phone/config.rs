@@ -19,7 +19,7 @@ use jatayu_service::error::{CommandError, CommandResult, codes};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::calendars::CalendarsConfig;
+use super::calendars::{CalendarsConfig, Chosen};
 use super::contacts::ContactsConfig;
 use super::notify::NotifyConfig;
 
@@ -156,6 +156,31 @@ pub(crate) struct PhoneConfig {
     pub calendars: CalendarsConfig,
     /// Whether the phone's contacts are sent, and what the vault took of them.
     pub contacts: ContactsConfig,
+    /// This phone keeps a vault of its own and is using a computer's
+    /// instead. While set the phone behaves as though it had none: it is not
+    /// opened, so nothing in it is sent, backed up or reminded of. See
+    /// `phone::local::has_vault`.
+    pub own_vault_aside: bool,
+    /// What was on for this phone's own vault when the cursors moved to a
+    /// computer's, to put back when they return. See
+    /// [`PhoneConfig::adopt_server`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own_choices: Option<OwnChoices>,
+    /// New episodes download over mobile data too, for a vault this phone
+    /// keeps itself.
+    pub download_on_mobile_data: bool,
+}
+
+/// What the person turned on for the vault this phone keeps itself.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub(crate) struct OwnChoices {
+    /// The vault, as [`PhoneConfig::server`] named it.
+    pub server: String,
+    pub usage: bool,
+    pub health: bool,
+    pub contacts: bool,
+    pub calendars: Vec<Chosen>,
 }
 
 impl PhoneConfig {
@@ -235,11 +260,24 @@ impl PhoneConfig {
     /// were turned on for, and a new pairing is somewhere else until they say
     /// otherwise. The guard stays as
     /// it is -- it sends nothing, and takes the new vault's limits.
+    ///
+    /// What was on for this phone's own vault is kept while a computer's is
+    /// used, and is on again when the phone comes back to that same vault: it
+    /// was agreed to for that vault, and nothing since has taken it back.
     pub(crate) fn adopt_server(&mut self, server: &str) -> bool {
         if self.server == server {
             return false;
         }
         let elsewhere = !self.server.is_empty();
+        if self.server.starts_with("here") && !server.starts_with("here") {
+            self.own_choices = Some(OwnChoices {
+                server: self.server.clone(),
+                usage: self.usage,
+                health: self.health,
+                contacts: self.contacts.on,
+                calendars: self.calendars.chosen.clone(),
+            });
+        }
         self.server = server.to_string();
         self.usage_cursor_ms = 0;
         self.usage_open_from_ms = None;
@@ -269,7 +307,31 @@ impl PhoneConfig {
                 self.contacts.last.error = NEW_PAIRING.to_string();
             }
         }
+        if let Some(own) = self.own_choices.take_if(|own| own.server == server) {
+            self.take_back(own);
+        }
         true
+    }
+
+    /// Turn on again what `own` had on, to be sent from the start.
+    fn take_back(&mut self, own: OwnChoices) {
+        for (on, last, was) in [
+            (&mut self.usage, &mut self.last.usage, own.usage),
+            (&mut self.health, &mut self.last.health, own.health),
+            (&mut self.contacts.on, &mut self.contacts.last, own.contacts),
+        ] {
+            *on = was;
+            if was {
+                last.error.clear();
+            }
+        }
+        if !own.calendars.is_empty() {
+            self.calendars.last.error.clear();
+        }
+        self.calendars.chosen = own.calendars;
+        for calendar in &mut self.calendars.chosen {
+            calendar.sent.clear();
+        }
     }
 
     /// Note which copy of this phone's own vault is open. Answers true when
@@ -387,7 +449,6 @@ pub(crate) fn clean_device(raw: &str) -> CommandResult<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::calendars::Chosen;
     use super::*;
     use serde_json::json;
 
@@ -415,6 +476,8 @@ mod tests {
                 "healthUnmatchedDoses": 0,
                 "disconnected": false,
                 "keyboardOff": false,
+                "ownVaultAside": false,
+                "downloadOnMobileData": false,
                 "server": "",
                 "copy": "",
                 "last": { "usage": outcome, "guard": outcome, "health": outcome },
@@ -580,6 +643,36 @@ mod tests {
         assert_eq!(moved.last.usage.error, NEW_PAIRING);
         assert_eq!(moved.last.health.error, NEW_PAIRING);
         assert!(moved.last.guard.error.is_empty());
+    }
+
+    #[test]
+    fn a_round_trip_to_a_computer_keeps_what_was_on_for_the_phones_own_vault() {
+        let chosen = Chosen { remote_id: "A".into(), sent: "d1".into(), ..Chosen::default() };
+        let mut config = PhoneConfig {
+            usage: true,
+            health: true,
+            server: "here:v".into(),
+            calendars: CalendarsConfig { chosen: vec![chosen], ..CalendarsConfig::default() },
+            contacts: ContactsConfig { on: true, ..ContactsConfig::default() },
+            ..PhoneConfig::default()
+        };
+        assert!(config.adopt_server("device-1"));
+        assert!(!config.usage && !config.health && !config.contacts.on);
+        assert!(config.calendars.chosen.is_empty());
+
+        // Another computer in between changes nothing about the own vault.
+        assert!(config.adopt_server("device-2"));
+        assert!(config.adopt_server("here:v"));
+        assert!(config.usage && config.health && config.contacts.on);
+        assert_eq!(config.calendars.chosen.len(), 1);
+        assert!(config.calendars.chosen[0].sent.is_empty(), "read and sent from the start");
+        assert!(config.last.usage.error.is_empty() && config.contacts.last.error.is_empty());
+        assert_eq!(config.own_choices, None);
+
+        // A different vault of its own was never agreed to.
+        assert!(config.adopt_server("device-1"));
+        assert!(config.adopt_server("here:other"));
+        assert!(!config.usage && !config.contacts.on && config.calendars.chosen.is_empty());
     }
 
     #[test]

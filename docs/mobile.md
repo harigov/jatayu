@@ -28,9 +28,18 @@ that refuses a plain request is opened out of sight in the phone's own web view
 and read (iOS 17 or later; `docs/plans/phone-own-vault.md`). Background
 work runs when the system gives the app time: it catches up when the app
 opens, reminders are scheduled as system notifications, and the OS wakes the
-app in the background (WorkManager on Android, `BGTaskScheduler` on iOS).
-Meeting notes are not offered on iOS. Nothing here syncs a vault between
-devices yet.
+app in the background (WorkManager on Android, `BGTaskScheduler` on iOS). A
+pass also sends mail that is due, makes a backup that is due, and wakes the
+feeds, downloads and practice; an episode nobody asked for waits for Wi-Fi
+unless **Settings → Feed** says otherwise. A phone does not record meetings.
+Nothing here syncs a vault between devices yet.
+
+A phone that keeps its own vault can also **use Jatayu from another computer**
+(Settings → Devices). Its own vault is then set aside: one flag in `phone.json`
+(`own_vault_aside`), read where the phone asks whether it holds a vault, so
+that everything else treats it as a paired phone. While it is set aside it
+sends no scheduled mail, makes no backups and gives no reminders. **Go back to
+this phone’s own vault** clears the flag; nothing is merged.
 
 Not on a phone vault, and refused with a sentence that says so: driving a
 browser; local models (speech, decisions, pictures); tool servers started as
@@ -54,6 +63,18 @@ one app, serving a vault, the desktop's screen time collectors, recording a
 meeting, wake word, voice typing into other apps. Talking to the assistant,
 reading mail and articles aloud (Listen) and dictating are the phone's too,
 with the computer's models: see "Voice" below.
+
+**Files and links.** A phone has no save dialog, so everything that leaves the
+app (an export, an attachment, copies of files, a page made into a PDF to
+print) is written to a private folder of the app's cache and put up in the
+system's share sheet (`handoff.rs`); Android's asks first whether to share, open
+in another app or save to the phone, and its file provider hands out only that
+folder. Those copies are removed when sharing is done, within ten minutes, or
+when Jatayu locks. A file is picked with the page's own chooser. A link in a
+message or story that asks for a new window opens the browser, and a `mailto:`
+link Jatayu's composer: the vendored `wry` asks the new-window handler on both
+phones, on Android only for a real tap. Jatayu is not yet in other apps' share
+menus.
 
 ```text
 crates/jatayu-app/
@@ -698,6 +719,11 @@ application's Context at startup (`mobile::android_context`) -- without that
 cpal panics opening the microphone. AAudio needs Android 8.0, which is the
 app's minimum.
 
+A phone that keeps its own vault runs the session itself, with the phone's own
+speech or a cloud engine. It has no Silero, so turns are found by WebRTC's small
+detector (`speech/rnnvad.rs`), which finds sentences as well as the computer's
+does and takes noise for speech more often.
+
 ### Reading aloud and dictating
 
 Listen (a mail thread's spoken summary, one email read as written, an
@@ -959,9 +985,11 @@ everything else, whether a computer keeps it or the phone does:
   (including medications/dose events and workout routes/elevation) -- sent to
   Health as a source of the phone's own (Health → Sources → Connect Health
   Connect / Connect Apple Health).
-- **Calendars** (iPhone only) -- the ones already on it, iCloud, Google or
-  Exchange, chosen in setup or under **Add a calendar**, and read-only in
-  Jatayu. See `docs/plans/iphone-calendars.md`.
+- **Calendars** -- the ones already on it, iCloud, Google, Exchange or kept on
+  the phone only, chosen in setup or under **Add a calendar**, and read-only in
+  Jatayu (`Calendars.swift`; `Calendars.kt` over `CalendarContract`). An
+  Android phone connected to a computer sends them while the app runs; one with
+  its own vault also in the background. See `docs/plans/iphone-calendars.md`.
 - **Contacts** -- the phone's address book (`ContactsContract` on Android,
   `CNContactStore` on an iPhone), added to the Contacts shelf to start keeping
   in touch from: Settings → Keeping in touch → **Contacts on this phone**, off
@@ -1062,12 +1090,18 @@ contract.
   default); or only "You have a new notification." Over Apple with a key of
   one's own, private words are never sent, whatever is chosen. An Android phone
   has the same three, for what it posts itself as for what is pushed to it.
-- **Reminders and events with the computer off.** The iPhone app schedules the
-  next three days of event reminders, and of task reminders that go to the
-  phone, with iOS itself, and tells the computer which, so that they are not
-  pushed as well. It does so as the app opens and every few minutes while it
-  is open. Something finished or moved on the computer after that still shows
-  at its old time until the app has been opened again. In quiet hours an
+- **Reminders and events with the computer off.** Both apps schedule the next
+  three days of event reminders, deadlines, medication doses and task reminders
+  that go to the phone with the system itself. An iPhone tells the computer
+  which it holds, so that they are not pushed as well; an Android phone is
+  pushed them as before, and shows each once, by key and moment. A dose on a
+  paired phone begins "If you haven’t taken it yet.". The list is made again as
+  the app opens and every few minutes while it is open. An Android phone says
+  what it has scheduled too, and is told within about a minute of anything
+  finished, moved or deleted since (`withdraw_phone_reminders`), if it can be
+  reached. An iPhone cannot be: there, something finished or moved on the
+  computer still shows at its old time until the app has been opened again. In
+  quiet hours an
   event's reminder makes no sound; a muted calendar, or the Calendar app
   switched off, gives the phone none. Apple tells nobody that an app was
   deleted until something is pushed to it, so a reminder held by a phone whose
@@ -1109,6 +1143,8 @@ Android:
 - **Health Connect**: its own permission screen, opened when Health is
   turned on. Any one type allowed is enough to sync; what is not allowed is
   simply not read.
+- **Calendars** (`READ_CALENDAR`, the system's dialog): asked when somebody
+  chooses to use the calendars on the phone. Read only.
 - **Contacts** (`READ_CONTACTS`, the system's dialog): asked when contacts are
   turned on. Refused for good, the page says where in the phone's settings to
   allow it. Google Play's Data safety form has to say that contacts are read.

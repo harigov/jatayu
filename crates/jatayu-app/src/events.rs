@@ -93,6 +93,11 @@ pub const LOCK_EVENT: &str = "jatayu://lock-state";
 /// `jatayu_service::push::calls`. The window shows an Answer / Decline card.
 pub const RING_EVENT: &str = "jatayu://ring";
 
+/// How the stream to the computer holding the vault stands: `"up"`, `"down"`,
+/// or `"missed"` -- back, with things said while it was away. Emitted by
+/// `crate::remote` and heard as `onStream` in `ui/src/lib/api.ts`.
+pub const STREAM_EVENT: &str = "jatayu://stream";
+
 pub struct WindowSink {
     app: AppHandle,
 }
@@ -139,6 +144,11 @@ impl EventSink for WindowSink {
 
     fn meeting_offer(&self, offer: MeetingOffer) {
         self.on_meeting_offer(offer);
+    }
+
+    /// A phone never records a meeting by itself.
+    fn recorders(&self) -> usize {
+        usize::from(cfg!(desktop))
     }
 
     fn meeting_brief(&self, brief: jatayu_core::meeting::brief::MeetingBrief) {

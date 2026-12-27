@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { mobileShell } from '../../../lib/api'
   import { endpointOf, KNOWN_LLM_ENDPOINTS, providerLabel } from '../../../lib/accounts/accounts'
   import { isLoopback } from '../../../lib/assistant/agent'
   import { HOME_NETWORK_NOTE, isHomeHttp } from '../../../lib/models/address'
@@ -18,6 +17,7 @@
   } from '../../../lib/models/openrouter'
   import { connectRouterKey } from '../../../lib/models/connect'
   import { openExternal } from '../../../lib/shell/open-external'
+  import { app } from '../../../lib/state.svelte'
   import type { OpenRouterAccount, ReasoningEffort } from '../../../lib/types'
   import OpenRouterSignIn from '../../models/OpenRouterSignIn.svelte'
   import Advanced from '../Advanced.svelte'
@@ -119,7 +119,7 @@
     return known.some((p) => p.value === url) ? known : [...known, { value: url, label: 'Custom' }]
   }
 
-  const device = mobileShell ? 'phone' : 'computer'
+  const device = $derived(app.vaultPlaceShort)
 
   /** Everyday first: it is the one to set up, and the others are optional. */
   const ordered = [...CARDS].sort(
@@ -127,7 +127,7 @@
   )
 </script>
 
-{#if routerKeyed || canConnect}
+{#if routerKeyed || (canConnect && form.canMove)}
   <SettingsSection title="OpenRouter">
     {#if routerKeyed}
       {@const left = account ? creditLeft(account) : null}
@@ -149,22 +149,24 @@
         {/if}
         <button class="btn btn-sm btn-outline" onclick={() => void addCredit()}>Add credit</button>
       </SettingRow>
-      <SettingRow
-        label="Use OpenRouter for text and pictures"
-        hint="Deep, Everyday, Fast and Image will send what you ask to OpenRouter. Saves now."
-      >
-        <button
-          class="btn btn-sm btn-outline"
-          disabled={routerBusy}
-          onclick={() => (form.confirmEverywhere = true)}>Use OpenRouter</button
+      {#if form.canMove}
+        <SettingRow
+          label="Use OpenRouter for text and pictures"
+          hint="Deep, Everyday, Fast and Image will send what you ask to OpenRouter. Saves now."
         >
-      </SettingRow>
-      {#if canConnect}
-        <SettingRow label="OpenRouter sign-in">
-          <button class="btn btn-sm btn-outline" disabled={routerBusy} onclick={signIn}>
-            {routerBusy ? 'Waiting for OpenRouter…' : 'Reconnect'}
-          </button>
+          <button
+            class="btn btn-sm btn-outline"
+            disabled={routerBusy}
+            onclick={() => (form.confirmEverywhere = true)}>Use OpenRouter</button
+          >
         </SettingRow>
+        {#if canConnect}
+          <SettingRow label="OpenRouter sign-in">
+            <button class="btn btn-sm btn-outline" disabled={routerBusy} onclick={signIn}>
+              {routerBusy ? 'Waiting for OpenRouter…' : 'Reconnect'}
+            </button>
+          </SettingRow>
+        {/if}
       {/if}
     {:else if canConnect}
       <SettingRow label="One account for every model" hint="Sign in once, with no API key to copy.">
@@ -173,7 +175,7 @@
         </button>
       </SettingRow>
     {/if}
-    {#if tried && canConnect}
+    {#if tried && canConnect && form.canMove}
       <div class="set-pad">
         <OpenRouterSignIn
           busy={routerBusy}
@@ -202,6 +204,7 @@
     {#if card.fresh}
       <SwitchRow
         label="Use its own model"
+        disabled={!form.canMove}
         hint={config ? null : card.off}
         checked={config != null}
         onchange={(on: boolean) => toggle(card, on)}
@@ -216,12 +219,13 @@
       <ChoiceRow
         label="Provider"
         hint={local
-          ? `Runs on this ${device}, so nothing is sent.`
+          ? `Runs on ${device}, so nothing is sent.`
           : home
             ? HOME_NETWORK_NOTE
             : 'What you ask is sent to this provider.'}
         value={url}
         options={providersFor(url)}
+        disabled={!form.canMove}
         onchange={(v: string) => (config.baseUrl = v || null)}
       />
       <NameRow
@@ -244,7 +248,7 @@
         stored={keyed}
         storedNote={sharedNote(providerLabel(config.baseUrl), shared)}
         placeholder={local
-          ? `Not needed for a model on this ${device}`
+          ? `Not needed for a model on ${device}`
           : home
             ? 'Only if your server asks for one'
             : 'sk-…'}
@@ -271,6 +275,7 @@
           hint="For a server that works like OpenAI’s. Leave empty for OpenAI."
           info="Most AI servers work, including Ollama and LM Studio. Choosing a provider above fills in its address."
           value={config.baseUrl ?? ''}
+          disabled={!form.canMove}
           placeholder="https://api.openai.com/v1"
           oninput={(v: string) => (config.baseUrl = v.trim() || null)}
         />

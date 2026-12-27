@@ -21,6 +21,7 @@
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import { DEFAULT_COLORS } from '../../lib/colors'
   import { focusOnMount } from '../../lib/ui/focus'
+  import { handheld } from '../../lib/platform'
   import { PhoneCalendarPicker } from '../../lib/phone/phone-calendars.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -37,7 +38,7 @@
   let { onclose }: { onclose: () => void } = $props()
 
   type Way = 'phone' | 'address' | 'account'
-  /** From this iPhone, a link, or an account already signed in with calendar on. */
+  /** From this phone, a link, or an account already signed in with calendar on. */
   let picked = $state<Way | null>(null)
 
   let providers = $state<ProviderInfo[]>([])
@@ -65,21 +66,21 @@
   /** Only an account with calendar switched on has anything to offer here. */
   const calendarAccounts = $derived(accounts.list.filter((a) => a.services.calendar))
 
-  // ── From this iPhone ────────────────────────────────────────────────
+  // ── From this phone ─────────────────────────────────────────────────
 
   const phoneCalendars = new PhoneCalendarPicker()
   void phoneCalendars.load()
 
-  /** The ways there are here. The iPhone's own comes first: there is nothing
+  /** The ways there are here. The phone's own comes first: there is nothing
    *  to find, copy or type. Said shorter there, so three fit across a phone. */
-  const iphone = $derived(phoneCalendars.available)
+  const here = $derived(phoneCalendars.available)
   const ways = $derived(
     [
-      iphone && { value: 'phone' as Way, label: 'This iPhone' },
-      { value: 'address' as Way, label: iphone ? 'Link' : 'From a link' },
+      here && { value: 'phone' as Way, label: `This ${handheld()}` },
+      { value: 'address' as Way, label: here ? 'Link' : 'From a link' },
       calendarAccounts.length > 0 && {
         value: 'account' as Way,
-        label: iphone ? 'Account' : 'From an account',
+        label: here ? 'Account' : 'From an account',
       },
     ].filter((w) => w !== false),
   )

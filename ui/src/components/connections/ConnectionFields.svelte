@@ -18,6 +18,7 @@
 
   import { untrack } from 'svelte'
   import { joinArgs, splitArgs } from '../../lib/connections/connections'
+  import { app } from '../../lib/state.svelte'
   import type {
     ConnectionAuth,
     ConnectionPresetNeed,
@@ -37,6 +38,7 @@
     secrets = $bindable(),
     set = null,
     needs = [],
+    fixedAddress = false,
     onremovesecret,
   }: {
     transport: ConnectionTransport
@@ -46,11 +48,17 @@
     set?: ConnectionSecretsSet | null
     /** What the chosen preset asks for, to label and mark required. */
     needs?: ConnectionPresetNeed[]
+    /** Where it points and how it signs in can't be changed from here. */
+    fixedAddress?: boolean
     /** Remove one stored secret at once (an existing connection only). */
     onremovesecret?: (patch: ConnectionSecretsPatch) => void
   } = $props()
 
   const uid = $props.id()
+
+  // What a program is started with is part of what it runs, so its command and
+  // variables go together.
+  const fixedProgram = $derived(transport.type === 'stdio' && !app.mayAddPrograms)
 
   // ── Needs the preset names ──────────────────────────────────────────
 
@@ -245,15 +253,23 @@
     label="Server address"
     type="url"
     value={transport.url}
+    disabled={fixedAddress}
     placeholder="https://mcp.example.com/mcp"
     oninput={setUrl}
   />
 {:else}
-  <TextRow label="Command" value={transport.command} placeholder="npx" oninput={setCommand} />
+  <TextRow
+    label="Command"
+    value={transport.command}
+    disabled={fixedProgram}
+    placeholder="npx"
+    oninput={setCommand}
+  />
   <TextRow
     label="Arguments"
     hint="Separated by spaces; put quotes around one that contains a space."
     value={argsText}
+    disabled={fixedProgram}
     placeholder="-y some-mcp-server@latest"
     oninput={setArgs}
   />
@@ -262,7 +278,13 @@
 <!-- A program on this computer has no browser to sign in with: it is given
      what it needs as variables, below. -->
 {#if http}
-  <ChoiceRow label="Sign-in" value={auth.type} options={SIGN_INS} onchange={chooseSignIn} />
+  <ChoiceRow
+    label="Sign-in"
+    value={auth.type}
+    options={SIGN_INS}
+    disabled={fixedAddress}
+    onchange={chooseSignIn}
+  />
 
   {#if auth.type === 'bearer'}
     <SecretRow
@@ -285,6 +307,7 @@
     label={need.label}
     hint={needHint(need)}
     stored={needStored(need)}
+    disabled={fixedProgram}
     value={needValue(need)}
     oninput={(v: string) => setNeed(need, v)}
   />
@@ -326,6 +349,7 @@
       label="Working folder (optional)"
       value={transport.type === 'stdio' ? (transport.cwd ?? '') : ''}
       placeholder="Where the program starts"
+      disabled={fixedProgram}
       oninput={setCwd}
     />
   </Advanced>
@@ -347,6 +371,7 @@
         {:else}
           <input
             class="field mono"
+            disabled={fixedProgram}
             aria-label={http ? 'Header name' : 'Variable name'}
             value={row.name}
             oninput={(e) => {
@@ -361,6 +386,7 @@
         <input
           class="field"
           type="password"
+          disabled={fixedProgram}
           aria-label="Value of {row.name || (http ? 'header' : 'variable')}"
           value={row.value}
           oninput={(e) => {
@@ -371,11 +397,15 @@
           spellcheck="false"
           autocomplete="off"
         />
-        <button class="btn btn-sm btn-ghost-danger" onclick={() => removeRow(row)}>Remove</button>
+        <button
+          class="btn btn-sm btn-ghost-danger"
+          disabled={fixedProgram}
+          onclick={() => removeRow(row)}>Remove</button
+        >
       </div>
     {/each}
     <div>
-      <button class="btn btn-sm btn-outline" onclick={addRow}>
+      <button class="btn btn-sm btn-outline" disabled={fixedProgram} onclick={addRow}>
         Add {http ? 'a header' : 'a variable'}
       </button>
     </div>

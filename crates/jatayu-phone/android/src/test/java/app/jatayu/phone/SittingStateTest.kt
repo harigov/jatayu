@@ -26,6 +26,20 @@ class SittingStateTest {
   )
 
   @Test
+  fun aTimedStepWithWordsForItsEndSetsAnAlarmAndStaysWhereItIs() {
+    val state = state()
+    state.json.getJSONArray("cards").getJSONObject(2)
+      .put("alarm", JSONObject().put("title", "Time\u2019s up").put("body", "1 of 2"))
+    assertTrue(state.press("done", 5, 0, start))
+    assertNull(state.alarmAt)
+    assertTrue(state.settle(start + 180_000))
+    assertEquals(start + 240_000, state.alarmAt)
+    assertEquals("Time\u2019s up", state.alarmTitle)
+    assertFalse(state.settle(start + 240_000))
+    assertEquals(7, state.step)
+  }
+
+  @Test
   fun doneStartsTheRestAndItsEndMovesOn() {
     val state = state()
     assertTrue(state.press("done", 5, 0, start))

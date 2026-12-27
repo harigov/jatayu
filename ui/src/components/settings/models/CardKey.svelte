@@ -4,6 +4,7 @@
   import type { ModelsDraft } from '../../../lib/models/models-draft.svelte'
   import type { ModelSlot } from '../../../lib/types'
   import SecretRow from '../SecretRow.svelte'
+  import SettingRow from '../SettingRow.svelte'
 
   let {
     form,
@@ -28,16 +29,22 @@
   } = $props()
 </script>
 
-{#key `${form.saves} ${address}`}
-  <SecretRow
-    label="API key"
-    info="An API key is a password from your AI provider that lets Jatayu use it. Models at the same provider share one."
-    {hint}
-    {stored}
-    {storedNote}
-    {placeholder}
-    value={form.keys[card]}
-    oninput={(k: string) => (form.keys[card] = k)}
-    onremove={removable ? () => form.removeKey(card) : undefined}
-  />
-{/key}
+{#if form.canMove}
+  {#key `${form.saves} ${address}`}
+    <SecretRow
+      label="API key"
+      info="An API key is a password from your AI provider that lets Jatayu use it. Models at the same provider share one."
+      {hint}
+      {stored}
+      {storedNote}
+      {placeholder}
+      value={form.keys[card]}
+      oninput={(k: string) => (form.keys[card] = k)}
+      onremove={removable ? () => form.removeKey(card) : undefined}
+    />
+  {/key}
+{:else}
+  <SettingRow label="API key">
+    <span class="set-value">{stored ? 'Saved' : 'None'}</span>
+  </SettingRow>
+{/if}

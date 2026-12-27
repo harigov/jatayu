@@ -33,7 +33,7 @@
     wayOfPoint,
   } from '../../lib/trackers/measures'
   import { measures } from '../../lib/trackers/measures.svelte'
-  import { quietly } from '../../lib/state.svelte'
+  import { app, quietly } from '../../lib/state.svelte'
   import { currentDay } from '../../lib/today.svelte'
   import { latest } from '../../lib/store/latest'
   import { addDays, startOfDay } from '../../lib/time'
@@ -60,7 +60,10 @@
   let condition = $state('')
   let mic = $state('')
 
-  const offered = $derived(offeredMeasurePresets(measures.entries))
+  const records = $derived(app.can('recordMeetings'))
+  // What can be shown, not what can be followed: figures recorded on a
+  // computer are still read where nothing can record.
+  const offered = $derived(offeredMeasurePresets(measures.entries, true))
   const followed = $derived(tracker?.source?.type === 'measure' ? tracker.source : null)
   const key = $derived(
     followed?.measure ??
@@ -214,7 +217,11 @@
 {#if !measures.loaded && !tracker}
   <Loading />
 {:else if !key}
-  <p class="dim">No meeting figures yet. Record a meeting to see them.</p>
+  <p class="dim">
+    {records
+      ? 'No meeting figures yet. Record a meeting to see them.'
+      : 'Recording a meeting needs a computer.'}
+  </p>
 {:else}
   {#if !tracker}
     <div class="choices">
@@ -255,6 +262,8 @@
     <p class="dim">{UNTRUSTED_SCORE_WORDS}.</p>
   {:else if own === null}
     <Loading />
+  {:else if own.length === 0 && !records}
+    <p class="dim">Recording a meeting needs a computer.</p>
   {:else if own.length === 0}
     <p class="dim">
       A dot appears here for each recorded meeting in which you speak for a minute or more, once its

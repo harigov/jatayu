@@ -18,19 +18,21 @@ You can talk to Jatayu and hear it answer, type by speaking in any app, and have
 | Call Jatayu by name       | The same, with a speech model on this computer    |
 | Have something read aloud | A voice                                           |
 
+On a phone that keeps its own vault, the phone’s own speech recognition and voice are used until you choose others.
+
 Models that run on your computer keep the sound on it. With a provider, the audio or the words are sent there. The voice on your computer speaks English only.
 
 ## Talking to Jatayu
 
 In the assistant, press **Talk to Jatayu**, the microphone beside the message box. Talk over an answer to interrupt it. Say you’re done, press **Esc** or choose **End voice chat** to stop. Some questions can be answered aloud with yes or no; others wait for your click or tap.
 
-While your computer is locked, you can’t start talking to Jatayu, and locking it ends a conversation. On a phone, a conversation goes on with the screen off.
+While your computer is locked, you can’t start talking to Jatayu, and locking it ends a conversation. In the phone app, a conversation goes on with the screen off. In a browser it stops when the screen locks.
 
 To talk from any app, turn on **Talk to Jatayu from anywhere** in [Settings → Keyboard & voice](settings:keys). Then press **Ctrl+Alt+A** (**⌃⌥A** on a Mac). You can choose **Hold to talk** instead of pressing it on and off.
 
 ## Calling Jatayu by name
 
-Turn on **Answer when you say “Jatayu”** under **Call by name** in [Settings → Keyboard & voice](settings:keys). Say “Jatayu” and what you want. The name is listened for on your computer, and nothing said without it is kept or sent. It never listens while your computer is locked. It stops while another app uses the microphone, unless you turn off **Stop listening during calls**.
+On a computer, turn on **Answer when you say “Jatayu”** under **Call by name** in [Settings → Keyboard & voice](settings:keys). Say “Jatayu” and what you want. The name is listened for on your computer, and nothing said without it is kept or sent. It never listens while your computer is locked. On Linux and a Mac it stops while another app uses the microphone, unless you turn off **Stop listening during calls**. On Windows, Jatayu can’t tell that yet, and the switch isn’t there.
 
 ## Typing by voice in other apps
 
@@ -40,7 +42,7 @@ On a computer:
 2. Press **Ctrl+Alt+M** (**⌃⌥M** on a Mac) and speak.
 3. Stop talking for a moment, or press it again.
 
-**Clean up the text** removes ums and false starts and punctuates. It needs your Everyday model; turn it off to type your words exactly. On GNOME, **Type while you speak** needs the extension from [Settings → Screen time](settings:screentime). Log out and back in once. On Windows, a Mac and Linux with X11, words typed while you speak go in as you said them. Turn off **Type while you speak** there to have them cleaned up. Your computer may ask once to allow the shortcut and pasting.
+**Clean up the text** removes ums and false starts and punctuates. It needs your Everyday model; turn it off to type your words exactly. On GNOME, **Type while you speak** needs the extension from [Settings → Screen time](settings:screentime). Log out and back in once. On Windows, a Mac and Linux with X11, words typed while you speak go in as you said them. Turn off **Type while you speak** there to have them cleaned up. On KDE and other Wayland desktops, words show in a corner and are typed when you finish. Your computer may ask once to allow the shortcut and pasting. A desktop that gives no system-wide key has no voice typing; see [keys that work in other programs](help:search-and-shortcuts#keys-that-work-in-other-programs).
 
 On a phone, use the [Jatayu keyboard](help:voice#the-jatayu-keyboard-on-a-phone).
 
@@ -62,7 +64,7 @@ Choose **Listen** on a story in the [Feed](help:feed), **Listen** on a brief, or
 
 ## When it mishears you
 
-- Under **Microphone** in [Settings → Keyboard & voice](settings:keys), record your voice and turn on **Only listen to my voice** to leave out other people and the television.
+- On a computer, under **Microphone** in [Settings → Keyboard & voice](settings:keys), record your voice and turn on **Only listen to my voice** to leave out other people and the television.
 - **Stronger noise filter** helps in a noisy room.
 - Add names under **Words to spell right** in [Settings → Models](settings:models).
 - To fix how Jatayu says a word, add it under **Pronunciations** there, or correct it while you talk.

@@ -7,7 +7,7 @@ use jatayu_core::id::FileId;
 use jatayu_server::client::{AdminClient, RemoteClient};
 use jatayu_service::error::{CommandError, CommandResult};
 use jatayu_service::{Ctx, Notification};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -171,20 +171,6 @@ impl Session {
         placement: &Placement,
     ) -> CommandResult<Vec<FileEntry>> {
         crate::files::import_paths_via(self, ctx, paths, placement).await
-    }
-
-    /// Save a copy of file `id` in `dest_dir`, wherever the vault is, under
-    /// its own name or a free one beside it (never over anything), and answer
-    /// where it went. `name_hint` is what the caller knows it is called;
-    /// empty to have it looked up.
-    pub async fn download_file(
-        &self,
-        ctx: Ctx,
-        id: FileId,
-        dest_dir: &Path,
-        name_hint: &str,
-    ) -> CommandResult<PathBuf> {
-        crate::files::download_file(self, &ctx, id, dest_dir, name_hint).await
     }
 
     /// A path on this computer for file `id` to be opened from: the vault's

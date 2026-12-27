@@ -12,6 +12,7 @@
     type ModelsDraft,
   } from '../../../lib/models/models-draft.svelte'
   import { models } from '../../../lib/models/models.svelte'
+  import { app } from '../../../lib/state.svelte'
   import type { LocalVoice, SynthesiserConfig } from '../../../lib/types'
   import DeviceSpeechCard from '../parts/DeviceSpeechCard.svelte'
   import Advanced from '../Advanced.svelte'
@@ -39,9 +40,13 @@
   // The pane draws a tab only once there is a draft.
   const draft = $derived(form.draft!)
   const tryingVoice = $derived(form.tryingVoice)
+  const device = $derived(app.vaultPlaceShort)
   const voiceTried = $derived(form.voiceTried)
   const sayBusy = $derived(form.sayBusy)
   const sayError = $derived(form.sayError)
+
+  /** The computer a voice "here" is made on: the one with the vault. */
+  const computer = $derived(app.elsewhere ?? 'this computer')
 
   /**
    * Turning the voice on and off. On starts at Phonon on this computer
@@ -122,7 +127,12 @@
 >
   <SwitchRow
     label="Use a voice model"
-    hint={draft.voice ? null : 'Off: Jatayu has no voice, so you can’t talk with it.'}
+    disabled={!form.canMove}
+    hint={draft.voice
+      ? null
+      : app.vaultOnThisPhone
+        ? 'Until you choose, this phone’s own voice is used.'
+        : 'Off: Jatayu has no voice, so you can’t talk with it.'}
     checked={draft.voice != null}
     onchange={(on: boolean) => toggleVoice(on)}
   />
@@ -147,18 +157,21 @@
     <ChoiceRow
       label="Where the voice is made"
       hint={t.type === 'local'
-        ? 'Runs on this computer, so nothing Jatayu says is sent anywhere.'
+        ? app.elsewhere
+          ? `Runs on ${app.elsewhere}.`
+          : `Runs on ${device}, so nothing Jatayu says is sent anywhere.`
         : needsKey
-          ? `What Jatayu says is sent to ${voiceProviderLabel(t)}, a sentence at a time.`
+          ? `What Jatayu says is sent to ${voiceProviderLabel(t, device)}, a sentence at a time.`
           : home
             ? HOME_NETWORK_NOTE
             : endpoint
-              ? 'What Jatayu says stays on this computer, because the server runs here.'
+              ? `What Jatayu says stays on ${computer}, because the server runs ${app.elsewhere ? 'there' : 'here'}.`
               : null}
       value={t.type}
+      disabled={!form.canMove}
       options={[
         ...(models.localVoice || t.type === 'local'
-          ? [{ value: 'local' as const, label: 'On this computer' }]
+          ? [{ value: 'local' as const, label: `On ${computer}` }]
           : []),
         ...VOICE_CHOICES.map((c) => ({ value: c.kind, label: c.label })),
       ]}
@@ -168,10 +181,10 @@
     {#if t.type === 'local'}
       {#if !models.localVoice}
         <p class="set-pad">
-          This version of Jatayu can’t make a voice on this computer. Choose a provider above.
+          This version of Jatayu can’t make a voice on {computer}. Choose a provider above.
         </p>
       {/if}
-      <div role="radiogroup" aria-label="Voice on this computer" class="set-rows">
+      <div role="radiogroup" aria-label="Voice on {computer}" class="set-rows">
         {#each Object.entries(LOCAL_VOICES) as [id, v] (id)}
           {@const m = models.voiceModels.find((m) => m.id === id)}
           <div>
@@ -269,12 +282,12 @@
           ? `One key serves Voice and ${shared.join(' and ')}.`
           : null}
         stored={keyed}
-        storedNote={sharedNote(voiceProviderLabel(t), shared)}
+        storedNote={sharedNote(voiceProviderLabel(t, device), shared)}
         placeholder={needsKey
           ? 'Paste your API key'
           : home
             ? 'Only if your server asks for one'
-            : 'Not needed for a server on this computer'}
+            : `Not needed for a server on ${computer}`}
         removable={savedVoiceEndpoint === endpoint}
       />
     {/if}
@@ -313,6 +326,7 @@
           hint="A server that works like OpenAI’s speech. The address ends in /v1."
           info="For example Kokoro-FastAPI or OpenRouter."
           value={t.baseUrl}
+          disabled={!form.canMove}
           placeholder="http://localhost:8880/v1"
           oninput={(v: string) => (t.baseUrl = v.trim())}
         />

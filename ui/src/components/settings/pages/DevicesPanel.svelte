@@ -6,7 +6,11 @@
   import { hasShell, isMock, isWeb, mobileShell } from '../../../lib/api'
   import { LEND_HINT, LEND_NOT_HERE, lendAsk, lendable } from '../../../lib/settings/lending'
   import { servesNothing } from '../../../lib/settings/settings-shown'
+  import { mail } from '../../../lib/mail/mail.svelte'
+  import { plural } from '../../../lib/format'
   import { app } from '../../../lib/state.svelte'
+  import ConfirmDialog from '../../ui/ConfirmDialog.svelte'
+  import ActionRow from '../ActionRow.svelte'
   import AdminTokenSetup from '../../admin/AdminTokenSetup.svelte'
   import Connect from '../../onboarding/Connect.svelte'
   import HouseholdGuide from '../parts/HouseholdGuide.svelte'
@@ -24,6 +28,22 @@
   $effect(() => {
     if (lending?.id) void lendable().then((yes) => (cannot = yes === false))
   })
+
+  // A phone with its own vault, going over to a computer's: asked first, since
+  // its own stands still until it comes back.
+  let asking = $state(false)
+  let pairing = $state(false)
+
+  function ask() {
+    if (app.canShow('mail')) void mail.refreshScheduled()
+    asking = true
+  }
+
+  const waiting = $derived(
+    mail.scheduled.length > 0
+      ? ` You have ${plural(mail.scheduled.length, 'scheduled message')} waiting.`
+      : '',
+  )
 </script>
 
 {#if lending}
@@ -43,6 +63,43 @@
   </SettingsSection>
 {/if}
 
+{#if app.boot?.ownVaultAside}
+  <SettingsSection title="This phone’s own vault">
+    <ActionRow
+      label="Go back to this phone’s own vault"
+      hint="Stops using the other computer. You can connect to it again."
+      button="Go back"
+      onclick={() => void app.disconnectRemote()}
+    />
+  </SettingsSection>
+{/if}
+
+{#if app.vaultOnThisPhone}
+  {#if pairing}
+    <Connect inSettings />
+  {:else}
+    <SettingsSection
+      title="Use Jatayu from another computer"
+      note="This phone’s own vault stays on it. Nothing is merged."
+    >
+      <ActionRow label="Connect to a computer" button="Connect…" onclick={ask} />
+    </SettingsSection>
+  {/if}
+  {#if asking}
+    <ConfirmDialog
+      title="Use Jatayu from another computer?"
+      detail="While you’re connected, this phone’s own vault is closed: it sends no scheduled mail, makes no backups and gives no reminders.{waiting}"
+      confirmLabel="Continue"
+      danger={false}
+      onconfirm={() => {
+        asking = false
+        pairing = true
+      }}
+      oncancel={() => (asking = false)}
+    />
+  {/if}
+{/if}
+
 {#if servesNothing()}
   <!-- A window on a vault served elsewhere, or a browser, is one of the
        devices connected to it, and can see and remove them. -->
@@ -51,7 +108,7 @@
        somebody looking for web access on a phone found no trace of it. -->
   <SettingsSection title="Share on your network">
     <div class="set-pad">
-      {#if app.boot?.local && !app.can('serveOthers')}
+      {#if app.vaultOnThisPhone && !app.can('serveOthers')}
         Your vault lives on this phone only. Other devices and apps can’t reach it.
       {:else}
         <RemoteNote what="Sharing with other devices and apps" />

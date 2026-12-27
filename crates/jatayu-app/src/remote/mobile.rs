@@ -11,7 +11,10 @@ use std::sync::Arc;
 pub(super) struct Held;
 
 impl Held {
-    pub(super) fn ended(&mut self) {}
+    /// Copies of its files written out to be shared go with the connection.
+    pub(super) fn ended(&mut self) {
+        crate::handoff::sweep(std::time::Duration::ZERO);
+    }
 }
 
 pub(super) fn lend_desk(

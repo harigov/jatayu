@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 
 const require = createRequire(import.meta.url);
+require("../lib.js");
 require("../pagelib.js");
 const D = require("../drawer.js");
 
@@ -46,6 +47,28 @@ test("the button opens the drawer only when asking is allowed", async () => {
     [{ ...asks, button: "menu" }, "popup.html"],
     [{ config: { can: ["heartbeats", "clip"] } }, "popup.html"],
     [{}, "popup.html"],
+    // The app here shows another computer's vault: nobody to ask.
+    [
+      {
+        config: {
+          can: ["ask"],
+          remoteVault: true,
+          endpoint: "http://127.0.0.1:4766",
+        },
+      },
+      "popup.html",
+    ],
+    // A sharing server says the same of its vault, and does answer.
+    [
+      {
+        config: {
+          can: ["ask"],
+          remoteVault: true,
+          endpoint: "https://vault.example.net",
+        },
+      },
+      "",
+    ],
   ]) {
     const { ext, calls } = fake(stored);
     await D.start(ext);

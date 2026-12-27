@@ -201,7 +201,7 @@ async fn save_model_settings(
     refuse_unoffered(&args.settings)?;
     let vault = svc.require()?;
     let owner = ctx.require_owner_for_destination(svc.now());
-    let saved = blocking(move || {
+    let (saved, moved) = blocking(move || {
         // Where every model's requests -- and mail and key with them -- go is
         // the owner's to choose: a paired phone or a browser session that
         // could move an endpoint could have the next request, with its key,
@@ -210,7 +210,8 @@ async fn save_model_settings(
         let (mut was, mut will) = (before.all_endpoints(), args.settings.all_endpoints());
         was.sort_unstable();
         will.sort_unstable();
-        if was != will {
+        let moved = was != will;
+        if moved {
             owner?;
         }
         // A change of endpoint *visibly* clears mail access, not merely
@@ -219,9 +220,12 @@ async fn save_model_settings(
         // Settings → Accounts never goes on naming endpoints that are no
         // longer the ones configured.
         vault.save_model_settings(&args.settings)?;
-        Ok(model_settings_view(&vault)?)
+        Ok((model_settings_view(&vault)?, moved))
     })
     .await?;
+    if moved {
+        crate::security::say_destination_changed(&svc, &ctx);
+    }
 
     // One batch `Change` for every account that lost its acknowledgement --
     // the collector saw the vault's own writes, in order.
@@ -248,11 +252,14 @@ async fn set_model_key(
     // forgetting one is as much a change of where a secret goes as moving
     // the endpoint is.
     ctx.require_owner_for_destination(svc.now())?;
-    svc.on_vault(move |vault| {
-        vault.set_model_key(args.tier, &args.key)?;
-        model_settings_view(vault)
-    })
-    .await
+    let view = svc
+        .on_vault(move |vault| {
+            vault.set_model_key(args.tier, &args.key)?;
+            model_settings_view(vault)
+        })
+        .await?;
+    crate::security::say_destination_changed(&svc, &ctx);
+    Ok(view)
 }
 
 /// Forget the key for the endpoint `tier` points at, which every tier at
@@ -263,11 +270,14 @@ async fn clear_model_key(
     args: TierRef,
 ) -> CommandResult<ModelSettingsView> {
     ctx.require_owner_for_destination(svc.now())?;
-    svc.on_vault(move |vault| {
-        vault.clear_model_key(args.tier)?;
-        model_settings_view(vault)
-    })
-    .await
+    let view = svc
+        .on_vault(move |vault| {
+            vault.clear_model_key(args.tier)?;
+            model_settings_view(vault)
+        })
+        .await?;
+    crate::security::say_destination_changed(&svc, &ctx);
+    Ok(view)
 }
 
 /// `id`, when it is one of the decision models that run on this computer.

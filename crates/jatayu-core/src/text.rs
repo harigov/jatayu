@@ -34,6 +34,12 @@ pub fn one_line_ellipsized(words: &str, max: usize) -> String {
     }
 }
 
+/// A time of day as a reminder says it: "3:00 pm", or "15:00" for somebody
+/// whose clock runs to twenty-four hours ([`Vault::hour24`](crate::vault::Vault::hour24)).
+pub fn time_of_day(time: jiff::civil::Time, hour24: bool) -> String {
+    time.strftime(if hour24 { "%H:%M" } else { "%-I:%M %P" }).to_string()
+}
+
 /// Words too common to say what anything is about.
 const COMMON: &[&str] = &[
     "about",
@@ -161,6 +167,17 @@ mod tests {
     fn white_space_runs_become_one_space_and_the_ends_go() {
         assert_eq!(one_line("  a \t b\n\n c  "), "a b c");
         assert_eq!(one_line(""), "");
+    }
+
+    #[test]
+    fn a_time_of_day_reads_on_either_clock() {
+        let at = |h, m| jiff::civil::time(h, m, 0, 0);
+        assert_eq!(time_of_day(at(0, 0), false), "12:00 am");
+        assert_eq!(time_of_day(at(0, 0), true), "00:00");
+        assert_eq!(time_of_day(at(12, 0), false), "12:00 pm");
+        assert_eq!(time_of_day(at(12, 0), true), "12:00");
+        assert_eq!(time_of_day(at(15, 5), false), "3:05 pm");
+        assert_eq!(time_of_day(at(9, 5), true), "09:05");
     }
 
     #[test]

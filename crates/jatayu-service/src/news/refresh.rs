@@ -39,6 +39,7 @@ use super::{
     Incoming, RefreshReport, directory, discover, downloads, extract, hn, newsletters, parse, rank,
     sanitize,
 };
+use crate::background::{self, Work};
 use crate::ctx::Scope;
 use crate::domains::news::same_address;
 use crate::error::{CommandError, CommandResult, codes};
@@ -215,7 +216,10 @@ pub async fn run(
         if *stop.borrow() {
             return Ok(Outcome::Done);
         }
-        let sleep = match pass(&svc, &vault, &stop, &mut expired_at).await {
+        let at_work = background::working(&svc, Work::Fetch);
+        let looked = pass(&svc, &vault, &stop, &mut expired_at).await;
+        drop(at_work);
+        let sleep = match looked {
             Ok(sleep) => sleep,
             // Locked between one turn and the next: nothing to read and
             // nothing to write. The supervisor stops this task on the lock
@@ -223,7 +227,8 @@ pub async fn run(
             Err(e) if e.code == codes::LOCKED => LONGEST_SLEEP,
             Err(e) => return Err(e.into()),
         };
-        if worker::rest(&mut stop, None, Some(tokio::time::Instant::now() + sleep)).await
+        let nudge = Some(&*svc.state.pass_nudge);
+        if worker::rest(&mut stop, nudge, Some(tokio::time::Instant::now() + sleep)).await
             == Woke::Stop
         {
             return Ok(Outcome::Done);

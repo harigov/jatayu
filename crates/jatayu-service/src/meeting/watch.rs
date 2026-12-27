@@ -146,6 +146,8 @@ fn offer_for(
         join_url: detect::join_link(event),
         ready,
         auto_record: settings.offer == Offer::Ask && settings.auto_record && ready,
+        // Said by whoever publishes it, from who is listening.
+        alone: false,
     }
 }
 
@@ -237,7 +239,10 @@ fn tick_inner(svc: &Arc<Service>, vault: &Vault) -> CoreResult<()> {
             Some(known) => known,
             None => *is_ready.insert(ready(vault, &settings)?),
         };
-        svc.events().meeting_offer(offer_for(&event, calendar, &settings, ready));
+        let events = svc.events();
+        let mut offer = offer_for(&event, calendar, &settings, ready);
+        offer.alone = events.recorders() <= 1;
+        events.meeting_offer(offer);
     }
     Ok(())
 }

@@ -3,9 +3,12 @@
   // use its mouse and keyboard. Both off until ticked: see
   // docs/plans/onboarding.md.
   import { onMount } from 'svelte'
+  import { api } from '../../lib/api'
   import { agent } from '../../lib/assistant/agent.svelte'
+  import { computerStepWords } from '../../lib/assistant/desk'
   import { models } from '../../lib/models/models.svelte'
   import type { StepProps } from '../../lib/onboarding/onboarding.svelte'
+  import type { DeskAbilities } from '../../lib/types'
   import Stage from './Stage.svelte'
 
   let { done, skip, onback, at, of }: StepProps = $props()
@@ -16,9 +19,16 @@
   let touched = false
   let busy = $state(false)
   let error = $state<string | null>(null)
+  /** What this computer lets Jatayu do, as its own shell reports it. */
+  let can = $state<DeskAbilities | null>(null)
+  const words = $derived(computerStepWords(can))
 
   // Setup gone through again starts from what is set.
   onMount(async () => {
+    void api
+      .deskAbilities()
+      .then((a) => (can = a))
+      .catch(() => {})
     await Promise.all([agent.loadSettings(), models.load()])
     if (touched) return
     const settings = agent.settings
@@ -69,8 +79,8 @@
   <label class="check-row">
     <input type="checkbox" checked={open} onchange={(e) => tickOpen(e.currentTarget.checked)} />
     <span>
-      <b>Open apps, links and files</b>
-      <small>Also music, volume, the clipboard and locking the screen.</small>
+      <b>{words.label}</b>
+      <small>{words.also}</small>
     </span>
   </label>
   <label class="check-row">

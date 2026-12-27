@@ -4,8 +4,8 @@
   // Then what is connected, with room for another.
   //
   // Google's calendar is asked for by its private address, since an app
-  // password opens only the mail; so are Outlook's and anybody else's. An
-  // iPhone already has them all, so there it offers those first
+  // password opens only the mail; so are Outlook's and anybody else's. A
+  // phone already has them all, so there it offers those first
   // (`phone-calendars.svelte.ts`). A phone offers its contacts here too, and
   // only those when neither mail nor the calendar was chosen.
   import { accounts } from '../../lib/accounts/accounts.svelte'
@@ -17,6 +17,7 @@
   import { WANT_OUTLOOK } from '../../lib/onboarding/more'
   import { onboarding, type StepProps } from '../../lib/onboarding/onboarding.svelte'
   import { PhoneCalendarPicker } from '../../lib/phone/phone-calendars.svelte'
+  import { handheld } from '../../lib/platform'
   import type { MailProvider } from '../../lib/types'
   import { focusOnMount } from '../../lib/ui/focus'
   import AppPassword from '../accounts/AppPassword.svelte'
@@ -62,9 +63,10 @@
   void calendar.start()
   const feeds = $derived(calendar.calendars.filter((c) => c.provider === 'google').length)
 
-  /** The calendars already on this iPhone. */
-  const iphone = new PhoneCalendarPicker()
-  if (wantsCalendar) void iphone.load()
+  /** The calendars already on this phone. */
+  const onPhone = new PhoneCalendarPicker()
+  const device = handheld()
+  if (wantsCalendar) void onPhone.load()
   let picking = $state(false)
 
   const list = $derived(accounts.list.filter((a) => a.id !== box.id || box.stage === 'connected'))
@@ -75,7 +77,7 @@
   const owed = $derived(
     wantsCalendar &&
       feeds === 0 &&
-      !iphone.available &&
+      !onPhone.available &&
       list.some((a) => a.provider === 'google' && !a.services.calendar),
   )
 
@@ -110,10 +112,10 @@
   /** iOS asks once, here, where the person has just said what for. */
   function pickOnPhone() {
     picking = true
-    void iphone.allow()
+    void onPhone.allow()
   }
   async function addFromPhone() {
-    if (!(await iphone.save())) return
+    if (!(await onPhone.save())) return
     picking = false
     // Mail is still to add; a calendar alone is all that was asked for.
     asked = mail && list.length === 0 ? null : false
@@ -137,12 +139,12 @@
 
 {#snippet fromPhone()}
   <p class="more">
-    {#if iphone.chosen > 0}
-      {plural(iphone.chosen, 'calendar')} from this iPhone added.
+    {#if onPhone.chosen > 0}
+      {plural(onPhone.chosen, 'calendar')} from this {device} added.
       <button type="button" class="btn btn-ghost btn-sm" onclick={pickOnPhone}>Change</button>
     {:else}
       <button type="button" class="btn btn-outline" onclick={pickOnPhone}
-        ><Icon name="calendar" size={14} />Use the calendars on this iPhone</button
+        ><Icon name="calendar" size={14} />Use the calendars on this {device}</button
       >
     {/if}
   </p>
@@ -169,28 +171,28 @@
 {:else if picking}
   <Stage
     mark={{ app: 'calendar', tint: 'var(--app-calendar)' }}
-    title="Use the calendars on this iPhone"
+    title="Use the calendars on this {device}"
     line="Jatayu shows the events on the calendars you check and keeps them current. It never changes them."
     onback={() => (picking = false)}
     {at}
     {of}
-    error={iphone.error}
-    next={iphone.status?.access === 'granted'
+    error={onPhone.error}
+    next={onPhone.status?.access === 'granted'
       ? {
-          label: iphone.busy
+          label: onPhone.busy
             ? 'Adding…'
-            : iphone.checked.length > 0
-              ? `Add ${plural(iphone.checked.length, 'calendar')}`
+            : onPhone.checked.length > 0
+              ? `Add ${plural(onPhone.checked.length, 'calendar')}`
               : 'Add calendars',
           run: addFromPhone,
-          busy: iphone.busy,
-          disabled: iphone.checked.length === 0 && iphone.chosen === 0,
+          busy: onPhone.busy,
+          disabled: onPhone.checked.length === 0 && onPhone.chosen === 0,
         }
-      : iphone.status?.access === 'ask'
-        ? { label: 'Choose calendars', run: () => iphone.allow(), busy: iphone.busy }
+      : onPhone.status?.access === 'ask'
+        ? { label: 'Choose calendars', run: () => onPhone.allow(), busy: onPhone.busy }
         : null}
   >
-    <PhoneCalendarList picker={iphone} />
+    <PhoneCalendarList picker={onPhone} />
   </Stage>
 {:else if feeding}
   <Stage
@@ -271,13 +273,13 @@
           <span class="state">Connected</span>
         </li>
       {/if}
-      {#if iphone.available && (iphone.chosen > 0 || !list.some((a) => a.services.calendar))}
+      {#if onPhone.available && (onPhone.chosen > 0 || !list.some((a) => a.services.calendar))}
         <li>
           <Icon name="calendar" size={16} />
-          <span class="what">Calendars on this iPhone</span>
-          {#if iphone.chosen > 0}<span class="state">{iphone.chosen} added</span>{/if}
+          <span class="what">Calendars on this {device}</span>
+          {#if onPhone.chosen > 0}<span class="state">{onPhone.chosen} added</span>{/if}
           <button type="button" class="btn btn-outline btn-sm" onclick={pickOnPhone}
-            >{iphone.chosen > 0 ? 'Change' : 'Add'}</button
+            >{onPhone.chosen > 0 ? 'Change' : 'Add'}</button
           >
         </li>
       {/if}
@@ -316,7 +318,7 @@
     next={{ label: 'Continue', run: () => box.next(), disabled: !box.address.trim() }}
     later={list.length > 0 ? null : { label: 'Not now', run: skip }}
   >
-    {#if !mail && iphone.available}
+    {#if !mail && onPhone.available}
       {@render fromPhone()}
       <p class="or">Or add an account</p>
     {/if}
@@ -344,8 +346,8 @@
         bind:value={box.name}
       />
     {/if}
-    {#if mail && iphone.available}{@render fromPhone()}{/if}
-    {#if !mail && !iphone.available}
+    {#if mail && onPhone.available}{@render fromPhone()}{/if}
+    {#if !mail && !onPhone.available}
       <p class="more">
         <button type="button" class="btn" onclick={() => (feeding = true)}
           >Use Google Calendar without an account</button
@@ -428,7 +430,7 @@
   >
     {#if box.signIn}
       <SignInLink url={box.signIn.url} />
-      {#if box.signIn.canPaste}<PasteSignInAddress />{/if}
+      {#if box.signIn.canPaste}<PasteSignInAddress url={box.signIn.url} />{/if}
     {/if}
   </Stage>
 {:else if box.stage === 'microsoft'}

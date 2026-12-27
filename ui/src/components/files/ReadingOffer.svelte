@@ -3,7 +3,6 @@
   // that was made with both off. Either answer is kept
   // (`FilesSettings.readingAsked`), so it is not asked again.
 
-  import { mobileShell } from '../../lib/api'
   import { files } from '../../lib/files/files.svelte'
   import { readingOffer, whereHere } from '../../lib/files/offers'
   import { app } from '../../lib/state.svelte'
@@ -14,7 +13,7 @@
       ? readingOffer(
           files.status?.readers,
           files.status?.unread,
-          whereHere(mobileShell && !app.remote, files.local),
+          whereHere(app.vaultOnThisPhone, files.local),
         )
       : null,
   )

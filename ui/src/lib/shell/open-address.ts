@@ -226,7 +226,7 @@ export function addressForKey(
     case 'app-version':
       return '/?settings=general'
     case 'browser-extension':
-      return '/?settings=connections'
+      return '/?settings=connections&part=browser'
   }
   if (prefix.startsWith('health-connector-')) return item('health', '', 'sources')
   const app = Object.hasOwn(APP_OF_KEY, prefix)

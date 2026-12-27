@@ -1,6 +1,8 @@
 //! A blob, from the vault here or on another computer, whole, at a width or
 //! in part.
 
+use jatayu_service::error::{CommandError, CommandResult, codes};
+
 use super::*;
 
 /// The same response, from a vault this process does not hold.
@@ -89,6 +91,109 @@ pub(super) fn serve<R: Runtime>(
     };
 
     respond(plan, bytes)
+}
+
+/// How much of a blob's start [`read_blob`] reads to know what it is.
+#[cfg(desktop)]
+const SNIFFED: u64 = 64;
+
+/// Part of a blob, for the player's loopback server ([`crate::player`]), under
+/// the rules of the two routes above. Unlike theirs, the type is what the
+/// blob's *start* says, whichever part is asked for: that server asks for one
+/// byte to learn the type and the length.
+#[cfg(desktop)]
+pub(crate) async fn read_blob(
+    session: Option<SessionHandle>,
+    id: BlobId,
+    range: Option<String>,
+) -> Result<FilePart, Refusal> {
+    let refuse = |status, message| Box::new(error(status, message));
+    let read = match session {
+        Some(SessionHandle::Local(service)) => {
+            let Some(vault) = service.get() else {
+                return Err(refuse(StatusCode::NOT_FOUND, "no vault is open"));
+            };
+            if !vault.is_unlocked() {
+                return Err(refuse(StatusCode::FORBIDDEN, "vault is locked"));
+            }
+            jatayu_service::blocking(move || {
+                let plan = media::plan(service.blob_len(id)?, range.as_deref());
+                let head = service.blob_range(id, 0, plan.total.min(SNIFFED))?;
+                Ok((plan, head, service.blob_range(id, plan.start, plan.len)?))
+            })
+            .await
+        }
+        Some(SessionHandle::Remote(remote)) => {
+            async {
+                let hex = id.to_string();
+                let plan = media::plan(remote.client.blob_len(&hex).await?, range.as_deref());
+                let head = remote.client.blob_range(&hex, 0, plan.total.min(SNIFFED)).await?;
+                let bytes = remote.client.blob_range(&hex, plan.start, plan.len).await?;
+                Ok::<_, jatayu_service::error::CommandError>((plan, head, bytes))
+            }
+            .await
+        }
+        None => {
+            return Err(refuse(StatusCode::INTERNAL_SERVER_ERROR, "application state is missing"));
+        }
+    };
+    match read {
+        Ok((plan, head, bytes)) => {
+            Ok(FilePart { mime: media::sniff_mime(&head).to_string(), plan, bytes, current: false })
+        }
+        Err(e) => {
+            tracing::debug!(%id, error = %e, "could not read an attachment for the player");
+            Err(Box::new(error_from(&e)))
+        }
+    }
+}
+
+/// The whole of blob `id` written into `file`, a chunk at a time, from the
+/// vault here or on another computer: a save of an attachment, which the
+/// webview cannot download from this scheme itself.
+pub(crate) async fn blob_to(
+    session: SessionHandle,
+    id: BlobId,
+    file: &std::fs::File,
+) -> CommandResult<()> {
+    use std::io::Write;
+    let failed = |e: std::io::Error| CommandError::new(codes::IO, e.to_string());
+    let short = || CommandError::new(codes::IO, "that attachment stopped part way through");
+    let mut file = file.try_clone().map_err(failed)?;
+    let chunk = crate::handoff::CHUNK as u64;
+    match session {
+        SessionHandle::Local(service) => {
+            service.require_unlocked()?;
+            jatayu_service::blocking(move || {
+                let total = service.blob_len(id)?;
+                let mut at = 0;
+                while at < total {
+                    let bytes = service.blob_range(id, at, chunk.min(total - at))?;
+                    if bytes.is_empty() {
+                        return Err(short());
+                    }
+                    file.write_all(&bytes).map_err(failed)?;
+                    at += bytes.len() as u64;
+                }
+                Ok(())
+            })
+            .await
+        }
+        SessionHandle::Remote(remote) => {
+            let id = id.to_hex();
+            let total = remote.client.blob_len(&id).await?;
+            let mut at = 0;
+            while at < total {
+                let bytes = remote.client.blob_range(&id, at, chunk.min(total - at)).await?;
+                if bytes.is_empty() {
+                    return Err(short());
+                }
+                file.write_all(&bytes).map_err(failed)?;
+                at += bytes.len() as u64;
+            }
+            Ok(())
+        }
+    }
 }
 
 /// The width a blob address asks for its picture at (`?w=`), when it is one
@@ -180,5 +285,44 @@ mod blob_width_tests {
         assert_eq!(said(header::CACHE_CONTROL), Some("private, max-age=31536000, immutable"));
         assert!(response.headers().get(header::CONTENT_RANGE).is_none());
         assert_eq!(response.body(), &jpeg);
+    }
+}
+
+#[cfg(all(test, desktop))]
+mod read_blob_tests {
+    use std::sync::Arc;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn the_player_reads_a_part_under_the_type_of_the_whole_and_nothing_once_locked() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = jatayu_vault::create(
+            dir.path(),
+            jatayu_core::VaultConfig {
+                password: Some("correct horse battery staple".into()),
+                kdf: jatayu_core::crypto::KdfParams::insecure_fast(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        let service = Arc::new(jatayu_service::Service::new());
+        service.set(vault);
+        let mut sound = b"OggS".to_vec();
+        sound.resize(500, 7);
+        let ctx = jatayu_service::Ctx::local();
+        let id = BlobId::parse(&service.put_blob(&ctx, sound).await.unwrap()).unwrap();
+        let session = SessionHandle::Local(service.clone());
+
+        let asked = Some("bytes=100-199".into());
+        let Ok(part) = read_blob(Some(session.clone()), id, asked).await else {
+            panic!("a part of the blob");
+        };
+        assert_eq!(part.mime, "audio/ogg");
+        assert_eq!((part.plan.start, part.plan.total, part.bytes.len()), (100, 500, 100));
+
+        service.get().unwrap().lock();
+        let refused = read_blob(Some(session), id, None).await.err().expect("locked");
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
     }
 }

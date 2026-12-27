@@ -19,6 +19,7 @@
 // forwards to it, same as everything above them already is.
 
 import { api, callCommand } from '../api'
+import { downloadHref } from '../files/handoff'
 import { inShell } from '../platform'
 import type {
   AccountId,
@@ -170,7 +171,7 @@ function shellPresent(): boolean {
 
 /**
  * Save one attachment where the person says, answering false when they changed
- * their mind.
+ * their mind, or when a phone shared it and there is nothing to mark.
  *
  * In the desktop app that is the shell's save dialog, the file written by the
  * shell: a webview's own download of an `jatayu:` address has nowhere to go,
@@ -186,10 +187,7 @@ export async function saveAttachment(
   if (shellPresent()) {
     return api.saveMailPart(messageId, identifier, name)
   }
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
+  downloadHref(name, url)
   return true
 }
 

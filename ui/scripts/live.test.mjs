@@ -31,7 +31,9 @@ stubBrowser({
   matchMedia: true,
   document: true,
   navigator: true,
-  location: true,
+  // The catch-up reads for real below, and a locked vault's refusal would put
+  // the page on its lock screen.
+  location: new URL('http://localhost/?unlocked=1'),
   createObjectURL: () => 'blob:stub',
 })
 
@@ -411,15 +413,34 @@ assert.equal(appForItem(null), null)
   await RELOAD.library()
   assert.deepEqual(read, ['library'])
 
-  // Changes made while the stream was down were never announced, so every
-  // held app reads in full on its way back.
+  // A stream that came back where it left off said everything: nothing is
+  // read again.
+  const reloads = { ...RELOAD }
+  const reread = []
+  for (const target of Object.keys(RELOAD)) RELOAD[target] = async () => void reread.push(target)
+  app.section = 'journal'
+  app.screen = 'main'
   feed.stale = false
   library.stale = false
   live.live.setStream(false)
   live.live.setStream(true)
-  assert.equal(feed.stale, true, 'missed while the stream was down')
+  assert.equal(feed.stale, false, 'down and back with nothing missed')
+  assert.deepEqual(reread, [])
+
+  // Behind the lock screen there is nothing to read into yet.
+  app.screen = 'locked'
+  live.live.missed()
+  assert.equal(feed.stale, false, 'a locked window waits')
+  assert.deepEqual(reread, [])
+
+  // Changes that were never announced: every held app reads in full on its
+  // way back, and the rest is read now.
+  app.screen = 'main'
+  live.live.missed()
+  assert.equal(feed.stale, true, 'missed while the stream was away')
   assert.equal(library.stale, true)
-  app.section = 'journal'
+  assert.ok(reread.includes('journals'), 'what is on screen is read at once')
+  Object.assign(RELOAD, reloads)
 }
 
 // A job's progress and a run finishing are their stores' own to patch: the

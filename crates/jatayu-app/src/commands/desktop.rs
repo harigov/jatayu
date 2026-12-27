@@ -128,7 +128,17 @@ pub(super) async fn may_unlock(_app: &tauri::AppHandle) -> bool {
 pub(super) fn unlocked_on_attach(_app: &tauri::AppHandle) {}
 
 /// Nothing: see [`attaching`].
-pub(super) fn attached(_app: &tauri::AppHandle, _remote: &Arc<Remote>) {}
+pub(super) fn attached(_app: &tauri::AppHandle, _remote: &Arc<Remote>) -> bool {
+    false
+}
+
+/// Nothing: see [`attached`].
+pub(super) fn connected(_app: &tauri::AppHandle, _leaving_own: bool) {}
+
+/// A computer's vault is never set aside for another's.
+pub(super) fn own_vault_aside(_app: &tauri::AppHandle) -> bool {
+    false
+}
 
 /// Nothing: a computer's key is kept only when the person turns on "opens
 /// itself" (`vault::set_opens_itself`).

@@ -11,7 +11,15 @@ use jatayu_service::speech::tempo;
 use jatayu_service::speech::transcribe::BoxFuture;
 use tauri::AppHandle;
 
-pub const DEVICE: &str = if cfg!(target_os = "ios") { "iPhone" } else { "Mac" };
+pub fn device() -> &'static str {
+    if !cfg!(target_os = "ios") {
+        "Mac"
+    } else if crate::device_name::device_name().ends_with("iPad") {
+        "iPad"
+    } else {
+        "iPhone"
+    }
+}
 
 pub fn engines(_app: &AppHandle) -> Option<Arc<dyn BuiltinSpeech>> {
     Some(Arc::new(Apple))

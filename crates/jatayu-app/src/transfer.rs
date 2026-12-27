@@ -1,33 +1,18 @@
-//! The two ends of a transfer that only a desktop has: a save dialog and a
-//! file picker.
+//! What only a desktop asks a person to pick: a folder for backups, and an
+//! archive to import.
 //!
 //! The archive itself is [`jatayu_transfer`]'s, and moving it across the
 //! boundary is `domains::transfer`'s. What is left is the part that needs an
-//! operating system: choosing where a file goes, and choosing which file comes
-//! in. Both are here for the same reason `open_vault` is -- a path is a fact
-//! about *this machine*, and a vault on another one must never be able to name
-//! one.
-//!
-//! # Why the bytes do not go through the webview
-//!
-//! They could: a browser attached to a paired vault has no shell and does
-//! exactly that, assembling the chunks into a `Blob` and downloading it. That
-//! works and it costs a copy of the whole archive on the JavaScript heap, plus
-//! a base64 string of it on the way. On a desktop there is no reason to pay
-//! that -- the shell can pull the chunks straight from the session and write
-//! them to the file as they arrive, so a four-gigabyte export costs four
-//! megabytes of memory.
-//!
-//! The session is the same one every other command goes through, so this works
-//! unchanged when the vault is on another machine: the chunks come over the
-//! pinned connection instead of out of this process, and the file still lands
-//! on the desk the person is sitting at.
+//! operating system: choosing which file comes in. It is here for the same
+//! reason `open_vault` is -- a path is a fact about *this machine*, and a
+//! vault on another one must never be able to name one. Saving one out is
+//! `handoff`'s, which a phone does too.
 
 use base64::Engine;
 use jatayu_service::ctx::Ctx;
 use jatayu_service::error::{CommandError, CommandResult};
 use serde::Serialize;
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::PathBuf;
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
@@ -41,161 +26,6 @@ pub struct Picked {
     pub handle: String,
     pub name: String,
     pub bytes: u64,
-}
-
-/// Save an export the service has already built.
-///
-/// Answers `false` when the dialog was dismissed, which is not an error and
-/// must not be drawn as one. The archive is released either way: a person who
-/// changed their mind should not leave a copy of their journal resident until
-/// the vault locks.
-#[tauri::command]
-pub async fn save_export(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    handle: String,
-    name: String,
-) -> CommandResult<bool> {
-    let session = state.session().as_session();
-    let Some(path) = ask_where(&app, &name).await else {
-        let _ = session.call(Ctx::local(), "end_export", json_handle(&handle)).await;
-        return Ok(false);
-    };
-
-    // Written to a neighbouring file and renamed at the end, so an export
-    // interrupted halfway -- a full disk, a lid closing -- cannot be mistaken
-    // for a whole one by whoever finds it later.
-    let temp = path.with_extension("zip.part");
-    let (part, mut file) = Part::create(temp.clone()).map_err(|e| io(&temp, e))?;
-
-    let mut offset: u64 = 0;
-    loop {
-        let value = session
-            .call(
-                Ctx::local(),
-                "read_export",
-                serde_json::json!({ "handle": handle, "offset": offset }),
-            )
-            .await?;
-        let data = value.get("data").and_then(|d| d.as_str()).unwrap_or_default();
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(data)
-            .map_err(|e| CommandError::new("internal", format!("a chunk wasn’t readable: {e}")))?;
-        file.write_all(&bytes).map_err(|e| io(&temp, e))?;
-        offset = value.get("offset").and_then(serde_json::Value::as_u64).unwrap_or(offset);
-        if value.get("done").and_then(serde_json::Value::as_bool).unwrap_or(false) {
-            break;
-        }
-        if bytes.is_empty() {
-            // Neither done nor making progress. Better to stop with a part
-            // file than to spin.
-            return Err(CommandError::new("internal", "the export stopped part way through"));
-        }
-    }
-    file.sync_all().map_err(|e| io(&temp, e))?;
-    drop(file);
-    part.finish(&path).map_err(|e| io(&path, e))?;
-    Ok(true)
-}
-
-/// An export while it is being written: its owner's alone, being everything
-/// in the vault in the clear, and removed unless it was finished.
-struct Part {
-    path: PathBuf,
-    finished: bool,
-}
-
-impl Part {
-    fn create(path: PathBuf) -> std::io::Result<(Self, std::fs::File)> {
-        // One a killed run left behind would keep the access it was made with.
-        if let Err(e) = std::fs::remove_file(&path)
-            && e.kind() != std::io::ErrorKind::NotFound
-        {
-            return Err(e);
-        }
-        let mut options = std::fs::OpenOptions::new();
-        options.write(true).create_new(true);
-        let file = jatayu_os::file::owner_only(&mut options).open(&path)?;
-        Ok((Self { path, finished: false }, file))
-    }
-
-    /// Give it the name that was asked for.
-    fn finish(mut self, to: &std::path::Path) -> std::io::Result<()> {
-        std::fs::rename(&self.path, to)?;
-        self.finished = true;
-        Ok(())
-    }
-}
-
-impl Drop for Part {
-    fn drop(&mut self) {
-        if !self.finished {
-            let _ = std::fs::remove_file(&self.path);
-        }
-    }
-}
-
-/// Save one part of a message where the person says.
-///
-/// A plain link to an `jatayu:` address cannot do this. Following one in the
-/// webview, as a click or from its context menu, is a download of a custom
-/// scheme, which it has no way to carry out; the file never lands. This goes
-/// round the webview altogether, the way [`save_export`] does and for the same
-/// reason: the path belongs to this machine, so the shell chooses it and writes
-/// to it, whichever machine the vault is on.
-///
-/// Answers `false` when the dialog was dismissed.
-#[tauri::command]
-pub async fn save_mail_part(
-    app: tauri::AppHandle,
-    state: State<'_, AppState>,
-    message_id: String,
-    identifier: String,
-    name: String,
-) -> CommandResult<bool> {
-    let session = state.session();
-    let Some(path) = ask_where_part(&app, &safe_file_name(&name)).await else {
-        return Ok(false);
-    };
-    let bytes = crate::protocol::mail_part_bytes(session, &message_id, &identifier).await?;
-    write_beside(&path, &bytes).map_err(|e| io(&path, e))?;
-    Ok(true)
-}
-
-/// Write `bytes`, which somebody else sent, to `path` by way of a neighbouring
-/// file, so a full disk cannot leave half an attachment where somebody expects
-/// a whole one. It is marked as from the internet before it takes its name.
-///
-/// The neighbour's name owes nothing to the file's. A file name here comes from a
-/// stranger, and one built from it could be somebody's own `report.part`, or the
-/// one another save in that folder is writing right now, and `create_new` refuses
-/// to touch anything already there.
-fn write_beside(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let temp = path.with_file_name(format!(".jatayu-{}-{n}.part", std::process::id()));
-    let written = (|| {
-        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&temp)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        drop(file);
-        jatayu_core::files::mark_from_internet(&temp);
-        std::fs::rename(&temp, path)
-    })();
-    if written.is_err() {
-        let _ = std::fs::remove_file(&temp);
-    }
-    written
-}
-
-/// A sender's idea of a file name, as something to offer in a save dialog. Only
-/// ever a suggestion, since the person sees it and answers the dialog, but it
-/// should not arrive reaching into another folder.
-fn safe_file_name(name: &str) -> String {
-    let base = name.rsplit(['/', '\\']).next().unwrap_or_default();
-    let clean: String = base.chars().filter(|c| !c.is_control()).collect();
-    let trimmed = clean.trim().trim_start_matches('.');
-    if trimmed.is_empty() { "attachment".to_string() } else { trimmed.to_string() }
 }
 
 /// Ask for a folder, for Settings → Backup. Answers the path, or `None`
@@ -284,27 +114,6 @@ fn fill(reader: &mut impl Read, buffer: &mut [u8]) -> std::io::Result<usize> {
     Ok(filled)
 }
 
-async fn ask_where(app: &tauri::AppHandle, name: &str) -> Option<PathBuf> {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog()
-        .file()
-        .set_title("Save your data")
-        .set_file_name(name)
-        .add_filter("Archive", &["zip"])
-        .save_file(move |path| {
-            let _ = tx.send(path);
-        });
-    rx.await.ok().flatten().and_then(|p| p.into_path().ok())
-}
-
-async fn ask_where_part(app: &tauri::AppHandle, name: &str) -> Option<PathBuf> {
-    let (tx, rx) = tokio::sync::oneshot::channel();
-    app.dialog().file().set_title("Save attachment").set_file_name(name).save_file(move |path| {
-        let _ = tx.send(path);
-    });
-    rx.await.ok().flatten().and_then(|p| p.into_path().ok())
-}
-
 async fn ask_which(app: &tauri::AppHandle) -> Option<PathBuf> {
     let (tx, rx) = tokio::sync::oneshot::channel();
     app.dialog()
@@ -317,77 +126,6 @@ async fn ask_which(app: &tauri::AppHandle) -> Option<PathBuf> {
     rx.await.ok().flatten().and_then(|p| p.into_path().ok())
 }
 
-fn json_handle(handle: &str) -> serde_json::Value {
-    serde_json::json!({ "handle": handle })
-}
-
 fn io(path: &std::path::Path, e: std::io::Error) -> CommandError {
     CommandError::new("io", format!("{}: {e}", path.display()))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn saving_touches_nothing_but_the_file_asked_for() {
-        let dir = tempfile::tempdir().unwrap();
-        // Which the old way of naming the neighbour would have written over and
-        // then renamed away, saving `report.pdf` beside it.
-        std::fs::write(dir.path().join("report.part"), b"somebody's own").unwrap();
-        let path = dir.path().join("report.pdf");
-
-        write_beside(&path, b"the attachment").unwrap();
-        write_beside(&path, b"saved again").unwrap();
-
-        assert_eq!(std::fs::read(&path).unwrap(), b"saved again");
-        assert_eq!(std::fs::read(dir.path().join("report.part")).unwrap(), b"somebody's own");
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2, "nothing left behind");
-    }
-
-    #[test]
-    fn an_export_is_its_owners_alone_and_gone_unless_it_was_finished() {
-        let dir = tempfile::tempdir().unwrap();
-        let temp = dir.path().join("journal.zip.part");
-        let (part, file) = Part::create(temp.clone()).unwrap();
-        assert!(!jatayu_os::file::open_to_others(&file.metadata().unwrap()));
-        drop(file);
-        drop(part);
-        assert!(!temp.exists());
-
-        let (part, mut file) = Part::create(temp.clone()).unwrap();
-        file.write_all(b"archive").unwrap();
-        drop(file);
-        let path = dir.path().join("journal.zip");
-        part.finish(&path).unwrap();
-        assert_eq!(std::fs::read(&path).unwrap(), b"archive");
-        assert!(!temp.exists());
-    }
-
-    #[test]
-    fn a_save_that_fails_leaves_nothing_behind() {
-        let dir = tempfile::tempdir().unwrap();
-        // A folder where the file should go: the write works and the rename cannot.
-        let path = dir.path().join("taken");
-        std::fs::create_dir(&path).unwrap();
-        assert!(write_beside(&path, b"x").is_err());
-        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "only the folder");
-    }
-
-    #[test]
-    fn a_file_name_cannot_reach_into_another_folder() {
-        for (given, want) in [
-            ("invoice.pdf", "invoice.pdf"),
-            ("../../.config/autostart/x.desktop", "x.desktop"),
-            ("..\\..\\evil.exe", "evil.exe"),
-            ("/etc/passwd", "passwd"),
-            (".bashrc", "bashrc"),
-            ("a\u{0}b\n.txt", "ab.txt"),
-            ("", "attachment"),
-            ("..", "attachment"),
-            ("folder/", "attachment"),
-        ] {
-            assert_eq!(safe_file_name(given), want, "{given:?}");
-        }
-    }
 }

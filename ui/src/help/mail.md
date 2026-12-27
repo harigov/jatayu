@@ -9,13 +9,13 @@ related: calendar, assistant, privacy, notifications
 words: email, inbox, gmail, outlook, spam, junk, unsubscribe, snooze, undo send, newsletter, block sender, labels, filters
 ---
 
-Mail brings your existing accounts together and keeps a copy on your computer, so you can read and search offline. Add an account in [Settings → Accounts](settings:accounts); [Getting started](help:getting-started) shows the steps for each provider.
+Mail brings your existing accounts together and keeps a copy with your vault, so you can read and search offline there. Phones, computers and browsers connected to it keep no copy. Add an account in [Settings → Accounts](settings:accounts); [Getting started](help:getting-started) shows the steps for each provider. From a phone, a browser or a connection that may not change where data goes, an account’s server settings are shown but can’t be changed.
 
 ## Finding what matters
 
 Tabs over the Inbox split it into categories, after **All**. **Priority** is mail where somebody needs something from you. The others are **People**, **Newsletters**, **Promotions**, **Notifications** and **Other**, with more under **More categories**.
 
-Rules on your computer file new mail as it arrives. With **Sort mail** turned on in [Settings → AI features](settings:ai), a model finishes the job. To move one conversation, right-click it and choose **Move to category**. Write your own categories in [Settings → Mail](settings:sorting); Jatayu sorts by the name and description you give each one. Your own categories fill only with a Sorting model, set in [Settings → Models](settings:models); the Fast model uses the standard ones.
+Jatayu files new mail by rules as it arrives. With **Sort mail** turned on in [Settings → AI features](settings:ai), a model finishes the job. To move one conversation, right-click it, or press and hold it, and choose **Move to category**. Write your own categories in [Settings → Mail](settings:sorting); Jatayu sorts by the name and description you give each one. Your own categories fill only with a Sorting model, set in [Settings → Models](settings:models); the Fast model uses the standard ones.
 
 With sorting on, the top of the Inbox also shows **Your turn** (replies and invitations you owe) and **Follow up** (mail of yours nobody answered).
 
@@ -35,7 +35,11 @@ Press **C** for a new message. Drafts save as you type. After **Send** you have 
 
 A message that another AI tool asked to send waits as a draft, with **Send** and **Dismiss** under it, until you choose. If the tool changes it afterwards, you are asked to look again.
 
-**Send later** offers times such as **Tomorrow morning**, or **Pick date and time…**. Waiting messages are listed under **Scheduled** in the account’s folders, where you can edit or cancel them. A message that couldn’t be sent waits in the **Outbox** with **Try now**, **Edit** and **Discard**.
+**Send later** offers times such as **Tomorrow morning**, or **Pick date and time…**. Waiting messages are listed under **Scheduled** in the account’s folders, where you can edit or cancel them. A phone that keeps its own vault sends a scheduled message when Jatayu next runs, so it can be late. A message that couldn’t be sent waits in the **Outbox** with **Try now**, **Edit** and **Discard**.
+
+Pressing a web link in a message opens your browser, and an email address opens a new message. A window of another app on its own hands the address to your system’s mail app. Phone numbers linked inside a message do nothing. Jatayu can’t yet be the app your device opens for email links: copy the address into a new message.
+
+On a phone, **Share** on an attachment saves or sends it. Jatayu can’t print or export a message, or save all its attachments at once.
 
 ## Screening new senders
 

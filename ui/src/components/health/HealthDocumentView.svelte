@@ -16,7 +16,9 @@
   // been edited, so a background change never eats what was being typed.
 
   import { tick, untrack } from 'svelte'
-  import { fetchWhole, mediaUrl } from '../../lib/api'
+  import { fetchWhole } from '../../lib/api'
+  import { giveBlob, saveWord } from '../../lib/files/handoff'
+  import { notify } from '../../lib/ui/notify.svelte'
   import { health } from '../../lib/health/health.svelte'
   import { docKindName } from '../../lib/health/health'
   import { dateFormat, humanBytes } from '../../lib/format'
@@ -162,6 +164,14 @@
           ? 'Try again'
           : 'Read again',
   )
+
+  async function saveOriginal(blob: string, name: string) {
+    try {
+      await giveBlob(blob, name)
+    } catch {
+      notify.warn('Couldn’t save the file', { body: 'Try again.', key: 'health-source' })
+    }
+  }
 
   async function read() {
     const d = doc
@@ -544,7 +554,13 @@
             <section class="block" aria-labelledby="source-head">
               <span class="eyebrow" id="source-head">Original file</span>
               <p class="hint">
-                <a href={mediaUrl(doc.source.blob)} download={doc.source.name}>{doc.source.name}</a>
+                <button
+                  class="source-file"
+                  title={saveWord}
+                  onclick={() => doc.source && void saveOriginal(doc.source.blob, doc.source.name)}
+                >
+                  {doc.source.name}
+                </button>
                 · {humanBytes(doc.source.size)}
               </p>
             </section>
@@ -556,6 +572,14 @@
 {/if}
 
 <style>
+  .source-file {
+    color: var(--accent);
+    text-decoration: underline;
+    overflow-wrap: anywhere;
+  }
+  :global([data-phone]) .source-file {
+    min-height: 44px;
+  }
   .doc {
     height: 100%;
     flex: 1;

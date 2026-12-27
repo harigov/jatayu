@@ -16,6 +16,7 @@
   import { isMeasured } from '../../lib/trackers/measures'
   import { dateFormat } from '../../lib/format'
   import { addDays, startOfDay } from '../../lib/time'
+  import { stepDay } from '../../lib/ui/daypick'
   import StatTile from '../ui/StatTile.svelte'
   import { formatValue } from '../../lib/trackers/tracker'
   import type { Tracker, TrackerDay } from '../../lib/types'
@@ -76,9 +77,27 @@
   }
 
   function title(iso: string): string {
+    const when = dateFormat({ weekday: 'short', day: 'numeric', month: 'short' }).format(
+      startOfDay(iso),
+    )
     const day = byDate.get(iso)
-    if (!day || day.count === 0) return `${iso}: nothing logged`
-    return `${iso}: ${formatValue(tracker, worth(day))}`
+    if (!day || day.count === 0) return `${when}: nothing logged`
+    return `${when}: ${formatValue(tracker, worth(day))}`
+  }
+
+  /** The day written out under the map: the one picked, or the last one. */
+  let picked = $state<string | null>(null)
+  const shown = $derived(picked ?? to)
+
+  function key(e: KeyboardEvent) {
+    const next = stepDay(shown, e.key, from, to)
+    if (next === null) return
+    e.preventDefault()
+    picked = next
+    scroller?.querySelector(`[data-day="${picked}"]`)?.scrollIntoView({
+      block: 'nearest',
+      inline: 'nearest',
+    })
   }
 
   const recorded = $derived(
@@ -132,29 +151,49 @@
     {/if}
   </div>
 
-  <div class="scroller" bind:this={scroller}>
-    <div
-      class="map"
-      role="img"
-      aria-label="{tracker.name}: the last few months"
-      style="--weeks: {columns.length}; --c: {tracker.color}"
-    >
-      {#each columns as week, i (week[0])}
-        <div class="week">
-          <span class="month">{months[i]}</span>
-          {#each week as iso (iso)}
-            {@const inRange = iso >= from && iso <= to}
-            <div
-              class="cell"
-              class:out={!inRange}
-              class:today={iso === to}
-              data-level={inRange ? level(iso) : 0}
-              title={inRange ? title(iso) : ''}
-            ></div>
-          {/each}
-        </div>
-      {/each}
+  <div class="days">
+    <div class="scroller" bind:this={scroller}>
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+      <div
+        class="map"
+        role="group"
+        tabindex="0"
+        aria-label="{tracker.name}: the last few months. {title(
+          shown,
+        )}. Arrow keys move between days."
+        style="--weeks: {columns.length}; --c: {tracker.color}"
+        onkeydown={key}
+        onpointerleave={(e) => {
+          if (e.pointerType === 'mouse') picked = null
+        }}
+      >
+        {#each columns as week, i (week[0])}
+          <div class="week">
+            <span class="month" aria-hidden="true">{months[i]}</span>
+            {#each week as iso (iso)}
+              {#if iso >= from && iso <= to}
+                <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+                <div
+                  class="cell"
+                  class:on={picked === iso}
+                  class:today={iso === to}
+                  data-day={iso}
+                  data-level={level(iso)}
+                  title={title(iso)}
+                  onpointerenter={(e) => {
+                    if (e.pointerType === 'mouse') picked = iso
+                  }}
+                  onclick={() => (picked = iso)}
+                ></div>
+              {:else}
+                <div class="cell out" data-level="0"></div>
+              {/if}
+            {/each}
+          </div>
+        {/each}
+      </div>
     </div>
+    <p class="said" aria-live="polite">{title(shown)}</p>
   </div>
 </div>
 
@@ -193,9 +232,17 @@
     white-space: nowrap;
   }
 
-  .scroller {
+  .days {
     flex: 0 1 auto;
     min-width: 0;
+  }
+  .said {
+    margin: var(--sp-2) 0 0;
+    color: var(--fg);
+    font-size: var(--text-sm);
+  }
+
+  .scroller {
     overflow-x: auto;
     padding-bottom: 2px;
   }
@@ -235,6 +282,9 @@
   .cell.today {
     box-shadow: inset 0 0 0 1.5px var(--fg-muted);
   }
+  .cell.on {
+    box-shadow: inset 0 0 0 1px var(--fg);
+  }
 
   /* Nothing recorded keeps the track, so an empty day is visibly empty
      rather than being the palest step of the ramp. */
@@ -255,5 +305,10 @@
      keeps its shape, and faint, so they are not read as data. */
   .cell.out {
     opacity: 0.35;
+  }
+
+  /* A phone: squares a fingertip can land on, scrolled along. */
+  :global([data-phone]) .map {
+    grid-template-columns: repeat(var(--weeks), 24px);
   }
 </style>

@@ -55,16 +55,22 @@
 //! request to the navigation policy first, which wry as published hands to
 //! [`guard`] -- which refuses it, so the window was never asked for. The wry in
 //! `vendor/wry` lets a request with no target frame through to the UI delegate
-//! instead, as WebKitGTK does. [`new_window`] hands
-//! the web's addresses to the system browser, and refuses the rest. That is safe
-//! to do where the top-level case above is not, because such a request can only
-//! come from a click: the frames it can come from have no script to fake one
-//! with, and the sandbox's `allow-popups` lets nothing else ask. The one frame
-//! that does run a script is a playing video's, and there the webview's own rule
-//! holds: a script may ask only while answering a click.
+//! instead, as WebKitGTK does, and on iOS and Android, where wry as published
+//! drops the handler altogether, asks it too. [`new_window`] hands the web's
+//! addresses to the system browser, a `mailto:` to the interface, which has a
+//! composer, and refuses the rest -- `tel:` and `sms:` too, which a stranger's
+//! message could aim at any number. That is safe to do where the top-level case
+//! above is not, because such a request can only come from a click: the frames
+//! it can come from have no script to fake one with, and the sandbox's
+//! `allow-popups` lets nothing else ask. The one frame that does run a script
+//! is a playing video's, and there the webview's own rule holds: a script may
+//! ask only while answering a click. On Android that rule is the patch's own,
+//! which answers nothing but a gesture.
 
-use tauri::Url;
+#[cfg(desktop)]
+use tauri::Manager;
 use tauri::webview::NewWindowResponse;
+use tauri::{Emitter, Url};
 use tauri_plugin_opener::OpenerExt;
 
 /// The guard both windows are built with. `dev` is the dev server's address
@@ -84,29 +90,85 @@ pub fn dev_url<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<Url> {
     if tauri::is_dev() { app.config().build.dev_url.clone() } else { None }
 }
 
-/// What a window does when something in it asks for another. No window is ever
-/// made: see the module docs.
-pub fn new_window<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-) -> impl Fn(Url, tauri::webview::NewWindowFeatures) -> NewWindowResponse<R> + Send + 'static {
+/// The event a window is told of a `mailto:` link with; the address is the
+/// payload. Heard by `onMailLink` in `ui/src/lib/api`.
+const MAIL_LINK_EVENT: &str = "jatayu://mail-link";
+
+/// Where an address a new window was asked for goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Destination {
+    Browser,
+    Mail,
+    Refused,
+}
+
+fn destination(url: &Url) -> Destination {
+    match url.scheme() {
+        "http" | "https"
+            if !url.host_str().is_some_and(|host| {
+                host.eq_ignore_ascii_case("tauri.localhost")
+                    || host.eq_ignore_ascii_case("jatayu.localhost")
+            }) =>
+        {
+            Destination::Browser
+        }
+        "mailto" => Destination::Mail,
+        _ => Destination::Refused,
+    }
+}
+
+/// What the window labelled `window` does when something in it asks for
+/// another. No window is ever made: see the module docs.
+pub fn new_window(
+    app: tauri::AppHandle,
+    window: &str,
+) -> impl Fn(Url, tauri::webview::NewWindowFeatures) -> NewWindowResponse<tauri::Wry>
++ Send
++ use<>
++ 'static {
+    let window = window.to_string();
     move |url, _| {
-        if opens_in_browser(&url) {
-            if let Err(e) = app.opener().open_url(url.as_str(), None::<&str>) {
-                tracing::warn!(error = %e, "could not hand a link to the system browser");
+        match destination(&url) {
+            Destination::Refused => {
+                tracing::warn!(%url, "refused a link that is neither a web nor a mail address");
             }
-        } else {
-            tracing::warn!(%url, "refused a link that is not a web address");
+            to => {
+                let app = app.clone();
+                let window = window.clone();
+                // Never on this thread: on a phone it is the interface's own,
+                // and the system browser is asked for through a plugin call
+                // that waits for that thread.
+                tauri::async_runtime::spawn_blocking(move || follow(&app, &window, to, &url));
+            }
         }
         NewWindowResponse::Deny
     }
 }
 
-fn opens_in_browser(url: &Url) -> bool {
-    matches!(url.scheme(), "http" | "https")
-        && !url.host_str().is_some_and(|host| {
-            host.eq_ignore_ascii_case("tauri.localhost")
-                || host.eq_ignore_ascii_case("jatayu.localhost")
-        })
+fn follow(app: &tauri::AppHandle, window: &str, to: Destination, url: &Url) {
+    if to == Destination::Mail && tell_of_mail(app, window, url) {
+        return;
+    }
+    if let Err(e) = app.opener().open_url(url.as_str(), None::<&str>) {
+        tracing::warn!(error = %e, "could not hand a link to the system");
+    }
+}
+
+/// Hand a `mailto:` link to the interface that can write the message: the
+/// window it was pressed in, or, from a floating window, the main one, brought
+/// forward. `false` where there is none, as in the panel's own process.
+fn tell_of_mail(app: &tauri::AppHandle, window: &str, url: &Url) -> bool {
+    #[cfg(desktop)]
+    let window = if crate::overlay::is_popup(window) {
+        if app.get_webview_window(crate::MAIN_WINDOW).is_none() {
+            return false;
+        }
+        crate::tray::raise_window(app);
+        crate::MAIN_WINDOW
+    } else {
+        window
+    };
+    app.emit_to(window, MAIL_LINK_EVENT, url.as_str()).is_ok()
 }
 
 fn allowed(url: &Url, dev: Option<&Url>) -> bool {
@@ -170,21 +232,24 @@ mod tests {
     }
 
     #[test]
-    fn only_the_web_goes_to_the_system_browser() {
-        for yes in ["https://example.com/a?b=1", "http://example.com/"] {
-            assert!(opens_in_browser(&url(yes)), "{yes} should open");
+    fn a_new_window_goes_to_the_browser_the_composer_or_nowhere() {
+        for web in ["https://example.com/a?b=1", "http://example.com/"] {
+            assert_eq!(destination(&url(web)), Destination::Browser, "{web}");
         }
+        assert_eq!(destination(&url("mailto:someone@example.com")), Destination::Mail);
         for no in [
             "jatayu://mail/part/m/0",
             "http://jatayu.localhost/mail/part/m/0",
             "https://tauri.localhost/",
+            "tel:+15550100",
+            "sms:+15550100",
             "file:///etc/passwd",
             "javascript:alert(1)",
             "data:text/html,<script>alert(1)</script>",
-            "mailto:someone@example.com",
+            "intent://example#Intent;scheme=https;end",
             "about:blank",
         ] {
-            assert!(!opens_in_browser(&url(no)), "{no} should not");
+            assert_eq!(destination(&url(no)), Destination::Refused, "{no}");
         }
     }
 
@@ -234,6 +299,22 @@ mod tests {
             android.contains("= keep_to_main_frame(initialization_scripts);"),
             "vendor/wry no longer keeps a main-frame script to the main frame: see its CHANGELOG"
         );
+    }
+
+    /// The same patched wry is what asks [`new_window`] at all on a phone, and
+    /// on Android asks it only for a tap.
+    #[test]
+    fn the_wry_in_use_is_the_one_patched_for_links_on_a_phone() {
+        let ios =
+            include_str!("../../../vendor/wry/src/wkwebview/class/wry_web_view_ui_delegate.rs");
+        let policy = include_str!("../../../vendor/wry/src/wkwebview/navigation.rs");
+        let android = include_str!("../../../vendor/wry/src/android/kotlin/RustWebChromeClient.kt");
+        let pipe = include_str!("../../../vendor/wry/src/android/main_pipe.rs");
+        assert!(ios.contains("fn create_web_view_on_ios("));
+        assert!(policy.contains("has_new_window_handler && action.targetFrame().is_none()"));
+        assert!(android.contains("if (!isUserGesture) return false"));
+        assert!(android.contains("Rust.onNewWindow("));
+        assert!(pipe.contains("\"setSupportMultipleWindows\""));
     }
 
     #[test]

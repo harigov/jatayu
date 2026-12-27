@@ -803,7 +803,7 @@
               : 'Write something…',
         }),
         Link.configure({
-          openOnClick: true,
+          openOnClick: false,
           autolink: true,
           protocols: ['http', 'https', 'mailto'],
         }),
@@ -826,7 +826,7 @@
       // Only the person's own part -- see `quotedHtml`.
       content: initialBody.own,
       editorProps: {
-        attributes: { class: 'ed-content', spellcheck: 'true' },
+        attributes: { class: 'ed-content', spellcheck: 'true', 'data-writing-mail': '' },
         transformPastedHTML: withoutEndingBreaks,
         // A picture pasted or dropped goes where it was put; any other file
         // is attached. Text is left to the editor (and `MarkdownClipboard`).
@@ -1992,6 +1992,9 @@
                 Pick date and time…
               </button>
             {/if}
+            {#if app.vaultOnThisPhone}
+              <p class="hint">This phone sends it when it next runs, so it can be late.</p>
+            {/if}
           </div>
         {/if}
       </div>
@@ -2487,6 +2490,10 @@
   }
   .later-pop button[role='menuitem'] span {
     white-space: nowrap;
+  }
+  .later-pop .hint {
+    max-width: 18rem;
+    padding: var(--sp-1) var(--sp-2);
   }
   .later-pop .when {
     color: var(--fg-subtle);

@@ -187,7 +187,7 @@
   {
     "key": "browser-extension",
     "domain": null,
-    "address": "/?settings=connections"
+    "address": "/?settings=connections&part=browser"
   },
   {
     "key": "timer:0193a1b2-7c00-7000-8000-000000000001",

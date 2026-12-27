@@ -44,7 +44,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use crate::pairing::Invite;
 
@@ -58,6 +58,12 @@ pub use admin::AdminClient;
 pub use desk_link::{DeskOffer, TypistGetter};
 pub use files::UploadState;
 pub use streams::VoiceOpen;
+
+/// Longest the opening of an event stream may take.
+const STREAM_CONNECT: Duration = Duration::from_secs(20);
+
+/// How often an event stream is asked how long it has been silent.
+const STREAM_TICK: Duration = Duration::from_secs(5);
 
 /// Longest a single command may take.
 ///
@@ -142,8 +148,8 @@ pub struct Connection {
 }
 
 use crate::wire::{
-    Gap, KeyboardToken, KeyboardTokenRequest, PairRequest, Paired, headers as wire_headers, path,
-    protocol_headers, speaks,
+    Gap, KeyboardToken, KeyboardTokenRequest, PairRequest, Paired, STREAM_SILENCE,
+    headers as wire_headers, path, protocol_headers, speaks,
 };
 pub use crate::wire::{Hello, ServerEvent};
 
@@ -847,21 +853,27 @@ impl RemoteClient {
         Ok(crate::voice::tungstenite_socket(socket))
     }
 
-    /// Subscribe to what the server says, calling `on_event` for each.
+    /// Subscribe to what the server says, calling `on_news` with each thing.
     ///
-    /// Returns when the stream ends, so the caller decides whether to try
-    /// again. Reconnection belongs to whoever knows what a disconnection should
-    /// look like on screen.
-    pub async fn events(&self, on_event: impl Fn(ServerEvent)) -> CommandResult<()> {
+    /// Returns when the stream ends or falls silent, so the caller decides
+    /// whether to try again. Reconnection belongs to whoever knows what a
+    /// disconnection should look like on screen.
+    pub async fn events(&self, mut on_news: impl FnMut(StreamNews)) -> CommandResult<StreamEnd> {
         use futures::StreamExt;
 
-        let response = self
+        let mut request = self
             .request(reqwest::Method::GET, path::EVENTS)
-            .timeout(Duration::from_secs(60 * 60 * 24))
-            .send()
-            .await
-            .map_err(transport)?;
-        let response = self.accepted(response).await?;
+            .timeout(Duration::from_secs(60 * 60 * 24));
+        if jatayu_service::host::capabilities().record_meetings {
+            request = request.header(wire_headers::RECORDS, "1");
+        }
+        // Bounded by itself: the request's own limit is the stream's whole
+        // life, and a computer that is asleep accepts nothing and says nothing.
+        let response = tokio::time::timeout(STREAM_CONNECT, async {
+            self.accepted(request.send().await.map_err(transport)?).await
+        })
+        .await
+        .map_err(|_| CommandError::new("network", "that computer did not answer"))??;
 
         let mut stream = response.bytes_stream();
         // Bytes, not a string.
@@ -873,23 +885,93 @@ impl RemoteClient {
         // em-dash or a name with an accent in it is enough, and the symptom is
         // a change event that goes missing about one time in a thousand.
         let mut buffer: Vec<u8> = Vec::new();
-        while let Some(chunk) = stream.next().await {
-            buffer.extend_from_slice(&chunk.map_err(transport)?);
-            // Server-sent events are separated by a blank line, and a field is
-            // `name: value`. Only `data` is read: the event name is in the
-            // payload's own `type`, so nothing depends on parsing both.
+        // The wall clock, which runs on while this computer sleeps.
+        let mut heard = SystemTime::now();
+        let mut tick = tokio::time::interval(STREAM_TICK);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            let chunk = tokio::select! {
+                biased;
+                _ = tick.tick() => {
+                    if silent(heard, SystemTime::now()) {
+                        return Ok(StreamEnd::Silent);
+                    }
+                    continue;
+                }
+                chunk = stream.next() => chunk,
+            };
+            let chunk = match chunk {
+                None => return Ok(StreamEnd::Closed),
+                // A connection found broken after a long silence broke because
+                // of the silence.
+                Some(Err(_)) if silent(heard, SystemTime::now()) => return Ok(StreamEnd::Silent),
+                Some(chunk) => chunk.map_err(transport)?,
+            };
+            heard = SystemTime::now();
+            buffer.extend_from_slice(&chunk);
+            // Server-sent events are separated by a blank line.
             while let Some(at) = find(&buffer, b"\n\n") {
                 let frame: Vec<u8> = buffer.drain(..at + 2).collect();
-                for line in frame.split(|b| *b == b'\n') {
-                    let Some(data) = line.strip_prefix(b"data:") else { continue };
-                    match serde_json::from_slice::<ServerEvent>(trim(data)) {
-                        Ok(event) => on_event(event),
-                        Err(e) => tracing::debug!(error = %e, "a server event did not parse"),
-                    }
-                }
+                read_frame(&frame, &mut on_news);
             }
         }
-        Ok(())
+    }
+}
+
+/// What an event stream has to tell whoever is reading it. Handed over one at
+/// a time and never kept, so an event is not boxed.
+#[allow(clippy::large_enum_variant)]
+pub enum StreamNews {
+    /// The stream is open, and starts from this position.
+    At(String),
+    /// The stream has moved on to this position: something happened, whether
+    /// or not this reader was told what.
+    Position(String),
+    /// The server had more to say than it kept for this reader.
+    Lagged,
+    Event(ServerEvent),
+}
+
+/// Why a stream that opened is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamEnd {
+    Closed,
+    /// It said nothing for too long, most likely because this computer slept.
+    Silent,
+}
+
+fn silent(heard: SystemTime, now: SystemTime) -> bool {
+    now.duration_since(heard).is_ok_and(|quiet| quiet > STREAM_SILENCE)
+}
+
+/// One frame's `field: value` lines, as what they say. The event's name is
+/// read only for the two frames that carry no event of their own: an event
+/// says what it is in its payload's `type`.
+fn read_frame(frame: &[u8], on_news: &mut impl FnMut(StreamNews)) {
+    let (mut name, mut id, mut data): (&[u8], &[u8], Option<&[u8]>) = (b"", b"", None);
+    for line in frame.split(|b| *b == b'\n') {
+        if let Some(value) = line.strip_prefix(b"event:") {
+            name = trim(value);
+        } else if let Some(value) = line.strip_prefix(b"id:") {
+            id = trim(value);
+        } else if let Some(value) = line.strip_prefix(b"data:") {
+            data = Some(trim(value));
+        }
+    }
+    match (name, data) {
+        (b"lagged", _) => on_news(StreamNews::Lagged),
+        (b"at", Some(data)) => match serde_json::from_slice(data) {
+            Ok(position) => on_news(StreamNews::At(position)),
+            Err(e) => tracing::debug!(error = %e, "a stream position did not parse"),
+        },
+        (_, Some(data)) => match serde_json::from_slice(data) {
+            Ok(event) => on_news(StreamNews::Event(event)),
+            Err(e) => tracing::debug!(error = %e, "a server event did not parse"),
+        },
+        (_, None) => {}
+    }
+    if !id.is_empty() {
+        on_news(StreamNews::Position(String::from_utf8_lossy(id).into_owned()));
     }
 }
 
@@ -1422,6 +1504,38 @@ impl ErrorForBody for reqwest::Response {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stream_is_silent_after_three_missed_keepalives() {
+        let heard = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        assert!(!silent(heard, heard + STREAM_SILENCE));
+        assert!(silent(heard, heard + STREAM_SILENCE + Duration::from_secs(1)));
+        assert!(silent(heard, heard + Duration::from_secs(8 * 60 * 60)), "a night's sleep");
+        assert!(!silent(heard, heard - Duration::from_secs(60)), "a clock put back");
+    }
+
+    #[test]
+    fn a_frame_says_where_the_stream_is_and_what_happened() {
+        let said = |frame: &str| {
+            let mut said = Vec::new();
+            read_frame(frame.as_bytes(), &mut |news| {
+                said.push(match news {
+                    StreamNews::At(at) => format!("at {at}"),
+                    StreamNews::Position(at) => format!("position {at}"),
+                    StreamNews::Lagged => "lagged".into(),
+                    StreamNews::Event(_) => "event".into(),
+                })
+            });
+            said
+        };
+        assert_eq!(said("event: at\ndata: \"ab:4\"\n\n"), ["at ab:4"]);
+        assert_eq!(said("id: ab:5\n\n"), ["position ab:5"]);
+        assert_eq!(said("event: lagged\ndata: 12\n\n"), ["lagged"]);
+        let locked =
+            "id: ab:6\nevent: lockState\ndata: {\"type\":\"lockState\",\"locked\":true}\n\n";
+        assert_eq!(said(locked), ["event", "position ab:6"]);
+        assert!(said(": \n\n").is_empty(), "a keepalive");
+    }
 
     #[test]
     fn a_host_may_carry_a_port_or_not() {

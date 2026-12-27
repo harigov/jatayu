@@ -22,7 +22,13 @@ globalThis.__TAURI_INTERNALS__ = {
 }
 
 const { module, close } = await load('/src/lib/accounts/oauth-catch.ts', { svelte: true })
-const { parsePastedAddress, beginCatching } = module
+const { parsePastedAddress, returnsToLoopback, beginCatching, catchesHere } = module
+
+// Another computer's vault, or a phone either way; not a desktop on its own.
+assert.equal(catchesHere(true, false), true)
+assert.equal(catchesHere(false, true), true)
+assert.equal(catchesHere(true, true), true)
+assert.equal(catchesHere(false, false), false)
 
 assert.deepEqual(parsePastedAddress('http://127.0.0.1:41234/callback?code=4%2Fabc&state=xyz'), {
   code: '4/abc',
@@ -47,6 +53,14 @@ assert.ok('error' in parsePastedAddress('http://127.0.0.1:1/cb?code=c'))
 assert.ok('error' in parsePastedAddress('http://127.0.0.1:1/cb?state=s'))
 assert.ok('error' in parsePastedAddress('   '))
 assert.ok('error' in parsePastedAddress('hello there'))
+
+// A browser is told the page it lands on won't load only when it is sent back
+// to a loopback address.
+const sent = (to) => `https://provider.example/authorize?redirect_uri=${encodeURIComponent(to)}`
+assert.ok(returnsToLoopback(sent('http://127.0.0.1:41234/callback')))
+assert.ok(!returnsToLoopback(sent('https://vault.example/v1/oauth/callback')))
+assert.ok(!returnsToLoopback('https://provider.example/authorize'))
+assert.ok(!returnsToLoopback('not an address'))
 
 const url = `https://provider.example/auth?redirect_uri=${encodeURIComponent('http://127.0.0.1:1/cb')}`
 const refuse = (code) => async () => {

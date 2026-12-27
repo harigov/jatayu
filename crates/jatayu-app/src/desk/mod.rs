@@ -96,6 +96,7 @@ use jatayu_service::desk::{
     Abilities, Desk, DeskSetting, InstalledApp, MediaAction, NowPlaying, Timer, Volume,
     VolumeChange,
 };
+use jatayu_service::error::{CommandError, CommandResult};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_opener::OpenerExt;
 
@@ -104,6 +105,19 @@ use tauri_plugin_opener::OpenerExt;
 /// done once so that every turn's [`Desk::abilities`] is only a copy.
 pub fn install(app: &AppHandle, service: &Service) {
     service.set_desk(Arc::new(AppDesk::new(app.clone())));
+}
+
+/// What this computer's desk can do, the screen included.
+fn here() -> Abilities {
+    let (see, act) = crate::screen::Screen::abilities();
+    Abilities { see, act, ..platform::abilities() }
+}
+
+/// What the assistant can do at this computer, so that the page promises no
+/// more than that: this window's own desk, whichever computer the vault is on.
+#[tauri::command]
+pub async fn desk_abilities() -> CommandResult<Abilities> {
+    off_thread(|| Ok(here())).await.map_err(|e| CommandError::new("desk", e))
 }
 
 /// The desk of the computer this app is running on.
@@ -118,8 +132,7 @@ pub struct AppDesk {
 
 impl AppDesk {
     pub fn new(app: AppHandle) -> Self {
-        let (see, act) = crate::screen::Screen::abilities();
-        let abilities = Abilities { see, act, ..platform::abilities() };
+        let abilities = here();
         tracing::debug!(?abilities, "what the assistant can do at this desk");
         let screen = crate::screen::Screen::new(app.clone());
         Self { app, abilities, screen }
@@ -254,24 +267,37 @@ impl Desk for AppDesk {
         // The notification is queued on its own worker, which is quick; on
         // macOS and Windows it is the plugin's, which is a call to the
         // system. Neither is for the timer's task, which has a clock to keep.
-        tauri::async_runtime::spawn_blocking(move || {
-            let (title, body) = ring_words(&timer);
-            crate::notice::alarm(&app, &format!("timer:{}", timer.id), &title, &body);
+        tauri::async_runtime::spawn(async move {
+            let session = app.state::<crate::state::AppState>().session().as_session();
+            let hour24 = hour24(&session).await;
+            tauri::async_runtime::spawn_blocking(move || {
+                let (title, body) = ring_words(&timer, hour24);
+                crate::notice::alarm(&app, &format!("timer:{}", timer.id), &title, &body);
+            });
         });
     }
+}
+
+/// Whether the person's clock runs to twenty-four hours, as their vault has
+/// it, wherever it is. Twelve when it cannot be asked: a locked vault, say.
+pub(crate) async fn hour24(session: &crate::remote::Session) -> bool {
+    session
+        .call(jatayu_service::Ctx::window("desk"), "agent_settings", serde_json::json!({}))
+        .await
+        .is_ok_and(|settings| settings["hour24"] == true)
 }
 
 /// What a timer's notification says, from the timer and the person's clock
 /// -- their own zone, as the timer was set in it, so the notification agrees
 /// with what `list_timers` said; the machine's when that zone is unknown.
-fn ring_words(timer: &Timer) -> (String, String) {
+fn ring_words(timer: &Timer, hour24: bool) -> (String, String) {
     let set_at = timer
         .set
         .in_tz(&timer.zone)
         .unwrap_or_else(|_| timer.set.to_zoned(jiff::tz::TimeZone::system()))
         .time();
     let seconds = timer.ends.as_second() - timer.set.as_second();
-    words::timer_done(timer.label.as_deref(), seconds, set_at)
+    words::timer_done(timer.label.as_deref(), seconds, set_at, hour24)
 }
 
 /// Mute or unmute this computer's microphone, so a meeting using it stops
@@ -318,11 +344,11 @@ mod tests {
             ends: set + jiff::SignedDuration::from_secs(600),
             zone: "America/Los_Angeles".to_string(),
         };
-        let (title, body) = ring_words(&timer);
+        let (title, body) = ring_words(&timer, false);
         assert_eq!(title, "Pasta: timer done");
         // In the person's zone the timer was set in, whatever the machine's.
         assert_eq!(body, "10 minutes, set at 2:05 pm");
         let elsewhere = Timer { zone: "Asia/Kolkata".to_string(), ..timer.clone() };
-        assert_eq!(ring_words(&elsewhere).1, "10 minutes, set at 3:35 am");
+        assert_eq!(ring_words(&elsewhere, false).1, "10 minutes, set at 3:35 am");
     }
 }

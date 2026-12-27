@@ -171,7 +171,7 @@
 
   // ── Where recordings and pictures are read ─────────────────────────
 
-  const here = $derived(whereHere(mobileShell && !app.remote, files.local))
+  const here = $derived(whereHere(app.vaultOnThisPhone, files.local))
   const speechHint = $derived.by(() => {
     const reader = status?.readers?.recordings
     if (!reader) return 'With a provider for speech, the sound is sent there.'
@@ -522,8 +522,13 @@
   <SettingsSection title="Folder">
     {#if folder?.state === 'notSetUp'}
       <p class="set-pad">
-        Choose a folder for your files. Other apps and sync tools can use them there. Suggested:
-        <code>{folder.suggested}</code>.
+        {#if app.vaultOnThisPhone}
+          Your files stay in a folder inside Jatayu on this phone. To use one in another app, share
+          it.
+        {:else}
+          Choose a folder for your files. Other apps and sync tools can use them there.
+        {/if}
+        Suggested: <code>{folder.suggested}</code>.
       </p>
       <div class="set-pad set-buttons">
         <button
@@ -547,7 +552,9 @@
       <FactRow
         label="Where it is"
         value={folder.path}
-        info="To move it, move the folder yourself, then choose its new place here."
+        info={app.vaultOnThisPhone
+          ? 'Your files stay in a folder inside Jatayu on this phone. To use one in another app, share it.'
+          : 'To move it, move the folder yourself, then choose its new place here.'}
       />
       {#if folder.state === 'available'}
         <p class="set-pad state good"><Icon name="tick" size={14} /> Available</p>

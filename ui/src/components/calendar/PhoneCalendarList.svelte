@@ -1,15 +1,18 @@
 <script lang="ts">
-  // The calendars on this iPhone, each with a checkbox, under the account the
-  // phone has it from; or, when the iPhone was told not to share them, the way
-  // to its settings, since it asks only once.
+  // The calendars on this phone, each with a checkbox, under the account the
+  // phone has it from; or, when the phone was told not to share them, the way
+  // to its settings.
   import { api } from '../../lib/api'
   import { byAccount, type PhoneCalendarPicker } from '../../lib/phone/phone-calendars.svelte'
+  import { handheld } from '../../lib/platform'
 
   let { picker }: { picker: PhoneCalendarPicker } = $props()
 
   const groups = $derived(byAccount(picker.status?.calendars ?? []))
 
-  /** Back from the iPhone's settings, where access may have been allowed. */
+  const device = handheld()
+
+  /** Back from the phone's settings, where access may have been allowed. */
   function returned() {
     if (document.visibilityState === 'visible' && picker.status?.access === 'denied')
       void picker.load()
@@ -20,11 +23,16 @@
 
 {#if picker.status?.access === 'denied'}
   <p class="hint">
-    This iPhone isn’t sharing its calendars with Jatayu. To change that, open Jatayu’s page in the
-    iPhone’s settings, tap Calendars and choose Full Access.
+    {#if device === 'phone'}
+      This phone isn’t sharing its calendars with Jatayu. To change that, open the phone’s settings,
+      then Permissions, then Calendar, and choose Allow.
+    {:else}
+      This {device} isn’t sharing its calendars with Jatayu. To change that, open Jatayu’s page in the
+      {device}’s settings, tap Calendars and choose Full Access.
+    {/if}
   </p>
   <button type="button" class="btn btn-outline" onclick={() => void api.openAppSettings()}>
-    Open iPhone settings
+    Open {device} settings
   </button>
 {:else if picker.status?.access === 'granted'}
   {#each groups as group (group.account)}
@@ -46,7 +54,7 @@
       {/each}
     </ul>
   {:else}
-    <p class="hint">There are no calendars on this iPhone.</p>
+    <p class="hint">There are no calendars on this {device}.</p>
   {/each}
 {/if}
 

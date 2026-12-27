@@ -25,6 +25,7 @@
   import { untrack } from 'svelte'
   import { files } from '../../lib/files/files.svelte'
   import { health } from '../../lib/health/health.svelte'
+  import { phoneSync } from '../../lib/phone/phonesync.svelte'
   import { dateFormat, humanBytes, plural } from '../../lib/format'
   import { app } from '../../lib/state.svelte'
   import Advanced from '../settings/Advanced.svelte'
@@ -259,14 +260,16 @@
         take several minutes to prepare.
       </li>
       <li>
-        Send the file somewhere you can reach from this computer: AirDrop, Files, a cloud drive. It
-        is called <code>export.zip</code>.
+        Send the file somewhere you can reach from this {phoneSync.here ? 'phone' : 'computer'}:
+        AirDrop, Files, a cloud drive. It is called <code>export.zip</code>.
       </li>
       <li>
         {#if uploading}
-          Get it onto the computer you are using now, then press the button above and choose it.
+          Get it onto the {phoneSync.here ? 'phone' : 'computer'} you are using now, then press the button
+          above and choose it.
         {:else}
-          Get it onto this computer, then press the button above and choose it.
+          Get it onto this {phoneSync.here ? 'phone' : 'computer'}, then press the button above and
+          choose it.
         {/if}
       </li>
     </ol>

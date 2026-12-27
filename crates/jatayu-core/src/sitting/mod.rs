@@ -40,7 +40,7 @@ use crate::task::BlockSubject;
 
 pub use act::{Act, StampedAct};
 pub use build::{Blueprint, Planned, PlannedSets, default_step_kg, measure_of, one_step, steps_of};
-pub use cards::{SittingCard, SittingCards, cards};
+pub use cards::{SittingAlarm, SittingCard, SittingCards, cards};
 pub use change::{TodayChange, TodayExercise, TodayStep};
 pub use kits::{Kit, kit, kits, workout_kit_routines};
 pub use next::{NextWeight, Why, WhyKind, next_weight};

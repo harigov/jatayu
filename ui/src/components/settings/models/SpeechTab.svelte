@@ -10,6 +10,7 @@
     type ModelsDraft,
   } from '../../../lib/models/models-draft.svelte'
   import { models } from '../../../lib/models/models.svelte'
+  import { app } from '../../../lib/state.svelte'
   import type { LocalModelInfo, TranscriberConfig } from '../../../lib/types'
   import DeviceSpeechCard from '../parts/DeviceSpeechCard.svelte'
   import SpeechWords from '../parts/SpeechWords.svelte'
@@ -33,7 +34,11 @@
   const speechTiming = $derived(form.speechTiming)
   const speechTimed = $derived(form.speechTimed)
   const testingSpeech = $derived(form.testingSpeech)
+  const device = $derived(app.vaultPlaceShort)
   const speechTested = $derived(form.speechTested)
+
+  /** The computer a model "here" runs on: the one with the vault. */
+  const computer = $derived(app.elsewhere ?? 'this computer')
 
   /**
    * Turning the speech model on and off. On starts at a recogniser on this
@@ -89,18 +94,24 @@
   )
 </script>
 
-{#snippet speechKitRow()}<SpeechKitRow {form} />{/snippet}
+<!-- The kit is for a recogniser of Jatayu's own, which this copy may not run. -->
+{#snippet speechKitRow()}
+  {#if models.localSpeech}<SpeechKitRow {form} />{/if}
+{/snippet}
 
 <SettingsSection
   title="Speech to text"
-  info="Meeting notes, voice typing and talking to Jatayu all use this. Silence is cut from a recorded call on this computer before it’s transcribed."
+  info="Meeting notes, voice typing and talking to Jatayu all use this. Silence is cut from a recorded call on {app.vaultPlace} before it’s transcribed."
   aside={models.serverOwns('speech') ? serverBadge : undefined}
 >
   <SwitchRow
     label="Use a speech model"
+    disabled={!form.canMove}
     hint={draft.speech
       ? null
-      : 'Off: nothing turns speech into text, so meeting notes can’t be turned on.'}
+      : app.vaultOnThisPhone
+        ? 'Until you choose, this phone’s own speech is used.'
+        : 'Off: nothing turns speech into text, so meeting notes can’t be turned on.'}
     checked={draft.speech != null}
     onchange={(on: boolean) => toggleSpeech(on)}
   />
@@ -116,23 +127,26 @@
       (t.type === 'compatible' && !!endpoint && !needsNoKey(endpoint))}
     {@const home = t.type === 'compatible' && isHomeHttp(endpoint)}
 
-    <SpeechKitRow {form} />
+    {@render speechKitRow()}
 
     <ChoiceRow
       label="Where your speech is turned into text"
       hint={t.type === 'local'
-        ? 'Runs on this computer, so a call never leaves it.'
+        ? app.elsewhere
+          ? `Runs on ${app.elsewhere}.`
+          : `Runs on ${device}, so a call never leaves it.`
         : needsKey
-          ? `Audio from calls and voice typing is sent to ${speechProviderLabel(t)}.`
+          ? `Audio from calls and voice typing is sent to ${speechProviderLabel(t, device)}.`
           : home
             ? HOME_NETWORK_NOTE
             : endpoint
-              ? 'Audio stays on this computer, because the server runs here.'
+              ? `Audio stays on ${computer}, because the server runs ${app.elsewhere ? 'there' : 'here'}.`
               : null}
       value={t.type}
+      disabled={!form.canMove}
       options={[
         ...(models.localSpeech || t.type === 'local'
-          ? [{ value: 'local' as const, label: 'On this computer' }]
+          ? [{ value: 'local' as const, label: `On ${computer}` }]
           : []),
         ...SPEECH_CHOICES.map((c) => ({ value: c.kind, label: c.label })),
       ]}
@@ -142,10 +156,10 @@
     {#if t.type === 'local'}
       {#if !models.localSpeech}
         <p class="set-pad">
-          This version of Jatayu can’t transcribe on this computer. Choose a provider above.
+          This version of Jatayu can’t transcribe on {computer}. Choose a provider above.
         </p>
       {/if}
-      <div role="radiogroup" aria-label="Speech model on this computer" class="set-rows">
+      <div role="radiogroup" aria-label="Speech model on {computer}" class="set-rows">
         {#each LOCAL_RECOGNISERS.filter((m) => !m.llama || models.localDecisions || t.model === m.id) as m (m.id)}
           {@const info = speechInfo(m.id)}
           <div>
@@ -208,12 +222,12 @@
           ? `One key serves Speech and ${shared.join(' and ')}.`
           : null}
         stored={keyed}
-        storedNote={sharedNote(speechProviderLabel(t), shared)}
+        storedNote={sharedNote(speechProviderLabel(t, device), shared)}
         placeholder={needsKey
           ? 'Paste your API key'
           : home
             ? 'Only if your server asks for one'
-            : 'Not needed for a server on this computer'}
+            : `Not needed for a server on ${computer}`}
         removable={savedSpeechEndpoint === endpoint}
       />
     {/if}
@@ -247,6 +261,7 @@
           hint="A server that works like OpenAI’s transcription."
           info="For example whisper.cpp’s server, Speaches, or OpenRouter. Through OpenRouter, Jatayu can’t ask for providers that don’t collect your data."
           value={t.baseUrl}
+          disabled={!form.canMove}
           placeholder="http://localhost:8000/v1"
           oninput={(v: string) => (t.baseUrl = v.trim())}
         />

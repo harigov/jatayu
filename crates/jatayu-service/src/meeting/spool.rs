@@ -71,6 +71,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use jatayu_core::calendar::Event;
 use jatayu_core::id::{EventId, RecordingId, TemplateId};
 use jatayu_core::meeting::{
     CHUNK_SECONDS, ChunkMeta, EventRef, FAILED_SPOOL_DAYS, REJOIN_WINDOW_MS, Recording,
@@ -134,6 +135,11 @@ pub struct BeginArgs {
     /// The computer the microphone is on, when it is known: see
     /// [`machine_of`].
     pub machine: Option<String>,
+    /// See `BeginRecording::claim`.
+    pub claim: bool,
+    /// The caller's name for this request, the same when it asks again
+    /// because the answer never arrived.
+    pub request: Option<String>,
 }
 
 /// The computer the microphone of a recording `caller` asks for is on, as a
@@ -504,7 +510,26 @@ pub fn begin(svc: &Arc<Service>, args: BeginArgs) -> CommandResult<Recording> {
     // Recording a meeting: not on a phone.
     crate::host::refuse_unless(crate::host::capabilities().record_meetings, "Recording a meeting")?;
 
-    if !reclaim_stale(svc, &vault)?.is_empty() {
+    // Held until the recording is saved: the next to ask must find it.
+    let mut beginning = svc.meeting_beginning();
+    let running = reclaim_stale(svc, &vault)?;
+    // A claim asked again is given what it was given the first time, rather
+    // than being told that its own recording has taken the meeting.
+    if args.claim
+        && let Some((request, id)) = beginning.as_ref()
+        && args.request.as_ref() == Some(request)
+        && let Some(mine) = running.iter().find(|r| r.id == *id && r.chunks.is_empty())
+    {
+        svc.meeting_touch_append(mine.id);
+        return Ok(mine.clone());
+    }
+    if args.claim
+        && let Some(id) = args.event_id
+        && occurrence_recorded(&vault, &vault.event(id)?, &running)?
+    {
+        return Err(CommandError::new(codes::TAKEN, "this meeting is already being recorded"));
+    }
+    if !running.is_empty() {
         return Err(CommandError::new(codes::CONFLICT, "a recording is already in progress"));
     }
 
@@ -634,7 +659,39 @@ pub fn begin(svc: &Arc<Service>, args: BeginArgs) -> CommandResult<Recording> {
         }
     }
     vault.save_recording(&recording)?;
+    // Live from now, not from its first chunk: until then it would pass for
+    // one left behind, and the next to begin would end it.
+    svc.meeting_touch_append(recording.id);
+    if args.claim {
+        *beginning = args.request.map(|request| (request, recording.id));
+    }
     Ok(recording)
+}
+
+/// Whether this occurrence of `event` already has a recording that is going on
+/// (one of `running`) or holds something: audio, or the words of it. One that
+/// never heard anything, because its microphone never opened, is not one.
+fn occurrence_recorded(
+    vault: &Vault,
+    event: &Event,
+    running: &[Recording],
+) -> jatayu_core::Result<bool> {
+    let of_it = |recording: &Recording| {
+        recording.event.as_ref().is_some_and(|of| {
+            of.calendar_id == event.calendar_id && of.uid == event.uid && of.start == event.start
+        })
+    };
+    if running.iter().any(of_it) {
+        return Ok(true);
+    }
+    let earlier = vault.recordings(&RecordingQuery {
+        calendar_id: Some(event.calendar_id),
+        from: Some(ms_before(event.start, LONG_MEETING_SLACK_MS)),
+        ..Default::default()
+    })?;
+    Ok(earlier.iter().any(|r| {
+        of_it(r) && (!r.chunks.is_empty() || !r.partial.is_empty() || r.stage == Stage::Done)
+    }))
 }
 
 /// The recording `id`, still being made, stops carrying on the earlier one it
@@ -1820,7 +1877,78 @@ this note fills in by itself when the summary is ready._"
             follows: None,
             app: None,
             machine: None,
+            claim: false,
+            request: None,
         }
+    }
+
+    /// What a recording that starts by itself asks for.
+    fn claim(event: &Event) -> BeginArgs {
+        BeginArgs { automatic: true, claim: true, ..args(Some(event), None) }
+    }
+
+    #[test]
+    fn a_meeting_is_recorded_by_the_first_computer_to_claim_it() {
+        let (svc, vault, _dir) = env();
+        enable(&vault);
+        let calendar = account_calendar(&vault);
+        let event = event_on(calendar.id, "Standup");
+        seed_event(&vault, &event);
+
+        let first = begin(&svc, claim(&event)).unwrap();
+        assert_eq!(begin(&svc, claim(&event)).unwrap_err().code, codes::TAKEN);
+        // A person who presses is told what they always were.
+        let pressed = begin(&svc, args(Some(&event), None)).unwrap_err();
+        assert_eq!(pressed.code, codes::CONFLICT);
+
+        // One that never heard anything leaves the meeting to be claimed.
+        discard(&svc, first.id).unwrap();
+        begin(&svc, claim(&event)).unwrap();
+    }
+
+    #[test]
+    fn a_claim_asked_again_is_given_its_own_recording() {
+        let (svc, vault, _dir) = env();
+        enable(&vault);
+        let calendar = account_calendar(&vault);
+        let event = event_on(calendar.id, "Standup");
+        seed_event(&vault, &event);
+        let named = |request: &str| BeginArgs { request: Some(request.into()), ..claim(&event) };
+
+        let first = begin(&svc, named("a")).unwrap();
+        assert_eq!(begin(&svc, named("a")).unwrap().id, first.id);
+        assert_eq!(begin(&svc, named("b")).unwrap_err().code, codes::TAKEN);
+    }
+
+    #[test]
+    fn a_meeting_with_audio_is_taken_and_an_empty_recording_of_it_is_not() {
+        let (svc, vault, _dir) = env();
+        enable(&vault);
+        let calendar = account_calendar(&vault);
+        let event = event_on(calendar.id, "Standup");
+        seed_event(&vault, &event);
+        let mut earlier = ended_recording(&vault, &event, 60 * 1000);
+
+        let fresh = begin(&svc, claim(&event)).unwrap();
+        discard(&svc, fresh.id).unwrap();
+
+        earlier.stage = Stage::Done;
+        vault.save_recording(&earlier).unwrap();
+        assert_eq!(begin(&svc, claim(&event)).unwrap_err().code, codes::TAKEN);
+    }
+
+    #[test]
+    fn another_meeting_recording_is_in_the_way_and_does_not_take_this_one() {
+        let (svc, vault, _dir) = env();
+        enable(&vault);
+        let calendar = account_calendar(&vault);
+        let (first, second) = (event_on(calendar.id, "One"), event_on(calendar.id, "Two"));
+        seed_event(&vault, &first);
+        let one = begin(&svc, claim(&first)).unwrap();
+        seed_event(&vault, &second);
+        assert_eq!(begin(&svc, claim(&second)).unwrap_err().code, codes::CONFLICT);
+        discard(&svc, one.id).unwrap();
+        begin(&svc, claim(&second)).unwrap();
     }
 
     #[test]

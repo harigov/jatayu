@@ -263,12 +263,17 @@ struct Phone {
     #[serde(default)]
     preview: Preview,
     /// The reminders it has scheduled to show by itself.
+    ///
+    /// An iPhone is not pushed these. An Android phone is pushed them all the
+    /// same, and says which it has so that it can be told of those no longer
+    /// coming ([`Service::withdraw_phone_reminders`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     held: Vec<HeldReminder>,
 }
 
 /// A reminder a phone shows by itself when its moment comes, with this
-/// computer on or off: it is not pushed there as well.
+/// computer on or off. An iPhone is not pushed it as well; an Android phone
+/// is, and shows whichever comes first.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct HeldReminder {
@@ -322,7 +327,8 @@ impl Phone {
 
     /// Whether the phone app shows what is tagged `tag` by itself: every
     /// reminder it `stands_for`, or, where that is not known, one whose moment
-    /// was just now.
+    /// was just now. Never an Android phone, whatever it has scheduled: it is
+    /// pushed everything and shows each once.
     fn holds(&self, tag: &str, stands_for: &[HeldReminder], now: Timestamp) -> bool {
         self.kind == PhoneKind::Apple
             && if stands_for.is_empty() {
@@ -400,10 +406,25 @@ pub(crate) struct Payload {
     /// as it is.
     #[serde(skip)]
     pub full: Option<String>,
-    /// The reminders it is, each with its moment, where that is known. Never
-    /// sent.
-    #[serde(skip)]
+    /// The reminders it is, each with its moment, where that is known. Of one
+    /// reminder's own push the moment is sent, as `at`: an Android phone that
+    /// has it scheduled shows it once. Of a [`PayloadKind::Withdraw`], those
+    /// no longer coming, which go only through the relay ([`relay::plain`]).
+    #[serde(rename = "at", skip_serializing_if = "not_one", serialize_with = "moment")]
     pub stands_for: Vec<HeldReminder>,
+}
+
+/// Whether a push is anything but one reminder.
+fn not_one(stands_for: &[HeldReminder]) -> bool {
+    stands_for.len() != 1
+}
+
+/// Its moment, in seconds since 1970.
+fn moment<S: serde::Serializer>(stands_for: &[HeldReminder], to: S) -> Result<S::Ok, S::Error> {
+    match stands_for.first() {
+        Some(one) => to.serialize_i64(one.at.as_second()),
+        None => to.serialize_none(),
+    }
 }
 
 impl Payload {
@@ -415,6 +436,9 @@ impl Payload {
         match preview {
             Preview::Full if sealed => shown.body = full.or(shown.body),
             Preview::Full | Preview::Careful => {}
+            // Nothing is shown of it, so there is nothing to hide, and words
+            // in it would be shown by an app that does not know the kind.
+            Preview::Hidden if self.kind == PayloadKind::Withdraw => {}
             Preview::Hidden => {
                 shown.title = HIDDEN_TITLE.into();
                 shown.body = Some(hidden_words(self.kind).into());
@@ -429,7 +453,7 @@ pub const HIDDEN_TITLE: &str = "Jatayu";
 
 fn hidden_words(kind: PayloadKind) -> &'static str {
     match kind {
-        PayloadKind::Notice | PayloadKind::Test => HIDDEN_WORDS,
+        PayloadKind::Notice | PayloadKind::Test | PayloadKind::Withdraw => HIDDEN_WORDS,
         PayloadKind::Call => "Incoming call.",
         PayloadKind::MissedCall => "You missed a call.",
     }
@@ -445,6 +469,9 @@ pub(crate) enum PayloadKind {
     Call,
     MissedCall,
     Test,
+    /// Reminders an Android phone has scheduled that are no longer coming:
+    /// it cancels them and shows nothing.
+    Withdraw,
 }
 
 /// How hard the push service should try to wake the phone now.
@@ -824,6 +851,8 @@ pub(crate) struct Pushed {
     pub took: usize,
     /// Whether one of them is the phone app.
     pub app_took: bool,
+    /// Whether one did not get it for a reason worth trying again.
+    pub later: bool,
 }
 
 impl Service {
@@ -1161,8 +1190,10 @@ impl Service {
         .await
     }
 
-    /// Write down which reminders the phone app at `endpoint` shows by itself,
-    /// in place of those it did before. Whether that phone is listed.
+    /// Write down which reminders the phone app at `endpoint` has scheduled,
+    /// in place of those it did before. Whether that phone is listed. For an
+    /// iPhone they are those not to push; for an Android phone, pushed all the
+    /// same, those to withdraw should they stop coming.
     pub async fn hold_phone_reminders(
         self: &Arc<Self>,
         endpoint: String,
@@ -1175,10 +1206,8 @@ impl Service {
         blocking(move || {
             let _writing = service.phones.write.lock().unwrap_or_else(|e| e.into_inner());
             let Some(mut stored) = read(&vault)? else { return Ok(false) };
-            let Some(phone) = stored
-                .phones
-                .iter_mut()
-                .find(|p| p.kind == PhoneKind::Apple && p.endpoint == endpoint)
+            let Some(phone) =
+                stored.phones.iter_mut().find(|p| p.is_app() && p.endpoint == endpoint)
             else {
                 return Ok(false);
             };
@@ -1493,6 +1522,7 @@ impl Service {
                     reasons.push(format!("{} no longer takes notifications", phone.label))
                 }
                 Sent::Failed(why) | Sent::Unsent(why) => {
+                    pushed.later |= matches!(sent, Sent::Unsent(_));
                     tracing::info!(phone = %phone.label, %why, "a push was not taken");
                     reasons.push(format!("{}: {why}", phone.label));
                 }
@@ -1556,11 +1586,81 @@ impl Service {
         if let Err(e) = saved {
             tracing::debug!(error = %e.message, "what came of a push could not be written down");
         }
-        if pushed.took > 0 || reasons.is_empty() {
+        // A withdrawal's caller reads `later`, which an error would lose.
+        if pushed.took > 0 || reasons.is_empty() || payload.kind == PayloadKind::Withdraw {
             return Ok(pushed);
         }
         reasons.extend(waiting);
         Err(reasons.join("; "))
+    }
+
+    /// Tell each Android phone which of the reminders it has scheduled are no
+    /// longer coming -- finished, moved or deleted here while its app was
+    /// closed -- and forget them. Those a push could not be got to for now
+    /// stay, for the next minute. Nothing while the vault is locked.
+    pub(crate) async fn withdraw_phone_reminders(self: &Arc<Self>) {
+        let Ok(vault) = self.open_vault() else { return };
+        let service = self.clone();
+        let found = blocking({
+            let vault = vault.clone();
+            move || no_longer_coming(&service, &vault)
+        })
+        .await;
+        let found = match found {
+            Ok(found) => found,
+            Err(e) => {
+                tracing::debug!(error = %e.message, "could not look for reminders to withdraw");
+                return;
+            }
+        };
+        let now = self.now();
+        for (id, mut left) in found {
+            let mut done = Vec::new();
+            let mut batch = 0;
+            while !left.is_empty() {
+                // Its own tag each time: one waiting for the phone must not
+                // replace another.
+                let mut payload = withdrawal(format!("withdraw:{}:{batch}", now.as_nanosecond()));
+                batch += 1;
+                let taken = fill(&mut payload, &left);
+                if taken == 0 {
+                    // Too long for any push: it cannot be withdrawn.
+                    done.push(left.remove(0));
+                    continue;
+                }
+                left.drain(..taken);
+                let latest = payload.stands_for.iter().map(|h| h.at.as_second()).max();
+                // Worth delivering until the last of them would have rung.
+                let ttl = latest.map_or(60, |at| (at - now.as_second()).max(60)) as u32;
+                let sent =
+                    Box::pin(self.push(&payload, ttl, Urgency::Quiet, None, Some(&id))).await;
+                match sent {
+                    Ok(pushed) if !pushed.later => done.append(&mut payload.stands_for),
+                    Ok(_) => break,
+                    Err(why) => {
+                        tracing::debug!(%why, "reminders could not be withdrawn yet");
+                        break;
+                    }
+                }
+            }
+            if done.is_empty() {
+                continue;
+            }
+            let (service, vault) = (self.clone(), vault.clone());
+            let saved = blocking(move || {
+                let _writing = service.phones.write.lock().unwrap_or_else(|e| e.into_inner());
+                let Some(mut stored) = read(&vault)? else { return Ok(()) };
+                let Some(phone) = stored.phones.iter_mut().find(|p| p.id == id) else {
+                    return Ok(());
+                };
+                phone.held.retain(|h| !done.contains(h));
+                write(&vault, &stored)
+            })
+            .await;
+            if let Err(e) = saved {
+                tracing::debug!(error = %e.message, "withdrawn reminders could not be written down");
+            }
+        }
     }
 
     /// Send one phone (or all of them) a notification saying notifications
@@ -1589,6 +1689,75 @@ impl Service {
             Err(why) => Err(CommandError::new(codes::NETWORK, why)),
         }
     }
+}
+
+/// Each paired Android phone, by its id, with the reminders it has scheduled
+/// and still to come that are not coming any more.
+fn no_longer_coming(
+    service: &Service,
+    vault: &Vault,
+) -> CommandResult<Vec<(String, Vec<HeldReminder>)>> {
+    let Some(stored) = read(vault)? else { return Ok(Vec::new()) };
+    let now = service.now();
+    let phones: Vec<&Phone> = stored
+        .phones
+        .iter()
+        .filter(|p| p.kind == PhoneKind::Google && p.held.iter().any(|h| h.at > now))
+        .filter(|p| service.phones.paired(p.device.as_deref()))
+        .collect();
+    if phones.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Everything allowed: what a phone may not hear it was never given.
+    let may = crate::reminders::MayHear { tasks: true, calendars: true, health: true };
+    let coming = crate::reminders::for_phone(service, vault, may)?;
+    // A full list says nothing of what is past its end.
+    let end = match coming.last() {
+        Some(last) if coming.len() >= MAX_HELD => last.at.as_second(),
+        _ => i64::MAX,
+    };
+    let gone = |held: &&HeldReminder| {
+        let at = held.at.as_second();
+        held.at > now
+            && at < end
+            && !coming.iter().any(|c| c.key == held.key && c.at.as_second() == at)
+    };
+    Ok(phones
+        .into_iter()
+        .map(|p| (p.id.clone(), p.held.iter().filter(gone).cloned().collect::<Vec<_>>()))
+        .filter(|(_, gone)| !gone.is_empty())
+        .collect())
+}
+
+/// A push withdrawing reminders, with none in it yet. No words: nobody is
+/// shown it.
+fn withdrawal(tag: String) -> Payload {
+    Payload {
+        kind: PayloadKind::Withdraw,
+        title: String::new(),
+        body: None,
+        tag,
+        url: "/".into(),
+        call: None,
+        token: None,
+        conversation: None,
+        notice: None,
+        full: None,
+        stands_for: Vec::new(),
+    }
+}
+
+/// Put as many of `from`, in order, into `payload` as one sealed push takes.
+/// How many went in.
+fn fill(payload: &mut Payload, from: &[HeldReminder]) -> usize {
+    for one in from {
+        payload.stands_for.push(one.clone());
+        if !relay::plain(payload).is_ok_and(|text| text.len() <= relay::MAX_PLAIN_BYTES) {
+            payload.stands_for.pop();
+            break;
+        }
+    }
+    payload.stands_for.len()
 }
 
 /// Room for one more phone, or the refusal saying so.
@@ -2430,6 +2599,87 @@ mod tests {
         assert_eq!(push(reminder("reminder:t1", Some(moved))).await, Ok(1));
         assert_eq!(push(reminder("reminder:t2", None)).await, Ok(1));
         assert_eq!(seen.lock().unwrap().len(), 2, "another time, and another task, are sent");
+    }
+
+    #[tokio::test]
+    async fn an_android_phone_is_told_once_of_reminders_no_longer_coming() {
+        let (_dir, svc) = test_service();
+        let (url, seen) = fake_apple(vec![(200, "{}")]).await;
+        svc.set_relay(url);
+        let vault = svc.open_vault().unwrap();
+        let mut settings = vault.agent_settings().unwrap();
+        settings.reminders.yours = jatayu_core::ReminderTo::Both;
+        vault.save_agent_settings(&settings).unwrap();
+        let now = Timestamp::from_second(svc.now().as_second()).unwrap();
+        let soon = now + jiff::SignedDuration::from_hours(2);
+        let task = |title: &str| {
+            let mut task = jatayu_core::Task::new(title);
+            task.created_at = now - jiff::SignedDuration::from_hours(1);
+            task.remind_at = Some(soon);
+            vault.save_task(&task).unwrap();
+            task
+        };
+        let (mut finished, mut moved, kept) = (task("Done"), task("Moved"), task("Kept"));
+        let held: Vec<_> = [&finished, &moved, &kept]
+            .map(|t| HeldReminder { key: format!("reminder:{}", t.id), at: soon })
+            .into();
+
+        let receiver = crypto::tests::Receiver::new();
+        let keys = RelayKeys {
+            pass: "pass-1".into(),
+            voip_pass: None,
+            p256dh: receiver.p256dh(),
+            auth: receiver.auth(),
+        };
+        let pixel = AppPhone {
+            platform: AppPlatform::Google,
+            token: "fcm-token".into(),
+            topic: relay::APP.into(),
+            label: "Pixel".into(),
+            preview: Preview::Hidden,
+            relay: Some(keys),
+            ..AppPhone::default()
+        };
+        svc.add_app_phone(None, pixel).await.unwrap();
+        assert!(svc.hold_phone_reminders("fcm-token".into(), held.clone()).await.unwrap());
+        assert!(!svc.phone_shows(&held[..1]).await, "it is still pushed everything");
+        add_app(&svc, None, TOKEN_A).await;
+        svc.hold_phone_reminders(TOKEN_A.into(), held.clone()).await.unwrap();
+
+        svc.withdraw_phone_reminders().await;
+        assert!(seen.lock().unwrap().is_empty(), "all still coming");
+
+        finished.status = jatayu_core::TaskStatus::Done;
+        vault.save_task(&finished).unwrap();
+        moved.remind_at = Some(soon + jiff::SignedDuration::from_hours(1));
+        vault.save_task(&moved).unwrap();
+        svc.withdraw_phone_reminders().await;
+        svc.withdraw_phone_reminders().await;
+        assert_eq!(seen.lock().unwrap().len(), 1, "once, and nothing to the iPhone");
+        let body = sent_to_relay(&seen, 0);
+        assert_eq!(body["urgency"], "quiet");
+        let opened: serde_json::Value =
+            serde_json::from_slice(&receiver.open(body["sealed"].as_str().unwrap())).unwrap();
+        assert_eq!(opened["kind"], "withdraw");
+        assert_eq!(opened["title"], "", "nothing to show, whatever the phone hides");
+        let of = |one: &HeldReminder| serde_json::json!({ "key": one.key, "at": soon.as_second() });
+        assert_eq!(opened["withdraw"], serde_json::json!([of(&held[0]), of(&held[1])]));
+        let phones = stored(&svc).await.phones;
+        let held_by = |kind: PhoneKind| &phones.iter().find(|p| p.kind == kind).unwrap().held;
+        assert_eq!(held_by(PhoneKind::Google), &held[2..]);
+        assert_eq!(held_by(PhoneKind::Apple), &held);
+    }
+
+    #[test]
+    fn one_reminders_push_says_its_moment() {
+        let at = Timestamp::from_second(1_800_000_000).unwrap();
+        let of = |key: &str| HeldReminder { key: key.into(), at };
+        let sent = |stands_for| {
+            serde_json::to_value(Payload { stands_for, ..note() }).unwrap()["at"].clone()
+        };
+        assert_eq!(sent(vec![of("reminder:t1")]), serde_json::json!(1_800_000_000));
+        assert_eq!(sent(Vec::new()), serde_json::Value::Null);
+        assert_eq!(sent(vec![of("a"), of("b")]), serde_json::Value::Null);
     }
 
     #[test]

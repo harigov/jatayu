@@ -791,9 +791,20 @@ impl Service {
         taken
     }
 
-    /// Tell the person `notification` on the app on their phone, when it can
-    /// be reached. Whether a phone took it; with `conversation`, a tap opens
-    /// that, and `quiet` has the app show it without a sound.
+    /// Raise a notification. One that is a timed reminder says which, so a
+    /// phone that shows that one by itself is not pushed it.
+    pub(crate) fn raise(&self, notification: crate::events::Notification) {
+        if let Some((key, at)) = notification.key.clone().zip(notification.at) {
+            let held = crate::push::HeldReminder { key: key.clone(), at };
+            self.phones.raising(&key, vec![held], self.now());
+        }
+        self.events().notify(notification);
+    }
+
+    /// Tell the person `notification` on their phone -- the app, or a browser
+    /// with notifications on -- when it can be reached. Whether one took it;
+    /// with `conversation`, a tap opens that, and `quiet` has the app show it
+    /// without a sound (a browser is not sent a quiet one).
     ///
     /// Recorded as having gone there, so the same notification raised on the
     /// desktop next is one notice, and not pushed a second time.
@@ -803,22 +814,10 @@ impl Service {
         conversation: Option<jatayu_core::ConversationId>,
         quiet: bool,
     ) -> bool {
-        self.remind_phone(notification, conversation, quiet, None).await
-    }
-
-    /// [`Service::tell_phone`] for a reminder that was for `moment`: a phone
-    /// that shows that one by itself has been told.
-    pub(crate) async fn remind_phone(
-        self: &Arc<Self>,
-        notification: &crate::events::Notification,
-        conversation: Option<jatayu_core::ConversationId>,
-        quiet: bool,
-        moment: Option<jiff::Timestamp>,
-    ) -> bool {
         let held = |(key, at): (&String, _)| crate::push::HeldReminder { key: key.clone(), at };
-        let stands_for: Vec<_> = notification.key.iter().zip(moment).map(held).collect();
+        let stands_for: Vec<_> = notification.key.iter().zip(notification.at).map(held).collect();
         let notice = sink::notice_of(notification, self.now()).with_conversation(conversation);
-        if !self.has_phone_app().await {
+        if !self.has_phone().await {
             // Out of this computer's reach, and yet it may show this one.
             let shown = self.phone_shows(&stands_for).await;
             if shown {

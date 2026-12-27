@@ -8,17 +8,9 @@ pub(super) const NO_HAND: &str = "Jatayu may not use the mouse and keyboard yet.
 pub(super) const NO_EYES: &str = "Jatayu couldn’t see the screen. They can allow it in System Settings, \
                        under Privacy & Security, Screen Recording.";
 
-#[link(name = "CoreGraphics", kind = "framework")]
-unsafe extern "C" {
-    fn CGPreflightScreenCaptureAccess() -> bool;
-    fn CGRequestScreenCaptureAccess() -> bool;
-}
-
 /// Whether the screen may be pictured, asking the first time.
 pub(super) fn may_see() -> bool {
-    // SAFETY: two functions of CoreGraphics (10.15) that take nothing and
-    // answer a `bool`, callable from any thread.
-    unsafe { CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess() }
+    jatayu_os::screen_recording::allowed() || jatayu_os::screen_recording::request()
 }
 
 /// A Mac has no Insert key, and nothing that answers to one.

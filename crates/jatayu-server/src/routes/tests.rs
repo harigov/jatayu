@@ -54,6 +54,7 @@ mod status_tests {
             (codes::UNSUPPORTED, StatusCode::UNPROCESSABLE_ENTITY),
             (codes::VAULT_IN_USE, StatusCode::LOCKED),
             (codes::CONFLICT, StatusCode::CONFLICT),
+            (codes::TAKEN, StatusCode::CONFLICT),
             (codes::INVALID, StatusCode::BAD_REQUEST),
             (codes::IO, StatusCode::INTERNAL_SERVER_ERROR),
             (codes::SERDE, StatusCode::INTERNAL_SERVER_ERROR),

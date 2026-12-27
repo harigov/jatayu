@@ -34,6 +34,7 @@
   import { pinned } from '../../lib/shell/appwindow'
   import { fetchWhole, fileUrl, fileVersion } from '../../lib/api'
   import { previewOf } from '../../lib/files/files'
+  import { giveWord } from '../../lib/files/handoff'
   import { isTyping, keysLabel } from '../../lib/ui/keys'
   import { menu } from '../../lib/ui/menu.svelte'
   import { tidyMenu, type MenuItem } from '../../lib/ui/menu'
@@ -535,7 +536,7 @@
         {:else if pdfError}
           <EmptyState lead={pdfError}>
             {#snippet note()}
-              Close it and try again, or export it from Files.
+              Close it and try again, or {giveWord.toLowerCase()} it from Files.
             {/snippet}
           </EmptyState>
         {:else if !outline || (isPdf && !pdfData)}

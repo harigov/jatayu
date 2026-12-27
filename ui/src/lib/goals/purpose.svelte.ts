@@ -100,6 +100,10 @@ class PurposeState {
     isCurrent: (token: number): boolean => token === this.#generation,
   }
   #loaded = false
+  /** Whether it has been read since the vault opened: what `live.missed` reads again. */
+  get loaded() {
+    return this.#loaded
+  }
 
   constructor() {
     app.onLock(() => this.reset())

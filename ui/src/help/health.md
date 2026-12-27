@@ -19,7 +19,7 @@ Most of this starts in [Settings → Health](settings:health), under **Sources**
 
 - **From your phone:** in the Jatayu phone app, choose **Connect Apple Health** or **Connect Health Connect**. It sends the last thirty days, then what’s new while you use the app. An iPhone can also send in the background, and it fills in your date of birth, sex and height if you left them empty. What you later delete on the phone stays in Jatayu.
 - **Your iPhone history:** in Apple’s Health app, tap your picture, then **Export All Health Data**. Back here, press **Choose export.zip…**. Importing twice adds nothing twice.
-- **A FreeStyle Libre sensor:** choose **Connect FreeStyle Libre** and sign in to LibreLinkUp. It only holds about twelve hours, so bring older readings in with **Import a LibreView export**.
+- **A FreeStyle Libre sensor:** choose **Connect FreeStyle Libre** and sign in to LibreLinkUp. It only holds about twelve hours, so bring older readings in with **Import a LibreView export**. A phone that keeps its own vault fetches them only when Jatayu runs, so a gap over twelve hours loses readings.
 - **By hand:** in Health, open **Vitals** and choose **Add a reading** (or, on **Overview**, **Add**, then **Add a reading**) for weight, blood pressure, glucose, measurements and the like.
 
 When two devices count the same steps, only one counts. Change which under **Preferred device**. Pausing a source stops new data, and deleting it keeps what it brought.
@@ -54,11 +54,11 @@ In **Mind**, log a mood, meditation or an ache. Two short questionnaires for dep
 
 ## Medications and conditions
 
-Add each medication under **Medications** with its times. Jatayu reminds you, and you press **Taken** or **Skip**. Timing rules you add, such as an empty stomach, are checked afterwards and shown as notes. To keep a medication’s history, set it to **Stopped** instead of deleting it.
+Add each medication under **Medications** with its times. Jatayu reminds you, and you press **Taken** or **Skip**. A browser is reminded by notification only, so the computer with your vault must be on. A connected phone can keep reminders of its own, which begin “If you haven’t taken it yet”: a dose logged on your computer may still ring until you next open Jatayu on the phone. Timing rules you add, such as an empty stomach, are checked afterwards and shown as notes. To keep a medication’s history, set it to **Stopped** instead of deleting it.
 
 A change to a medication’s times, or pausing it, counts from that day on: earlier days are judged by what was true then, so a week paused isn’t a week missed. A dose you took stays taken when you travel to another time zone.
 
-**Conditions** can start from a plan for type 1 diabetes, type 2 diabetes or an underactive thyroid. You review its targets and tests before anything is added. **Prepare for a visit**, on a condition, writes a page for your next appointment. Read it before you share it.
+**Conditions** can start from a plan for type 1 diabetes, type 2 diabetes or an underactive thyroid. You review its targets and tests before anything is added. **Prepare for a visit**, on a condition, writes a page for your next appointment. Read it before you share it. **Print** opens the print dialog; on a phone it makes a PDF to share or print.
 
 ## Adding lab reports
 

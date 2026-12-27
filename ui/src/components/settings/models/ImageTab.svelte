@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { mobileShell } from '../../../lib/api'
   import { imageEndpointOf, imageProviderLabel } from '../../../lib/accounts/accounts'
   import { HOME_NETWORK_NOTE, isHomeHttp, needsNoKey } from '../../../lib/models/address'
   import { humanBytes } from '../../../lib/format'
+  import { app } from '../../../lib/state.svelte'
   import { namesAt, sharedNote, type ModelsDraft } from '../../../lib/models/models-draft.svelte'
   import { models } from '../../../lib/models/models.svelte'
   import type { ImageGeneratorConfig, LocalImageModel } from '../../../lib/types'
@@ -37,9 +37,29 @@
     { kind: 'zImageTurboQ4', label: 'Z-Image Turbo' },
   ]
 
+  const runsHere = $derived(app.can('localModels'))
+
+  /** A local model already chosen stays in the list, so that it can be seen. */
+  const choices = $derived(
+    IMAGE_CHOICES.filter(
+      (c) =>
+        runsHere ||
+        c.kind === 'openAi' ||
+        c.kind === 'google' ||
+        c.kind === 'compatible' ||
+        (!!draft.image && imageChoiceOn(draft.image.generator, c.kind)),
+    ),
+  )
+
   function toggleImage(on: boolean) {
     if (!draft) return
-    draft.image = !on ? null : { generator: { type: 'local', model: 'flux2KleinQ4' } }
+    draft.image = !on
+      ? null
+      : {
+          generator: runsHere
+            ? { type: 'local', model: 'flux2KleinQ4' }
+            : { type: 'openAi', model: OPENAI_IMAGE_MODELS[0] },
+        }
   }
 
   function chooseImage(kind: ImageChoice) {
@@ -68,7 +88,7 @@
     JSON.stringify(draft?.image ?? null) !== JSON.stringify(models.settings?.image ?? null),
   )
 
-  const device = mobileShell ? 'phone' : 'computer'
+  const device = $derived(app.vaultPlaceShort)
 </script>
 
 <SettingsSection
@@ -78,6 +98,7 @@
 >
   <SwitchRow
     label="Use an image model"
+    disabled={!form.canMove}
     hint={draft.image ? null : 'Off: Jatayu can’t make pictures.'}
     checked={draft.image != null}
     onchange={(on: boolean) => toggleImage(on)}
@@ -93,21 +114,26 @@
     {@const home = g.type === 'compatible' && isHomeHttp(endpoint)}
     <ChoiceRow
       label="Image model"
-      hint={g.type === 'local'
-        ? `Runs on this ${device}, so your description stays here.`
-        : needsKey
-          ? `Your description is sent to ${imageProviderLabel(g)}, which sends back the picture.`
-          : home
-            ? HOME_NETWORK_NOTE
-            : endpoint
-              ? `Your description stays on this ${device}, because the server runs here.`
-              : null}
+      hint={g.type === 'local' && !runsHere
+        ? null
+        : g.type === 'local'
+          ? `Runs on ${device}, so your description isn’t sent anywhere.`
+          : needsKey
+            ? `Your description is sent to ${imageProviderLabel(g, device)}, which sends back the picture.`
+            : home
+              ? HOME_NETWORK_NOTE
+              : endpoint
+                ? `Your description stays on ${device}, because the server runs on it.`
+                : null}
       value={g.type === 'local' ? g.model : g.type}
-      options={IMAGE_CHOICES.map((c) => ({ value: c.kind, label: c.label }))}
+      options={choices.map((c) => ({ value: c.kind, label: c.label }))}
+      disabled={!form.canMove}
       onchange={(v: ImageChoice) => chooseImage(v)}
     />
 
-    {#if g.type === 'local'}
+    {#if g.type === 'local' && !runsHere}
+      <p class="set-pad">This model can’t run on {app.vaultPlaceShort}. Choose another.</p>
+    {:else if g.type === 'local'}
       {#each models.imageModels.filter((m) => m.id === 'sdCli' || m.id === g.model) as m (m.id)}
         <div>
           <SettingRow label={m.name} hint={`${m.description} · ${humanBytes(m.bytes)}`}>
@@ -146,7 +172,7 @@
         address={endpoint}
         hint={!keyed && shared.length ? `One key serves Image and ${shared.join(' and ')}.` : null}
         stored={keyed}
-        storedNote={sharedNote(imageProviderLabel(g), shared)}
+        storedNote={sharedNote(imageProviderLabel(g, device), shared)}
         removable={savedImageEndpoint === endpoint}
       />
     {/if}
@@ -183,6 +209,7 @@
           hint="A server that works like OpenAI’s image service."
           info="OpenRouter works here: its address is https://openrouter.ai/api/v1."
           value={g.baseUrl}
+          disabled={!form.canMove}
           placeholder="https://openrouter.ai/api/v1"
           oninput={(v: string) => (g.baseUrl = v.trim())}
         />

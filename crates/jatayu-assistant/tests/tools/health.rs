@@ -338,11 +338,14 @@ fn number(value: &Value) -> f64 {
     value.as_f64().unwrap_or_else(|| panic!("not a number: {value}"))
 }
 
-/// A test vault that has chosen metric units. Without a choice the units
-/// follow the zone of the machine the test runs on, and what these tests
-/// expect would change with it.
+/// A test vault that has chosen metric units and keeps time by UTC. Without a
+/// choice both follow the zone of the machine the test runs on, and what these
+/// tests expect would change with it.
 fn vault(dir: &std::path::Path) -> jatayu_core::Vault {
     let vault = super::support::vault(dir);
+    let mut settings = vault.agent_settings().unwrap();
+    settings.timezone = Some("UTC".into());
+    vault.save_agent_settings(&settings).unwrap();
     vault.save_health_settings(&jatayu_core::health::HealthSettings::default()).unwrap();
     vault
 }

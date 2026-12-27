@@ -10,8 +10,10 @@
 //! way, so a [`crate::Watcher`] takes that for locked ([`away`]); a [`Lock`]
 //! does not.
 
-use super::{Bus, Logind};
-use crate::Result;
+use std::time::Duration;
+
+use super::{Bus, Logind, gnome};
+use crate::{Error, Result};
 
 /// A desktop's own lock screen on the session bus, asked with `GetActive`.
 /// The interface is called what the service is.
@@ -29,6 +31,13 @@ pub(crate) const GNOME: ScreenSaver =
 /// KDE's, which answers with its lock screen's state.
 pub(crate) const KDE: ScreenSaver =
     ScreenSaver { name: "org.freedesktop.ScreenSaver", path: "/ScreenSaver" };
+
+/// How long since the last input, as KDE's screen saver answers it: in
+/// milliseconds, and on X11 only (see the `kde` module).
+pub(super) fn kde_idle(session: &mut Bus) -> Result<Duration> {
+    let millis: u32 = session.call_for(KDE.name, KDE.path, KDE.name, "GetSessionIdleTime", &())?;
+    Ok(Duration::from_millis(u64::from(millis)))
+}
 
 /// Whether `saver`, over `session`, or logind says the screen is locked, or,
 /// on GNOME, gone dark. An error only when neither answers.
@@ -79,6 +88,17 @@ impl Lock {
             }
             Some(saver) => away(saver, &mut self.session, &mut self.logind),
             None => self.logind.locked(),
+        }
+    }
+
+    /// GNOME's and KDE's own counts; no other desktop says when asked once.
+    pub(crate) fn idle(&mut self) -> Result<Duration> {
+        match self.saver {
+            Some(GNOME) => gnome::mutter_idle(&mut self.session),
+            Some(_) => kde_idle(&mut self.session),
+            None => Err(Error::Unavailable(String::from(
+                "how long this computer has been idle cannot be asked on this desktop",
+            ))),
         }
     }
 }

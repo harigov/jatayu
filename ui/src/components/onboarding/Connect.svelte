@@ -633,11 +633,12 @@
 {#if inSettings}
   <SettingsSection
     title="Use Jatayu from another computer"
-    note="This window shows that computer’s Jatayu instead of this one’s."
-    info="Nothing is copied here, so that computer has to be on and reachable. While you’re connected, this computer’s own Jatayu is closed to other devices too. To come back, press {keysLabel(
-      'mod+k',
-      userAgentMac,
-    )} and choose Stop using the other computer."
+    note={mobileShell
+      ? 'This phone’s own vault stays on it. Nothing is merged.'
+      : 'This window shows that computer’s Jatayu instead of this one’s.'}
+    info={mobileShell
+      ? 'Nothing is copied here, so that computer has to be on and reachable. To come back, open Settings → Devices and choose Go back to this phone’s own vault.'
+      : `Nothing is copied here, so that computer has to be on and reachable. While you’re connected, this computer’s own Jatayu is closed to other devices too. To come back, press ${keysLabel('mod+k', userAgentMac)} and choose Stop using the other computer.`}
   >
     <div class="set-pad connect in-settings">{@render body()}</div>
   </SettingsSection>

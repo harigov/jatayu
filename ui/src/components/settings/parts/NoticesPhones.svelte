@@ -14,10 +14,11 @@
   import { onMount } from 'svelte'
   import { isWeb } from '../../../lib/api'
   import { relativeTime } from '../../../lib/format'
-  import { isIOS } from '../../../lib/platform'
+  import { handheld, isIOS } from '../../../lib/platform'
   import { phoneNotify } from '../../../lib/phone/phone-notify.svelte'
   import {
     cleanAppleId,
+    isApp,
     isAppleId,
     keyIdFromFileName,
     keyLine,
@@ -44,10 +45,10 @@
     void phoneNotify.load()
   })
 
-  const phoneName = isIOS() ? 'iPhone' : 'phone'
+  const phoneName = handheld()
   const hasKey = $derived(push.appleKey === undefined ? null : push.appleKey !== null)
   const status = $derived(phoneNotify.status)
-  const reached = $derived(push.phones.some((p) => p.kind === 'app' && p.reachable))
+  const reached = $derived(push.phones.some((p) => isApp(p) && p.reachable))
   const keySection = $derived(wantsKey(push.phones, status, push.appleKey != null))
   /** An iPhone app is waiting for the key, so the form is not folded away. */
   const keyNeeded = $derived(
@@ -165,12 +166,18 @@
           onchange={setThisPreview}
         />
       {/key}
-      {#if status.push}
+      {#if status.push || status.own}
         <SwitchRow
           child
-          label="Reminders and events even when your computer is off"
-          hint="This {phoneName} keeps the next three days. Open Jatayu now and then to refresh them."
-          info="What changes on your computer reaches this {phoneName} when you next open Jatayu on it."
+          label={status.own
+            ? 'Reminders while Jatayu is closed'
+            : 'Reminders and events even when your computer is off'}
+          hint={status.own
+            ? `This ${phoneName} keeps the next three days.`
+            : `This ${phoneName} keeps the next three days. Open Jatayu now and then to refresh them.`}
+          info={status.own
+            ? undefined
+            : `What changes on your computer reaches this ${phoneName} when you next open Jatayu on it.`}
           checked={status.reminders}
           disabled={phoneNotify.busy}
           onchange={(on: boolean) => phoneNotify.setReminders(on)}
@@ -241,7 +248,7 @@
             {#if removable(phone)}
               <button
                 class="btn btn-sm btn-ghost-danger"
-                title={phone.kind === 'app'
+                title={isApp(phone)
                   ? 'Comes back if Jatayu opens there with notifications on'
                   : undefined}
                 onclick={() => void push.remove(phone.id)}>Remove</button

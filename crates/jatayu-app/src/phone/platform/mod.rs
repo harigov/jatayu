@@ -26,6 +26,10 @@ pub const USAGE_NOT_ALLOWED: &str = words::USAGE_NOT_ALLOWED;
 pub const GUARD_UNAVAILABLE: &str = words::GUARD_UNAVAILABLE;
 pub const HEALTH_UNAVAILABLE: &str = words::HEALTH_UNAVAILABLE;
 pub const HEALTH_NOT_ALLOWED: &str = words::HEALTH_NOT_ALLOWED;
+/// Whether Health can be read by a pass behind the app.
+pub const HEALTH_BEHIND: bool = words::HEALTH_BEHIND;
+/// Why no calendar can be read, for the sync's last error and a refusal.
+pub const CALENDARS_NOT_ALLOWED: &str = words::CALENDARS_NOT_ALLOWED;
 pub const CONTACTS_NOT_ALLOWED: &str = words::CONTACTS_NOT_ALLOWED;
 /// The computer's Jatayu is older than limits, so it hands over none, and
 /// the guard keeps the ones it was last given.

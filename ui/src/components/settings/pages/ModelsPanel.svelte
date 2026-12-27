@@ -45,6 +45,7 @@
   import LanguageTab from '../models/LanguageTab.svelte'
   import SpeechTab from '../models/SpeechTab.svelte'
   import VoiceTab from '../models/VoiceTab.svelte'
+  import RemoteNote from '../parts/RemoteNote.svelte'
   import UsageCard from '../parts/UsageCard.svelte'
   import SaveBar from '../SaveBar.svelte'
 
@@ -90,6 +91,12 @@
 {:else if !form.draft}
   <Loading centred />
 {:else}
+  {#if !form.canMove}
+    <div class="above">
+      <RemoteNote say={app.destinationNote('Providers, addresses and keys')} />
+    </div>
+  {/if}
+
   <SubTabs tabs={SUBS} bind:value={sub} label="Kinds of model" />
 
   <!-- Their month so far against what the administrator allows: counts only. -->

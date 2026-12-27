@@ -7,7 +7,19 @@
 // component may call `api` directly for what only it needs.
 
 import { tick } from 'svelte'
-import { api, callCommand, hasShell, isMock, isWeb, mobileShell, newRequestId } from './api'
+import {
+  api,
+  callCommand,
+  hasShell,
+  isMock,
+  isWeb,
+  mobileShell,
+  newRequestId,
+  recoverInBrowser,
+  webAsksName,
+} from './api'
+import * as where from './shell/where'
+import { LEND_LABEL } from './settings/lending'
 import { appLock } from './phone/applock.svelte'
 import { details, inTheHand, phone, tellShellTheme } from './phone/phone.svelte'
 import { signOut } from './web'
@@ -49,6 +61,7 @@ import type {
   Audience,
   SetupProgress,
   Bootstrap,
+  CallerMay,
   HostCapabilities,
   Connected,
   Connection,
@@ -182,11 +195,70 @@ class AppState {
   /**
    * Whether the program hosting the service can do `what` at all (run other
    * programs, drive a browser, run local models, record meetings, serve
-   * other devices, run the chat bot). A shell that does not say -- an old
-   * desktop one -- can do everything, so only an explicit `false` is no.
+   * other devices). A boot that does not say, cannot. What the device in the
+   * person's hand can do is a different question.
    */
   can(what: keyof HostCapabilities): boolean {
-    return this.boot?.capabilities?.[what] !== false
+    return this.boot?.capabilities?.[what] === true
+  }
+
+  /** What the service would let this window do, once it has been asked. */
+  may = $state<CallerMay | null>(null)
+
+  async loadMay() {
+    try {
+      this.may = await api.callerMay()
+    } catch {
+      // Unanswered leaves the controls usable: the service still refuses what
+      // it should, and hiding the owner's own controls would be worse.
+      this.may = null
+    }
+  }
+
+  get mayChangeDestinations(): boolean {
+    return this.may?.changeDestinations !== false
+  }
+
+  get mayAddPrograms(): boolean {
+    return this.can('runPrograms') && this.may?.addPrograms !== false
+  }
+
+  get #where(): where.Where {
+    return { web: isWeb, mobile: mobileShell, remote: !!this.remote, local: this.boot?.local }
+  }
+
+  /** The vault is on the device in the person's hand. */
+  get vaultHere(): boolean {
+    return where.vaultIsHere(this.#where)
+  }
+
+  get vaultOnThisPhone(): boolean {
+    return mobileShell && this.vaultHere
+  }
+
+  /** 'this phone', 'this computer' or 'the computer that holds your vault'. */
+  get vaultPlace(): string {
+    return where.vaultPlace(this.#where)
+  }
+
+  /** The same after the first mention: the last is 'that computer'. */
+  get vaultPlaceShort(): string {
+    return where.vaultPlaceShort(this.#where)
+  }
+
+  /** The computer holding the vault, as words, when this device is not it.
+   *  Not by name: a connection and a browser only know the vault's. */
+  get elsewhere(): string | null {
+    return this.remote || isWeb ? this.vaultPlace : null
+  }
+
+  /** What to say where `what` cannot be changed from here. */
+  destinationNote(what: string): string {
+    return where.destinationNote(what, {
+      shared: this.onSharedServer,
+      computerShell: hasShell && !mobileShell,
+      lend: LEND_LABEL,
+    })
   }
   status = $state<VaultStatus | null>(null)
   error = $state<string | null>(null)
@@ -296,7 +368,8 @@ class AppState {
    * installation draws exactly what it always did.
    */
   get onSharedServer(): boolean {
-    return !!this.remote?.user
+    // A browser has no connection to read it from: the server says so.
+    return !!this.remote?.user || (!!this.boot && webAsksName())
   }
   /**
    * A recovery code just made and not yet written down, with what happens
@@ -720,21 +793,43 @@ class AppState {
    * Unlocks with it, then shows the NEW recovery code -- the one used is
    * spent -- before entering the vault.
    */
-  async resetWithRecovery(code: string, next: string, signOutOthers = false) {
+  async resetWithRecovery(code: string, next: string, signOutOthers = false, user?: string) {
     this.error = null
+    if (isWeb) return this.#resetInBrowser(code, next, signOutOthers, user)
     let made: { code: string }
     try {
       made = await api.resetPasswordWithRecovery(code, next)
-      this.status = await api.unlock(next)
     } catch (e) {
       if (gapOf(e)) this.fail(e)
       throw e
     }
-    // The password is changed by now and the new code has to be shown, so a
-    // failure here is only said.
+    // The password is changed by now and the new code has to be shown, so
+    // nothing that fails after this may lose it.
+    let failed: string | null = null
+    try {
+      this.status = await api.unlock(next)
+    } catch (e) {
+      failed = errorMessage(e)
+    }
     if (signOutOthers) await this.signOutOtherDevices()
     this.screenOnly = false
-    this.showRecovery(made.code, () => this.enterMain())
+    this.showRecovery(made.code, async () => {
+      if (failed === null) return this.enterMain()
+      this.screen = 'locked'
+      this.error = failed
+    })
+  }
+
+  /** A browser that is not signed in: the server does all of it at once, and
+   *  signs this browser in where the vault is open. */
+  async #resetInBrowser(code: string, password: string, signOutOthers: boolean, user?: string) {
+    const made = await recoverInBrowser({ user, code, password, signOutOthers })
+    if (made.status) this.status = made.status
+    this.screenOnly = false
+    this.showRecovery(made.recoveryCode, async () => {
+      if (made.status?.unlocked) await this.enterMain()
+      else this.screen = 'locked'
+    })
   }
 
   /** Unpair every other device and browser of this person's, after their
@@ -768,6 +863,7 @@ class AppState {
     // out of the list by the vault's *name* was wrong for anybody with two
     // machines each holding a vault called "Journal", which is the default.
     this.remote = connection
+    this.may = null
     // What the last connection's person chose about this computer's login is
     // not this one's: off, the stricter answer, until the shell says
     // otherwise below -- and off still if it cannot be asked.
@@ -788,8 +884,10 @@ class AppState {
       // now, not the answer the phone gave about itself as it started:
       // `local` and `capabilities` are what `can` and the phone's own
       // choices (a folder on this phone, its notifications) are read from.
-      if (this.boot)
-        this.boot = { ...this.boot, local: boot.local, capabilities: boot.capabilities }
+      if (this.boot) {
+        const { local, capabilities, ownVaultAside } = boot
+        this.boot = { ...this.boot, local, capabilities, ownVaultAside }
+      }
     } catch {
       // Only the switch's starting value; the connection itself is made.
     }
@@ -806,6 +904,7 @@ class AppState {
   /** Stop looking at another computer's vault. The pairing survives. */
   async disconnectRemote() {
     await api.disconnectRemote()
+    this.may = null
     this.remote = null
     this.stayAway = true
     await this.start()
@@ -829,6 +928,7 @@ class AppState {
     await api.forgetRemote(id)
     this.remotes = await api.remotes()
     if (this.remote?.id === id) {
+      this.may = null
       this.remote = null
       this.stayAway = true
       await this.start()
@@ -1297,7 +1397,7 @@ class AppState {
     this.shown = resolveTheme(this.theme)
     showTheme(this.shown)
     themePref.set(this.theme)
-    tellShellTheme(this.dark)
+    tellShellTheme(this.dark, this.theme === 'system')
     // The panel in the corner of the screen draws its cards in this theme.
     // The main window's to say, on a desktop: a window of one app follows
     // this one's choice already, and a phone or a browser has no panel.
@@ -1561,6 +1661,18 @@ class AppState {
   }
 
   private async enterMain() {
+    // A shared server says what its computer can do only to somebody signed
+    // in, so a browser that started at the lock screen asks again now.
+    if (isWeb && this.boot && !this.boot.capabilities) {
+      try {
+        const { capabilities } = await api.bootstrap()
+        this.boot = { ...this.boot, capabilities }
+      } catch {
+        // Nothing the computer might do is offered until the page is reloaded.
+      }
+    }
+    // Before setup, which offers only what this window may change.
+    await this.loadMay()
     if (this.#joined) {
       this.#joined = false
       await this.beginSetup({ audience: 'justMe', devices: false })

@@ -10,6 +10,7 @@
   import { briefs } from '../../lib/brief/brief.svelte'
   import { MORE, moreFor } from '../../lib/onboarding/more'
   import { FIRST_RUN, onboarding } from '../../lib/onboarding/onboarding.svelte'
+  import { servesNothing } from '../../lib/settings/settings-shown'
   import { app } from '../../lib/state.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
   import AddCalendar from '../calendar/AddCalendar.svelte'
@@ -46,8 +47,8 @@
           done: onboarding.progress.done,
           ai: agent.ready,
           phone: mobileShell,
-          canShare: app.can('serveOthers') && !app.onSharedServer,
-          local: app.boot?.local !== false && !app.remote,
+          canShare: !servesNothing() && !app.onSharedServer,
+          local: app.vaultHere,
           feed: app.canShow('feed'),
           calendar: app.canShow('calendar'),
           briefWritten: briefs.latest !== null,

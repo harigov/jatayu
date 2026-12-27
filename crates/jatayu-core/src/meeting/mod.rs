@@ -48,6 +48,7 @@ use crate::timestamped::Timestamped;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 /// Which side of the call a stretch of audio came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -196,6 +197,40 @@ pub const FAILED_SPOOL_DAYS: i64 = 7;
 /// that had to restart). Ten minutes, in milliseconds. Past it, a second
 /// recording of the same meeting is a second sitting, with its own note.
 pub const REJOIN_WINDOW_MS: i64 = 10 * 60 * 1000;
+
+/// What is known of the computer a recording would start on by itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Attendance {
+    /// Its screen is locked.
+    pub locked: bool,
+    /// How long since anybody touched it, where the desktop says.
+    pub idle_secs: Option<u64>,
+    /// Another application has the microphone: somebody is on a call here.
+    pub on_call: bool,
+    /// No other computer on the vault could record the meeting instead.
+    pub alone: bool,
+}
+
+/// How long a computer waits before it starts a recording by itself, so that
+/// the one somebody is at claims the meeting first. `None` when it must not:
+/// behind a locked screen ever, and, where another computer could record, one
+/// nobody has touched for five minutes and that is on no call.
+pub fn automatic_start_after(at: &Attendance) -> Option<Duration> {
+    if at.locked {
+        return None;
+    }
+    if at.alone || at.on_call {
+        return Some(Duration::ZERO);
+    }
+    let seconds = match at.idle_secs {
+        Some(idle) if idle < 60 => 3,
+        Some(idle) if idle < 5 * 60 => 10,
+        Some(_) => return None,
+        // Unknown is not away: it lets the others go first.
+        None => 20,
+    };
+    Some(Duration::from_secs(seconds))
+}
 
 /// One spooled chunk of one track.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -1352,5 +1387,22 @@ mod tests {
         segments.push(seg(Track::System, "来週の火曜日までに価格表を更新して送ります"));
         segments.push(seg(Track::System, "それからデザインの確認もお願いします"));
         assert!(!heard_in_one_room(&segments, true));
+    }
+
+    #[test]
+    fn a_recording_starts_by_itself_first_where_somebody_is() {
+        let here = Attendance { locked: false, idle_secs: Some(0), on_call: false, alone: false };
+        let secs = |at: Attendance| automatic_start_after(&at).map(|wait| wait.as_secs());
+        assert_eq!(secs(here), Some(3));
+        assert_eq!(secs(Attendance { idle_secs: Some(59), ..here }), Some(3));
+        assert_eq!(secs(Attendance { idle_secs: Some(60), ..here }), Some(10));
+        assert_eq!(secs(Attendance { idle_secs: Some(299), ..here }), Some(10));
+        assert_eq!(secs(Attendance { idle_secs: Some(300), ..here }), None);
+        assert_eq!(secs(Attendance { idle_secs: None, ..here }), Some(20));
+        let away = Attendance { idle_secs: Some(3_600), ..here };
+        assert_eq!(secs(Attendance { on_call: true, ..away }), Some(0));
+        assert_eq!(secs(Attendance { alone: true, ..away }), Some(0));
+        let locked = Attendance { locked: true, on_call: true, alone: true, ..here };
+        assert_eq!(secs(locked), None);
     }
 }

@@ -1275,6 +1275,9 @@ impl Service {
             vault.set_shared_models(Some(shared));
         }
         vault.set_device_speech(self.device_speech.read().unwrap().clone());
+        // A phone has nothing to choose from until a key or a download it
+        // cannot take, and speech built in.
+        vault.set_own_speech_fallback(crate::host::capabilities().is_phone());
         let vault = Arc::new(vault);
         *self.vault.write().unwrap() = Some(vault.clone());
         // Decrypted copies of sealed files, and staged sealed uploads, that a
@@ -1605,6 +1608,13 @@ impl Service {
     /// [`crate::runtime::meeting::MeetingRuntime::reminder_due`].
     pub fn calendar_reminder_due(&self, calendar: CalendarId, key: &str, at: Timestamp) -> bool {
         self.meetings.reminder_due(calendar, key, at)
+    }
+
+    /// Held while a recording is being begun. See `meeting::spool::begin`.
+    pub(crate) fn meeting_beginning(
+        &self,
+    ) -> std::sync::MutexGuard<'_, Option<(String, RecordingId)>> {
+        self.meetings.beginning()
     }
 
     /// Record that `id` had a chunk appended just now, in this process.

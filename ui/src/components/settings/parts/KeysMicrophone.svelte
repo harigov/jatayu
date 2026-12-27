@@ -2,7 +2,8 @@
   // The microphone: hearing only the person's voice, taking other voices out
   // of it, and the stronger noise filter -- this computer's, kept by the
   // shell. The two filters' models download here rather than under Models:
-  // they are this tab's and nothing else's.
+  // they are this tab's and nothing else's, and they run on this computer
+  // whichever one holds the vault, so the shell fetches them.
   //
   // Mounted whether or not its tab is open, so that a recording under way is
   // still known about on coming back to it.
@@ -10,7 +11,6 @@
   import { api } from '../../../lib/api'
   import { errorMessage } from '../../../lib/errors'
   import { humanBytes } from '../../../lib/format'
-  import { models } from '../../../lib/models/models.svelte'
   import type { LocalModelInfo, MicrophoneSettings, VoiceCheck } from '../../../lib/types'
   import Meter from '../../ui/Meter.svelte'
   import ActionRow from '../ActionRow.svelte'
@@ -42,7 +42,6 @@
     .then((s) => {
       mic = s
       there = true
-      void models.refreshSpeech().catch(() => {})
     })
     .catch(() => (mic = null))
 
@@ -52,8 +51,29 @@
     { value: 'strict', label: 'Strict' },
   ]
 
-  const isolationModel = $derived(models.speech.find((m) => m.id === 'voiceIsolation'))
-  const noiseModel = $derived(models.speech.find((m) => m.id === 'noiseFilter'))
+  const isolationModel = $derived(mic?.models.find((m) => m.id === 'voiceIsolation'))
+  const noiseModel = $derived(mic?.models.find((m) => m.id === 'noiseFilter'))
+
+  // Nothing says how far a download has got but asking again.
+  const downloading = $derived(!!mic?.models.some((m) => m.progress))
+  $effect(() => {
+    if (!downloading) return
+    const timer = setInterval(() => {
+      void api
+        .microphoneSettings()
+        .then((s) => (mic = s))
+        .catch(() => {})
+    }, 1000)
+    return () => clearInterval(timer)
+  })
+
+  async function model(card: Card, id: string, action: 'download' | 'cancel' | 'delete') {
+    try {
+      mic = await api.microphoneModel(id, action)
+    } catch (e) {
+      notice = { card, text: errorMessage(e) }
+    }
+  }
 
   async function saveMic(
     card: Card,
@@ -120,7 +140,6 @@
 </script>
 
 {#snippet modelRow(card: Card, m: LocalModelInfo)}
-  {@const fail = (e: unknown) => (notice = { card, text: errorMessage(e) })}
   <SettingRow
     label={m.name.replace(/\s*\(.*\)$/, '')}
     hint={`${humanBytes(m.bytes)} · ${m.installed ? 'Downloaded' : 'Not downloaded'}`}
@@ -134,15 +153,15 @@
           note={`${humanBytes(m.progress.done)} of ${humanBytes(m.progress.total)}`}
         />
       </div>
-      <button class="btn btn-outline" onclick={() => void models.cancelSpeech(m.id).catch(fail)}>
+      <button class="btn btn-outline" onclick={() => void model(card, m.id, 'cancel')}>
         Cancel
       </button>
     {:else if m.installed}
-      <button class="btn btn-outline" onclick={() => void models.deleteSpeech(m.id).catch(fail)}>
+      <button class="btn btn-outline" onclick={() => void model(card, m.id, 'delete')}>
         Delete
       </button>
     {:else}
-      <button class="btn btn-outline" onclick={() => void models.downloadSpeech(m.id).catch(fail)}>
+      <button class="btn btn-outline" onclick={() => void model(card, m.id, 'download')}>
         Download
       </button>
     {/if}

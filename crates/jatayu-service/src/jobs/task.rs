@@ -254,7 +254,8 @@ pub(crate) async fn deliver(
         let vault = vault.clone();
         move || {
             let job = vault.job(id)?;
-            let route = vault.agent_settings()?.reminders.assistants;
+            let route =
+                crate::reminders::on_this_host(vault.agent_settings()?.reminders).assistants;
             // Closed or gone: the job could only have failed for that, and
             // whoever did it knows.
             let task_open = job

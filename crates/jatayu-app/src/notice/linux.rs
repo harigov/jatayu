@@ -20,6 +20,8 @@ pub(super) enum Cmd {
         summary: String,
         body: String,
         actions: Vec<(String, String)>,
+        /// Where a click on the body goes, when the notice says.
+        opens: Option<String>,
         /// Critical, with a sound: see [`super::freedesktop::Alert`].
         alert: bool,
         /// Told whether the desktop took it, by whoever wants to know.
@@ -33,8 +35,7 @@ pub(super) enum Cmd {
 /// What the worker wakes for.
 enum Wake {
     Cmd(Cmd),
-    Action(zbus::Message),
-    Closed(zbus::Message),
+    Signal(zbus::Message),
 }
 
 /// The sending half of the worker's queue, created on the first call.
@@ -57,20 +58,35 @@ pub(super) fn send(app: &AppHandle, cmd: Cmd) {
 struct Ids {
     by_key: HashMap<String, u32>,
     by_id: HashMap<u32, String>,
+    /// Where a click on each goes.
+    opens: HashMap<u32, String>,
+    /// The activation token the daemon sent for each, ahead of the press.
+    tokens: HashMap<u32, String>,
 }
 
 impl Ids {
-    fn set(&mut self, key: &str, id: u32) {
+    fn set(&mut self, key: &str, id: u32, opens: Option<String>) {
         if let Some(old) = self.by_key.insert(key.to_string(), id) {
+            self.forget_what_it_carried(old);
             self.by_id.remove(&old);
         }
+        self.forget_what_it_carried(id);
         self.by_id.insert(id, key.to_string());
+        if let Some(opens) = opens {
+            self.opens.insert(id, opens);
+        }
     }
 
     fn forget_id(&mut self, id: u32) {
+        self.forget_what_it_carried(id);
         if let Some(key) = self.by_id.remove(&id) {
             self.by_key.remove(&key);
         }
+    }
+
+    fn forget_what_it_carried(&mut self, id: u32) {
+        self.opens.remove(&id);
+        self.tokens.remove(&id);
     }
 }
 
@@ -99,8 +115,10 @@ async fn run(app: AppHandle, mut rx: mpsc::UnboundedReceiver<Cmd>) {
         std::env::var("GIO_LAUNCHED_DESKTOP_FILE").ok().as_deref(),
         app.package_info().crate_name,
     );
-    serve(proxy, rx, entry, move |key, action| crate::offers::on_notice_action(&app, key, action))
-        .await;
+    serve(proxy, rx, entry, move |key, action, opens, token| {
+        crate::offers::on_notice_action(&app, key, action, opens, token)
+    })
+    .await;
 }
 
 /// [`run`]'s loop, given the connection: everything but where a press
@@ -109,22 +127,20 @@ async fn serve(
     proxy: zbus::Proxy<'static>,
     mut rx: mpsc::UnboundedReceiver<Cmd>,
     entry: String,
-    on_action: impl Fn(&str, &str),
+    on_action: impl Fn(&str, &str, Option<&str>, Option<String>),
 ) {
-    let actions: BoxStream<'static, Wake> = match proxy.receive_signal("ActionInvoked").await {
-        Ok(s) => s.map(Wake::Action).boxed(),
+    // One stream for every signal, so that they are read in the order they
+    // were sent: the activation token comes just ahead of its press.
+    let signals: BoxStream<'static, Wake> = match proxy.receive_all_signals().await {
+        Ok(s) => s.map(Wake::Signal).boxed(),
         Err(e) => {
-            tracing::debug!(error = %e, "notification buttons will not be heard");
+            tracing::debug!(error = %e, "notification buttons and clicks will not be heard");
             stream::empty().boxed()
         }
     };
-    let closed: BoxStream<'static, Wake> = match proxy.receive_signal("NotificationClosed").await {
-        Ok(s) => s.map(Wake::Closed).boxed(),
-        Err(_) => stream::empty().boxed(),
-    };
     let cmds: BoxStream<'static, Wake> =
         stream::poll_fn(move |cx| rx.poll_recv(cx)).map(Wake::Cmd).boxed();
-    let mut wakes = stream::select(cmds, stream::select(actions, closed));
+    let mut wakes = stream::select(cmds, signals);
 
     let mut ids = Ids::default();
 
@@ -141,7 +157,7 @@ async fn serve(
 
     while let Some(wake) = wakes.next().await {
         match wake {
-            Wake::Cmd(Cmd::Show { key, summary, body, actions, alert, done }) => {
+            Wake::Cmd(Cmd::Show { key, summary, body, actions, opens, alert, done }) => {
                 let replaces = ids.by_key.get(&key).copied().unwrap_or(0);
                 let flat = super::freedesktop::flatten_actions(&actions);
                 let alert = super::freedesktop::Alert::new(alert);
@@ -172,7 +188,7 @@ async fn serve(
                     .await;
                 let took = reply.is_ok();
                 match reply {
-                    Ok(id) => ids.set(&key, id),
+                    Ok(id) => ids.set(&key, id, opens),
                     Err(e) => tracing::debug!(error = %e, "a notification could not be shown"),
                 }
                 if let Some(done) = done {
@@ -188,16 +204,30 @@ async fn serve(
                     ids.forget_id(id);
                 }
             }
-            Wake::Action(message) => {
-                if let Ok((id, action)) = message.body().deserialize::<(u32, String)>()
-                    && let Some(key) = ids.by_id.get(&id).cloned()
-                {
-                    on_action(&key, &action);
-                }
-            }
-            Wake::Closed(message) => {
-                if let Ok((id, _reason)) = message.body().deserialize::<(u32, u32)>() {
-                    ids.forget_id(id);
+            Wake::Signal(message) => {
+                let header = message.header();
+                match header.member().map(|m| m.as_str()) {
+                    Some("ActivationToken") => {
+                        if let Ok((id, token)) = message.body().deserialize::<(u32, String)>()
+                            && ids.by_id.contains_key(&id)
+                        {
+                            ids.tokens.insert(id, token);
+                        }
+                    }
+                    Some("ActionInvoked") => {
+                        if let Ok((id, action)) = message.body().deserialize::<(u32, String)>()
+                            && let Some(key) = ids.by_id.get(&id).cloned()
+                        {
+                            let opens = ids.opens.get(&id).map(String::as_str);
+                            on_action(&key, &action, opens, ids.tokens.get(&id).cloned());
+                        }
+                    }
+                    Some("NotificationClosed") => {
+                        if let Ok((id, _reason)) = message.body().deserialize::<(u32, u32)>() {
+                            ids.forget_id(id);
+                        }
+                    }
+                    _ => {}
                 }
             }
         }
@@ -215,7 +245,7 @@ pub(super) async fn deliver(
     key: &str,
     summary: &str,
     body: &str,
-    _url: Option<&str>,
+    url: Option<&str>,
     _private: bool,
 ) -> bool {
     let (done, answer) = tokio::sync::oneshot::channel();
@@ -226,6 +256,7 @@ pub(super) async fn deliver(
             summary: summary.to_string(),
             body: body.to_string(),
             actions: Vec::new(),
+            opens: url.map(str::to_string),
             alert: false,
             done: Some(done),
         },
@@ -247,6 +278,7 @@ pub(super) fn show(
             summary: summary.to_string(),
             body: body.to_string(),
             actions: actions.iter().map(|(k, l)| (k.to_string(), l.to_string())).collect(),
+            opens: None,
             alert: false,
             done: None,
         },
@@ -261,6 +293,7 @@ pub(super) fn alarm(app: &AppHandle, key: &str, summary: &str, body: &str) {
             summary: summary.to_string(),
             body: body.to_string(),
             actions: Vec::new(),
+            opens: None,
             alert: true,
             done: None,
         },
@@ -269,4 +302,26 @@ pub(super) fn alarm(app: &AppHandle, key: &str, summary: &str, body: &str) {
 
 pub(super) fn withdraw(app: &AppHandle, key: &str) {
     send(app, Cmd::Withdraw { key: key.to_string() });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Ids;
+
+    #[test]
+    fn where_a_click_goes_is_kept_with_its_notification_and_no_longer() {
+        let mut ids = Ids::default();
+        ids.set("mail:1", 4, Some("/?app=mail".into()));
+        assert_eq!(ids.opens.get(&4).map(String::as_str), Some("/?app=mail"));
+
+        // The same key again, under another id and saying nowhere.
+        ids.tokens.insert(4, "token".into());
+        ids.set("mail:1", 5, None);
+        assert!(ids.opens.is_empty() && ids.tokens.is_empty());
+        assert_eq!(ids.by_id.get(&5).map(String::as_str), Some("mail:1"));
+
+        ids.set("mail:1", 5, Some("/?app=todo".into()));
+        ids.forget_id(5);
+        assert!(ids.opens.is_empty() && ids.by_id.is_empty() && ids.by_key.is_empty());
+    }
 }

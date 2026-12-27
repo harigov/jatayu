@@ -180,7 +180,12 @@ export const MEASURE_PRESETS: MeasurePreset[] = [
 
 /** The presets whose measure the catalogue lists: none for somebody who may
  *  not read Meetings, and no scores where there are none to be had. */
-export function offeredMeasurePresets(catalogue: readonly MeasureEntry[]): MeasurePreset[] {
+export function offeredMeasurePresets(
+  catalogue: readonly MeasureEntry[],
+  records: boolean,
+): MeasurePreset[] {
+  // Where nothing can record a meeting there is nothing new to follow.
+  if (!records) return []
   const listed = new Set(catalogue.filter((e) => e.observed).map((e) => e.key))
   return MEASURE_PRESETS.filter((p) => listed.has(p.measure))
 }

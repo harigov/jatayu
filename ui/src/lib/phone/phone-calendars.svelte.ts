@@ -1,6 +1,6 @@
 // The calendars already on this phone, as the person chooses among them.
 //
-// Only an iPhone's app has any (`phone_calendars`, answered by the phone's
+// Only the phone's app has any (`phone_calendars`, answered by the phone's
 // shell); everywhere else `available` stays false and nothing is offered. The
 // shell reads the chosen ones and sends them to the vault on every sync, so
 // this is only the choosing: what is on the phone, what is checked, and the
@@ -52,7 +52,7 @@ export class PhoneCalendarPicker {
 
   /** This phone has calendars to offer. */
   get available(): boolean {
-    return this.status?.available ?? false
+    return this.status !== null
   }
   /** How many the vault is sent already. */
   get chosen(): number {

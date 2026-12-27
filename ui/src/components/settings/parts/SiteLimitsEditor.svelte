@@ -14,6 +14,7 @@
   import TimeField from '../../ui/TimeField.svelte'
   import { untrack } from 'svelte'
   import { phoneSync } from '../../../lib/phone/phonesync.svelte'
+  import { handheld } from '../../../lib/platform'
   import { screentime } from '../../../lib/screentime/screentime.svelte'
   import {
     MAX_APPS,
@@ -325,13 +326,15 @@
             {@const chosen = phoneSync.status?.guard.picked[limit.id]}
             <span class="iphone">
               <small>
-                {chosen ? `On this iPhone: ${chosen}` : 'Nothing chosen on this iPhone yet'}
+                {chosen
+                  ? `On this ${handheld()}: ${chosen}`
+                  : `Nothing chosen on this ${handheld()} yet`}
               </small>
               <button
                 type="button"
                 class="btn btn-sm btn-outline"
                 disabled={working !== null || phoneSync.busy}
-                aria-label="Choose on this iPhone what {limitTitle(limit, nameOf)} covers"
+                aria-label="Choose on this {handheld()} what {limitTitle(limit, nameOf)} covers"
                 onclick={() => void choose(limit)}>Choose apps…</button
               >
             </span>

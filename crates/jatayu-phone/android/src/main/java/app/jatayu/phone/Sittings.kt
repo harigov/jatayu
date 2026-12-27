@@ -29,7 +29,7 @@ import java.util.UUID
  * in preferences; a press ([SittingReceiver]) is written to a queue there
  * before anything else happens, the notification goes on to the next card by
  * itself, and the app sends the queue to the vault when it can. The end of a
- * rest is an alarm of its own, apart from the reminders' ([Alarms]), which
+ * rest or a timed step is an alarm of its own, apart from the reminders' ([Alarms]), which
  * replace all of theirs at once.
  *
  * The words are the cards', which the app has already made fit for a Lock
@@ -162,8 +162,17 @@ object Sittings {
   fun restOver(context: Context, now: Long) {
     val state = read(context) ?: return
     if (!state.settle(now)) {
-      // Early by the phone's clock: set again, or the rest would never end.
-      arm(context, state, now)
+      val due = state.alarmAt
+      if (due != null && due <= now) {
+        // A timed step's time is up: said, and it waits to be ended. Said
+        // even when the card was swiped away.
+        state.json.remove("dismissed")
+        save(context, state)
+        post(context, state, !Background.foreground, state.alarmTitle)
+      } else {
+        // Early by the phone's clock: set again, or it would never be said.
+        arm(context, state, now)
+      }
       return
     }
     save(context, state)
@@ -232,13 +241,13 @@ object Sittings {
   private fun arm(context: Context, state: SittingState, now: Long) {
     val manager = alarms(context)
     val intent = restAlarm(context)
-    val at = state.restEndsAt
+    val at = state.alarmAt
     if (at == null || at <= now) manager.cancel(intent) else Alarms.set(manager, at, intent)
   }
 
   // ----- The notification --------------------------------------------------------
 
-  private fun post(context: Context, state: SittingState, alert: Boolean) {
+  private fun post(context: Context, state: SittingState, alert: Boolean, title: String? = null) {
     if (state.json.has("dismissed") && state.json.optInt("dismissed") == state.step) return
     val manager = NotificationManagerCompat.from(context)
     if (!manager.areNotificationsEnabled()) return
@@ -246,19 +255,26 @@ object Sittings {
     val loud = alert &&
       system.getNotificationChannel(REST_CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
     try {
-      manager.notify(NOTIFICATION_ID, notification(context, state, if (loud) REST_CHANNEL else CHANNEL))
+      val channel = if (loud) REST_CHANNEL else CHANNEL
+      manager.notify(NOTIFICATION_ID, notification(context, state, channel, title))
     } catch (e: SecurityException) {
       Log.w(TAG, "sitting: notifications are not allowed", e)
     }
   }
 
-  private fun notification(context: Context, state: SittingState, channel: String): Notification {
+  private fun notification(
+    context: Context,
+    state: SittingState,
+    channel: String,
+    said: String?,
+  ): Notification {
     val card = state.card
     val name = text(state.json, "name")
     val line = card?.let { text(it, "line") }
     val place = card?.let { text(it, "place") }
     // With every card pressed past, only the app can finish the session.
-    val title = if (card == null) context.getString(R.string.jatayu_phone_sitting_over) else text(card, "title")
+    val title =
+      said ?: if (card == null) context.getString(R.string.jatayu_phone_sitting_over) else text(card, "title")
     val body = if (card == null) context.getString(R.string.jatayu_phone_sitting_finish) else line ?: place
     val builder = NotificationCompat.Builder(context, channel)
       .setSmallIcon(R.drawable.jatayu_phone_notice)
@@ -269,6 +285,7 @@ object Sittings {
       .setTimeoutAfter(STALE_MS)
       .setOngoing(true)
       .setOnlyAlertOnce(channel == CHANNEL)
+      .setSilent(channel == REST_CHANNEL && !state.sound)
       .setCategory(NotificationCompat.CATEGORY_PROGRESS)
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setDeleteIntent(

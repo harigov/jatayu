@@ -54,7 +54,7 @@ export function sealingLine(s: Sealing | null | undefined): string | null {
  *  computer. */
 export function whereHere(onDevice: boolean, local: boolean): string {
   if (onDevice) return 'this device'
-  return local ? 'this computer' : 'the computer that keeps your vault'
+  return local ? 'this computer' : 'the computer that holds your vault'
 }
 
 /** Where what is read goes, in a sentence: the provider's name, or `here` for

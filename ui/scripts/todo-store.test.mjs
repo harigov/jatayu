@@ -309,6 +309,37 @@ await todo.flush()
   }
 }
 
+// The board's moves: a card goes up, down or to the top of its own column.
+{
+  await todo.setScope({ kind: 'all' })
+  await todo.add('first card of three')
+  await todo.add('second card of three')
+  const made = await todo.add('third card of three')
+  await todo.flush()
+  const column = () => todo.column(todo.tasks.find((t) => t.id === made.id).status).map((t) => t.id)
+  const start = column()
+  const at = start.indexOf(made.id)
+
+  await todo.moveInColumn(made.id, 'top')
+  assert.equal(column()[0], made.id, 'to the top of its column')
+  assert.equal(todo.canMoveInColumn(made.id, 'top'), false, 'and no further')
+  assert.equal(todo.canMoveInColumn(made.id, 'up'), false)
+
+  await todo.moveInColumn(made.id, 'down')
+  assert.equal(column()[1], made.id, 'down by one')
+  await todo.moveInColumn(made.id, 'up')
+  assert.equal(column()[0], made.id, 'and back up')
+  assert.equal(column().length, start.length, 'nothing left the column')
+  assert.deepEqual(
+    column().filter((id) => id !== made.id),
+    start.filter((_, i) => i !== at),
+    'and the others keep their order',
+  )
+
+  const last = column().at(-1)
+  assert.equal(todo.canMoveInColumn(last, 'down'), false, 'the last goes no lower')
+}
+
 await close()
 console.log('todo-store: all checks passed')
 

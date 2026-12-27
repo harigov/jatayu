@@ -117,7 +117,7 @@ pub trait Watcher: Send {
     /// Is the screen locked?
     fn locked(&mut self) -> Result<bool>;
     /// What this watcher cannot see, when it is a partial answer -- for
-    /// the shell to show once. Today only an X11 watcher on XWayland, the
+    /// the shell to show beside the setting. Today only an X11 watcher on XWayland, the
     /// last resort on a Wayland compositor that offers nothing better,
     /// which sees X11 programs' windows and not native Wayland ones.
     fn limitation(&self) -> Option<&str> {
@@ -158,6 +158,12 @@ impl ScreenLock {
     /// Is the screen locked? An error where this desktop gives no way to tell.
     pub fn locked(&mut self) -> Result<bool> {
         self.0.locked()
+    }
+
+    /// How long since anybody touched the keyboard or mouse. An error where
+    /// this desktop gives no way to tell without watching it.
+    pub fn idle(&mut self) -> Result<Duration> {
+        self.0.idle()
     }
 }
 

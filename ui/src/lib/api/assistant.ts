@@ -57,6 +57,9 @@ export const assistantApi = {
   // exchange: `sendMessage` (exported separately, because it streams) and
   // the confirmation that answers it.
 
+  /** Whether the computer holding the vault has a browser the assistant can
+   *  drive. */
+  browserFound: (): Promise<boolean> => call('browserFound', {}),
   /** Returns what was actually stored. */
   saveAgentSettings: (settings: AgentSettings) => call('saveAgentSettings', { settings }),
   // The assistant's day -- see `jatayu_core::agent::proactive` and

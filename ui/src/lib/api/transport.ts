@@ -19,6 +19,7 @@ import {
   type Ring,
   type ShellNotification,
   type Sitting,
+  type StreamState,
   type VoiceEvent,
 } from '../types'
 import type { Section } from '../apps'
@@ -34,9 +35,11 @@ import {
   onWebLockState,
   onWebNotification,
   onWebRing,
+  onWebStream,
   webDictationStart,
   webInvoke,
   webMultiUser,
+  webRecover,
   webSendMessage,
   webVoiceStart,
 } from '../web'
@@ -122,6 +125,13 @@ export let onShellNotification: (handler: (spec: ShellNotification) => void) => 
 export let onTrayAction: (handler: (id: string) => void) => void = () => {}
 
 /**
+ * Register the handler for the desktop gaining or losing somewhere to show a
+ * tray icon (`jatayu-app`'s `tray::host`): a panel extension turned on or off.
+ * Only Linux says so, and only the shell; elsewhere a no-op.
+ */
+export let onTrayHost: (handler: (there: boolean) => void) => void = () => {}
+
+/**
  * Register the handler for a call ringing the person's phone, or no longer
  * ringing (`jatayu_service::push::calls`). `calls.svelte.ts` shows the
  * Answer / Decline card. The shell's window and web access's stream both
@@ -130,10 +140,10 @@ export let onTrayAction: (handler: (id: string) => void) => void = () => {}
 export let onRing: (handler: (ring: Ring) => void) => void = () => {}
 
 /**
- * Register the handler for a notification tapped while the phone app runs:
- * the address it was about, such as `/?notice=<id>`. One tapped while the app
- * was closed is asked for with `api.takeOpenedNotification`. Only the phone
- * shell emits it.
+ * Register the handler for a notification tapped while the phone app runs, or
+ * clicked on a desktop where the click is heard: the address it was about,
+ * such as `/?notice=<id>`. A phone one tapped while the app was closed is
+ * asked for with `api.takeOpenedNotification`. Only the shell emits it.
  */
 export let onNotificationOpened: (handler: (address: string) => void) => void = () => {}
 
@@ -168,6 +178,13 @@ export let onChange: (handler: (change: ChangeEvent) => void) => void = () => {}
  * because there the poll is an integer comparison.
  */
 export let onLockState: (handler: (locked: boolean) => void) => void = () => {}
+
+/**
+ * Register the handler for the stream of changes from another computer: it
+ * cannot be reached, it carries on, or something was missed. See
+ * `lib/live.svelte.ts`. A window with its vault on this computer hears nothing.
+ */
+export let onStream: (handler: (state: StreamState) => void) => void = () => {}
 
 /**
  * Register the handler for the OS-wide hotkey.
@@ -229,6 +246,14 @@ export interface OpenItem {
  * has raised the main window already. See `lib/shell/appwindow.ts`.
  */
 export let onShowInMain: (handler: (asked: ShowInMain) => void) => void = () => {}
+
+/**
+ * Register this window's handler for a `mailto:` link the shell was handed by
+ * a press in a message or a story, whose frames the page cannot hear -- see
+ * `crates/jatayu-app/src/navigation.rs`. The argument is the whole address. In
+ * a browser the browser follows such a link itself, so this is a no-op.
+ */
+export let onMailLink: (handler: (url: string) => void) => void = () => {}
 
 /**
  * Register the main window's handler for a conversation started from the talk
@@ -447,6 +472,9 @@ if (SHELL) {
   onTrayAction = (handler) => {
     void listen<string>('jatayu://tray-action', (e) => handler(e.payload))
   }
+  onTrayHost = (handler) => {
+    void listen<boolean>('jatayu://tray-host', (e) => handler(e.payload))
+  }
   onRing = (handler) => {
     void listen<Ring>('jatayu://ring', (e) => handler(e.payload))
   }
@@ -460,13 +488,17 @@ if (SHELL) {
     void listen<VoiceEvent>('phone-call-voice', (e) => handler(e.payload))
   }
   onNotificationOpened = (handler) => {
-    void listen<string>('phone://notification-opened', (e) => handler(e.payload))
+    const from = MOBILE_SHELL ? 'phone' : 'jatayu'
+    void listen<string>(`${from}://notification-opened`, (e) => handler(e.payload))
   }
   onChange = (handler) => {
     void listen<ChangeEvent>('jatayu://changed', (e) => handler(e.payload))
   }
   onLockState = (handler) => {
     void listen<boolean>('jatayu://lock-state', (e) => handler(e.payload))
+  }
+  onStream = (handler) => {
+    void listen<StreamState>('jatayu://stream', (e) => handler(e.payload))
   }
   onUpdateChange = (handler) => {
     void listen('jatayu://update', () => handler())
@@ -480,6 +512,10 @@ if (SHELL) {
   }
   onOpenCalendar = (handler) => {
     void listen('jatayu://open-calendar', () => handler())
+  }
+  onMailLink = (handler) => {
+    // On this window: the shell names the one the link was pressed in.
+    void getCurrentWebviewWindow().listen<string>('jatayu://mail-link', (e) => handler(e.payload))
   }
   onShowInMain = (handler) => {
     void listen<ShowInMain>('jatayu://show-in-main', (e) => handler(e.payload))
@@ -595,6 +631,7 @@ if (SHELL) {
   sendMessage = webSendMessage
   onChange = onWebChange
   onLockState = onWebLockState
+  onStream = onWebStream
   onShellNotification = onWebNotification
   onRing = onWebRing
   // The browser holds the microphone and the speaker itself, and the
@@ -683,6 +720,14 @@ const PHONE_SHELL_COMMANDS = new Set([
   // Upload chunks for a page-picked file (camera photo, document): raw bytes,
   // as `put_blob`'s are.
   'upload_chunk',
+  // Giving files out: the desktop's commands of the same names, ending at the
+  // share sheet, and a page made into a PDF to print from there.
+  'export_files',
+  'save_export',
+  'save_mail_part',
+  'save_text',
+  'save_blob',
+  'share_page_as_pdf',
   'send_message',
   'post_notification',
   'voice_start',
@@ -708,7 +753,7 @@ const PHONE_SHELL_COMMANDS = new Set([
   'phone_health_reset',
   'phone_pick_apps',
   'phone_set_device',
-  // The calendars already on an iPhone. See docs/plans/iphone-calendars.md.
+  // The calendars already on a phone. See docs/plans/iphone-calendars.md.
   'phone_calendars',
   'phone_calendars_allow',
   'phone_calendars_choose',
@@ -718,6 +763,11 @@ const PHONE_SHELL_COMMANDS = new Set([
   'phone_contacts_keep',
   // The camera, reading the code another computer shows to pair with.
   'phone_scan_code',
+  // The status bar, in the theme's light or dark.
+  'phone_set_appearance',
+  'phone_microphone',
+  'phone_mobile_downloads',
+  'set_phone_mobile_downloads',
   'keyboard_status',
   'keyboard_setup',
   'keyboard_clear',
@@ -883,6 +933,9 @@ export function shellInvoke<T>(cmd: string, args?: Record<string, unknown>): Pro
 export const isWeb = WEB
 /** A browser on a server of several people: signing in takes a name. */
 export const webAsksName = (): boolean => WEB && webMultiUser()
+/** A new password set with the recovery code by a browser, which has no
+ *  shell to do it before signing in. Only a browser calls this. */
+export const recoverInBrowser = webRecover
 /** The desktop shell is here: a tray, windows, files saved by the shell. */
 export const hasShell = SHELL
 

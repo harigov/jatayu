@@ -63,6 +63,7 @@ import type {
   CalendarEvent,
   CalendarId,
   CalendarInfo,
+  CallerMay,
   CashFlowMonth,
   CategoryCount,
   CategoryMonth,
@@ -731,6 +732,7 @@ export interface Commands {
       continues?: RecordingId | null
       apartFrom?: RecordingId | null
       follows?: RecordingId | null
+      claim?: boolean
       app?: string | null
     }
     result: Recording
@@ -753,7 +755,9 @@ export interface Commands {
   boards: { args: Record<string, never>; result: Boards }
   briefBook: { args: Record<string, never>; result: BriefBook }
   briefs: { args: { kind?: BriefKind | null; limit?: number | null }; result: RoutineRun[] }
+  browserFound: { args: Record<string, never>; result: boolean }
   calendarProviders: { args: Record<string, never>; result: ProviderInfo[] }
+  callerMay: { args: Record<string, never>; result: CallerMay }
   cancelAppleImport: { args: Record<string, never>; result: boolean }
   cancelBackup: { args: Record<string, never>; result: BackupView }
   cancelBankLink: { args: { session: string }; result: void }
@@ -2003,7 +2007,9 @@ export const COMMAND_NAMES = {
   boards: 'boards',
   briefBook: 'brief_book',
   briefs: 'briefs',
+  browserFound: 'browser_found',
   calendarProviders: 'calendar_providers',
+  callerMay: 'caller_may',
   cancelAppleImport: 'cancel_apple_import',
   cancelBackup: 'cancel_backup',
   cancelBankLink: 'cancel_bank_link',
@@ -2858,7 +2864,9 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'boards',
   'brief_book',
   'briefs',
+  'browser_found',
   'calendar_providers',
+  'caller_may',
   'cancel_apple_import',
   'cancel_backup',
   'cancel_bank_link',

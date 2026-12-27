@@ -17,7 +17,9 @@
 
   import { onDestroy } from 'svelte'
   import { relativeTime } from '../../../lib/format'
+  import { userAgentMac } from '../../../lib/platform'
   import { screentime } from '../../../lib/screentime/screentime.svelte'
+  import { app } from '../../../lib/state.svelte'
   import type { BrowserConnection } from '../../../lib/types'
   import Icon from '../../ui/Icon.svelte'
   import Loading from '../../ui/Loading.svelte'
@@ -41,6 +43,7 @@
     { value: 'firefox', label: 'Firefox' },
     { value: 'edge', label: 'Edge' },
     { value: 'brave', label: 'Brave' },
+    ...(userAgentMac ? [{ value: 'safari', label: 'Safari' }] : []),
     { value: 'other', label: 'Other' },
   ]
 
@@ -63,6 +66,7 @@
   let fetched = $state(false)
   const steps = $derived(
     browser !== 'firefox' &&
+      browser !== 'safari' &&
       inFolder &&
       (fetched || (folder?.state === 'current' && !clients.some((c) => c.collector === browser))),
   )
@@ -138,9 +142,15 @@
       onchange={(b: string) => (browser = b)}
     />
     {#if browser === 'firefox'}
-      <FactRow label="Extension">
-        Download it from the releases page. Firefox needs manual updates.
-      </FactRow>
+      <SettingRow
+        label="Extension"
+        hint="Download it from the releases page. In Firefox, open about:debugging, This Firefox, Load Temporary Add-on. Firefox removes it when it quits."
+      />
+    {:else if browser === 'safari'}
+      <SettingRow
+        label="Extension"
+        hint="Download Jatayu for Safari from the releases page and open it once. In Safari, choose Develop, Allow Unsigned Extensions (again each time Safari starts), then turn Jatayu on under Extensions."
+      />
     {:else if folder?.state === 'none'}
       <ActionRow
         label="Extension"
@@ -206,8 +216,12 @@
     />
     <SwitchRow
       label="Ask Jatayu about pages"
-      hint="Can read your notes and mail and act on pages. Anyone using that browser can ask."
-      info="A panel beside the page. It reads notes, tasks, calendar and mail, never money, health, files or screen time. It asks before sending, buying or deleting, and never types passwords or card numbers."
+      hint={app.elsewhere
+        ? 'The side panel can’t ask here, because your vault is on another computer. This still lets Jatayu read pages that refuse it.'
+        : 'Can read your notes and mail and act on pages. Anyone using that browser can ask.'}
+      info={app.elsewhere
+        ? undefined
+        : 'A panel beside the page. It reads notes, tasks, calendar and mail, never money, health, files or screen time. It asks before sending, buying or deleting, and never types passwords or card numbers.'}
       checked={ask}
       disabled={connecting}
       onchange={(on: boolean) => (ask = on)}

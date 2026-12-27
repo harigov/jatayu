@@ -88,6 +88,11 @@ export class ModelsDraft {
   // has a key (however it got there), and says what is left to spend; before
   // that, in the apps that can catch a redirect, it is the one-tap way in.
 
+  /** Whether providers, addresses and keys can be changed from here. */
+  get canMove(): boolean {
+    return app.mayChangeDestinations
+  }
+
   /** Whether this shell can catch OpenRouter's redirect: the apps, not a browser. */
   canConnect = $state(false)
   readonly routerKeyed = $derived(models.hasKeyAt(openRouterAddress))

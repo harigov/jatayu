@@ -2596,6 +2596,7 @@ export let agentSettings: AgentSettings = {
   name: '',
   quickAsks: {},
   instructions: '',
+  hour24: false,
   confirmDestructive: true,
   confirmWeb: true,
   maxSteps: 24,

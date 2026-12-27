@@ -19,4 +19,10 @@ impl Lock {
             "whether the screen is locked cannot be told on this operating system",
         )))
     }
+
+    pub(crate) fn idle(&mut self) -> Result<std::time::Duration> {
+        Err(Error::Unavailable(String::from(
+            "how long this computer has been idle cannot be told on this operating system",
+        )))
+    }
 }

@@ -216,6 +216,7 @@ pub(crate) fn keep(
     text: &str,
     extra: &str,
     manner: &str,
+    hour24: bool,
     now: jiff::Timestamp,
 ) -> Option<Brief> {
     let parsed = jatayu_assistant::brief::parse(text);
@@ -228,6 +229,7 @@ pub(crate) fn keep(
             let asked = jatayu_assistant::brief::Asked {
                 more: !extra.trim().is_empty(),
                 manner: !manner.trim().is_empty(),
+                hour24,
             };
             jatayu_assistant::brief::finish(&mut digest, parsed, asked)
         }
@@ -327,7 +329,7 @@ mod tests {
         let now = jiff::Timestamp::UNIX_EPOCH;
         let answer = "# Chips.\n\n## Chips\n- **Chips are late** (Blog): late.\n\n\
                       --- spoken ---\nGood morning.\n\nThe fab is late.";
-        let kept = keep(podcast_digest(), answer, "", "", now).unwrap();
+        let kept = keep(podcast_digest(), answer, "", "", false, now).unwrap();
         let script = kept.script.as_ref().expect("a script");
         assert_eq!(script.title, "2026-11-22 Daily podcast");
         assert_eq!(script.lines.len(), 2);
@@ -335,12 +337,13 @@ mod tests {
         assert!(kept.audio.is_none(), "rendered afterwards");
 
         // A model that forgot the spoken half still gives something to say.
-        let kept = keep(podcast_digest(), "# Chips.\n\n## Chips\n- late", "", "", now).unwrap();
+        let kept =
+            keep(podcast_digest(), "# Chips.\n\n## Chips\n- late", "", "", false, now).unwrap();
         assert!(kept.script.is_some());
         // And no other brief has a script.
         let mut morning = podcast_digest();
         morning.kind = BriefKind::Morning;
-        assert!(keep(morning, answer, "", "", now).unwrap().script.is_none());
+        assert!(keep(morning, answer, "", "", false, now).unwrap().script.is_none());
     }
 
     fn account(mail: bool, read: bool, acknowledged: Option<&str>) -> Account {
@@ -396,8 +399,8 @@ mod tests {
     #[test]
     fn an_empty_answer_keeps_nothing() {
         let now = jiff::Timestamp::UNIX_EPOCH;
-        assert!(keep(BriefDigest::default(), "  \n", "", "", now).is_none());
-        let kept = keep(BriefDigest::default(), "# Quiet day.", "", "", now)
+        assert!(keep(BriefDigest::default(), "  \n", "", "", false, now).is_none());
+        let kept = keep(BriefDigest::default(), "# Quiet day.", "", "", false, now)
             .expect("a headline is a brief");
         assert_eq!(kept.headline, "Quiet day.");
         assert!(kept.spoken.starts_with("Good morning.") && kept.spoken.contains("Quiet day."));

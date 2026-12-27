@@ -22,6 +22,7 @@
   // (`onview`) and what is selected (`onselect`).
 
   import { untrack } from 'svelte'
+  import { sharesFiles } from '../../lib/files/handoff'
   import type {
     PDFDocumentLoadingTask,
     PDFDocumentProxy,
@@ -104,10 +105,13 @@
         onready?.()
       } catch (e) {
         if (closed) return
+        const elsewhere = sharesFiles
+          ? 'Share it to another app.'
+          : 'Save a copy and open it in another app.'
         onfail(
           e instanceof Error && e.name === 'PasswordException'
-            ? 'This PDF has a password. Save a copy and open it in another app.'
-            : 'Couldn’t read this PDF. Save a copy and open it in another app.',
+            ? `This PDF has a password. ${elsewhere}`
+            : `Couldn’t read this PDF. ${elsewhere}`,
         )
       }
     })()

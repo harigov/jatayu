@@ -14,7 +14,9 @@ use tauri::AppHandle;
 
 use crate::phone::native::{NATIVE_LIMIT, ask, native_error};
 
-pub const DEVICE: &str = "phone";
+pub fn device() -> &'static str {
+    "phone"
+}
 
 /// The longest a stretch may take to hear or say: the plugin gives up by
 /// itself sooner, on a limit that goes by the stretch's length.

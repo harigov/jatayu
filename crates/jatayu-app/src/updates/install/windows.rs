@@ -11,6 +11,10 @@ pub(super) fn place(_kind: Kind, _env: &tauri::Env) -> Result<PathBuf, String> {
     std::env::current_exe().map_err(lost)
 }
 
+pub(super) fn program_to_start() -> std::io::Result<PathBuf> {
+    std::env::current_exe()
+}
+
 pub(super) fn now(kind: Kind, file: &Path, _place: &Path) -> Result<Finish, String> {
     match kind {
         // Windows' installers find the old copy themselves.

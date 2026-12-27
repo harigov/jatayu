@@ -13,7 +13,7 @@ use tauri::{
     ipc::{Channel, InvokeResponseBody},
 };
 
-use crate::{Error, NO_ARGS, Phone, Result, native};
+use crate::{Error, NO_ARGS, Phone, Result};
 
 /// Whether the app may show notifications.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,6 +101,9 @@ pub struct Post {
 pub struct Later {
     #[serde(flatten)]
     pub post: Post,
+    /// What it reminds of, as a push of the same reminder is tagged: with
+    /// `at`, how an Android phone shows each once.
+    pub key: String,
     /// Seconds since 1970.
     pub at: i64,
     /// Its body goes when the person asks for care (`show_words`).
@@ -150,18 +153,15 @@ impl<R: Runtime> Phone<R> {
         keys_in(value)
     }
 
-    /// iOS: how much this phone shows from now on, in a sealed push and in
-    /// what is already scheduled. `hidden`: that title and line in place of
-    /// every one; `careful`: no body where the words are private. What was
-    /// left out of a scheduled one comes back when it is scheduled again.
-    /// Nothing on Android, where the app posts every notification itself.
+    /// How much this phone shows from now on in what is already scheduled,
+    /// and on an iPhone in a sealed push too. `hidden`: that title and line in
+    /// place of every one; `careful`: no body where the words are private.
+    /// What was left out of a scheduled one comes back when it is scheduled
+    /// again.
     pub async fn show_words(&self, hidden: Option<(&str, &str)>, careful: bool) -> Result<()> {
-        if !native::APP_WORDS_ALL {
-            let words =
-                hidden.map(|(title, body)| serde_json::json!({ "title": title, "body": body }));
-            let args = serde_json::json!({ "hidden": words, "careful": careful });
-            let _: Value = self.run("showWords", args).await?;
-        }
+        let words = hidden.map(|(title, body)| serde_json::json!({ "title": title, "body": body }));
+        let args = serde_json::json!({ "hidden": words, "careful": careful });
+        let _: Value = self.run("showWords", args).await?;
         Ok(())
     }
 
@@ -190,6 +190,13 @@ impl<R: Runtime> Phone<R> {
     /// the scheduled ones that are: theirs are `<id>-<when>`.
     pub async fn clear_notifications(&self, ids: Vec<String>) -> Result<()> {
         let _: Value = self.run("clearNotifications", serde_json::json!({ "ids": ids })).await?;
+        Ok(())
+    }
+
+    /// iOS: keep `url` and tell the watcher, as a tapped notification's
+    /// address is: for a link that opened the app.
+    pub async fn open_address(&self, url: &str) -> Result<()> {
+        let _: Value = self.run("openAddress", serde_json::json!({ "url": url })).await?;
         Ok(())
     }
 

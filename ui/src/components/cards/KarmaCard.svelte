@@ -121,12 +121,14 @@
         {#if earned.length > 0 || SIDDHIS.length > 0}
           <ul class="siddhis" aria-label="Milestones earned">
             {#each earned as s (s.siddhi)}
-              <li
-                class="siddhi"
-                title="{SIDDHI_EARNED_BY[s.siddhi]}{s.evidence ? ` ${s.evidence}` : ''}"
-              >
-                <span>{SIDDHI_TITLES[s.siddhi]}</span>
-                <span class="siddhi-on">{friendlyDate(s.on)}</span>
+              <li class="siddhi">
+                <InfoTip
+                  label={SIDDHI_TITLES[s.siddhi]}
+                  text="{SIDDHI_EARNED_BY[s.siddhi]}{s.evidence ? ` ${s.evidence}` : ''}"
+                >
+                  <span>{SIDDHI_TITLES[s.siddhi]}</span>
+                  <span class="siddhi-on">{friendlyDate(s.on)}</span>
+                </InfoTip>
               </li>
             {/each}
           </ul>
@@ -221,8 +223,6 @@
   }
   .siddhi {
     display: flex;
-    gap: 6px;
-    color: var(--fg);
     font-size: var(--text-xs);
   }
   .siddhi-on {

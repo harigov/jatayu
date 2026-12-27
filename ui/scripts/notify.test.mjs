@@ -239,9 +239,20 @@ assert.ok(
 
 // What is not for a lock screen says so all the way to the phone's shell.
 assert.ok(
-  /phoneChannel\(\)[\s\S]*toast\.private,?\s*\)/.test(service) &&
+  /phoneChannel\(\)[\s\S]*toast\.private,\s*toast\.at,?\s*\)/.test(service) &&
     /private: n\.private/.test(service),
 )
+
+// A click on a computer goes where the notice says, else where its key does,
+// and otherwise nowhere: the window only comes forward.
+const desktop = service.slice(
+  service.indexOf('async function tauriChannel'),
+  service.indexOf('export interface PhoneGate'),
+)
+assert.ok(
+  /toast\.opens \?\? addressForKey\(toast\.key\) \?\? undefined,\s*toast\.private/.test(desktop),
+)
+assert.ok(!/RECENT|tapAddress\(/.test(desktop), 'no list of notifications as a fallback')
 
 // So does where a tap goes, which the key does not always say.
 assert.ok(/opens: n\.opens/.test(service) && /toast\.opens \?\? addressForKey/.test(service))

@@ -128,7 +128,7 @@
    * to a piece of work whose steps the board deliberately does not draw.
    */
   function cardMenu(task: Task): MenuItem[] {
-    return taskMenu(task, { reorder: false, onDelete: () => (pendingDelete = task) })
+    return taskMenu(task, { reorder: 'column', onDelete: () => (pendingDelete = task) })
   }
 
   /** A column, where there is no card under the pointer. */

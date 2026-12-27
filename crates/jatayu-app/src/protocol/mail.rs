@@ -198,9 +198,8 @@ pub(super) async fn serve_mail_local(
     }
 }
 
-#[cfg(desktop)]
-/// One part of a message as bytes, for the save dialog
-/// (`transfer::save_mail_part`). The same checks and the same two paths as
+/// One part of a message as bytes, to be saved or shared
+/// (`handoff::save_mail_part`). The same checks and the same two paths as
 /// [`serve_mail_local`] and [`serve_mail_remote`], answering in a form with
 /// nothing about a response in it.
 pub(crate) async fn mail_part_bytes(

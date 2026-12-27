@@ -10,16 +10,19 @@
   // Drawn on `<body>`: a glass theme's panes blur what is behind them, and a
   // blurred ancestor is what `position: fixed` is measured from.
 
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, type Snippet } from 'svelte'
   import Icon from './Icon.svelte'
 
   let {
     text,
     label,
+    children,
   }: {
     text: string
     /** What it is about, for a screen reader: "About Wake word". */
     label: string
+    /** Words to press in place of the (i); they are then the button's name. */
+    children?: Snippet
   } = $props()
 
   const id = $props.id()
@@ -114,8 +117,8 @@
 <button
   bind:this={button}
   type="button"
-  class="info"
-  aria-label="About {label}"
+  class={children ? 'worded' : 'info'}
+  aria-label={children ? undefined : `About ${label}`}
   aria-expanded={open}
   aria-describedby={open ? id : undefined}
   {onclick}
@@ -123,7 +126,11 @@
   {onpointerleave}
   onblur={hide}
 >
-  <Icon name="info" size={15} />
+  {#if children}
+    {@render children()}
+  {:else}
+    <Icon name="info" size={15} />
+  {/if}
 </button>
 
 {#if open}
@@ -166,6 +173,15 @@
     content: '';
     position: absolute;
     inset: -10px;
+  }
+  .worded {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--fg);
+  }
+  :global([data-phone]) .worded {
+    min-height: 44px;
   }
   .tip {
     position: fixed;

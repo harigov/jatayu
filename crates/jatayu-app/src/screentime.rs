@@ -116,6 +116,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 use crate::listener::Listener;
 use crate::state::AppState;
@@ -198,6 +199,8 @@ pub struct ScreenTimeStatus {
     pub last_sent: Option<String>,
     pub last_error: Option<String>,
     pub clients: Vec<Client>,
+    /// A Mac hides window titles until Screen Recording is allowed.
+    pub titles_need_permission: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -839,6 +842,7 @@ impl ScreenTime {
             last_sent: (*self.shared.last_sent.lock().unwrap()).map(|t| t.to_string()),
             last_error: self.shared.last_error.lock().unwrap().clone(),
             clients,
+            titles_need_permission: !jatayu_os::screen_recording::allowed(),
         }
     }
 
@@ -908,9 +912,9 @@ fn describe(watcher: &mut dyn Watcher) -> BackendInfo {
         Backend::Gnome => GNOME_NOTE.to_string(),
         Backend::Unsupported => match watcher.focused() {
             Err(e) => format!("Screen time can’t watch this desktop: {e}."),
-            Ok(_) => String::new(),
+            Ok(_) => watcher.limitation().unwrap_or_default().to_string(),
         },
-        _ => String::new(),
+        _ => watcher.limitation().unwrap_or_default().to_string(),
     };
     BackendInfo { backend, note }
 }
@@ -1327,6 +1331,21 @@ pub async fn screentime_status(
         state.decide(&app).await;
     }
     Ok(state.status().await)
+}
+
+/// Ask to be let read window titles. A Mac asks only the first time, so
+/// after that its settings are opened where the person can say yes.
+#[tauri::command]
+pub async fn screentime_allow_titles(app: AppHandle) -> CommandResult<()> {
+    if jatayu_os::screen_recording::request() {
+        return Ok(());
+    }
+    app.opener()
+        .open_url(
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture",
+            None::<&str>,
+        )
+        .map_err(|e| CommandError::new("screentime", e.to_string()))
 }
 
 #[tauri::command]

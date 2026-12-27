@@ -99,6 +99,10 @@ pub struct Notification {
     /// fault replaces its own message rather than stacking a second copy.
     #[serde(default)]
     pub key: Option<String>,
+    /// The moment a timed reminder was set for. With `key`, what a phone that
+    /// schedules it by itself knows it by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<Timestamp>,
     /// The part of the vault this notice talks about: the scope a client
     /// has to hold to be told it. `None` for a notice nobody classified, and
     /// that is delivered to a client holding [`Scope::All`] only -- see
@@ -246,11 +250,18 @@ impl Notification {
             title: title.into(),
             body: None,
             key: None,
+            at: None,
             domain: None,
             opens: None,
             private: false,
             card: None,
         }
+    }
+
+    /// The moment it was set for. See [`Notification::at`].
+    pub fn at(mut self, at: Timestamp) -> Self {
+        self.at = Some(at);
+        self
     }
 
     /// Say what the notice is about, structured. See [`Notification::card`].
@@ -759,6 +770,12 @@ pub struct MeetingOffer {
     /// on an older service, which is the same as off.
     #[serde(default)]
     pub auto_record: bool,
+    /// No other computer that could record this meeting is connected to the
+    /// vault (see [`EventSink::recorders`]). A recording that starts by itself
+    /// then starts at once; otherwise the shell first asks whether anybody is
+    /// at its computer.
+    #[serde(default)]
+    pub alone: bool,
 }
 
 fn ready_by_default() -> bool {
@@ -808,6 +825,13 @@ pub trait EventSink: Send + Sync {
     /// others answers `None`: what it wraps is not what it is.
     fn notice_router(&self) -> Option<usize> {
         None
+    }
+
+    /// How many of those listening are computers that could record a meeting:
+    /// this one's window, and each computer connected to the vault. A sink
+    /// that hands on to others counts what they count.
+    fn recorders(&self) -> usize {
+        0
     }
 }
 

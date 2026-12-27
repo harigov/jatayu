@@ -38,6 +38,8 @@ pub struct Asked {
     pub more: bool,
     /// They have told Jatayu how to be, which may be to speak another language.
     pub manner: bool,
+    /// Their clock runs to twenty-four hours.
+    pub hour24: bool,
 }
 
 /// The model's answer made into the brief that is kept.
@@ -55,7 +57,7 @@ pub fn finish(d: &mut BriefDigest, answer: Parsed, asked: Asked) -> Parsed {
     let written = Written::read(&answer.parts, d);
 
     let now = d.made_at.map(|at| at.to_zoned(zone_of(&d.zone)).time());
-    let clock = Clock { today, now };
+    let clock = Clock { today, now, hour24: asked.hour24 };
     // What the model wrote of an entry as far as it holds, and whether that is all of it.
     let said = |entry: &BriefEntry, most: usize| -> Option<(String, bool)> {
         let own =
@@ -143,7 +145,7 @@ pub fn finish(d: &mut BriefDigest, answer: Parsed, asked: Asked) -> Parsed {
     {
         // By what was said of the first of them, where that holds.
         let first = d.needs.first().and_then(|e| said(e, LINE_WORDS));
-        plain_headline(d, first.and_then(|(l, _)| sentences(&l).into_iter().next()))
+        plain_headline(d, first.and_then(|(l, _)| sentences(&l).into_iter().next()), asked.hour24)
     } else {
         headline
     };
@@ -629,11 +631,12 @@ fn within(line: &str, most: usize) -> String {
 struct Clock {
     today: Date,
     now: Option<Time>,
+    hour24: bool,
 }
 
 /// "Due today", "Due Friday, noon": as somebody would say it on the day. What is late
 /// is said to have been due, and no more is made of it.
-fn due(by: Date, time: Option<Time>, Clock { today, now }: Clock) -> String {
+fn due(by: Date, time: Option<Time>, Clock { today, now, hour24 }: Clock) -> String {
     let days = (by - today).get_days();
     let gone = days < 0 || days == 0 && time.zip(now).is_some_and(|(time, now)| time < now);
     let mut when = match days {
@@ -643,7 +646,7 @@ fn due(by: Date, time: Option<Time>, Clock { today, now }: Clock) -> String {
         _ => day_words(by),
     };
     if let Some(time) = time {
-        when.push_str(&format!(", {}", time_words(time)));
+        when.push_str(&format!(", {}", time_words(time, hour24)));
     }
     if gone { format!("It was due {when}") } else { format!("Due {when}") }
 }
@@ -705,15 +708,16 @@ fn says_the_day(entry: &BriefEntry, today: Date) -> bool {
 }
 
 /// The headline where the model's does not hold.
-fn plain_headline(d: &BriefDigest, said: Option<String>) -> String {
+fn plain_headline(d: &BriefDigest, said: Option<String>, hour24: bool) -> String {
     let today = d.day.unwrap_or_default();
     let first = said.map(|l| format!("First: {l}")).or_else(|| {
         d.needs.first().map(|e| {
-            let due =
-                e.by.filter(|by| e.kind != EntryKind::Occasion && *by >= today)
-                    .filter(|_| !says_the_day(e, today))
-                    .map(|by| format!(" {}.", due(by, e.by_time, Clock { today, now: None })))
-                    .unwrap_or_default();
+            let due = e
+                .by
+                .filter(|by| e.kind != EntryKind::Occasion && *by >= today)
+                .filter(|_| !says_the_day(e, today))
+                .map(|by| format!(" {}.", due(by, e.by_time, Clock { today, now: None, hour24 })))
+                .unwrap_or_default();
             format!("First: **{}**{due}", ended(&e.title))
         })
     });
@@ -1518,7 +1522,7 @@ mod tests {
         let d = digest();
         let answer = "# Brief\n\n## A line of poetry\nHope is the thing with feathers.";
         let titles = |more| -> Vec<String> {
-            let asked = Asked { more, manner: true };
+            let asked = Asked { more, manner: true, ..Asked::default() };
             finish(&mut d.clone(), parse(answer), asked)
                 .parts
                 .into_iter()
@@ -1610,6 +1614,12 @@ mod tests {
         );
         // One word is shared with everything, and says nothing.
         assert_eq!(really_about("Answer the caterer.", "n1", &d), None);
+    }
+
+    #[test]
+    fn an_hour_written_on_either_clock_is_the_same_hour() {
+        assert_eq!(hours("Due today at 15:00"), hours("Due today at 3:00 pm"));
+        assert!(!hours("15:00").is_empty());
     }
 
     #[test]

@@ -119,7 +119,9 @@ async fn mic_restarted(app: &AppHandle, app_name: Option<String>) {
         return;
     }
     let next = now.event.as_ref();
-    let asks_first = !(next.is_some_and(starts_automatically) || now.auto_record);
+    // Behind a locked screen nothing new is started unasked.
+    let asks_first = crate::screenlock::locked().await
+        || !(next.is_some_and(starts_automatically) || now.auto_record);
     // A call with no meeting is offered only to somebody who has not turned
     // the microphone's offers off; for them the notes simply go on, as for a
     // change of hands nobody can judge, rather than stop with nothing asked.
@@ -146,7 +148,7 @@ async fn mic_restarted(app: &AppHandle, app_name: Option<String>) {
         };
         payload.follows = Some(current.id);
         match next {
-            Some(next) => offer_event(app, payload, next.end, true),
+            Some(next) => offer_event(app, payload, next.end, true, false),
             None => raise(app, payload, None, true),
         }
         return;
@@ -157,7 +159,7 @@ async fn mic_restarted(app: &AppHandle, app_name: Option<String>) {
         if let Some(next) = next {
             let payload = calendar_payload(next, OfferSource::Calendar, None);
             offers(app).with(|o| o.book.forget_offered(&event_key(next.calendar_id, &next.uid)));
-            offer_event(app, payload, next.end, true);
+            offer_event(app, payload, next.end, true, false);
         }
         return;
     }
@@ -267,6 +269,10 @@ async fn mic_started(app: &AppHandle, app_name: Option<String>) {
         )
     });
     let had_resume = now.resume.is_some();
+    // Behind a locked screen nothing starts by itself: ask.
+    if rejoin == Rejoin::Continue && crate::screenlock::locked().await {
+        rejoin = Rejoin::Ask;
+    }
     if let (Some(resume), Rejoin::Continue) = (now.resume.as_ref(), rejoin) {
         let event_id = now.event.as_ref().map(|e| e.event_id);
         // Back in the same calendar meeting, on the same program, having
@@ -331,7 +337,7 @@ async fn mic_started(app: &AppHandle, app_name: Option<String>) {
             // The microphone going live is the join. A recording already
             // running holds the offer back, and that one is asked rather
             // than counted down the moment the previous recording stops.
-            offer_event(app, payload, event.end, true);
+            offer_event(app, payload, event.end, true, false);
         }
         None => {
             let mut payload =

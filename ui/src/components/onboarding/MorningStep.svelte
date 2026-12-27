@@ -3,7 +3,7 @@
   // since a brief at 7:30 and a notification at 3:00 are the same question,
   // and so is leave to notify at all.
   import { onMount } from 'svelte'
-  import { api, mobileShell } from '../../lib/api'
+  import { api } from '../../lib/api'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { DEFAULT_HOUSE_RULES } from '../../lib/brief/brief'
   import { briefs } from '../../lib/brief/brief.svelte'
@@ -39,7 +39,7 @@
     kept?.end ?? (time && time < QUIET_TO && time > '03:00' ? time : QUIET_TO),
   )
   /** The brief is written where the vault is kept. */
-  const here = app.remote ? 'your computer' : mobileShell ? 'this phone' : 'this computer'
+  const here = $derived(app.vaultPlace)
   /** "07:30" as this person reads a clock. */
   const clock = (at: string) => timeOfDay(new Date(`2000-01-01T${at || '07:30'}`))
   let rules = $state.raw<HouseRules>(DEFAULT_HOUSE_RULES)
@@ -127,7 +127,9 @@
   {#snippet under()}
     If {here} is asleep at {clock(time)}, the brief is written when it wakes. After {clock(
       addMinutes(time, GRACE),
-    )}, it waits for the next morning.
+    )}, it waits for the next morning.{app.vaultOnThisPhone
+      ? ' It can be hours late, or be skipped.'
+      : ''}
   {/snippet}
 </Stage>
 

@@ -58,6 +58,18 @@ export const phoneApi = {
   /** Read the QR code another computer shows -- its pairing or invitation
    *  link -- with the camera. Null when the person backed out. */
   phoneScanCode: () => invoke<string | null>('phone_scan_code'),
+  /** Draw the status bar `light` or `dark`, or as the system is set (`null`).
+   *  An iPhone and an iPad; on an Android phone it does nothing. */
+  phoneSetAppearance: (scheme: 'light' | 'dark' | null) =>
+    invoke<void>('phone_set_appearance', { scheme }),
+
+  /** Whether the page may record: an iPhone asks the person if it has not
+   *  yet. True elsewhere, where the webview asks for itself. */
+  phoneMicrophone: () => invoke<boolean>('phone_microphone'),
+  /** Whether new episodes download over mobile data too, for a phone that
+   *  keeps its own vault. Off unless turned on. */
+  phoneMobileDownloads: () => invoke<boolean>('phone_mobile_downloads'),
+  setPhoneMobileDownloads: (on: boolean) => invoke<void>('set_phone_mobile_downloads', { on }),
 
   // ── The custom keyboard ─────────────────────────────────────────────
   //
@@ -99,8 +111,8 @@ export const phoneApi = {
   //
   // Only on the phone app (`mobileShell`). The shell keeps it there and
   // applies what is pressed on it, hearing `phone-sitting` for that.
-  phoneShowSitting: (sitting: Sitting | null, pounds: boolean) =>
-    invoke<void>('phone_show_sitting', { sitting, pounds }),
+  phoneShowSitting: (sitting: Sitting | null, pounds: boolean, sound = true) =>
+    invoke<void>('phone_show_sitting', { sitting, pounds, sound }),
 
   // ── The app lock ───────────────────────────────────────────────────
   //

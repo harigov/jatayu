@@ -14,6 +14,8 @@ The journal is for writing about your days. You can keep several journals, and t
 
 Press **T**, or **Today’s entry**. **C** makes another entry, **Enter** starts writing and **S** stars it. Entries save as you type, and each can have a title, tags, a place, photos and a goal or area.
 
+To add a photo or file, press **Add a photo or file**, the paperclip, or paste it. On a computer you can also drag it in. On a phone, the bar over the keyboard has **Undo** and **Redo**. With the cursor in a table, press **Table** in the bar to add or delete a row or column.
+
 Choose **New journal** in the sidebar for a second one. **Kept by Jatayu** is where Jatayu writes its own.
 
 In a new vault with a password, photos and videos you add are encrypted. Otherwise they go to your Files folder on a computer, which other apps can read. To encrypt them, turn on **Journal** under **Encryption** in [Settings → Files](settings:files), then press **Encrypt them** for those already there. One you attach from Files or a chat stays where it is.
@@ -33,7 +35,7 @@ A tracker is anything you count. Set one up from a journal’s menu, **Journal s
 | **A rating**       | Pain, mood or energy, 0 to 10         |
 | **A number**       | Minutes, pages, glasses               |
 
-Each journal shows the trackers you check there, and its entries hold their chips. Tap a chip to log it. Right-click it for more. Logging on an earlier day saves it to that day without a time. **Jatayu asks** holds a question it can put to you during the day.
+Each journal shows the trackers you check there, and its entries hold their chips. Tap a chip to log it. Right-click it, or press and hold it, for more. On a tracker’s map of past months, press a day to see what was logged. Logging on an earlier day saves it to that day without a time. **Jatayu asks** holds a question it can put to you during the day.
 
 **Archive** stops a tracker and keeps its history. **Delete…** sends both to Recently deleted.
 

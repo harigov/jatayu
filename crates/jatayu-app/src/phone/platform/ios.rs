@@ -5,6 +5,10 @@ use jatayu_phone::Permission;
 pub const NAME: &str = "ios";
 pub const RENDERER: &str = "webkit";
 pub const CONNECTOR: &str = "appleHealth";
+/// HealthKit is readable while the phone is unlocked.
+pub const HEALTH_BEHIND: bool = true;
+pub const CALENDARS_NOT_ALLOWED: &str = "Jatayu isn’t allowed to read this iPhone’s \
+     calendars. Allow it in the iPhone’s Settings, under Apps, Jatayu";
 pub const USAGE_PERMISSION: Permission = Permission::FamilyControls;
 pub const USAGE_UNAVAILABLE: &str = "Sharing app usage needs iOS 26.4 or later, and a \
      build of the app that may read Screen Time’s data";
@@ -16,5 +20,5 @@ pub const HEALTH_UNAVAILABLE: &str = "Health data isn’t available on this devi
 pub const HEALTH_NOT_ALLOWED: &str = "Jatayu hasn’t asked Apple Health yet. Choose what it may read in Health, \
      under Sources";
 
-pub const CONTACTS_NOT_ALLOWED: &str = "Jatayu isn’t allowed to read this iPhone’s contacts. \
-     Allow it in the iPhone’s Settings, under Apps, Jatayu";
+pub const CONTACTS_NOT_ALLOWED: &str =
+    "Jatayu isn’t allowed to read your contacts. Allow it in Settings, under Apps, Jatayu";

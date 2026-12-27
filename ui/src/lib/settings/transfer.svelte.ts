@@ -6,8 +6,8 @@
 //
 // # Two ways out, one of them better
 //
-// In the desktop shell the *shell* saves the file: it opens the platform's
-// save dialog and pulls the chunks straight from the session into it, so a
+// In a shell the *shell* gives the file out: it opens the platform's save
+// dialog, or on a phone the share sheet, and pulls the chunks straight from the session into it, so a
 // four-gigabyte export costs four megabytes of memory and never touches this
 // heap. In a browser attached to a paired vault there is no shell, so the
 // chunks are assembled here and downloaded the way a browser downloads
@@ -18,6 +18,7 @@
 // this pane usable in `JATAYU_MOCK=1 npm run dev`.
 
 import { api } from '../api'
+import { downloadData, sharesFiles } from '../files/handoff'
 import { inShell } from '../platform'
 import type { ArchiveManifest, ImportMode, ImportResult, PartInfo } from '../types'
 import { VaultError } from '../types'
@@ -95,11 +96,14 @@ class Transfer {
         this.stage = { at: 'working', what: 'Saving', done: 0, total: started.bytes }
         const saved = await api.saveExport(started.handle, started.name)
         this.stage = { at: 'idle' }
-        this.outcome = saved ? `Saved ${started.name}.${leftOut(started.manifest)}` : null
+        // The share sheet says nothing about what is missing from the
+        // archive, so on a phone that is said whatever the answer was.
+        if (sharesFiles) this.outcome = leftOut(started.manifest).trim() || null
+        else this.outcome = saved ? `Saved ${started.name}.${leftOut(started.manifest)}` : null
         return
       }
       const bytes = await this.pull(started.handle, started.bytes)
-      download(started.name, bytes)
+      downloadData(started.name, bytes as BlobPart, 'application/zip')
       this.stage = { at: 'idle' }
       this.outcome = `Downloaded ${started.name}.${leftOut(started.manifest)}`
     } catch (e) {
@@ -129,7 +133,7 @@ class Transfer {
 
   // ── In ───────────────────────────────────────────────────────────────
 
-  /** Ask the shell for a file. Only reachable when there is a shell. */
+  /** Ask the shell for a file. Only reachable where `picksByDialog`. */
   async chooseFile() {
     if (this.busy) return
     this.reset()
@@ -158,17 +162,17 @@ class Transfer {
     this.stage = { at: 'working', what: 'Reading', done: 0, total: file.size }
     let handle: string | null = null
     try {
-      const bytes = new Uint8Array(await file.arrayBuffer())
-      const started = await api.startImport(file.name, bytes.length)
+      const started = await api.startImport(file.name, file.size)
       handle = started.handle
-      for (let offset = 0; offset < bytes.length; offset += started.chunk) {
-        const slice = bytes.subarray(offset, Math.min(offset + started.chunk, bytes.length))
+      // Read a piece at a time: a phone runs out of memory holding an archive.
+      for (let offset = 0; offset < file.size; offset += started.chunk) {
+        const slice = new Uint8Array(await file.slice(offset, offset + started.chunk).arrayBuffer())
         await api.writeImport(started.handle, offset, encode(slice))
         this.stage = {
           at: 'working',
           what: 'Reading',
           done: offset + slice.length,
-          total: bytes.length,
+          total: file.size,
         }
       }
       await this.describe(started.handle, file.name)
@@ -248,8 +252,9 @@ function release(handle: string | null) {
 
 export const transfer = new Transfer()
 
-/** Whether this window can open the platform's own file dialogs. */
-export const hasShell = shellPresent
+/** An archive is chosen with the shell's own dialog. A browser and a phone
+ *  use the page's picker. */
+export const picksByDialog: boolean = inShell && !sharesFiles
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
@@ -277,16 +282,4 @@ function decode(text: string): Uint8Array {
   const bytes = new Uint8Array(binary.length)
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i)
   return bytes
-}
-
-/** Hand a file to the browser. The path a paired browser takes. */
-function download(name: string, bytes: Uint8Array) {
-  const url = URL.createObjectURL(new Blob([bytes as BlobPart], { type: 'application/zip' }))
-  const link = document.createElement('a')
-  link.href = url
-  link.download = name
-  link.click()
-  // Freed on the next turn rather than immediately: revoking it in the same
-  // tick can cancel the download that was just started.
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }

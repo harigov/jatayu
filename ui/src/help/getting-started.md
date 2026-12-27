@@ -16,7 +16,7 @@ Jatayu fills in what your computer or phone already knows, such as your name or 
 
 Your password unlocks Jatayu and encrypts everything in it. Nobody can reset it, so setup gives you a **recovery code** too. If you forget the password, the code is the only other way in.
 
-Keep the code on paper or in a password manager, not only on this computer. You can make a new one in [Settings → Security](settings:vault). The old one stops working.
+Keep the code on paper or in a password manager, not only on the device that holds your vault. You can make a new one in [Settings → Security](settings:vault). The old one stops working.
 
 ## Connecting Gmail
 
@@ -63,7 +63,7 @@ Change your answer in [Settings → Accounts](settings:accounts).
 - **Read your first brief.** It’s on Home when you wake up. [Change what’s in it](help:briefs) once you’ve seen one or two.
 - **Ask for something.** Try “What did I promise people this week?”
 - **Connect your phone** in [Settings → Devices](settings:devices).
-- **Turn on backup** in [Settings → Backup](settings:backup). Your computer has the only copy until you do.
+- **Turn on backup** in [Settings → Backup](settings:backup). Until you do, the computer or phone that holds your vault has the only copy.
 
 ## Bringing things in
 

@@ -5,9 +5,9 @@
 // # Why `tauri-plugin-opener` and not a loopback plugin of its own
 //
 // `jatayu-app`'s Cargo.toml already carries `tauri-plugin-opener`, granted
-// exactly one permission (`opener:allow-open-url`, scoped to `https://*`) in
-// `crates/jatayu-app/capabilities/default.json` -- nothing here adds a new
-// capability, it uses one that was already narrow. The scope is not
+// exactly one permission (`opener:allow-open-url`, scoped to web, email,
+// telephone and message addresses) in
+// `crates/jatayu-app/capabilities/default.json`. The scope is not
 // optional: the permission alone enables the command but allows no URL, and
 // every call then fails as if there were no shell at all. The loopback that catches
 // the browser's *answer* is a different concern entirely: see
@@ -44,8 +44,21 @@ import { hasShell } from '../api'
  */
 export async function openExternal(url: string): Promise<boolean> {
   if (!hasShell) {
-    const opened = window.open(url, '_blank', 'noopener,noreferrer')
-    return opened !== null
+    // An email or telephone address goes to whatever answers it, without
+    // leaving a blank tab behind.
+    if (/^(mailto|tel|sms):/i.test(url)) {
+      const anchor = document.createElement('a')
+      anchor.href = url
+      anchor.click()
+      return true
+    }
+    // Not `noopener` in the features: the browser then answers `null` even
+    // when it opened the tab, which reads as a blocked popup. The server's
+    // referrer policy already keeps this page's address from the site.
+    const tab = window.open(url, '_blank')
+    if (!tab) return false
+    tab.opener = null
+    return true
   }
   try {
     const plugin = await import('@tauri-apps/plugin-opener')

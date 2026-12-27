@@ -48,6 +48,7 @@
 
 use super::plaid::{MUTATION_DURING_PAGINATION, Plaid, PlaidError};
 use super::{SyncReport, backoff};
+use crate::background::{self, Work};
 use crate::ctx::Scope;
 use crate::error::{CommandResult, codes};
 use crate::events::{Change, Kind, Notification, Op};
@@ -234,10 +235,12 @@ pub async fn run(
         // goes through the blocking pool, which sees its write through
         // whether or not anyone is still waiting for it, and a cursor that
         // was not saved only means the same delta is applied again.
+        let at_work = background::working(&svc, Work::Fetch);
         let Some(synced) = worker::unless_stopped(&mut stop, pass(&svc, &vault, &host)).await
         else {
             return Ok(Outcome::Done);
         };
+        drop(at_work);
         let sleep = match synced {
             Ok(sleep) => sleep,
             // Locked between one turn and the next: nothing to read and
@@ -246,7 +249,8 @@ pub async fn run(
             Err(e) if e.code == codes::LOCKED => LONGEST_SLEEP,
             Err(e) => return Err(e.into()),
         };
-        if worker::rest(&mut stop, None, Some(tokio::time::Instant::now() + sleep)).await
+        let nudge = Some(&*svc.state.pass_nudge);
+        if worker::rest(&mut stop, nudge, Some(tokio::time::Instant::now() + sleep)).await
             == Woke::Stop
         {
             return Ok(Outcome::Done);

@@ -38,6 +38,7 @@
 use super::announce;
 use super::queue;
 use super::route::{Refusals, Route};
+use crate::background::{self, Work};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Kind, Op};
 use crate::files;
@@ -84,6 +85,10 @@ const AT_ONCE: usize = 2;
 /// is time-driven -- an episode becomes "played a week ago" without anything
 /// happening -- so it comes round on its own a few times a day.
 const EVERY: Duration = Duration::from_secs(6 * 60 * 60);
+
+/// How long the task sleeps while an episode is held back for a network that
+/// isn't metered.
+const HELD: Duration = Duration::from_secs(10 * 60);
 
 /// How long after an unlock the first pass and its clean-up wait, unless an
 /// episode is asked for or the Feed is opened first: see
@@ -181,11 +186,16 @@ struct Waiting {
     /// What the interface calls it, kept from the moment it was queued so
     /// that a list of downloads needs no look at the vault.
     title: String,
+    /// A show's policy put it here and nobody has asked for it, so it may
+    /// wait for a network that isn't metered
+    /// ([`crate::host::network`]).
+    automatic: bool,
 }
 
 struct Running {
     story: StoryId,
     title: String,
+    automatic: bool,
     progress: Arc<Progress>,
     /// Turns `true` to stop this one and throw away what it has.
     cancel: watch::Sender<bool>,
@@ -240,29 +250,41 @@ impl Downloads {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Put an episode on the list. Answers whether it was added: one that is
-    /// already waiting or under way is left as it is, so asking twice -- a
-    /// refresh's policy, then Up Next -- is one download. Asking again for
-    /// one that failed forgets the failure: that is the retry.
-    fn queue(&self, story: StoryId, title: String) -> bool {
+    /// Put an episode on the list, asked for by somebody or, when `automatic`,
+    /// by a show's policy. Answers whether it was added: one that is already
+    /// waiting or under way is left as it is, so asking twice -- a refresh's
+    /// policy, then Up Next -- is one download. Asking again for one that
+    /// failed forgets the failure: that is the retry. Asking for one that was
+    /// waiting by a policy's choice makes it asked for.
+    fn put_on_list(&self, story: StoryId, title: String, automatic: bool) -> bool {
         let mut state = self.state();
-        if state.running.iter().any(|r| r.story == story)
-            || state.waiting.iter().any(|w| w.story == story)
-        {
+        if state.running.iter().any(|r| r.story == story) {
+            return false;
+        }
+        if let Some(waiting) = state.waiting.iter_mut().find(|w| w.story == story) {
+            waiting.automatic &= automatic;
             return false;
         }
         state.failed.retain(|f| f.story != story);
-        state.waiting.push_back(Waiting { story, title });
+        state.waiting.push_back(Waiting { story, title, automatic });
         true
     }
 
-    /// Take the next episode off the list and mark it as under way.
-    fn start_next(&self) -> Option<Job> {
+    /// Whether anything waiting could be held back.
+    fn has_automatic(&self) -> bool {
+        self.state().waiting.iter().any(|w| w.automatic)
+    }
+
+    /// Take the next episode off the list and mark it as under way. With
+    /// `hold`, only one somebody asked for.
+    fn start_next(&self, hold: bool) -> Option<Job> {
         let mut state = self.state();
-        let Waiting { story, title } = state.waiting.pop_front()?;
+        let at = state.waiting.iter().position(|w| !hold || !w.automatic)?;
+        let Waiting { story, title, automatic } = state.waiting.remove(at)?;
         let progress = Arc::new(Progress::default());
         let (cancel, stopped) = watch::channel(false);
-        state.running.push(Running { story, title, progress: progress.clone(), cancel });
+        let running = Running { story, title, automatic, progress: progress.clone(), cancel };
+        state.running.push(running);
         Some(Job { story, progress, cancel: stopped })
     }
 
@@ -318,7 +340,8 @@ impl Downloads {
         let interrupted = std::mem::take(&mut state.running);
         for running in interrupted.into_iter().rev() {
             if !*running.cancel.borrow() {
-                state.waiting.push_front(Waiting { story: running.story, title: running.title });
+                let Running { story, title, automatic, .. } = running;
+                state.waiting.push_front(Waiting { story, title, automatic });
             }
         }
         drop(state);
@@ -357,7 +380,7 @@ impl Downloads {
         running.chain(waiting).chain(failed).collect()
     }
 
-    fn wake(&self) {
+    pub(crate) fn wake(&self) {
         self.wake.notify_one();
     }
 }
@@ -420,7 +443,9 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
             return Ok(Outcome::Done);
         }
         let wake = Some(&svc.listening.downloads.wake);
-        if worker::rest(&mut stop, wake, Some(tokio::time::Instant::now() + EVERY)).await
+        // One held back is looked at again well before the next clean-up.
+        let rest = if svc.listening.downloads.has_automatic() { HELD } else { EVERY };
+        if worker::rest(&mut stop, wake, Some(tokio::time::Instant::now() + rest)).await
             == Woke::Stop
         {
             return Ok(Outcome::Done);
@@ -443,8 +468,10 @@ async fn pass(
     let mut running = FuturesUnordered::new();
     // Its own wait rather than `worker::rest`: a download ending wakes it too.
     loop {
+        let hold =
+            svc.listening.downloads.has_automatic() && crate::host::network::hold_downloads().await;
         while running.len() < AT_ONCE {
-            let Some(job) = svc.listening.downloads.start_next() else { break };
+            let Some(job) = svc.listening.downloads.start_next(hold) else { break };
             running.push(run_job(svc.clone(), vault.clone(), route.clone(), job));
         }
         if running.is_empty() {
@@ -474,6 +501,7 @@ async fn pass(
 /// One download, from the list to the files folder, and what became of it.
 async fn run_job(svc: Arc<Service>, vault: Arc<Vault>, route: Route, mut job: Job) {
     let story = job.story;
+    let _at_work = background::working(&svc, Work::Download);
     let ended = match download(&svc, &vault, &route, &mut job).await {
         Ok(()) => Ended::Finished,
         Err(Stop::Cancelled) => Ended::Cancelled,
@@ -910,7 +938,7 @@ async fn apply_policies(
     let wanted = to_download(policy.download, &arrivals, first);
     for story in &wanted {
         if let Some(arrival) = arrivals.iter().find(|a| a.story == *story) {
-            downloads.queue(arrival.story, arrival.title.clone());
+            downloads.put_on_list(arrival.story, arrival.title.clone(), true);
         }
     }
     if !wanted.is_empty() {
@@ -981,6 +1009,16 @@ fn to_queue(arrivals: &[Arrival], first_refresh: bool) -> Vec<StoryId> {
 /// reading of a whole refresh does. An episode already in the files folder is
 /// not asked for again.
 pub fn request(svc: &Arc<Service>, story: StoryId) -> CommandResult<()> {
+    ask_for(svc, story, false)
+}
+
+/// [`request`], by a show's policy rather than by anybody: on a phone it
+/// waits while the network is metered.
+pub(crate) fn request_automatic(svc: &Arc<Service>, story: StoryId) -> CommandResult<()> {
+    ask_for(svc, story, true)
+}
+
+fn ask_for(svc: &Arc<Service>, story: StoryId, automatic: bool) -> CommandResult<()> {
     let vault = svc.require_unlocked()?;
     if !vault.is_writable() {
         return Err(CommandError::new(
@@ -996,7 +1034,7 @@ pub fn request(svc: &Arc<Service>, story: StoryId) -> CommandResult<()> {
     if found.files.media.is_some_and(|file| is_present(&vault, file)) {
         return Ok(());
     }
-    svc.listening.downloads.queue(story, found.title);
+    svc.listening.downloads.put_on_list(story, found.title, automatic);
     svc.listening.downloads.wake();
     Ok(())
 }
@@ -1531,6 +1569,22 @@ mod tests {
     // ── Names ────────────────────────────────────────────────────────────
 
     #[test]
+    fn a_held_network_takes_only_what_was_asked_for() {
+        let list = Downloads::default();
+        let (by_itself, asked) = (StoryId::new(), StoryId::new());
+        assert!(list.put_on_list(by_itself, "A".into(), true));
+        assert!(list.put_on_list(asked, "B".into(), false));
+        assert_eq!(list.start_next(true).map(|job| job.story), Some(asked));
+        assert!(list.start_next(true).is_none());
+
+        assert!(
+            !list.put_on_list(by_itself, "A".into(), false),
+            "already waiting, and now asked for"
+        );
+        assert_eq!(list.start_next(true).map(|job| job.story), Some(by_itself));
+    }
+
+    #[test]
     fn a_name_is_made_safe_for_a_folder() {
         assert_eq!(safe_name("Episode 12: The Thing", 100, "x"), "Episode 12 - The Thing");
         assert_eq!(safe_name("10:30 news", 100, "x"), "10-30 news");
@@ -1734,13 +1788,13 @@ mod tests {
     fn an_episode_is_on_the_list_once_and_a_failure_is_forgotten_when_it_is_asked_for_again() {
         let list = Downloads::default();
         let (a, b) = (StoryId::new(), StoryId::new());
-        assert!(list.queue(a, "A".into()));
-        assert!(list.queue(b, "B".into()));
-        assert!(!list.queue(a, "A again".into()), "already waiting");
+        assert!(list.put_on_list(a, "A".into(), false));
+        assert!(list.put_on_list(b, "B".into(), false));
+        assert!(!list.put_on_list(a, "A again".into(), false), "already waiting");
 
-        let job = list.start_next().expect("a job");
+        let job = list.start_next(false).expect("a job");
         assert_eq!(job.story, a, "first in, first out");
-        assert!(!list.queue(a, "A".into()), "and not again while it is under way");
+        assert!(!list.put_on_list(a, "A".into(), false), "and not again while it is under way");
         let states: Vec<_> = list.statuses().iter().map(|s| (s.story_id, s.state)).collect();
         assert_eq!(states, [(a, DownloadState::Downloading), (b, DownloadState::Waiting)]);
 
@@ -1756,7 +1810,7 @@ mod tests {
         assert_eq!(after[1].state, DownloadState::Failed);
         assert_eq!(after[1].error.as_deref(), Some("the site refused the download."));
 
-        assert!(list.queue(a, "A".into()), "asked for again: a retry");
+        assert!(list.put_on_list(a, "A".into(), false), "asked for again: a retry");
         let again: Vec<_> = list.statuses().iter().map(|s| (s.story_id, s.state)).collect();
         assert_eq!(again, [(b, DownloadState::Waiting), (a, DownloadState::Waiting)]);
     }
@@ -1766,9 +1820,9 @@ mod tests {
         let list = Downloads::default();
         let (a, b, c) = (StoryId::new(), StoryId::new(), StoryId::new());
         for (id, title) in [(a, "A"), (b, "B"), (c, "C")] {
-            list.queue(id, title.into());
+            list.put_on_list(id, title.into(), false);
         }
-        let mut job = list.start_next().unwrap();
+        let mut job = list.start_next(false).unwrap();
         list.cancel(b);
         assert_eq!(list.statuses().len(), 2, "B left the list");
         assert!(!*job.cancel.borrow());
@@ -1786,10 +1840,10 @@ mod tests {
         let list = Downloads::default();
         let (a, b, c) = (StoryId::new(), StoryId::new(), StoryId::new());
         for (id, title) in [(a, "A"), (b, "B"), (c, "C")] {
-            list.queue(id, title.into());
+            list.put_on_list(id, title.into(), false);
         }
-        let _one = list.start_next().unwrap();
-        let _two = list.start_next().unwrap();
+        let _one = list.start_next(false).unwrap();
+        let _two = list.start_next(false).unwrap();
         list.requeue_interrupted();
         let order: Vec<_> = list.statuses().iter().map(|s| (s.story_id, s.state)).collect();
         assert_eq!(
@@ -1809,9 +1863,9 @@ mod tests {
         let story = StoryId::new();
         timely(list.wait_until_idle(story)).await;
 
-        list.queue(story, "A".into());
+        list.put_on_list(story, "A".into(), false);
         timely(list.wait_until_idle(story)).await;
-        let _job = list.start_next().unwrap();
+        let _job = list.start_next(false).unwrap();
         let waiter = tokio::spawn({
             let list = list.clone();
             async move { list.wait_until_idle(story).await }
@@ -1822,8 +1876,8 @@ mod tests {
         timely(waiter).await.unwrap();
 
         // And by the lock, which ends everything at once.
-        list.queue(story, "A".into());
-        let _job = list.start_next().unwrap();
+        list.put_on_list(story, "A".into(), false);
+        let _job = list.start_next(false).unwrap();
         let waiter = tokio::spawn({
             let list = list.clone();
             async move { list.wait_until_idle(story).await }
@@ -1837,10 +1891,10 @@ mod tests {
     fn what_a_cancelled_download_was_doing_is_not_asked_for_again_when_the_task_restarts() {
         let list = Downloads::default();
         let (a, b) = (StoryId::new(), StoryId::new());
-        list.queue(a, "A".into());
-        list.queue(b, "B".into());
-        let _one = list.start_next().unwrap();
-        let _two = list.start_next().unwrap();
+        list.put_on_list(a, "A".into(), false);
+        list.put_on_list(b, "B".into(), false);
+        let _one = list.start_next(false).unwrap();
+        let _two = list.start_next(false).unwrap();
         list.cancel(a);
         list.requeue_interrupted();
         let order: Vec<_> = list.statuses().iter().map(|s| s.story_id).collect();
@@ -1852,14 +1906,14 @@ mod tests {
         let list = Downloads::default();
         for n in 0..(MAX_FAILED + 5) {
             let id = StoryId::new();
-            list.queue(id, format!("Episode {n}"));
-            let _ = list.start_next().unwrap();
+            list.put_on_list(id, format!("Episode {n}"), false);
+            let _ = list.start_next(false).unwrap();
             list.end(id, Ended::Failed("no".into()));
         }
         let kept = list.statuses();
         assert_eq!(kept.len(), MAX_FAILED);
         assert_eq!(kept[0].title, "Episode 5", "the oldest went first");
-        list.queue(StoryId::new(), "Waiting".into());
+        list.put_on_list(StoryId::new(), "Waiting".into(), false);
         list.clear();
         assert!(list.statuses().is_empty());
     }
@@ -2063,7 +2117,7 @@ mod end_to_end {
     /// Ask for an episode and run its download to the end.
     async fn fetch(f: &Fixture, story: &Story, route: Route) {
         request(&f.svc, story.id).unwrap();
-        let job = f.svc.listening.downloads.start_next().expect("it was queued");
+        let job = f.svc.listening.downloads.start_next(false).expect("it was queued");
         run_job(f.svc.clone(), f.vault.clone(), route, job).await;
     }
 
@@ -2086,7 +2140,7 @@ mod end_to_end {
         let queued = status(&f.svc);
         assert_eq!((queued.len(), queued[0].state), (1, DownloadState::Waiting));
         assert_eq!(queued[0].title, "Why: a test");
-        let job = f.svc.listening.downloads.start_next().unwrap();
+        let job = f.svc.listening.downloads.start_next(false).unwrap();
         run_job(f.svc.clone(), f.vault.clone(), anywhere(), job).await;
 
         let linked = f.vault.story(ep.id).unwrap().files.media.expect("the story is linked");
@@ -2206,7 +2260,7 @@ mod end_to_end {
         let ep = episode(&f.vault, &show, "Slow", "2026-03-09T12:00:00Z", &server.url("/slow.mp3"));
 
         request(&f.svc, ep.id).unwrap();
-        let job = f.svc.listening.downloads.start_next().unwrap();
+        let job = f.svc.listening.downloads.start_next(false).unwrap();
         let progress = job.progress.clone();
         let running = tokio::spawn(run_job(f.svc.clone(), f.vault.clone(), anywhere(), job));
         tokio::time::timeout(Duration::from_secs(10), async {
@@ -2300,7 +2354,7 @@ mod end_to_end {
         let ep = episode(&f.vault, &show, "Slow", "2026-03-09T12:00:00Z", &server.url("/slow.mp3"));
 
         request(&f.svc, ep.id).unwrap();
-        let job = f.svc.listening.downloads.start_next().unwrap();
+        let job = f.svc.listening.downloads.start_next(false).unwrap();
         let progress = job.progress.clone();
         let running = tokio::spawn(run_job(f.svc.clone(), f.vault.clone(), anywhere(), job));
         tokio::time::timeout(Duration::from_secs(10), async {

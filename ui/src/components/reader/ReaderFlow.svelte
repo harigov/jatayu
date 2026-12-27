@@ -39,7 +39,7 @@
   // as `[data-block]:not(a)`.
 
   import { tick, untrack } from 'svelte'
-  import { openExternal } from '../../lib/shell/open-external'
+  import { openLink } from '../../lib/shell/open-link'
   import { player } from '../../lib/player/player.svelte'
   import { clockOf } from '../../lib/files/documents'
   import { reader } from '../../lib/reader/reader.svelte'
@@ -523,7 +523,7 @@
       return
     }
     const href = link.getAttribute('href') ?? ''
-    if (/^(https?:|mailto:)/i.test(href)) void openExternal(href)
+    if (/^(https?:|mailto:)/i.test(href)) void openLink(href)
   }
 
   /** What a picture is described as, as plain text: its words arrive as the

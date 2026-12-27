@@ -756,7 +756,7 @@ impl<'a> Part<'a> {
     /// as a note.
     pub fn documents(&'a self, suffix: &'a str) -> impl Iterator<Item = (&'a str, &'a str)> {
         self.files().filter_map(move |(name, body)| {
-            (name.ends_with(suffix) && !name.starts_with("media/"))
+            (name.ends_with(suffix) && !name.starts_with("media/") && !is_litter(name))
                 .then(|| Some((name, std::str::from_utf8(body).ok()?)))
                 .flatten()
         })
@@ -837,7 +837,29 @@ pub fn inspect(archive: &zip::Reader) -> Result<Manifest> {
 }
 
 fn part_of<'a>(archive: &'a zip::Reader, part: &dyn Portable) -> Part<'a> {
-    Part { archive, prefix: part.spec().folder() }
+    let spec = part.spec();
+    let prefix = if spec.id == "notes" && is_loose_markdown(archive) {
+        String::new()
+    } else {
+        spec.folder()
+    };
+    Part { archive, prefix }
+}
+
+/// Whether an archive is Markdown files with no folder at all -- a selection
+/// somebody zipped, which is what a phone or a file manager makes. Those are
+/// notes.
+fn is_loose_markdown(archive: &zip::Reader) -> bool {
+    let mut names = archive.names().filter(|name| !is_litter(name)).peekable();
+    names.peek().is_some()
+        && archive.names().any(|name| name.ends_with(".md") && !is_litter(name))
+        && names.all(|name| !name.contains('/'))
+}
+
+/// What a system adds to an archive for itself: a Mac's `__MACOSX` folder,
+/// and hidden files.
+fn is_litter(name: &str) -> bool {
+    name.starts_with("__MACOSX/") || name.rsplit('/').next().is_some_and(|n| n.starts_with('.'))
 }
 
 /// Read `parts` of `archive` into `vault`.
@@ -1033,6 +1055,36 @@ mod tests {
         w.add("jatayu.json", manifest_json.as_bytes()).unwrap();
         let bytes = w.finish().unwrap();
         zip::Reader::open(&bytes).unwrap()
+    }
+
+    fn archive_of(names: &[&str]) -> zip::Reader {
+        let mut w = zip::Writer::new(Vec::new(), jiff::civil::date(2026, 9, 10).at(9, 0, 0, 0));
+        for name in names {
+            w.add(name, b"# A note\n").unwrap();
+        }
+        zip::Reader::open(&w.finish().unwrap()).unwrap()
+    }
+
+    /// The names a part would read as its documents.
+    fn read_by(archive: &zip::Reader, id: &str) -> Vec<String> {
+        let part = find(id).unwrap();
+        part_of(archive, part).documents(".md").map(|(name, _)| name.to_string()).collect()
+    }
+
+    #[test]
+    fn markdown_files_with_no_folder_come_in_as_notes() {
+        let archive = archive_of(&["One.md", "Two.md", ".hidden.md", "__MACOSX/._One.md"]);
+        assert_eq!(read_by(&archive, "notes"), ["One.md", "Two.md"]);
+        let manifest = inspect(&archive).unwrap();
+        let ids: Vec<&str> = manifest.parts.iter().map(|p| p.id.as_str()).collect();
+        assert_eq!(ids, ["notes"]);
+    }
+
+    #[test]
+    fn a_stray_file_beside_folders_is_not_a_note() {
+        let archive = archive_of(&["journal/2026-09-10.md", "Stray.md"]);
+        assert!(read_by(&archive, "notes").is_empty());
+        assert_eq!(read_by(&archive, "journal"), ["2026-09-10.md"]);
     }
 
     #[test]

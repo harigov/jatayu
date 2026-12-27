@@ -8,6 +8,7 @@
 //! socket goes through.
 
 use std::collections::BTreeMap;
+use std::sync::atomic::Ordering;
 
 use super::Vault;
 use crate::error::{Error, Result};
@@ -17,7 +18,9 @@ use crate::llm::{
     ModelSettings, ModelSlot, ModelSources, ModelTier, SERVER_ACK_PREFIX, SharedModels,
     server_acknowledgement,
 };
-use crate::speech::{SpeechAccess, SpeechConfig, VoiceAccess, VoiceConfig};
+use crate::speech::{
+    SpeechAccess, SpeechConfig, SynthesiserConfig, TranscriberConfig, VoiceAccess, VoiceConfig,
+};
 use crate::store::JournalStore;
 
 impl Vault {
@@ -349,7 +352,8 @@ impl Vault {
     ///
     /// Not switched on is an error, as Small's is.
     ///
-    /// Unset on a server's vault, the server's speech model answers.
+    /// Unset on a server's vault, the server's speech model answers; unset
+    /// where [`Vault::set_own_speech_fallback`] is on, the system's own.
     ///
     /// A choice of this device's own ([`Vault::set_device_speech`]) comes
     /// before both.
@@ -376,10 +380,15 @@ impl Vault {
             });
         }
         let shared = self.shared_models();
+        let fallback = self.own_speech_fallback.load(Ordering::Relaxed);
         let own = self.read(|u| {
             let models = Models::read(u.store.as_ref())?;
             if shared.is_some() && models.settings.speech_unset() {
                 return Ok(None);
+            }
+            if fallback && models.settings.speech_unset() {
+                let config = SpeechConfig::new(TranscriberConfig::Builtin);
+                return Ok(Some(SpeechAccess { config, key: None, meter: None }));
             }
             // A recogniser on this computer has no endpoint, so no key.
             let (config, key) =
@@ -413,6 +422,7 @@ impl Vault {
     /// see [`Vault::speech_access_for`].
     pub fn voice_access_for(&self, device: Option<VoiceConfig>) -> Result<VoiceAccess> {
         let shared = self.shared_models();
+        let fallback = self.own_speech_fallback.load(Ordering::Relaxed);
         let own = self.read(|u| {
             let models = Models::read(u.store.as_ref())?;
             if let Some(voice) = &device {
@@ -420,6 +430,10 @@ impl Vault {
             }
             if shared.is_some() && models.settings.voice_unset() {
                 return Ok(None);
+            }
+            if fallback && models.settings.voice_unset() {
+                let voice = SynthesiserConfig::Builtin { voice: None };
+                return Ok(Some((VoiceConfig::new(voice), None)));
             }
             card_access(&models, models.settings.voice.as_ref(), ModelSlot::Voice).map(Some)
         })?;
@@ -560,6 +574,13 @@ impl Vault {
     /// reaches whatever is built next.
     pub fn set_device_speech(&self, choice: crate::speech::DeviceSpeech) {
         *self.device_speech.write().unwrap_or_else(|e| e.into_inner()) = choice;
+    }
+
+    /// This host has speech built into the system and nothing of its own: use
+    /// it until the person chooses. Held by the open vault and never stored,
+    /// so the same vault read elsewhere still says nothing was chosen.
+    pub fn set_own_speech_fallback(&self, on: bool) {
+        self.own_speech_fallback.store(on, Ordering::Relaxed);
     }
 
     /// This device's own choice, as last handed over.

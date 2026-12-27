@@ -7,12 +7,19 @@ use super::*;
 
 /// A button pressed on a desktop notification raised by [`crate::notice`].
 /// `action` is the action key the notice was raised with, or `"default"`
-/// for a click on its body.
+/// for a click on its body, which opens `address` when the notice said where
+/// it goes. `token` is the desktop's proof of the click, for focus.
 ///
 /// A press is answered exactly as the banner's would be; if that fails
 /// there is no dialog to put the reason in, so the window is raised and told
 /// ([`FAILED_EVENT`]), and the offer stays pending for another try.
-pub fn on_notice_action(app: &AppHandle, key: &str, action: &str) {
+pub fn on_notice_action(
+    app: &AppHandle,
+    key: &str,
+    action: &str,
+    address: Option<&str>,
+    token: Option<String>,
+) {
     let answer = match action {
         "take" => OfferAnswer::Take,
         "fresh" => OfferAnswer::Fresh,
@@ -28,22 +35,9 @@ pub fn on_notice_action(app: &AppHandle, key: &str, action: &str) {
             crate::meeting::stop_from_tray(app.clone());
             return;
         }
-        // A click on "there is a new version" goes to where it is installed.
-        _ if key == crate::updates::NOTICE_KEY => {
-            if let Err(e) = crate::windows::show_settings(app, "general") {
-                tracing::warn!(error = %e.message, "could not show Settings");
-            }
-            return;
-        }
-        _ if key == crate::browserext::NOTICE_KEY => {
-            if let Err(e) = crate::windows::show_settings(app, "connections") {
-                tracing::warn!(error = %e.message, "could not show Settings");
-            }
-            return;
-        }
         // "default", and anything a daemon invents: a click on the body.
         _ => {
-            crate::tray::raise_window(app);
+            crate::notice::clicked(app, address, token);
             return;
         }
     };

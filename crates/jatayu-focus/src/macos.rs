@@ -60,6 +60,10 @@ impl Lock {
     pub(crate) fn locked(&mut self) -> Result<bool> {
         screen_locked()
     }
+
+    pub(crate) fn idle(&mut self) -> Result<Duration> {
+        Ok(since_input())
+    }
 }
 
 /// A window dictionary from the window list.
@@ -152,16 +156,20 @@ impl Watcher for MacOs {
     }
 
     fn idle(&mut self) -> Result<Duration> {
-        let idle = CGEventSource::seconds_since_last_event_type(
-            CGEventSourceStateID::CombinedSessionState,
-            ANY_INPUT_EVENT,
-        );
-        Ok(seconds(idle))
+        Ok(since_input())
     }
 
     fn locked(&mut self) -> Result<bool> {
         screen_locked()
     }
+}
+
+/// How long since the last input.
+fn since_input() -> Duration {
+    seconds(CGEventSource::seconds_since_last_event_type(
+        CGEventSourceStateID::CombinedSessionState,
+        ANY_INPUT_EVENT,
+    ))
 }
 
 /// What the window server's session dictionary says of the lock.

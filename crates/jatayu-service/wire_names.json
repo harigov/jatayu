@@ -89,6 +89,7 @@
     "unsupported",
     "vault_in_use",
     "conflict",
+    "taken",
     "invalid",
     "io",
     "serde",

@@ -191,6 +191,11 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
     defer { completionHandler() }
     guard response.actionIdentifier == UNNotificationDefaultActionIdentifier else { return }
     guard let url = Self.tapAddress(response.notification.request) else { return }
+    open(url)
+  }
+
+  /// Keep where the app is to go until the shell takes it, and tell the watcher.
+  func open(_ url: String) {
     lock.lock()
     opened = url
     let channel = watcher
@@ -468,6 +473,10 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
 
 // ---- the commands ------------------------------------------------------------
 
+struct NotifyOpenArgs: Decodable {
+  let url: String
+}
+
 extension PhonePlugin {
   @objc public func notifyStatus(_ invoke: Invoke) throws {
     Task {
@@ -562,6 +571,11 @@ extension PhonePlugin {
       await Notifications.clear(args.ids)
       invoke.resolve(Self.emptyAnswer)
     }
+  }
+
+  @objc public func openAddress(_ invoke: Invoke) throws {
+    Notifications.shared.open(try invoke.parseArgs(NotifyOpenArgs.self).url)
+    invoke.resolve(Self.emptyAnswer)
   }
 
   @objc public func takeOpened(_ invoke: Invoke) throws {

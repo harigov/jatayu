@@ -11,8 +11,10 @@
 //!   allowed, where it came from, where the user's cache is;
 //! - [`process`]: how a child is started and ended, whether a process is
 //!   still running, what this one is;
+//! - [`login`]: what is started when the person signs in;
 //! - [`machine`]: what the computer has;
-//! - [`account`]: who is signed in to it.
+//! - [`account`]: who is signed in to it;
+//! - [`screen_recording`]: whether this process may see the screen.
 //!
 //! The functions say what happens where a system has no such thing, and it is
 //! always something a caller can live with: permissions are left alone, a
@@ -26,5 +28,7 @@
 
 pub mod account;
 pub mod file;
+pub mod login;
 pub mod machine;
 pub mod process;
+pub mod screen_recording;

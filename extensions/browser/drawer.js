@@ -30,7 +30,18 @@
       !!config &&
       Array.isArray(config.can) &&
       config.can.includes("ask") &&
+      !askElsewhere(config) &&
       button !== "menu"
+    );
+  }
+
+  // The app on this computer is showing another computer's vault, so it has
+  // nobody to ask: the drawer would only fail. A sharing server says the
+  // same of its vault and does answer, which is why loopback counts.
+  function askElsewhere(config) {
+    return (
+      config.remoteVault === true &&
+      root.ScreenTimeLib.isLoopback(config.endpoint)
     );
   }
 

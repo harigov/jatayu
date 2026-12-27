@@ -44,6 +44,7 @@
   import { personSaid } from '../../lib/todo/taskperson'
   import { mergeTags } from '../../lib/ui/tags'
   import { STATUS_LABELS, PRIORITY_LABELS, TIME_SENSITIVE } from '../../lib/todo/labels'
+  import { isoDate } from '../../lib/time'
   import { api } from '../../lib/api'
   import { mail } from '../../lib/mail/mail.svelte'
   import { purpose } from '../../lib/goals/purpose.svelte'
@@ -1038,9 +1039,9 @@
         {/if}
 
         <p class="stamp">
-          Created {friendlyDate(task.createdAt.slice(0, 10))}
+          Created {friendlyDate(isoDate(new Date(task.createdAt)))}
           {#if task.completedAt}
-            · done {friendlyDate(task.completedAt.slice(0, 10))}{/if}
+            · done {friendlyDate(isoDate(new Date(task.completedAt)))}{/if}
         </p>
       </div>
     </DetailShell>

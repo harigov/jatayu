@@ -1973,7 +1973,7 @@ mod tests {
         b.title = "Staffing".into();
         b.clash = true;
         assert_eq!(
-            overlaps(&[a, b], &TimeZone::UTC),
+            overlaps(&[a, b], &TimeZone::UTC, false),
             vec![
                 "\u{201c}Review\u{201d} and \u{201c}Staffing\u{201d} overlap, 9:00 am to 9:30 am"
                     .to_string()

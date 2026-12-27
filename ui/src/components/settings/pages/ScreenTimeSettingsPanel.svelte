@@ -20,7 +20,9 @@
 
   import { phoneSync } from '../../../lib/phone/phonesync.svelte'
   import { screentime } from '../../../lib/screentime/screentime.svelte'
+  import { app } from '../../../lib/state.svelte'
   import { plural, relativeTime } from '../../../lib/format'
+  import { handheld } from '../../../lib/platform'
   import { startOfDay, todayIso } from '../../../lib/time'
   import { settingsParts } from '../../../lib/settings/settings-map'
   import { takesPart } from '../../../lib/settings/settings-part.svelte'
@@ -30,6 +32,7 @@
   import Loading from '../../ui/Loading.svelte'
   import SiteLimitsEditor from '../parts/SiteLimitsEditor.svelte'
   import SubTabs from '../../ui/SubTabs.svelte'
+  import ActionRow from '../ActionRow.svelte'
   import Advanced from '../Advanced.svelte'
   import ChoiceRow from '../ChoiceRow.svelte'
   import LinkRow from '../LinkRow.svelte'
@@ -136,7 +139,7 @@
     },
     familyControls: {
       name: 'Screen Time access',
-      why: 'Lets Jatayu see app usage and enforce limits on this iPhone.',
+      why: `Lets Jatayu see app usage and enforce limits on this ${handheld()}.`,
       go: 'Allow',
     },
     health: {
@@ -317,9 +320,13 @@
             ? 'Needs iOS 26.4 or later, and a version of Jatayu that can read app usage.'
             : !ps.usage.available
               ? 'This phone can’t share app usage.'
-              : ios
-                ? 'Sent to your computer and shown in Screen time.'
-                : 'Sends which apps you use, and for how long, to your computer.'}
+              : app.vaultOnThisPhone
+                ? ios
+                  ? 'Shown in Screen time.'
+                  : 'Keeps which apps you use, and for how long, in your vault.'
+                : ios
+                  ? 'Sent to your computer and shown in Screen time.'
+                  : 'Sends which apps you use, and for how long, to your computer.'}
           info={!ps.usage.available
             ? undefined
             : ios
@@ -342,7 +349,7 @@
             id="st-phone-name"
             class="field"
             value={ps.device}
-            placeholder={ios ? 'iPhone' : 'phone'}
+            placeholder={handheld()}
             maxlength="100"
             spellcheck="false"
             autocomplete="off"
@@ -407,6 +414,14 @@
           checked={status.tracking}
           onchange={(on: boolean) => screentime.setTracking(on)}
         />
+        {#if status.tracking && settings?.keepTitles !== false && status.titlesNeedPermission}
+          <ActionRow
+            label="Window titles"
+            hint="Your Mac hides them until you allow Screen Recording. Then quit and reopen Jatayu."
+            button="Allow"
+            onclick={() => screentime.allowTitles()}
+          />
+        {/if}
 
         <SettingRow label="Name" for="st-name" hint="Shown next to your other devices." stack>
           <input

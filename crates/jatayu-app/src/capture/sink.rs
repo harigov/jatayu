@@ -27,6 +27,26 @@ pub trait ChunkSink: Send {
     fn finish(&mut self) -> Result<(), CaptureError>;
     /// Called instead of `finish` when the recording is discarded.
     fn discard(&mut self) -> Result<(), CaptureError>;
+    /// The vault has turned this recording away for good: sending again is
+    /// no use.
+    fn refused(&self) -> bool {
+        false
+    }
+    /// The session the audio was going to is over: the app was disconnected
+    /// from it.
+    fn over(&self) -> bool {
+        false
+    }
+    /// The computer the audio goes to, where it is not this one.
+    fn computer(&self) -> Option<String> {
+        None
+    }
+}
+
+/// Whether `code` says the recording will never be taken: it has gone, or it
+/// is past taking more.
+fn turned_away(code: &str) -> bool {
+    code == codes::INVALID || code == codes::NOT_FOUND
 }
 
 /// The shipped sink: sends chunks to the service through a plain function
@@ -58,6 +78,9 @@ pub struct RecordingSink {
     pub(super) pending: VecDeque<PendingChunk>,
     pending_ms: u64,
     pub(super) mic: Option<MicHeard>,
+    refused: bool,
+    computer: Option<String>,
+    over: Option<Box<dyn Fn() -> bool + Send>>,
 }
 
 pub(super) struct PendingChunk {
@@ -75,7 +98,29 @@ impl PendingChunk {
 
 impl RecordingSink {
     pub fn new(id: RecordingId, call: Box<CommandCaller>) -> Self {
-        Self { call, id, pending: VecDeque::new(), pending_ms: 0, mic: None }
+        Self {
+            call,
+            id,
+            pending: VecDeque::new(),
+            pending_ms: 0,
+            mic: None,
+            refused: false,
+            computer: None,
+            over: None,
+        }
+    }
+
+    /// Where the audio goes: `computer`'s name when the vault is on another
+    /// one, and `over`, which says once the session it goes through has been
+    /// left.
+    pub(crate) fn with_host(
+        mut self,
+        computer: Option<String>,
+        over: Box<dyn Fn() -> bool + Send>,
+    ) -> Self {
+        self.computer = computer;
+        self.over = Some(over);
+        self
     }
 
     /// Try once to send one chunk. Transient failures get a few retries with
@@ -126,7 +171,10 @@ impl RecordingSink {
                     let chunk = self.pending.pop_front().expect("front just matched");
                     self.pending_ms = self.pending_ms.saturating_sub(chunk.duration_ms());
                 }
-                Err(_) => break,
+                Err(e) => {
+                    self.refused |= turned_away(&e.code);
+                    break;
+                }
             }
         }
     }
@@ -170,11 +218,32 @@ impl ChunkSink for RecordingSink {
         if let Some(mic) = &self.mic {
             args["mic"] = json!(mic);
         }
-        (self.call)("finish_recording", args).map(|_| ()).map_err(Into::into)
+        match (self.call)("finish_recording", args) {
+            Ok(_) => Ok(()),
+            // Everything was sent, and the computer holding the vault has
+            // ended the recording for itself already.
+            Err(e) if e.code == codes::INVALID => Ok(()),
+            Err(e) => {
+                self.refused |= turned_away(&e.code);
+                Err(e.into())
+            }
+        }
     }
 
     fn discard(&mut self) -> Result<(), CaptureError> {
         (self.call)("discard_recording", json!({ "id": self.id })).map(|_| ()).map_err(Into::into)
+    }
+
+    fn refused(&self) -> bool {
+        self.refused
+    }
+
+    fn over(&self) -> bool {
+        self.over.as_ref().is_some_and(|over| over())
+    }
+
+    fn computer(&self) -> Option<String> {
+        self.computer.clone()
     }
 }
 

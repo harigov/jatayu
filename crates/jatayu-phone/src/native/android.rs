@@ -9,7 +9,6 @@ pub use super::plugin::Native;
 use crate::Platform;
 
 pub const THIS: Option<Platform> = Some(Platform::Android);
-pub const APP_WORDS_ALL: bool = true;
 
 const PLUGIN_IDENTIFIER: &str = "app.jatayu.phone";
 

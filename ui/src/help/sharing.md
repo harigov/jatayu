@@ -52,10 +52,10 @@ That is the limit of the promise: whoever controls the server computer could rea
 
 ## After the server restarts
 
-Every vault is locked until its owner signs in again. While it is locked, mail, briefs and routines wait. In [Settings → Security](settings:vault) you can turn on **Open this vault when this device connects**, so your own device opens it. If your administrator set it up, the same page can send you a message by ntfy or email when the server restarts.
+Every vault is locked until its owner signs in again. While it is locked, mail, briefs and routines wait. In [Settings → Security](settings:vault) you can turn on **Open this vault when this device connects**, so your own device opens it. If your administrator set it up, the same page can send you a message by ntfy or email when the server restarts. Set that up in the Jatayu app, not a browser.
 
 ## Questions
 
 **Can the administrator reset my password?** No. Your recovery code is the only other way in.
 
-**Who pays for the AI?** Whoever owns the API key: the administrator for shared models, you for a model you add yourself.
+**Who pays for the AI?** Whoever owns the API key: the administrator for shared models, you for a model you add yourself. Add yours from a computer signed in with **Let Jatayu on that computer use this one** checked, or from a phone or browser after typing your password again. Your other devices are told.

@@ -87,7 +87,11 @@
 
   function showActions(status) {
     const clip = status.can.includes("clip");
-    const askOn = status.can.includes("ask");
+    const asks = status.can.includes("ask");
+    // The app here shows another computer's vault (drawer.js's rule).
+    const elsewhere = status.loopback && status.remoteVault;
+    const askOn = asks && !elsewhere;
+    $("ask-elsewhere").hidden = !(asks && elsewhere);
     $("save-link").hidden = !clip;
     $("save-note").hidden = !clip;
     $("ask").hidden = !askOn;

@@ -407,6 +407,11 @@ export const ICONS = {
 
   // Send. Up rather than right, which is what every composer with a box
   // above it now uses -- the message goes up into the conversation.
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+  redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>',
+  table:
+    '<rect width="18" height="18" x="3" y="3" rx="2"/>' +
+    '<path d="M3 9h18"/><path d="M3 15h18"/><path d="M12 3v18"/>',
   'arrow-up': '<path d="M12 20V4"/><path d="m5 11 7-7 7 7"/>',
   'arrow-down': '<path d="M12 4v16"/><path d="m19 13-7 7-7-7"/>',
 

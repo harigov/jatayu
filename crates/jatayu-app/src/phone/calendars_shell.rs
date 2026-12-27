@@ -2,7 +2,7 @@
 //! commands the calendar pages use, and the sync's step for the calendars
 //! that were chosen. The rules are in [`super::calendars`].
 
-use jatayu_phone::{CALENDARS, CalendarAccess, CalendarKind, DeviceCalendars, PhoneExt};
+use jatayu_phone::{CalendarAccess, CalendarKind, DeviceCalendars, PhoneExt};
 use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::phonecal::THIS_PHONE;
 use jiff::{Timestamp, Zoned};
@@ -11,18 +11,12 @@ use tauri::{AppHandle, Manager};
 
 use super::calendars::{self, CalendarsStatus, Chosen, OnPhone};
 use super::native::{NATIVE_LIMIT, ask, native_error};
+use super::platform;
 use super::sync::{self, Holder, Shell};
-
-/// Why no calendar can be read, for the sync's last error and a refusal.
-const NOT_ALLOWED: &str = "Jatayu isn’t allowed to read this iPhone’s calendars. Allow it in the \
-     iPhone’s Settings, under Apps, Jatayu";
 
 /// This phone's calendars, and which were chosen. Asks the person nothing.
 #[tauri::command]
 pub async fn phone_calendars(app: AppHandle) -> CommandResult<CalendarsStatus> {
-    if !CALENDARS {
-        return Ok(CalendarsStatus::unavailable());
-    }
     let there = ask(&app, Some(NATIVE_LIMIT), |app| async move { app.phone().calendars().await })
         .await
         .map_err(native_error)?;
@@ -58,7 +52,7 @@ pub async fn phone_calendars_choose(
         .await
         .map_err(native_error)?;
     if there.access != CalendarAccess::Granted {
-        return Err(CommandError::new(codes::FORBIDDEN, NOT_ALLOWED));
+        return Err(CommandError::new(codes::FORBIDDEN, platform::CALENDARS_NOT_ALLOWED));
     }
     let shell = app.state::<Shell>();
     let _not_beside_a_sync = shell.hold_sync().await;
@@ -118,7 +112,7 @@ async fn send(
         .await
         .map_err(|e| e.to_string())?;
     if there.access != CalendarAccess::Granted {
-        return Err(NOT_ALLOWED.to_string());
+        return Err(platform::CALENDARS_NOT_ALLOWED.to_string());
     }
     let on_phone = on_phone(&there);
     let (from, to) = calendars::window(Zoned::now().date());
@@ -133,7 +127,7 @@ async fn send(
             // Its account may only be signed out of. What the vault has stays.
             trouble.get_or_insert_with(|| {
                 format!(
-                    "“{}” isn’t on this iPhone any more, so its events stay as they were. To \
+                    "“{}” isn’t on this phone any more, so its events stay as they were. To \
                      remove them, unsubscribe from it under Calendars",
                     one.name
                 )

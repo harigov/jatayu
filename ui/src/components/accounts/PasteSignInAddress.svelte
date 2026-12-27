@@ -6,9 +6,21 @@
 
   import { api } from '../../lib/api'
   import { errorMessage } from '../../lib/errors'
-  import { parsePastedAddress } from '../../lib/accounts/oauth-catch'
+  import { parsePastedAddress, returnsToLoopback } from '../../lib/accounts/oauth-catch'
+  import { app } from '../../lib/state.svelte'
 
-  let { ondelivered }: { ondelivered?: () => void } = $props()
+  let {
+    url,
+    ondelivered,
+  }: {
+    /** The sign-in page's address. */
+    url: string
+    ondelivered?: () => void
+  } = $props()
+
+  // A browser (the vault elsewhere, with no connection of an app's own) sent
+  // back to the server's loopback is left on a page it can't reach.
+  const stranded = $derived(!app.vaultHere && !app.remote && returnsToLoopback(url))
 
   let text = $state('')
   let error = $state<string | null>(null)
@@ -35,7 +47,11 @@
 </script>
 
 <div class="paste">
-  <p class="hint">Didn’t come back to the app? Paste the address your browser ended up on.</p>
+  <p class="hint">
+    {stranded
+      ? 'After signing in, your browser shows a page it can’t reach. Copy its address and paste it here.'
+      : 'Didn’t come back to the app? Paste the address your browser ended up on.'}
+  </p>
   <div class="row">
     <input
       class="field grow"

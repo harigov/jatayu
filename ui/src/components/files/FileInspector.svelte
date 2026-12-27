@@ -50,6 +50,7 @@
   import { docFormatOf, hasContents, isReadable, readingOf } from '../../lib/files/documents'
   import { formatSize } from '../../lib/files/files'
   import { files } from '../../lib/files/files.svelte'
+  import { giveWord, sharesFiles } from '../../lib/files/handoff'
   import {
     KIND_LABELS,
     ORIGIN_LABELS,
@@ -720,8 +721,8 @@
         },
       {
         id: 'export',
-        label: 'Export',
-        icon: 'download',
+        label: giveWord,
+        icon: sharesFiles ? 'share' : 'download',
         run: () => void files.exportFiles([f.id]),
       },
       !locked && { id: 'tag', label: 'Tag…', icon: 'tag', run: tag },

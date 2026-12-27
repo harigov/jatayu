@@ -424,14 +424,7 @@ impl Watcher for Kde {
             }
         }
         // Milliseconds from KDE; see the module docs.
-        let millis: u32 = self.calls.call_for(
-            lock::KDE.name,
-            lock::KDE.path,
-            lock::KDE.name,
-            "GetSessionIdleTime",
-            &(),
-        )?;
-        Ok(Duration::from_millis(u64::from(millis)))
+        lock::kde_idle(&mut self.calls)
     }
 
     fn locked(&mut self) -> Result<bool> {

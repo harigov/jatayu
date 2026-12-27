@@ -1,0 +1,69 @@
+/* What goes on paper, under `#print-root` (lib/shell/print.ts). Black on
+   white whatever the theme, so no token is used: a phone's copy is a document
+   of its own that has none. */
+@page {
+  margin: 2cm;
+}
+#print-root {
+  font:
+    12pt/1.5 system-ui,
+    sans-serif;
+  color: #111;
+}
+#print-root h1 {
+  font-size: 18pt;
+  margin: 0 0 0.6em;
+}
+#print-root h2 {
+  font-size: 14pt;
+  margin: 1.4em 0 0.4em;
+}
+#print-root h3,
+#print-root h4 {
+  font-size: 12pt;
+  margin: 1.2em 0 0.3em;
+}
+#print-root p {
+  margin: 0.6em 0;
+}
+#print-root ul,
+#print-root ol {
+  margin: 0.6em 0;
+  padding-left: 1.4em;
+}
+#print-root li + li {
+  margin-top: 0.2em;
+}
+#print-root a {
+  color: inherit;
+}
+#print-root table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.6em 0;
+}
+#print-root th,
+#print-root td {
+  border-bottom: 1px solid #bbb;
+  padding: 4px 8px 4px 0;
+  text-align: left;
+  vertical-align: top;
+}
+#print-root hr {
+  border: none;
+  border-top: 1px solid #bbb;
+  margin: 1.2em 0;
+}
+#print-root blockquote {
+  margin: 0.6em 0;
+  padding-left: 0.9em;
+  border-left: 2px solid #bbb;
+  color: #444;
+}
+#print-root pre {
+  white-space: pre-wrap;
+}
+#print-root code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.9em;
+}

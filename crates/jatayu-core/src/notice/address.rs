@@ -145,7 +145,7 @@ pub fn address_for_key(key: Option<&str>, domain: Option<&str>) -> Option<String
         "account" => return Some("/?settings=accounts".into()),
         "backup" => return Some("/?settings=backup".into()),
         "app-version" => return Some("/?settings=general".into()),
-        "browser-extension" => return Some("/?settings=connections".into()),
+        "browser-extension" => return Some("/?settings=connections&part=browser".into()),
         _ => {}
     }
     app_for_key(key, domain).map(app_address)

@@ -142,7 +142,9 @@
 
   /** How you speak in meetings, as something to aim at. Loudness is not one. */
   const speaking = $derived(
-    offeredMeasurePresets(catalogue.entries).filter((p) => p.measure !== LOUDNESS),
+    offeredMeasurePresets(catalogue.entries, app.can('recordMeetings')).filter(
+      (p) => p.measure !== LOUDNESS,
+    ),
   )
   const speakingPreset = (m: string) => speaking.find((p) => `measure:${p.measure}` === m)
 

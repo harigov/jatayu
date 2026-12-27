@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
+use jatayu_core::meeting::Attendance;
 use jatayu_service::Service;
 use jatayu_service::agent::proactive::{DeskNow, Presence};
 use tauri::{AppHandle, Manager};
@@ -95,6 +96,25 @@ impl DeskPresence {
     pub fn new(app: &AppHandle) -> Self {
         Self { app: app.clone(), dnd: shared_dnd() }
     }
+}
+
+/// How this computer is attended, for a recording about to start by itself.
+/// `alone` is the offer's own word on whether another computer could record.
+pub(crate) async fn attendance(app: &AppHandle, alone: bool) -> Attendance {
+    let locked = crate::screenlock::locked().await;
+    let on_call = app.try_state::<MicWatch>().is_some_and(|m| m.session_active());
+    let watched = app.try_state::<ScreenTime>().and_then(|s| s.input_now()).and_then(|(i, _)| i);
+    let idle_secs = match watched {
+        Some(idle) => Some(idle),
+        // Screen time is off, or does not watch here: ask the desktop.
+        None => tauri::async_runtime::spawn_blocking(|| {
+            jatayu_focus::ScreenLock::new().idle().ok().map(|idle| idle.as_secs())
+        })
+        .await
+        .ok()
+        .flatten(),
+    };
+    Attendance { locked, idle_secs, on_call, alone }
 }
 
 /// Hand the local service the desk's presence, and start sampling Do Not

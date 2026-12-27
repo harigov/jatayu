@@ -555,6 +555,8 @@ pub fn run_child() -> ! {
     let built = tauri::Builder::default()
         // Every frame of every window, this process's too. See `webview_locks`.
         .plugin(crate::webview_locks::plugin())
+        // For a link pressed on a card: see `navigation`.
+        .plugin(tauri_plugin_opener::init())
         .manage(super::Panels::default())
         .setup(|app| {
             // On the main thread, as finding out what the display is must be.

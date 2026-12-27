@@ -72,7 +72,7 @@ pub(crate) fn navigation_policy(
       } else {
         (*handler).call((WKNavigationActionPolicy::Cancel,));
       }
-    } else if cfg!(target_os = "macos") && action.targetFrame().is_none() {
+    } else if this.ivars().has_new_window_handler && action.targetFrame().is_none() {
       // Patched for Jatayu (see this crate's CHANGELOG): a request for a new
       // window -- a `target="_blank"` link, `window.open` -- has no target
       // frame. WebKit asks this policy about it *before* it asks the UI
@@ -82,7 +82,8 @@ pub(crate) fn navigation_policy(
       // the navigation handler only about navigations (`NavigationAction`,
       // never `NewWindowAction`), so allow it here and leave the decision
       // to `createWebViewWithConfiguration`, which calls the new window
-      // handler and makes no window without one.
+      // handler. Without a handler it stays the navigation handler's to
+      // answer.
       (*handler).call((WKNavigationActionPolicy::Allow,));
     } else {
       let function = &this.ivars().navigation_policy_function;

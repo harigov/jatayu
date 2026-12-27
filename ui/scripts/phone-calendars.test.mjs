@@ -69,6 +69,7 @@ const fromPhone = async () =>
 // Looking asks nothing; allowing shows the list; saving brings what is checked.
 {
   const picker = new PhoneCalendarPicker()
+  assert.equal(picker.available, false, 'nothing is offered until the phone has said')
   await picker.load()
   assert.equal(picker.available, true)
   assert.equal(picker.status.access, 'ask')
