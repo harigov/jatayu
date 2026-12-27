@@ -39,7 +39,7 @@ const FILM = {
   id: 'film',
   title: 'The launch film',
   promise: 'A week with Sam, an illustrator in Lisbon, on every screen they have.',
-  about: 'Jatayu plans their week, answers questions about a podcast on the phone, a web page in the browser and a novel on the iPad, keeps count of a workout, answers from its own keyboard in another app, remembers what to raise in a meeting, and calls them on a walk.',
+  about: 'Jatayu plans their week, answers questions about a podcast on the phone, a web page in the browser and a novel on the iPad, goes through a workout with them, answers from its own keyboard in another app, remembers what to raise in a meeting, and calls them on a walk.',
   hue: 264,
   seconds: 204,
   chapters: [],
