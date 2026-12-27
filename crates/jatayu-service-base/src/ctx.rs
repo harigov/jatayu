@@ -579,21 +579,65 @@ impl Ctx {
     /// For a change to where data or a stored secret goes -- a model's
     /// address, a backup's destination, a connection's host, the server an
     /// account signs in to. Whoever can change the address can read what is
-    /// sent there, so only the owner at a computer of their own: this
-    /// process's windows pass; a present paired desktop passes once it has
-    /// shown the vault password again ([`Ctx::require_trusted`], else
-    /// `proof_needed`); a phone, a browser session, the socket and the
+    /// sent there, so only the owner: this process's windows pass; a present
+    /// paired desktop passes once it has shown the vault password again
+    /// ([`Ctx::require_trusted`], else `proof_needed`), and so does a person
+    /// of a server holding several, signed in on a phone or a browser
+    /// ([`Ctx::stepped_up`]). Any other phone or browser, the socket and the
     /// assistant are refused.
     pub fn require_owner_for_destination(&self, now: jiff::Timestamp) -> CommandResult<()> {
+        self.require_owner_on(jatayu_core::host::is_multi_user(), now)
+    }
+
+    /// Whether [`Ctx::require_owner_for_destination`] can succeed for this
+    /// caller, who may still be asked for the password first.
+    pub fn may_change_destinations(&self) -> bool {
+        self.is_present() || self.stepped_up()
+    }
+
+    /// Whether this caller is a person of a server holding several, signed in
+    /// on a phone or a browser: what they change about where data goes takes
+    /// the password again, and is said on their other devices.
+    pub fn stepped_up(&self) -> bool {
+        self.steps_up_on(jatayu_core::host::is_multi_user())
+    }
+
+    /// [`Ctx::stepped_up`], told whether the server holds several people.
+    ///
+    /// Never on a personal server: there a desk is one only by a code minted
+    /// at the computer, which is what guards against somebody who only has
+    /// the password. A household's sign-in takes "this is a desk" on the
+    /// request's word, so the password already buys as much there. A token
+    /// for an AI tool or a keyboard is nobody signed in.
+    fn steps_up_on(&self, several: bool) -> bool {
+        several
+            && self.user.is_some()
+            && self.scopes.contains(&Scope::All)
+            && matches!(&self.caller, Caller::Device(id)
+                if !id.starts_with(jatayu_core::host::MCP_DEVICE_ID_PREFIX))
+    }
+
+    fn require_owner_on(&self, several: bool, now: jiff::Timestamp) -> CommandResult<()> {
         if self.is_local() {
             Ok(())
         } else if self.is_present() {
             self.require_trusted(now)
+        } else if self.steps_up_on(several) {
+            if self.fresh_proof(PROOF_WINDOW, now) {
+                Ok(())
+            } else {
+                Err(CommandError::new(
+                    codes::PROOF_NEEDED,
+                    "enter your password again to change where data is sent",
+                ))
+            }
         } else {
             Err(CommandError::new(
                 codes::FORBIDDEN,
-                "where data is sent can be changed only from a computer of your own: from \
-                 anywhere else it could be pointed at whatever address was typed. Change it there",
+                "where data is sent can be changed only on the computer that holds your vault, \
+                 or from a computer of your own connected for Jatayu to use (its “Connect a \
+                 computer Jatayu can use” link, or the box checked when signing in): from \
+                 anywhere else it could be pointed at whatever address was typed",
             ))
         }
     }
@@ -707,6 +751,56 @@ mod tests {
         assert!(reader.holds(Scope::Library));
         assert!(!reader.holds(Scope::Journals));
         assert_eq!(reader.require(Scope::Journals).unwrap_err().code, "forbidden");
+    }
+
+    #[test]
+    fn who_may_change_a_destination_is_who_the_check_can_let_through() {
+        let now = jiff::Timestamp::now();
+        let someone = jatayu_core::id::UserId::new();
+        let as_caller = |caller: Caller| Ctx { caller, user: Some(someone), ..Ctx::local() };
+        let callers = [
+            as_caller(Caller::Local),
+            as_caller(Caller::Window("window:app-todo".into())),
+            as_caller(Caller::Socket),
+            as_caller(Caller::Desktop("d".into())),
+            as_caller(Caller::Device("d".into())),
+            as_caller(Caller::Device("mcp:d".into())),
+            Ctx { scopes: vec![Scope::Keyboard], ..as_caller(Caller::Device("k".into())) },
+            Ctx { user: None, ..as_caller(Caller::Device("d".into())) },
+        ];
+        for several in [false, true] {
+            for ctx in &callers {
+                let answer = ctx.require_owner_on(several, now);
+                let can = match answer {
+                    Ok(()) => true,
+                    Err(e) => e.code == codes::PROOF_NEEDED,
+                };
+                assert_eq!(
+                    ctx.is_present() || ctx.steps_up_on(several),
+                    can,
+                    "{:?}, several: {several}",
+                    ctx.caller
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_household_member_on_a_phone_steps_up_with_a_fresh_password() {
+        let now = jiff::Timestamp::now();
+        let phone = Ctx {
+            caller: Caller::Device("d".into()),
+            user: Some(jatayu_core::id::UserId::new()),
+            ..Ctx::local()
+        };
+        assert_eq!(phone.require_owner_on(true, now).unwrap_err().code, codes::PROOF_NEEDED);
+        let proved = Ctx { proved_at: Some(now), ..phone.clone() };
+        assert!(proved.require_owner_on(true, now).is_ok());
+        // A personal server never.
+        assert_eq!(proved.require_owner_on(false, now).unwrap_err().code, codes::FORBIDDEN);
+        // Nor a token for an AI tool, however it was proved.
+        let tool = Ctx { caller: Caller::Device("mcp:d".into()), ..proved };
+        assert_eq!(tool.require_owner_on(true, now).unwrap_err().code, codes::FORBIDDEN);
     }
 
     #[test]

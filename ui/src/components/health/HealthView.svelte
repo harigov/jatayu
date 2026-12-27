@@ -26,6 +26,7 @@
   import { app } from '../../lib/state.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
+  import { phoneSync } from '../../lib/phone/phonesync.svelte'
   import { longDate } from '../../lib/format'
   import { todayIso } from '../../lib/time'
   import { inTopBar, topbar } from '../../lib/ui/topbar.svelte'
@@ -223,7 +224,7 @@
       {#snippet note()}
         See your sleep, activity, medications and test results in one place. Connect your phone or
         import a file.
-        {#if app.remote}
+        {#if app.remote && !phoneSync.here}
           Sources are set up on your computer.
         {/if}
       {/snippet}

@@ -15,22 +15,35 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.DialogInterface
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
+import android.os.Message
 import android.os.Parcelable
 import android.provider.MediaStore
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.*
 import android.widget.EditText
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.ActivityResult
 import androidx.activity.result.ActivityResultCallback
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.FileProvider
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import java.io.File
 import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.*
+
+// How long a window nothing was loaded into is kept before it is destroyed.
+private const val NEW_WINDOW_MILLIS = 5_000L
 
 class RustWebChromeClient(appActivity: WryActivity) : WebChromeClient() {
   private interface PermissionListener {
@@ -46,6 +59,19 @@ class RustWebChromeClient(appActivity: WryActivity) : WebChromeClient() {
   private var activityLauncher: ActivityResultLauncher<Intent>
   private var permissionListener: PermissionListener? = null
   private var activityListener: ActivityResultListener? = null
+  private var fullScreenView: View? = null
+  private var fullScreenCallback: CustomViewCallback? = null
+  private var newWindow: WebView? = null
+
+  private val backLeavesFullScreen = object : OnBackPressedCallback(true) {
+    override fun handleOnBackPressed() = leaveFullScreen()
+  }
+
+  // The view lies over the whole page, the page's own lock screen included, so
+  // it must not still be there when the app comes back.
+  private val stopLeavesFullScreen = LifecycleEventObserver { _, event ->
+    if (event == Lifecycle.Event.ON_STOP) leaveFullScreen()
+  }
 
   init {
     activity = appActivity
@@ -79,8 +105,22 @@ class RustWebChromeClient(appActivity: WryActivity) : WebChromeClient() {
    * @see [](https://developer.android.com/reference/android/webkit/WebChromeClient.onShowCustomView
   ) */
   override fun onShowCustomView(view: View, callback: CustomViewCallback) {
-    callback.onCustomViewHidden()
-    super.onShowCustomView(view, callback)
+    if (fullScreenView != null) {
+      callback.onCustomViewHidden()
+      return
+    }
+    fullScreenView = view
+    fullScreenCallback = callback
+    view.setBackgroundColor(Color.BLACK)
+    (activity.window.decorView as ViewGroup).addView(
+      view,
+      ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    )
+    val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+    bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+    bars.hide(WindowInsetsCompat.Type.systemBars())
+    activity.onBackPressedDispatcher.addCallback(activity, backLeavesFullScreen)
+    activity.lifecycle.addObserver(stopLeavesFullScreen)
   }
 
   /**
@@ -89,7 +129,69 @@ class RustWebChromeClient(appActivity: WryActivity) : WebChromeClient() {
    * Do not remove this method--@see #onShowCustomView(View, CustomViewCallback).
    */
   override fun onHideCustomView() {
-    super.onHideCustomView()
+    leaveFullScreen()
+  }
+
+  private fun leaveFullScreen() {
+    val view = fullScreenView ?: return
+    val callback = fullScreenCallback
+    // Cleared first: telling the page calls `onHideCustomView` again.
+    fullScreenView = null
+    fullScreenCallback = null
+    (view.parent as? ViewGroup)?.removeView(view)
+    WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+      .show(WindowInsetsCompat.Type.systemBars())
+    backLeavesFullScreen.remove()
+    activity.lifecycle.removeObserver(stopLeavesFullScreen)
+    callback?.onCustomViewHidden()
+  }
+
+  /**
+   * A link or a script asks for a window of its own. Only a tap is answered,
+   * and no window is shown: a `WebView` that is never attached takes the
+   * request, so that its address can be read and handed to Rust. Asked only
+   * where the webview was built with a new window handler.
+   */
+  override fun onCreateWindow(view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message): Boolean {
+    if (!isUserGesture) return false
+    // Inside the client below `view` is the throwaway, so the one that asked is
+    // held here.
+    val opener = view as? RustWebView ?: return false
+    val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+    newWindow?.let { closeNewWindow(it, opener) }
+
+    val asked = WebView(opener.context)
+    newWindow = asked
+    asked.settings.javaScriptEnabled = false
+    asked.settings.blockNetworkLoads = true
+    asked.webViewClient = object : WebViewClient() {
+      override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+        report(request.url.toString())
+        return true
+      }
+
+      // An address that was loaded without being asked about first.
+      override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+        if (url != "about:blank") report(url)
+      }
+
+      private fun report(url: String) {
+        if (newWindow !== asked) return
+        Rust.onNewWindow(opener.id, url)
+        closeNewWindow(asked, opener)
+      }
+    }
+    opener.postDelayed({ closeNewWindow(asked, opener) }, NEW_WINDOW_MILLIS)
+    transport.webView = asked
+    resultMsg.sendToTarget()
+    return true
+  }
+
+  // Destroyed on a later turn: this is reached from the view's own callbacks.
+  private fun closeNewWindow(asked: WebView, opener: WebView) {
+    if (newWindow !== asked) return
+    newWindow = null
+    opener.post { asked.destroy() }
   }
 
   override fun onPermissionRequest(request: PermissionRequest) {

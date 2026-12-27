@@ -428,6 +428,7 @@
         oninsert={(t: Template) => void insertTemplate(t)}
         markdown={noteAsMarkdown}
         source={noteSource}
+        onfiles={(f: File[]) => rich?.insertDroppedFiles(f)}
       />
 
       <div class="scroll canvas">

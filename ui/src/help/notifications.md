@@ -12,13 +12,15 @@ Jatayu tells you about reminders, events, mail and anything waiting on your answ
 
 ## Reminders and events
 
-Under **Reminders**, choose where your task reminders go: **This computer**, **Your phone** or **Both**. **Calendar events** sets how long before an event you’re told, and **Use each event’s own alerts** keeps the ones set in your calendar.
+Under **Reminders**, choose where your task reminders go: **This computer**, **Your phone** or **Both**. **Your phone** includes any browser with notifications on. A phone that keeps its own vault has no such choice. **Calendar events** sets how long before an event you’re told, and **Use each event’s own alerts** keeps the ones set in your calendar.
 
 **Time-sensitive tasks** are reminded a week, three days and one day before, that morning, two hours before, then daily until done.
 
 ## Tapping a notification
 
 A tap opens what the notification is about. A question opens ready to answer, something said in a chat opens that chat at its newest message, and a reminder, mail or event opens the task, message or event itself. Anything else opens in [Settings → Activity](settings:activity) with its words. If what it was about has gone, Jatayu says so. In Activity, **Open** beside a notification takes you to the same place.
+
+On Linux and Windows, clicking a notification opens its subject while Jatayu is running. On a Mac it brings Jatayu forward. On a phone or in a browser, a mail notification opens the message, where you can archive, mark read and reply. The notification itself has no buttons for mail; on a computer, the mini window shows new mail with **Archive**, **Mark read** and a box to reply in.
 
 ## Choosing what notifies you
 
@@ -44,11 +46,17 @@ For new mail, choose per account in [Settings → Accounts](settings:accounts) u
 
 On an iPhone or iPad using the web app, add it to the Home Screen first. **What notifications show** can hide the text of private ones: mail, health, money and accounts.
 
-If your vault is on a computer, it has to be running and unlocked to send anything new. In the phone app, **Reminders and events even when your computer is off** lets the phone keep the next three days.
+If your vault is on a computer, it has to be running and unlocked to send anything new. In the phone app, **Reminders and events even when your computer is off** (**Reminders while Jatayu is closed** on a phone with its own vault) lets the phone keep the next three days of tasks, deadlines, events and medication doses.
+
+With your vault on a server and no computer open, turn on notifications on a phone or browser, or nothing can reach you.
+
+Times in reminders, notifications and briefs follow **Clock in notifications**, 12-hour or 24-hour, under [Settings → General](settings:general).
 
 ## Quiet hours
 
 Turn on **Quiet at night** under **Quiet times** and set **From** and **To**. Jatayu then won’t call, and speaks aloud only for what must reach you. Notifications still reach your phone. Jatayu never calls at night. With quiet hours off, night means 10 PM to 7 AM.
+
+Jatayu sees Do Not Disturb on GNOME, KDE and Windows. It can’t see a Mac’s Focus, so its mini window can still appear; turn that off under **Devices**.
 
 **Interruptions an hour**, on the same tab, starts at 8. Over the limit, less urgent ones wait and arrive together. It counts only what Jatayu sends on its own. 0 means no limit.
 
@@ -66,7 +74,7 @@ Choose an account under **Email me from** and Jatayu emails the notification fro
 
 ## Icon badge
 
-**Icon badge**, under **Devices**, adds up the tasks, unread mail and waiting results you choose into one number on Jatayu’s icon.
+**Icon badge**, under **Devices**, adds up the tasks, unread mail and waiting results you choose into one number on Jatayu’s icon. An Android phone counts notifications itself, so there is nothing to choose there.
 
 ## What Jatayu does here
 

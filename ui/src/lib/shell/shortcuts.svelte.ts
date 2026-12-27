@@ -75,7 +75,7 @@ import { screentime } from '../screentime/screentime.svelte'
 import { files } from '../files/files.svelte'
 import { filesUi, removeSelection } from '../files/files-ui.svelte'
 import { SETTINGS_ENTRIES, SETTINGS_PAGES, settingOn } from '../settings/settings-map'
-import { settingsEntryShown, settingsTabShown } from '../settings/settings-shown'
+import { servesNothing, settingsEntryShown, settingsTabShown } from '../settings/settings-shown'
 import { sidebar } from './sidebar.svelte'
 import { assistant } from '../assistant/assistant.svelte'
 import { app, type Section } from '../state.svelte'
@@ -2261,7 +2261,8 @@ export const ACTIONS: Row[] = [
     group: 'Vault',
     keywords: ['remote', 'server', 'connect', 'pair'],
     icon: 'monitor',
-    when: () => app.screen === 'main' && !app.remote,
+    // Only where Devices has the way in: not in a browser.
+    when: () => app.screen === 'main' && !app.remote && (!servesNothing() || app.vaultOnThisPhone),
     run: () => panels.openSettings('devices', null, 'Use Jatayu from another computer'),
   },
   {

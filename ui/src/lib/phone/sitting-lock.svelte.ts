@@ -18,6 +18,7 @@ export function watchLockScreen(): void {
     // news: saying so would take down a lock screen that is still right.
     if (!front && !sessions.overview) return
     const pounds = health.displayUnit('weight') === 'lb'
-    void api.phoneShowSitting(front, pounds).catch(quietly)
+    // Its alerts there are silent while the sound here is off.
+    void api.phoneShowSitting(front, pounds, sessions.soundOn).catch(quietly)
   })
 }

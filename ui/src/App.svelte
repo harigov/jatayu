@@ -1,6 +1,13 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { api, isWeb, mobileShell, onSaveAndClose } from './lib/api'
+  import {
+    api,
+    isWeb,
+    mobileShell,
+    onMailLink,
+    onNotificationOpened,
+    onSaveAndClose,
+  } from './lib/api'
   import { closesOnBack, details, phone } from './lib/phone/phone.svelte'
   import { inShell } from './lib/platform'
   // The stores, then the components, rather than the two interleaved.
@@ -15,6 +22,7 @@
   import { app } from './lib/state.svelte'
   import { APP_ORDER, APPS, hasSidebar } from './lib/apps'
   import { pinned } from './lib/shell/appwindow'
+  import { followLinks, openLink } from './lib/shell/open-link'
   import './lib/notes/notes.svelte'
   import './lib/todo/todo.svelte'
   import { calendar } from './lib/calendar/calendar.svelte'
@@ -76,7 +84,7 @@
   import Restore from './components/onboarding/Restore.svelte'
   import { restores } from './lib/settings/restore.svelte'
   import IncomingCall from './components/shell/IncomingCall.svelte'
-  import { startCallsAndNotifications } from './lib/phone/calls.svelte'
+  import { calls, startCallsAndNotifications } from './lib/phone/calls.svelte'
   import { push } from './lib/phone/push.svelte'
   import { phoneNotify } from './lib/phone/phone-notify.svelte'
   import { watchLockScreen } from './lib/phone/sitting-lock.svelte'
@@ -139,6 +147,10 @@
   if (!pinned && isWeb) startCallsAndNotifications(() => push.register())
   // The phone app: its notifications, and the one a tap opened it on.
   if (!pinned && mobileShell) phoneNotify.start()
+  // The desktop app: a clicked notification opens what it is about.
+  if (!pinned && inShell && !mobileShell) {
+    onNotificationOpened((address) => calls.openAddress(address))
+  }
   // A toast can be quoting an entry title or a project name, which are
   // decrypted contents of the vault. They go when the key does, for the same
   // reason the search index does.
@@ -469,6 +481,11 @@
     app.touch()
     shortcuts.press(e)
   }
+
+  // An email address opens a new message here rather than another mail app,
+  // whether the link was on the page or in a message's own frame.
+  $effect(() => followLinks())
+  onMailLink((url) => void openLink(url))
 
   /**
    * Write everything outstanding, then let the window close.
@@ -886,7 +903,7 @@
      screen's own background runs up to the window's edge. */
   .titlebar {
     position: fixed;
-    top: 0;
+    top: var(--safe-top);
     left: 0;
     right: 0;
     z-index: 40;
@@ -894,7 +911,7 @@
     align-items: center;
     justify-content: flex-end;
     height: var(--topbar-h);
-    padding-right: var(--sp-2);
+    padding-right: calc(var(--sp-2) + var(--safe-right));
   }
   /* A column, so a notice takes the height it needs and the panes take the
      rest -- rather than the notice overlaying the interface or pushing it

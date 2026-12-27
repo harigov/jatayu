@@ -56,6 +56,10 @@ impl WindowSink {
     }
 
     pub(super) fn refresh_furniture(&self, kind: Kind) {
+        // A recording waiting to start by itself looks again.
+        if kind == Kind::Recording {
+            crate::offers::on_recording_changed();
+        }
         // A calendar sync can change what the tray's optional meeting line
         // should say -- a new event landed, one moved, one was cancelled --
         // and nothing else would notice before the next minute's tick. See

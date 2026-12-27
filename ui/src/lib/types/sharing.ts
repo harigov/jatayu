@@ -77,6 +77,8 @@ export type WebNetwork = {
 
 /** What the web access pane draws. */
 export interface WebStatus {
+  /** Whether web access can work on this computer's system at all. */
+  supported: boolean
   /** The switch is on -- not necessarily answering yet; see `listening`. */
   running: boolean
   /** The addresses actually bound. Empty while something is in the way. */

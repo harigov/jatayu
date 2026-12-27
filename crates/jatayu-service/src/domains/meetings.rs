@@ -126,6 +126,11 @@ pub struct BeginRecording {
     /// named it (`Recording::app`).
     #[serde(default)]
     pub app: Option<String>,
+    /// Started by nobody's press: refused (`taken`) when this occurrence of
+    /// the meeting is already being recorded, or has been, so that two
+    /// computers on one vault record it once.
+    #[serde(default)]
+    pub claim: bool,
 }
 
 /// The end of a recording, and what only the shell that made it can say.
@@ -700,6 +705,8 @@ async fn begin_recording(
                 follows: args.follows,
                 app: args.app,
                 machine: spool::machine_of(&ctx.caller),
+                claim: args.claim,
+                request: ctx.request_id,
             },
         )
     })
@@ -928,6 +935,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
             ("continues", "RecordingId | null", false),
             ("apartFrom", "RecordingId | null", false),
             ("follows", "RecordingId | null", false),
+            ("claim", "boolean", false),
             ("app", "string | null", false),
         ],
         run: begin_recording,

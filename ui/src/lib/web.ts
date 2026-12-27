@@ -26,6 +26,7 @@
 
 import { VaultError } from './types'
 import type {
+  HostCapabilities,
   AgentEvent,
   Attachment,
   Bootstrap,
@@ -36,6 +37,7 @@ import type {
   OnScreen,
   Ring,
   ShellNotification,
+  StreamState,
   VaultStatus,
   VoiceEvent,
 } from './types'
@@ -64,6 +66,9 @@ interface Hello {
   multiUser?: boolean
   /** Who this page's session is signed in as, on such a server. */
   user?: string | null
+  /** What the computer holding the vault can do. A shared server says it
+   *  only to somebody signed in. */
+  capabilities?: HostCapabilities
 }
 
 let protocol = 0
@@ -200,6 +205,33 @@ async function login(password: string, user?: string): Promise<VaultStatus> {
 }
 
 /**
+ * A new password set with the recovery code, from a browser nobody is signed
+ * in on. Answers the code that replaces the one used; the status is null, and
+ * no session is opened, while the vault stays locked.
+ */
+export async function webRecover(args: {
+  user?: string
+  code: string
+  password: string
+  signOutOthers: boolean
+}): Promise<{ recoveryCode: string; status: VaultStatus | null }> {
+  const answer = await post<{
+    recoveryCode: string
+    mediaToken: string | null
+    status: VaultStatus | null
+  }>('/web/recover', JSON.stringify(args), {
+    'Content-Type': 'application/json',
+    'X-Jatayu-Web': '1',
+  })
+  if (answer.mediaToken !== null) {
+    mediaToken = answer.mediaToken
+    if (multiUser && args.user) signedInAs = args.user
+    startEvents()
+  }
+  return { recoveryCode: answer.recoveryCode, status: answer.status }
+}
+
+/**
  * End this browser's session. The vault is left as it is. Best effort: a
  * session that could not be ended on the server idles out within the hour.
  */
@@ -216,9 +248,12 @@ export async function signOut(): Promise<void> {
   }
 }
 
+/**
+ * The session is over. Whose it was is kept, in this page's memory only: the
+ * screen lock ends the session too, and asks for a password and no name.
+ */
 function signedOut() {
   mediaToken = null
-  signedInAs = null
   stopEvents()
 }
 
@@ -342,6 +377,10 @@ export async function webInvoke<T>(cmd: string, args?: Args, requestId?: string)
       remote: null,
       opensItself: false,
       trustsLogin: false,
+      // The vault is never in the browser, and what can be done with it is
+      // what the computer holding it can do.
+      local: false,
+      capabilities: answer.capabilities,
     }
     return boot as T
   }
@@ -504,7 +543,7 @@ const changeHandlers: ((change: ChangeEvent) => void)[] = []
 const lockHandlers: ((locked: boolean) => void)[] = []
 const notifyHandlers: ((spec: ShellNotification) => void)[] = []
 const ringHandlers: ((ring: Ring) => void)[] = []
-const streamHandlers: ((up: boolean) => void)[] = []
+const streamHandlers: ((state: StreamState) => void)[] = []
 
 export const onWebChange = (handler: (change: ChangeEvent) => void) => {
   changeHandlers.push(handler)
@@ -512,15 +551,16 @@ export const onWebChange = (handler: (change: ChangeEvent) => void) => {
 export const onWebLockState = (handler: (locked: boolean) => void) => {
   lockHandlers.push(handler)
 }
-/** Whether the event stream is up: false from the moment it fails to open or
- *  is cut off, true again once it has opened. What the window turns into
- *  "can't reach the computer" is `live.svelte.ts`'s business; this only says
- *  what the loop saw, every time it sees it. */
-export const onWebStream = (handler: (up: boolean) => void) => {
+/** What the event stream has to say for itself: `down` when it cannot be
+ *  opened or is cut off, `up` once it is open again where it left off, and
+ *  `missed` when something may have happened that this page was not told.
+ *  What the window does about each is `live.svelte.ts`'s business; this only
+ *  says what the loop saw. */
+export const onWebStream = (handler: (state: StreamState) => void) => {
   streamHandlers.push(handler)
 }
-function streamIs(up: boolean) {
-  for (const h of streamHandlers) h(up)
+function streamIs(state: StreamState) {
+  for (const h of streamHandlers) h(state)
 }
 export const onWebNotification = (handler: (spec: ShellNotification) => void) => {
   notifyHandlers.push(handler)
@@ -542,65 +582,138 @@ function stopEvents() {
   events?.abort()
   events = null
   // Nobody is listening any more, so nothing is being missed.
-  streamIs(true)
+  streamIs('up')
 }
+
+/** The server writes something at least every fifteen seconds, so this much
+ *  quiet means the connection is gone, however open it looks. The same
+ *  numbers as the shell's (`jatayu_server::wire`). */
+const STREAM_SILENCE = 45_000
+const STREAM_CONNECT = 20_000
+const STREAM_TICK = 5_000
 
 async function runEvents(controller: AbortController) {
   let delay = 1000
+  // Where the stream last got to, and whether an attempt has already ended:
+  // together they say whether a newly opened one has missed anything.
+  let last: string | null = null
+  let tried = false
+  const failed = async () => {
+    tried = true
+    streamIs('down')
+    await sleep(delay)
+    delay = Math.min(delay * 2, 30_000)
+  }
   while (!controller.signal.aborted) {
-    let res: Response
+    // Each attempt can be given up by itself, without ending the loop.
+    const attempt = new AbortController()
+    const give = () => attempt.abort()
+    controller.signal.addEventListener('abort', give)
+    const connecting = setTimeout(give, STREAM_CONNECT)
+    let tick: ReturnType<typeof setInterval> | undefined
     try {
-      res = await fetch('/web/events', {
-        headers: headers({ Accept: 'text/event-stream' }),
-        credentials: 'same-origin',
-        signal: controller.signal,
-      })
-    } catch {
+      let res: Response
+      try {
+        res = await fetch('/web/events', {
+          headers: headers({ Accept: 'text/event-stream' }),
+          credentials: 'same-origin',
+          signal: attempt.signal,
+        })
+      } catch {
+        if (controller.signal.aborted) return
+        await failed()
+        continue
+      }
+      clearTimeout(connecting)
+      if (res.status === 401) {
+        streamIs('up')
+        // The session is over. Tell the interface, which goes to its lock
+        // screen; the next password opens a new session and a new stream.
+        if (events === controller) events = null
+        mediaToken = null
+        for (const h of lockHandlers) h(true)
+        return
+      }
+      if (!res.ok || !res.body) {
+        await failed()
+        continue
+      }
+      delay = 1000
+      // The wall clock, which runs on while this computer sleeps.
+      let heard = Date.now()
+      const silent = () => Date.now() - heard > STREAM_SILENCE
+      tick = setInterval(() => {
+        if (silent()) give()
+      }, STREAM_TICK)
+      try {
+        await readEvents(
+          res.body,
+          () => {
+            heard = Date.now()
+          },
+          (name, data, id) => {
+            if (name === 'lagged') streamIs('missed')
+            else if (name === 'at') {
+              const at = position(data)
+              if (at === null) return
+              streamIs(at === last || (last === null && !tried) ? 'up' : 'missed')
+              last = at
+            } else if (data) dispatch(name, data)
+            if (id) last = id
+          },
+        )
+      } catch {
+        // Cut off; go round again.
+      }
       if (controller.signal.aborted) return
-      streamIs(false)
-      await sleep(delay)
-      delay = Math.min(delay * 2, 30_000)
-      continue
+      // Most likely this computer slept: nothing has failed yet, so ask
+      // again at once and say nothing.
+      if (silent()) {
+        tried = true
+        continue
+      }
+      // Ended, however it ended: until the next pass opens it again, changes
+      // made elsewhere are not arriving.
+      await failed()
+    } finally {
+      clearTimeout(connecting)
+      clearInterval(tick)
+      controller.signal.removeEventListener('abort', give)
     }
-    if (res.status === 401) {
-      streamIs(true)
-      // The session is over. Tell the interface, which goes to its lock
-      // screen; the next password opens a new session and a new stream.
-      if (events === controller) events = null
-      mediaToken = null
-      for (const h of lockHandlers) h(true)
-      return
-    }
-    if (!res.ok || !res.body) {
-      streamIs(false)
-      await sleep(delay)
-      delay = Math.min(delay * 2, 30_000)
-      continue
-    }
-    delay = 1000
-    streamIs(true)
-    try {
-      await readEvents(res.body)
-    } catch {
-      // Cut off; go round again.
-    }
-    // Ended, however it ended: until the next pass opens it again, changes
-    // made elsewhere are not arriving.
-    if (!controller.signal.aborted) streamIs(false)
   }
 }
 
-/** Server-sent events: `event:` and `data:` lines, a blank line between. */
-async function readEvents(body: ReadableStream<Uint8Array>) {
+/** The `at` frame's data: a JSON string. */
+function position(data: string): string | null {
+  try {
+    const at = JSON.parse(data) as unknown
+    return typeof at === 'string' ? at : null
+  } catch {
+    return null
+  }
+}
+
+/** Server-sent events: `event:`, `id:` and `data:` lines, a blank line
+ *  between. `heard` is told of every line, keep-alives included. */
+async function readEvents(
+  body: ReadableStream<Uint8Array>,
+  heard: () => void,
+  each: (name: string, data: string, id: string) => void,
+) {
   let name = 'message'
   let data: string[] = []
+  let id = ''
   await readLines(body, (line) => {
+    heard()
     if (line === '') {
-      if (data.length) dispatch(name, data.join('\n'))
+      each(name, data.join('\n'), id)
       name = 'message'
       data = []
+      id = ''
     } else if (line.startsWith('event:')) {
       name = line.slice(6).trim()
+    } else if (line.startsWith('id:')) {
+      id = line.slice(3).trim()
     } else if (line.startsWith('data:')) {
       data.push(line.slice(5).replace(/^ /, ''))
     }

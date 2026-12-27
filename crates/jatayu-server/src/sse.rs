@@ -43,19 +43,15 @@ use futures::stream::Stream;
 use jatayu_service::ctx::Scope;
 use jatayu_service::events::{Change, EventSink, MeetingOffer, Notification};
 use std::pin::Pin;
-use std::time::Duration;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use tokio::sync::broadcast;
+
+use crate::wire::KEEPALIVE;
 
 /// How many events a client may fall behind by before it is told it missed
 /// some. A window's worth of a busy sync, and no more.
 const BACKLOG: usize = 256;
-
-/// How often to send a comment down an idle stream.
-///
-/// Server-sent events over a network with a proxy or a phone radio in the way
-/// die quietly otherwise, and the client cannot tell "nothing has happened"
-/// from "this connection is gone".
-const KEEPALIVE: Duration = Duration::from_secs(15);
 
 /// One thing the server has to say, in the shape a client reads -- the one type
 /// both ends share, in [`crate::wire`].
@@ -114,7 +110,33 @@ fn is_for(scopes: &[Scope], event: &Outgoing) -> bool {
 }
 
 pub struct Broadcaster {
-    tx: broadcast::Sender<Outgoing>,
+    tx: broadcast::Sender<(u64, Outgoing)>,
+    /// What this run of the server calls itself, so a position from before a
+    /// restart is never taken for one from this run.
+    boot: String,
+    /// How many events have been said: the position of the last one. Held
+    /// while sending and while subscribing, so that the position a stream
+    /// starts at is exactly the last event it will not be sent.
+    said: Mutex<u64>,
+    /// How many of the open streams are to a computer that could record a
+    /// meeting.
+    recorders: Arc<AtomicUsize>,
+}
+
+/// One open stream's place in that count, given up when the stream goes.
+struct Recorder(Arc<AtomicUsize>);
+
+impl Recorder {
+    fn new(count: &Arc<AtomicUsize>) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Self(count.clone())
+    }
+}
+
+impl Drop for Recorder {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
 }
 
 impl Default for Broadcaster {
@@ -125,22 +147,19 @@ impl Default for Broadcaster {
 
 impl Broadcaster {
     pub fn new() -> Self {
-        Self { tx: broadcast::channel(BACKLOG).0 }
+        Self {
+            tx: broadcast::channel(BACKLOG).0,
+            boot: format!("{:016x}", rand::random::<u64>()),
+            said: Mutex::new(0),
+            recorders: Arc::default(),
+        }
     }
 
     /// A stream for one client, skipping what that client did itself and
-    /// what its `scopes` do not let it hear -- see [`is_for`].
-    pub fn stream(
-        &self,
-        me: String,
-        scopes: Vec<Scope>,
-    ) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>> + use<>> {
-        Sse::new(self.events(me, scopes)).keep_alive(KeepAlive::new().interval(KEEPALIVE))
-    }
-
-    /// [`Broadcaster::stream`], ending once `until` turns true -- for a
-    /// browser, whose stream must end with its session rather than carry on
-    /// telling a signed-out page what changed. See `crate::web`.
+    /// what its `scopes` do not let it hear -- see [`is_for`] -- and ending
+    /// once `until` turns true: for a browser, whose stream must end with its
+    /// session rather than carry on telling a signed-out page what changed.
+    /// See `crate::web`.
     ///
     /// Whatever was already sent before `until` turned is delivered first.
     /// That is not a nicety: the vault locking says `lockState` and *then*
@@ -157,9 +176,11 @@ impl Broadcaster {
             .keep_alive(KeepAlive::new().interval(KEEPALIVE))
     }
 
-    /// [`Broadcaster::stream`], ending once `end` finishes -- for a paired
-    /// device, whose stream must not outlast its place on the device list.
-    /// Ordered as [`Broadcaster::stream_until`] is.
+    /// [`Broadcaster::stream_until`] for a paired device, whose stream must
+    /// not outlast its place on the device list: it ends once `end` finishes.
+    /// `records` says the device is a computer that could record a meeting,
+    /// which is counted for as long as the stream is open -- if its `scopes`
+    /// let it record one.
     ///
     /// `end` is part of the stream rather than a task beside it, so it goes
     /// when the client does, and nothing is left waiting each time one
@@ -168,9 +189,12 @@ impl Broadcaster {
         &self,
         me: String,
         scopes: Vec<Scope>,
+        records: bool,
         end: E,
     ) -> Sse<impl Stream<Item = Result<Event, std::convert::Infallible>> + use<E>> {
-        Sse::new(self.events_while(me, scopes, Box::pin(end)))
+        let recorder = (records && Scope::Meetings.granted_by(&scopes))
+            .then(|| Recorder::new(&self.recorders));
+        Sse::new(self.events_while(me, scopes, recorder, Box::pin(end)))
             .keep_alive(KeepAlive::new().interval(KEEPALIVE))
     }
 
@@ -183,18 +207,33 @@ impl Broadcaster {
         let end = async move {
             let _ = until.wait_for(|ended| *ended).await;
         };
-        self.events_while(me, scopes, Box::pin(end))
+        self.events_while(me, scopes, None, Box::pin(end))
     }
 
+    /// The frames of one stream. The first is `at`, the position it starts
+    /// from, so that a client can tell a stream that missed nothing from one
+    /// that did; every one after carries its event's position as its id,
+    /// including the events this reader is not told, which are sent as the
+    /// id alone.
     fn events_while(
         &self,
         me: String,
         scopes: Vec<Scope>,
+        recorder: Option<Recorder>,
         end: Pin<Box<dyn Future<Output = ()> + Send>>,
     ) -> impl Stream<Item = Result<Event, std::convert::Infallible>> + use<> {
-        let rx = self.tx.subscribe();
-        futures::stream::unfold((rx, end, me, scopes), |(mut rx, mut end, me, scopes)| async move {
-            loop {
+        let (rx, at) = {
+            let said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
+            (self.tx.subscribe(), *said)
+        };
+        let boot = self.boot.clone();
+        let first = Event::default()
+            .event("at")
+            .json_data(position(&boot, at))
+            .unwrap_or_else(|_| Event::default().comment("unencodable"));
+        let rest = futures::stream::unfold(
+            (rx, end, me, scopes, boot, recorder),
+            |(mut rx, mut end, me, scopes, boot, recorder)| async move {
                 let next = tokio::select! {
                     // Biased, events first: anything already in the channel
                     // when the session ends still goes out.
@@ -202,63 +241,37 @@ impl Broadcaster {
                     received = rx.recv() => received,
                     () = &mut end => return None,
                 };
-                match next {
-                    Ok(event) => {
+                let frame = match next {
+                    Ok((n, event)) => {
+                        let id = position(&boot, n);
                         if event.origin().is_some_and(|origin| origin == me)
                             || !is_for(&scopes, &event)
                         {
-                            continue;
+                            Event::default().id(id)
+                        } else {
+                            encode(id, &event)
                         }
-                        return Some((Ok(encode(&event)), (rx, end, me, scopes)));
                     }
+                    // Fell behind. Say so rather than skipping silently: a
+                    // client that missed a change has a stale list and must
+                    // read it again.
                     Err(broadcast::error::RecvError::Lagged(n)) => {
-                        let sse = Event::default().event("lagged").data(n.to_string());
-                        return Some((Ok(sse), (rx, end, me, scopes)));
+                        Event::default().event("lagged").data(n.to_string())
                     }
                     Err(broadcast::error::RecvError::Closed) => return None,
-                }
-            }
-        })
-    }
-
-    fn events(
-        &self,
-        me: String,
-        scopes: Vec<Scope>,
-    ) -> impl Stream<Item = Result<Event, std::convert::Infallible>> + use<> {
-        let rx = self.tx.subscribe();
-        futures::stream::unfold(rx, move |mut rx| {
-            let me = me.clone();
-            let scopes = scopes.clone();
-            async move {
-                loop {
-                    match rx.recv().await {
-                        Ok(event) => {
-                            if event.origin().is_some_and(|origin| origin == me)
-                                || !is_for(&scopes, &event)
-                            {
-                                continue;
-                            }
-                            return Some((Ok(encode(&event)), rx));
-                        }
-                        // Fell behind. Say so rather than skipping silently: a
-                        // client that missed a change has a stale list and must
-                        // reload everything.
-                        Err(broadcast::error::RecvError::Lagged(n)) => {
-                            let sse = Event::default().event("lagged").data(n.to_string());
-                            return Some((Ok(sse), rx));
-                        }
-                        Err(broadcast::error::RecvError::Closed) => return None,
-                    }
-                }
-            }
-        })
+                };
+                Some((Ok(frame), (rx, end, me, scopes, boot, recorder)))
+            },
+        );
+        futures::StreamExt::chain(futures::stream::iter([Ok(first)]), rest)
     }
 
     fn send(&self, event: Outgoing) {
+        let mut said = self.said.lock().unwrap_or_else(PoisonError::into_inner);
+        *said += 1;
         // An error here means nobody is listening, which is the ordinary state
         // of a server with no clients connected.
-        let _ = self.tx.send(event);
+        let _ = self.tx.send((*said, event));
     }
 
     /// How many streams are open. For the settings screen, and for tests.
@@ -267,9 +280,16 @@ impl Broadcaster {
     }
 }
 
-/// One event as a server-sent event: its name, and itself as JSON.
-fn encode(event: &Outgoing) -> Event {
+/// Where a stream is: which run of the server, and how many events into it.
+fn position(boot: &str, n: u64) -> String {
+    format!("{boot}:{n}")
+}
+
+/// One event as a server-sent event: its position, its name, and itself as
+/// JSON.
+fn encode(id: String, event: &Outgoing) -> Event {
     Event::default()
+        .id(id)
         .event(event.name())
         .json_data(event)
         .unwrap_or_else(|_| Event::default().comment("unencodable"))
@@ -294,6 +314,10 @@ impl EventSink for Broadcaster {
 
     fn ring(&self, ring: jatayu_service::events::Ring) {
         self.send(Outgoing::Ring(ring));
+    }
+
+    fn recorders(&self) -> usize {
+        self.recorders.load(Ordering::SeqCst)
     }
 }
 
@@ -340,6 +364,10 @@ impl EventSink for Fanout {
             sink.ring(ring.clone());
         }
     }
+
+    fn recorders(&self) -> usize {
+        self.0.iter().map(|sink| sink.recorders()).sum()
+    }
 }
 
 #[cfg(test)]
@@ -374,6 +402,7 @@ mod tests {
             join_url: Some("https://meet.example/abc".into()),
             ready: true,
             auto_record: false,
+            alone: false,
         })
     }
 
@@ -454,8 +483,7 @@ mod tests {
         broadcaster.changed(Change::new(Kind::Task, Op::Created));
         broadcaster.lock_state(true);
         let _ = ended.send(true);
-        let events: Vec<String> =
-            stream.map(|e| format!("{:?}", e.unwrap())).collect::<Vec<_>>().await;
+        let events = told(stream).await;
         assert_eq!(events.len(), 2, "{events:?}");
         assert!(events[0].contains("changed") && events[0].contains("task"), "{events:?}");
         assert!(events[1].contains("lockState"), "{events:?}");
@@ -483,8 +511,7 @@ mod tests {
         broadcaster.changed(window);
         broadcaster.changed(other);
         let _ = ended.send(true);
-        let events: Vec<String> =
-            stream.map(|e| format!("{:?}", e.unwrap())).collect::<Vec<_>>().await;
+        let events = told(stream).await;
         assert_eq!(events.len(), 2, "{events:?}");
         assert!(events[0].contains("me#local"), "{events:?}");
         assert!(events[1].contains("you#local"), "{events:?}");
@@ -500,8 +527,7 @@ mod tests {
         let stream = broadcaster.events_until("web-me".into(), vec![Scope::All], until);
         broadcaster.lock_state(true);
         let _ = ended.send(true);
-        let events: Vec<String> =
-            stream.map(|e| format!("{:?}", e.unwrap())).collect::<Vec<_>>().await;
+        let events = told(stream).await;
         assert_eq!(events.len(), 1, "{events:?}");
         assert!(events[0].contains("lockState"), "{events:?}");
     }
@@ -512,7 +538,69 @@ mod tests {
         let (ended, until) = tokio::sync::watch::channel(false);
         let stream = broadcaster.events_until("web-me".into(), vec![Scope::All], until);
         let _ = ended.send(true);
-        let events: Vec<_> = stream.collect().await;
+        let events = told(stream).await;
         assert!(events.is_empty());
+    }
+
+    /// The frames that say something: not the position a stream starts at,
+    /// nor the bare id of an event its reader is not told.
+    async fn told(
+        stream: impl Stream<Item = Result<Event, std::convert::Infallible>>,
+    ) -> Vec<String> {
+        frames(stream)
+            .await
+            .into_iter()
+            .filter(|frame| frame.contains("data:") && !frame.contains("event: at"))
+            .collect()
+    }
+
+    async fn frames(
+        stream: impl Stream<Item = Result<Event, std::convert::Infallible>>,
+    ) -> Vec<String> {
+        stream.map(|e| format!("{:?}", e.unwrap())).collect().await
+    }
+
+    /// A stream starts by saying where it is, and every event moves it on by
+    /// one whether or not this reader is told it, so that a client coming
+    /// back to the position it left at has missed nothing.
+    #[tokio::test]
+    async fn every_event_has_a_position_whether_or_not_it_is_told() {
+        let broadcaster = Broadcaster::new();
+        broadcaster.lock_state(false);
+        let (ended, until) = tokio::sync::watch::channel(false);
+        let stream = broadcaster.events_until("device".into(), vec![Scope::Tasks], until);
+        broadcaster.changed(Change::new(Kind::Thread, Op::Updated));
+        broadcaster.changed(Change::new(Kind::Task, Op::Created));
+        let _ = ended.send(true);
+        let frames = frames(stream).await;
+        let boot = &broadcaster.boot;
+        assert_eq!(frames.len(), 3, "{frames:?}");
+        assert!(frames[0].contains("event: at") && frames[0].contains(&format!("{boot}:1")));
+        assert!(frames[1].contains(&format!("id: {boot}:2")), "{frames:?}");
+        assert!(!frames[1].contains("data:"), "{frames:?}");
+        assert!(frames[2].contains(&format!("id: {boot}:3")), "{frames:?}");
+        assert_ne!(*boot, Broadcaster::new().boot);
+    }
+
+    #[tokio::test]
+    async fn a_computer_is_counted_for_as_long_as_its_stream_is_open() {
+        let broadcaster = Broadcaster::new();
+        let computer =
+            broadcaster.stream_while("a".into(), vec![Scope::All], true, std::future::pending());
+        let phone =
+            broadcaster.stream_while("b".into(), vec![Scope::All], false, std::future::pending());
+        // Nor one that may not record.
+        let narrow = broadcaster.stream_while(
+            "c".into(),
+            vec![Scope::Calendars],
+            true,
+            std::future::pending(),
+        );
+        assert_eq!(broadcaster.recorders(), 1);
+        assert_eq!(broadcaster.listeners(), 3);
+        drop(narrow);
+        drop(computer);
+        assert_eq!(broadcaster.recorders(), 0);
+        drop(phone);
     }
 }

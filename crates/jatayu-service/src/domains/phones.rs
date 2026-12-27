@@ -200,18 +200,22 @@ async fn set_push_preview(svc: Arc<Service>, _ctx: Ctx, args: SetPushPreview) ->
     svc.set_push_preview(args.id, args.preview).await
 }
 
-/// What is coming up, for the phone app to show by itself. Tasks and events
-/// only to a caller that may read them.
+/// What is coming up, for the phone app to show by itself. Tasks, events and
+/// doses only to a caller that may read them.
 async fn phone_reminders(
     svc: Arc<Service>,
     ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<PhoneReminder>> {
     use crate::ctx::Scope;
-    let (tasks, calendars) = (ctx.holds(Scope::Tasks), ctx.holds(Scope::Calendars));
+    let may = crate::reminders::MayHear {
+        tasks: ctx.holds(Scope::Tasks),
+        calendars: ctx.holds(Scope::Calendars),
+        health: ctx.holds(Scope::Health),
+    };
     let vault = svc.require()?;
     let service = svc.clone();
-    blocking(move || Ok(crate::reminders::for_phone(&service, &vault, tasks, calendars)?)).await
+    blocking(move || Ok(crate::reminders::for_phone(&service, &vault, may)?)).await
 }
 
 async fn hold_phone_reminders(

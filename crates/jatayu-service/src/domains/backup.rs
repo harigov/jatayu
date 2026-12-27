@@ -145,7 +145,7 @@ async fn save_backup_settings(
     // the stored bucket keys with it -- so moving it is the owner's alone.
     let owner = ctx.require_owner_for_destination(svc.now());
     let vault = svc.require()?;
-    let view = blocking(move || {
+    let (view, moved) = blocking(move || {
         let moved = vault.backup_settings()?.destination != args.settings.destination;
         if moved {
             owner?;
@@ -158,9 +158,12 @@ async fn save_backup_settings(
             backup::check_apart(&vault, destination)?;
         }
         vault.save_backup_settings(&args.settings)?;
-        Ok(view(&slot, &vault)?)
+        Ok((view(&slot, &vault)?, moved))
     })
     .await?;
+    if moved {
+        crate::security::say_destination_changed(&svc, &ctx);
+    }
     // Turning backups on, or changing how often, can make one due now.
     backup::task::wake(&svc);
     Ok(view)
@@ -174,14 +177,17 @@ async fn set_backup_keys(
     ctx.require_owner_for_destination(svc.now())?;
     not_managed(&svc.state.backup)?;
     let slot = svc.state.backup.clone();
-    svc.on_vault(move |vault| {
-        vault.set_backup_s3_keys(Some(&S3Keys {
-            access_key_id: args.access_key_id,
-            secret_access_key: args.secret_access_key,
-        }))?;
-        view(&slot, vault)
-    })
-    .await
+    let view = svc
+        .on_vault(move |vault| {
+            vault.set_backup_s3_keys(Some(&S3Keys {
+                access_key_id: args.access_key_id,
+                secret_access_key: args.secret_access_key,
+            }))?;
+            view(&slot, vault)
+        })
+        .await?;
+    crate::security::say_destination_changed(&svc, &ctx);
+    Ok(view)
 }
 
 async fn clear_backup_keys(

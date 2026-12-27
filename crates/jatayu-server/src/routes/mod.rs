@@ -112,7 +112,7 @@ const MAX_JSON_BYTES: usize = 32 * 1024 * 1024;
 /// pairing request: a code, a device name and a scope list -- and, on a
 /// server holding several people, a sign-in or a joining, which are no
 /// larger.
-const UNAUTHENTICATED_BODY_BYTES: usize = 64 * 1024;
+pub(crate) const UNAUTHENTICATED_BODY_BYTES: usize = 64 * 1024;
 
 /// How many requests one device may have in flight.
 ///
@@ -651,7 +651,7 @@ pub(crate) fn status_for(code: &str) -> StatusCode {
         // stale save is: the thing this call assumed did not exist,
         // does. `retry` joins it because the answer is the same one a
         // conflict gets -- ask again, deliberately, with a fresh id.
-        codes::CONFLICT | codes::ALREADY_INITIALISED | codes::RETRY => StatusCode::CONFLICT,
+        codes::CONFLICT | codes::TAKEN | codes::ALREADY_INITIALISED | codes::RETRY => StatusCode::CONFLICT,
         codes::TOO_LARGE => StatusCode::PAYLOAD_TOO_LARGE,
         // A version older or newer than this build understands.
         // `unsupported_version` is a vault's on-disk format saying the
@@ -818,7 +818,8 @@ async fn events(
     // for again for as long as it stays open.
     let holder = Holder::of(transport, &ctx, &headers);
     let ended = disallowed(server, holder, rt.clone());
-    Ok(rt.broadcaster.stream_while(me, ctx.scopes, ended))
+    let records = headers.contains_key(wire_headers::RECORDS);
+    Ok(rt.broadcaster.stream_while(me, ctx.scopes, records, ended))
 }
 
 // ---- the parts every route shares ----------------------------------------

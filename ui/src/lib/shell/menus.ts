@@ -203,10 +203,10 @@ export interface TaskMenuHooks {
   onRename?: () => void
   /**
    * Offer the moves that reorder and nest (Move up, Make a subtask of…).
-   * On unless `false`: the board's cards are ordered by column, which the
-   * list's placements do not know about.
+   * On unless `false`. `'column'` is the board's: a card moves up and down
+   * its own column, and nothing is nested there.
    */
-  reorder?: boolean
+  reorder?: boolean | 'column'
   /** Ask before deleting: the dialog belongs to the view holding the row. */
   onDelete: () => void
 }
@@ -217,6 +217,12 @@ export function taskMenu(task: Task, hooks: TaskMenuHooks): MenuItem[] {
   const showing = todo.selectedTask === task.id
   const today = todayIso()
   const reorder = hooks.reorder !== false
+  const column = hooks.reorder === 'column'
+  const nest = reorder && !column
+  const canMove = (how: 'top' | 'up' | 'down') =>
+    column ? todo.canMoveInColumn(task.id, how) : todo.canMoveBy(task.id, how)
+  const move = (how: 'top' | 'up' | 'down') =>
+    column ? todo.moveInColumn(task.id, how) : todo.moveBy(task.id, how)
   const saturday = nextWeekday(today, 6)
   const monday = nextWeekday(today, 1)
   const presets = [today, addDays(today, 1), saturday, monday, addDays(today, 7)]
@@ -358,24 +364,24 @@ export function taskMenu(task: Task, hooks: TaskMenuHooks): MenuItem[] {
     // The placements a drag makes, for the phone and the keyboard -- see
     // `todo.moveBy`. Each shows only where it would change something.
     reorder &&
-      todo.canMoveBy(task.id, 'top') && {
+      canMove('top') && {
         label: 'Move to top',
         icon: 'arrow-up',
-        run: () => todo.moveBy(task.id, 'top'),
+        run: () => move('top'),
       },
     reorder &&
-      todo.canMoveBy(task.id, 'up') && {
+      canMove('up') && {
         label: 'Move up',
         icon: 'arrow-up',
-        run: () => todo.moveBy(task.id, 'up'),
+        run: () => move('up'),
       },
     reorder &&
-      todo.canMoveBy(task.id, 'down') && {
+      canMove('down') && {
         label: 'Move down',
         icon: 'arrow-down',
-        run: () => todo.moveBy(task.id, 'down'),
+        run: () => move('down'),
       },
-    reorder &&
+    nest &&
       todo.subtaskParents(task.id).length > 0 && {
         label: 'Make a subtask of…',
         icon: 'list',
@@ -388,7 +394,7 @@ export function taskMenu(task: Task, hooks: TaskMenuHooks): MenuItem[] {
             run: () => todo.makeSubtaskOf(task.id, parent.id),
           })),
       },
-    reorder &&
+    nest &&
       todo.canMakeTopLevel(task.id) && {
         label: 'Make it a task of its own',
         icon: 'list',

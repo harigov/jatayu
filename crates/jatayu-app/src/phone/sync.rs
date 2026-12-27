@@ -171,6 +171,30 @@ impl Holder {
     }
 }
 
+/// Who holds the vault, connecting where need be: a launch in the background
+/// has no session with the computer, so one is resumed from the pairing, and
+/// a vault of this phone's own is opened. None for a computer that cannot be
+/// reached or was disconnected.
+pub(super) async fn reach(app: &AppHandle) -> Option<Holder> {
+    if let SessionHandle::Local(_) = app.state::<AppState>().session() {
+        let config = app.state::<Shell>().snapshot();
+        if super::plan::resumes(super::local::has_vault(app), &config.server) {
+            if config.disconnected {
+                return None;
+            }
+            return match crate::remote::resume(&config.server).await {
+                Ok(client) => Some(Holder::Computer(Arc::new(client))),
+                Err(e) => {
+                    tracing::debug!(code = %e.code, "phone: the computer could not be reached");
+                    None
+                }
+            };
+        }
+        super::local::open(app).await;
+    }
+    Some(holder(app))
+}
+
 /// Who holds the vault the app is looking at.
 pub(super) fn holder(app: &AppHandle) -> Holder {
     Holder::of(&app.state::<AppState>().session())
@@ -325,6 +349,19 @@ pub(crate) fn start(app: &AppHandle) {
     });
 }
 
+/// Back on the vault this phone keeps: open it and sync, so that what was on
+/// for it is on again now rather than at the timer's next turn.
+pub(crate) fn resume_own(app: &AppHandle) {
+    if !super::local::has_vault(app) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        super::local::open(&app).await;
+        sync(&app).await;
+    });
+}
+
 /// Sync, or wait for a sync that began after this was asked to finish. See
 /// the module's doc.
 pub(super) async fn sync(app: &AppHandle) {
@@ -450,14 +487,15 @@ pub(crate) fn set_disconnected(app: &AppHandle, on: bool) {
 }
 
 /// The pairing `id` was forgotten: do not let a background pass resume it.
-pub(crate) fn note_forgotten(app: &AppHandle, id: &str) {
-    if let Some(shell) = app.try_state::<Shell>() {
+/// Whether it was the computer this phone last used.
+pub(crate) fn note_forgotten(app: &AppHandle, id: &str) -> bool {
+    app.try_state::<Shell>().is_some_and(|shell| {
         shell.change_quietly(|c| {
-            if c.server == id {
-                c.disconnected = true;
-            }
-        });
-    }
+            let used = c.server == id;
+            c.disconnected |= used;
+            used
+        })
+    })
 }
 
 /// Make the settings' cursors belong to the computer this phone is connected
@@ -885,14 +923,15 @@ async fn pause(holder: &Holder, id: &str) -> CommandResult<()> {
 /// background wake: into this phone's own vault, or over a `RemoteClient`
 /// resumed for this pass, never `state.connect` or a device-key unlock. The
 /// calendars and contacts first: they are read in a moment and seldom sent,
-/// and Health takes whatever time there is. The contacts on an iPhone alone,
-/// since an Android phone reads nothing of its own from behind. Holds the sync
+/// and Health takes whatever time there is, where `health` says it can be read
+/// from here. The contacts on an iPhone alone. Holds the sync
 /// lock with `try_lock` only so it never interleaves a foreground sync's
 /// cursor, and leaves the foreground counters alone.
 pub(super) async fn sync_headless(
     app: &AppHandle,
     holder: Holder,
     deadline: tokio::time::Instant,
+    with_health: bool,
 ) -> bool {
     let Some(shell) = app.try_state::<Shell>() else { return false };
     let shell = shell.inner();
@@ -901,7 +940,8 @@ pub(super) async fn sync_headless(
         return true;
     };
     let config = shell.snapshot();
-    let health_on = config.health && !config.health_paused && config.health_source.is_some();
+    let health_on =
+        with_health && config.health && !config.health_paused && config.health_source.is_some();
     let contacts_on = platform::NAME == "ios" && config.contacts.on;
     let nothing = !health_on && !contacts_on && config.calendars.chosen.is_empty();
     if (config.disconnected && !holder.here()) || nothing {

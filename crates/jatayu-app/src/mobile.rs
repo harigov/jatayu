@@ -54,8 +54,8 @@ use tauri::Manager;
 
 use crate::state::AppState;
 use crate::{
-    applock, audio, commands, device_speech, dictation, events, listen, navigation, notice,
-    oauth_catch, phone, protocol, voice, webview_locks,
+    applock, audio, commands, device_speech, dictation, events, handoff, listen, navigation,
+    notice, oauth_catch, phone, protocol, voice, webview_locks,
 };
 
 /// The one window's label: the desktop's main window's, so the interface and
@@ -81,6 +81,11 @@ pub fn run() {
             // platform can name. See `jatayu_vault::set_app_dirs`.
             let path = app.path();
             jatayu_vault::set_app_dirs(path.app_config_dir()?, path.app_data_dir()?);
+            // Before a vault is opened: a phone's environment names no cache
+            // folder, and uploads and open copies are kept in one.
+            jatayu_os::file::set_user_cache(path.app_cache_dir()?);
+            // Where what is shared is written, emptied of the last run's.
+            handoff::start(app.handle());
 
             let config = app
                 .config()
@@ -94,7 +99,7 @@ pub fn run() {
             let window = webview_locks::window(builder)
                 // Never anywhere but the interface itself -- see `navigation`.
                 .on_navigation(navigation::guard(navigation::dev_url(app.handle())))
-                .on_new_window(navigation::new_window(app.handle().clone()))
+                .on_new_window(navigation::new_window(app.handle().clone(), MAIN))
                 .build()?;
             platform::window_built(&window);
 
@@ -109,6 +114,9 @@ pub fn run() {
                 app.handle().clone(),
             )));
             platform::install_folder_access(app.handle());
+            jatayu_service::host::network::set_network(Arc::new(phone::network::PhoneNetwork(
+                app.handle().clone(),
+            )));
 
             // The connection's events task re-raises the server's remarks
             // through this, as the desktop's does; a vault this phone keeps
@@ -119,16 +127,17 @@ pub fn run() {
             // vault this phone keeps; idle while there is none or the app
             // looks at a computer's. See `loops`.
             crate::loops::start(&state.service());
-            // That vault, opened and unlocked with the key the phone kept,
-            // before the page asks: a background launch may never run the
-            // page's script. See `phone::local`.
-            phone::local::open_at_start(app.handle());
             // The phone's own half: its settings, and the sync that sends
             // what it saw to the computer and hands the guard its limits --
             // the first shortly, then every ten minutes. Started before the
             // background channel so a queued pass always finds its `Shell`.
             // See `phone`.
             phone::start(app.handle());
+            // A vault this phone keeps, opened and unlocked with the key the
+            // phone kept, before the page asks: a background launch may never
+            // run the page's script. After `phone::start`, whose settings say
+            // whether it is set aside. See `phone::local`.
+            phone::local::open_at_start(app.handle());
             // The phone's own audio player, watched before the page can load
             // anything into it. See `phone::player`.
             phone::player::start(app.handle());
@@ -211,6 +220,15 @@ pub fn run() {
             // One chunk of a file upload from the page -- raw bytes, as
             // `put_blob` is. Both a phone's own vault and the computer's use it.
             commands::upload_chunk,
+            // Giving files out through the share sheet: the desktop's commands
+            // of the same names, and a page made into a PDF to print. See
+            // `handoff`.
+            handoff::export_files,
+            handoff::save_export,
+            handoff::save_mail_part,
+            handoff::save_text,
+            handoff::save_blob,
+            handoff::share_page_as_pdf,
             commands::send_message,
             notice::post_notification,
             // Talking to the assistant: this phone's microphone and speaker,
@@ -254,10 +272,15 @@ pub fn run() {
             phone::contacts_shell::phone_contacts,
             phone::contacts_shell::phone_contacts_allow,
             phone::contacts_shell::phone_contacts_keep,
+            // The status bar, in the theme's light or dark.
+            phone::commands::phone_set_appearance,
             // The camera, for the code another computer shows to pair with.
             phone::commands::phone_scan_code,
             // A folder on this phone for backups. See `phone::folders`.
             phone::commands::phone_pick_folder,
+            phone::commands::phone_microphone,
+            phone::commands::phone_mobile_downloads,
+            phone::commands::set_phone_mobile_downloads,
             // This phone's notifications, shown by the system, and how the
             // computer reaches it. See `phone::notify_shell`.
             phone::notify_shell::phone_notify,
@@ -296,6 +319,7 @@ pub fn run() {
             applock::commands::app_lock_now,
             applock::commands::app_lock_set,
         ])
-        .run(tauri::generate_context!())
-        .expect("failed to start Jatayu");
+        .build(tauri::generate_context!())
+        .expect("failed to start Jatayu")
+        .run(platform::on_event);
 }

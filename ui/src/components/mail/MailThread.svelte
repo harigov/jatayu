@@ -47,6 +47,7 @@
   import { isoDate } from '../../lib/time'
   import { accounts } from '../../lib/accounts/accounts.svelte'
   import { files } from '../../lib/files/files.svelte'
+  import { saveWord, sharesFiles } from '../../lib/files/handoff'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, type MenuItem } from '../../lib/ui/menu'
   import { notify } from '../../lib/ui/notify.svelte'
@@ -802,10 +803,10 @@
                     <button
                       class="chip-save"
                       disabled={isFetching}
-                      aria-label="Save {a.filename || 'this attachment'}"
+                      aria-label="{saveWord} {a.filename || 'this attachment'}"
                       onclick={() => void save(message, a)}
                     >
-                      <Icon name="download" size={13} />
+                      <Icon name={sharesFiles ? 'share' : 'download'} size={13} />
                     </button>
                     {#if app.canShow('files')}
                       <button
@@ -826,7 +827,7 @@
                     <button
                       class="chip-open"
                       disabled={isFetching}
-                      title="Save {a.filename || 'this attachment'}"
+                      title="{saveWord} {a.filename || 'this attachment'}"
                       onclick={() => void save(message, a)}
                     >
                       <Icon name="paperclip" size={12} />
@@ -849,7 +850,7 @@
                   <button
                     class="chip"
                     disabled={isFetching}
-                    title="Save {a.filename || 'this attachment'}"
+                    title="{saveWord} {a.filename || 'this attachment'}"
                     onclick={() => void save(message, a)}
                   >
                     <Icon name="paperclip" size={12} />

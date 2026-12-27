@@ -4,6 +4,7 @@
 use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::OnceLock;
 
 use super::{Finish, Kind, lost, unix};
 
@@ -29,6 +30,25 @@ pub(super) fn place(kind: Kind, env: &tauri::Env) -> Result<PathBuf, String> {
     // Not `tauri::process::current_binary`, which believes `APPIMAGE` even
     // when it was another program's, inherited from a terminal or an editor.
     Ok(program)
+}
+
+/// The AppImage file where this copy runs from one, since the folder it is
+/// mounted at is gone after it closes; else the program itself.
+pub(super) fn program_to_start() -> std::io::Result<PathBuf> {
+    // Asked at startup (`login::refresh`) and remembered: once a package has
+    // replaced the file under a running copy, the system calls it by a name
+    // that does not exist.
+    static STARTED: OnceLock<PathBuf> = OnceLock::new();
+    let program = match STARTED.get() {
+        Some(program) => program.clone(),
+        None => {
+            let program = std::env::current_exe()?;
+            STARTED.get_or_init(|| program).clone()
+        }
+    };
+    let appimage = std::env::var_os("APPIMAGE");
+    let appdir = std::env::var_os("APPDIR");
+    Ok(appimage_of(&program, appimage.as_deref(), appdir.as_deref()).unwrap_or(program))
 }
 
 pub(super) fn now(kind: Kind, file: &Path, place: &Path) -> Result<Finish, String> {

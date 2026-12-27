@@ -181,7 +181,7 @@ async fn open(app: &AppHandle, section: &str, focus: bool) -> CommandResult<()> 
         // message is the interface's to take, not the webview's to open.
         .disable_drag_drop_handler()
         .on_navigation(crate::navigation::guard(crate::navigation::dev_url(app)))
-        .on_new_window(crate::navigation::new_window(app.clone()));
+        .on_new_window(crate::navigation::new_window(app.clone(), &label));
     // Framed as the main window is. See `frame`.
     let builder = crate::frame::frame(keep::build(builder, put.as_ref(), app));
     let window = crate::webview_locks::window(builder)
@@ -271,13 +271,6 @@ pub fn open_item(app: &AppHandle, kind: &str, id: &str) -> CommandResult<()> {
             open: Some(OpenItem { kind: kind.to_string(), id: id.to_string() }),
         },
     )
-}
-
-/// Bring the main window forward with Settings open at `tab`: what a click on
-/// a notification about the app itself does.
-pub fn show_settings(app: &AppHandle, tab: &str) -> CommandResult<()> {
-    let settings = Some(tab.to_string());
-    raise_main(app, ShowInMain { section: None, settings, part: None, heading: None, open: None })
 }
 
 /// Bring the main window forward showing the app called `section`: what

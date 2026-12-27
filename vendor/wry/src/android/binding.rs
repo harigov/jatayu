@@ -20,10 +20,10 @@ use std::os::fd::{AsFd, AsRawFd};
 use super::{
   main_pipe::{MainPipe, MAIN_PIPE},
   ASSET_LOADER_DOMAIN, EVAL_CALLBACKS, IPC, ON_LOAD_HANDLER, REQUEST_HANDLER, TITLE_CHANGE_HANDLER,
-  URL_LOADING_OVERRIDE, WITH_ASSET_LOADER,
+  NEW_WINDOW_HANDLER, URL_LOADING_OVERRIDE, WITH_ASSET_LOADER,
 };
 
-use crate::PageLoadEvent;
+use crate::{NewWindowFeatures, NewWindowOpener, PageLoadEvent};
 
 #[macro_export]
 macro_rules! android_binding {
@@ -77,6 +77,7 @@ macro_rules! android_binding {
       jboolean
     );
     android_fn!($domain, $package, Rust, onEval, [JString, jint, JString]);
+    android_fn!($domain, $package, Rust, onNewWindow, [JString, JString]);
     android_fn!($domain, $package, Rust, onPageLoading, [JString, JString]);
     android_fn!($domain, $package, Rust, onPageLoaded, [JString, JString]);
     android_fn!($domain, $package, Rust, ipc, [JString, JString, JString]);
@@ -358,6 +359,32 @@ pub unsafe fn shouldOverride(
     }
   }
   .into()
+}
+
+/// The address a tap asked a new window for. No window is ever made, so what
+/// the handler answers is not looked at.
+#[allow(non_snake_case)]
+pub unsafe fn onNewWindow(mut env: JNIEnv, _: JClass, webview_id: JString, url: JString) {
+  match (env.get_string(&url), env.get_string(&webview_id)) {
+    (Ok(url), Ok(webview_id)) => {
+      let url = url.to_string_lossy().to_string();
+      let webview_id = webview_id.to_string_lossy().to_string();
+      if let Some(new_window) = NEW_WINDOW_HANDLER.lock().unwrap().get(&webview_id) {
+        let _ = (new_window.handler)(
+          url,
+          NewWindowFeatures {
+            size: None,
+            position: None,
+            opener: NewWindowOpener {},
+          },
+        );
+      }
+    }
+    (Err(_e), _) | (_, Err(_e)) => {
+      #[cfg(feature = "tracing")]
+      tracing::warn!("Failed to parse JString: {_e}")
+    }
+  }
 }
 
 #[allow(non_snake_case)]

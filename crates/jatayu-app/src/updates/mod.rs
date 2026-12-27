@@ -50,6 +50,7 @@ use crate::audio::floor::Use;
 use crate::machine_config;
 use crate::state::AppState;
 use install::Finish;
+pub(crate) use install::program_to_start;
 use manifest::{File, Kind, Offer, Platform};
 
 /// Where the newest release describes itself. A redirect on GitHub's side to
@@ -60,8 +61,8 @@ const LATEST: &str = "https://github.com/harigov/jatayu/releases/latest/download
 const CHANGED: &str = "jatayu://update";
 
 /// The notice's identity: a newer version's replaces an older one's. Also how
-/// `jatayu_core::notice` knows where it came from, how a click on it is known
-/// ([`crate::offers::on_notice_action`]), and how the interface knows to put a
+/// `jatayu_core::notice` knows where it came from and where a click on it
+/// goes, and how the interface knows to put a
 /// button on it (`App.svelte`).
 pub const NOTICE_KEY: &str = "app-version";
 

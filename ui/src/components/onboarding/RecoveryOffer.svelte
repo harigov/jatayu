@@ -8,7 +8,6 @@
   const show = $derived(
     app.status?.encrypted === true &&
       !app.status.recoverySet &&
-      app.boot?.local !== false &&
       !app.remote &&
       !onboarding.progress.done.includes('recovery'),
   )

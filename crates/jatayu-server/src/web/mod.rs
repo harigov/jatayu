@@ -61,6 +61,7 @@ use std::time::{Duration, Instant};
 pub use assets::{Asset, Assets};
 pub use cert::Certificate;
 pub use network::{Network, TailnetPeers};
+pub use tailscale::SUPPORTED;
 
 use crate::auth::Registry;
 use crate::host::Host;
@@ -145,6 +146,8 @@ impl Config {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct WebStatus {
+    /// Whether web access can work on this system at all: [`SUPPORTED`].
+    pub supported: bool,
     /// Whether the switch is on -- not whether anything is answering yet;
     /// that is `listening`.
     pub running: bool,
@@ -170,6 +173,7 @@ impl WebStatus {
     /// What the pane shows when the switch is off.
     pub fn off(config: &Config) -> Self {
         Self {
+            supported: SUPPORTED,
             running: false,
             listening: Vec::new(),
             urls: Vec::new(),
@@ -427,6 +431,7 @@ impl Web {
         };
         let qr_svg = urls.first().map(|url| crate::pairing::qr_svg(url)).unwrap_or_default();
         WebStatus {
+            supported: SUPPORTED,
             running: true,
             listening: live.bound.keys().map(|a| a.to_string()).collect(),
             urls,
@@ -624,6 +629,11 @@ mod tests {
         assert_eq!(config.port, DEFAULT_PORT);
         assert!(config.allow_unlock);
         assert_eq!(config.network, Network::default());
+    }
+
+    #[test]
+    fn only_a_system_with_tailscaleds_socket_says_it_can() {
+        assert_eq!(WebStatus::off(&Config::default()).supported, cfg!(unix));
     }
 
     #[test]

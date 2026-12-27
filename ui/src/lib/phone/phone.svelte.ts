@@ -15,8 +15,9 @@
 // tall, which no laptop window that anybody works in is.
 
 import { tick } from 'svelte'
-import { mobileShell } from '../api'
+import { api, mobileShell } from '../api'
 import type { Section } from '../apps'
+import { isIOS } from '../platform'
 import { holdPage, reducedMotion, type PageSlide } from '../ui/back-swipe'
 
 const QUERY = '(max-width: 640px), (max-height: 500px) and (max-width: 960px)'
@@ -453,14 +454,20 @@ export function closesOnBack(
 }
 
 /**
- * Tell the Android shell whether the theme on screen is dark, so the status
+ * Tell the phone's shell whether the theme on screen is dark, so the status
  * bar's clock and icons over the page are light over it and dark over a
- * light one (`MainActivity.kt`). Nothing elsewhere: iOS and a browser follow
- * the page's own `color-scheme`.
+ * light one. Android hears it through `MainActivity.kt`. An iPhone draws the
+ * bar from the window's style, not the page's `color-scheme`, so it is told
+ * too; `follows` leaves that with the system, which forcing a style would
+ * freeze for the page as well. A browser follows the page by itself.
  */
-export function tellShellTheme(dark: boolean) {
+export function tellShellTheme(dark: boolean, follows: boolean) {
   if (typeof window === 'undefined') return
   ;(window as { JatayuWindow?: { setDark(dark: boolean): void } }).JatayuWindow?.setDark(dark)
+  if (mobileShell && isIOS()) {
+    const scheme = follows ? null : dark ? 'dark' : 'light'
+    void api.phoneSetAppearance(scheme).catch(() => {})
+  }
 }
 
 // ── An app's list, and what was opened from it ───────────────────────────

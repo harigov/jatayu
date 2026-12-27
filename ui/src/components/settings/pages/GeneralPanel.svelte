@@ -6,11 +6,13 @@
   import { agent } from '../../../lib/assistant/agent.svelte'
   import { APP_ORDER, APPS, BAR_ORDER, type Section } from '../../../lib/apps'
   import { humanBytes, plural } from '../../../lib/format'
-  import { mobileShell } from '../../../lib/api'
+  import { api, isWeb, mobileShell } from '../../../lib/api'
+  import { errorMessage } from '../../../lib/errors'
   import { onboarding } from '../../../lib/onboarding/onboarding.svelte'
   import { trayWord } from '../../../lib/platform'
   import { app } from '../../../lib/state.svelte'
   import { tray } from '../../../lib/shell/tray.svelte'
+  import type { LoginStart } from '../../../lib/types'
   import ActionRow from '../ActionRow.svelte'
   import ChoiceRow from '../ChoiceRow.svelte'
   import FactRow from '../FactRow.svelte'
@@ -19,6 +21,25 @@
   import UpdatesSection from '../parts/UpdatesSection.svelte'
 
   if (agent.supported) void agent.load()
+
+  /** Whether this computer starts Jatayu at sign-in, asked of its system each
+   *  time the page opens. */
+  const computer = !isWeb && !mobileShell
+  let login = $state<LoginStart | null>(null)
+  if (computer) {
+    void api
+      .startAtLogin()
+      .then((s) => (login = s))
+      .catch(() => {})
+  }
+
+  async function setLogin(on: boolean) {
+    try {
+      login = await api.setStartAtLogin(on)
+    } catch (e) {
+      login = { on: login?.on ?? false, problem: errorMessage(e) }
+    }
+  }
   const settings = $derived(agent.supported ? agent.settings : null)
   const status = $derived(app.status)
 
@@ -54,9 +75,9 @@
       // from a window on another one is not this one's and is not known here.
       {
         value: '',
-        label: app.remote
-          ? 'Your computer’s'
-          : `This ${mobileShell ? 'phone' : 'computer'}’s (${localZone})`,
+        label: app.vaultHere
+          ? `This ${mobileShell ? 'phone' : 'computer'}’s (${localZone})`
+          : 'Your computer’s',
       },
       ...zones.map((zone) => ({ value: zone, label: zone })),
     ]
@@ -90,34 +111,49 @@
   {/each}
 </SettingsSection>
 
-{#if tray.supported}
+{#if computer}
   <SettingsSection title="This computer">
-    <!-- What closing the window does follows from the icon being up --
-         `showing`, the shell's own answer, which is what its close handler
-         asks too: with it, closing hides the window and Quit is in the menu.
-         Without it, closing quits unless there is work to do and a hotkey to
-         come back by, which is more than a line here should try to say. -->
-    <SwitchRow
-      label="Show Jatayu in the {trayWord}"
-      hint={tray.unavailable
-        ? `This computer has no ${trayWord}, so there’s nowhere to show it.`
-        : tray.showing
-          ? `Closing the window keeps Jatayu running. Quit it from the ${trayWord} menu.`
-          : 'Add a journal entry, a task or a time block without opening the window.'}
-      info={tray.showing && !tray.unavailable
-        ? 'Its menu adds a journal entry, a task or a time block.'
-        : null}
-      checked={tray.enabled}
-      onchange={(on: boolean) => tray.setEnabled(on)}
-    />
-    {#if tray.enabled && app.canShow('calendar')}
+    {#if tray.supported}
+      <!-- What closing the window does follows from the icon being up --
+           `showing`, the shell's own answer, which is what its close handler
+           asks too: with it, closing hides the window and Quit is in the menu.
+           Without it, closing quits unless there is work to do and a hotkey to
+           come back by, which is more than a line here should try to say. -->
       <SwitchRow
-        child
-        label="Show the next meeting in the {trayWord}"
-        hint="The current or next meeting today. Hidden while locked."
-        checked={tray.meetingEnabled}
-        onchange={(on: boolean) => tray.setMeetingEnabled(on)}
+        label="Show Jatayu in the {trayWord}"
+        hint={tray.unavailable
+          ? `This computer has no ${trayWord}, so closing the window quits Jatayu.`
+          : tray.showing
+            ? `Closing the window keeps Jatayu running. Quit it from the ${trayWord} menu.`
+            : 'Add a journal entry, a task or a time block without opening the window.'}
+        info={tray.showing && !tray.unavailable
+          ? 'Its menu adds a journal entry, a task or a time block.'
+          : null}
+        checked={tray.enabled}
+        disabled={tray.unavailable}
+        onchange={(on: boolean) => tray.setEnabled(on)}
       />
+      {#if tray.enabled && !tray.unavailable && app.canShow('calendar')}
+        <SwitchRow
+          child
+          label="Show the next meeting in the {trayWord}"
+          hint="The current or next meeting today. Hidden while locked."
+          checked={tray.meetingEnabled}
+          onchange={(on: boolean) => tray.setMeetingEnabled(on)}
+        />
+      {/if}
+    {/if}
+    {#if login}
+      <SwitchRow
+        label="Start Jatayu when you sign in"
+        hint="{tray.enabled && !tray.unavailable
+          ? `It starts in the ${trayWord}.`
+          : 'It starts minimised.'} Routines and briefs run once your vault is open."
+        info="To have it open without your password, see Settings → Security."
+        checked={login.on}
+        onchange={setLogin}
+      />
+      {#if login.problem}<p class="set-pad set-problem" role="alert">{login.problem}</p>{/if}
     {/if}
   </SettingsSection>
 {/if}
@@ -131,6 +167,15 @@
       value={settings.timezone ?? ''}
       options={zoneOptions}
       onchange={(zone: string) => agent.change({ timezone: zone || null })}
+    />
+    <ChoiceRow
+      label="Clock in notifications"
+      value={settings.hour24 ? '24' : '12'}
+      options={[
+        { value: '12', label: '12-hour' },
+        { value: '24', label: '24-hour' },
+      ]}
+      onchange={(clock: string) => agent.change({ hour24: clock === '24' })}
     />
   </SettingsSection>
 {/if}

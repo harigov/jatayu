@@ -9,15 +9,11 @@ use super::*;
 /// [`crate::events::WindowSink`].
 ///
 /// For "Always" (`automatic`, and `ready`), the offer is not a question:
-/// the call has already been recorded without asking on every other window
-/// watching this vault, so this one starts capturing too -- through
-/// [`crate::meeting::start_automatic`], the same hook a press of "Take
-/// notes" goes through -- and the event is forwarded so
-/// `meetings.svelte.ts` can show its toast and refresh the recordings list.
-/// `recordingId` is left empty either way: `start_automatic` begins the
-/// microphone on its own task rather than blocking this call on it, and
-/// the interface re-polls `active_recording` instead, which is how the pill
-/// finds the recording that resulted.
+/// this computer records it, unless another on the same vault gets there
+/// first -- see [`auto`]. Once it has begun, the event is forwarded so
+/// `meetings.svelte.ts` can show its toast; `recordingId` is left empty, and
+/// the interface asks `active_recording`, which is how the pill finds the
+/// recording that resulted.
 ///
 /// Anything else is a question, and is asked everywhere the person might
 /// be: the banner, a notification and the tray. Unless a recording is
@@ -27,7 +23,7 @@ pub fn on_calendar_offer(app: &AppHandle, offer: MeetingOffer) {
     let payload = calendar_payload(&offer, OfferSource::Calendar, None);
     // Already in the call: the countdown or the ask to take notes, not the
     // join card.
-    offer_event(app, payload, offer.end, mic_live(app));
+    offer_event(app, payload, offer.end, mic_live(app), offer.alone);
 }
 
 /// The part [`on_calendar_offer`] and a microphone offer tied to an event
@@ -37,6 +33,7 @@ pub(super) fn offer_event(
     payload: OfferPayload,
     end: jiff::Timestamp,
     joined: bool,
+    alone: bool,
 ) {
     let now = jiff::Timestamp::now();
     let first = offers(app).with(|o| o.book.mark_offered(&payload.key, end, now));
@@ -59,15 +56,8 @@ pub(super) fn offer_event(
         offers(app).with(|o| o.book.defer(payload, Some(end)));
         return;
     }
-    if payload.automatic
-        && let Some(event_id) = payload.event_id
-    {
-        crate::meeting::start_automatic(app.clone(), event_id);
-        emit(app, OFFER_EVENT, &payload);
-        let brief = offers(app).with(|o| o.briefs.get(&payload.key).cloned());
-        let text = automatic_notice_text(&payload, brief.as_ref());
-        offers(app).with(|o| o.shown.push(payload.key.clone()));
-        raise_notice(app, &payload.key, &text);
+    if payload.automatic && payload.event_id.is_some() {
+        auto::start(app, payload, end, joined, alone);
         return;
     }
     raise(app, payload, Some(end), joined);
@@ -267,6 +257,13 @@ fn arm_countdown(app: &AppHandle, key: &str) {
             tokio::time::sleep(std::time::Duration::from_millis(200)).await;
         }
         if !countdown_live(&app, &key, generation) {
+            return;
+        }
+        // Nothing starts by itself behind a locked screen: ask instead.
+        if crate::screenlock::locked().await {
+            if countdown_live(&app, &key, generation) {
+                show_still(&app, &key, CardPhase::Ask);
+            }
             return;
         }
         if let Err(e) = answer(&app, &key, OfferAnswer::Take).await {

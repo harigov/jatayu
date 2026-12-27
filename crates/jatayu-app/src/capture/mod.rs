@@ -58,7 +58,7 @@ use cpal::traits::{DeviceTrait, HostTrait};
 use jatayu_core::id::{RecordingId, TemplateId};
 use jatayu_core::meeting::parts::MicHeard;
 use jatayu_core::meeting::{CHUNK_SECONDS, SAMPLE_RATE, Track};
-use jatayu_service::error::CommandResult;
+use jatayu_service::error::{CommandResult, codes};
 use jatayu_service::events::EventSink;
 use jiff::Timestamp;
 use serde::Serialize;
@@ -87,6 +87,7 @@ mod devices;
 mod frame;
 mod handle;
 mod mic_log;
+mod outbox;
 mod run;
 mod sink;
 
@@ -95,6 +96,7 @@ pub use devices::*;
 pub use frame::*;
 pub use handle::*;
 use mic_log::*;
+pub(crate) use outbox::say_unsent;
 use run::*;
 pub use sink::*;
 

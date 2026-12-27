@@ -13,7 +13,7 @@
 
 use jatayu_server::Registry;
 use jatayu_server::web::{Asset, Assets, Config, Web, WebStatus};
-use jatayu_service::error::CommandResult;
+use jatayu_service::error::{CommandError, CommandResult};
 use jatayu_service::events::EventSink;
 use std::sync::{Arc, Mutex};
 
@@ -62,6 +62,13 @@ impl WebAccess {
         mut config: Config,
         wait: bool,
     ) -> CommandResult<WebStatus> {
+        // Before anything is saved, so that the switch does not stay on.
+        if !jatayu_server::web::SUPPORTED {
+            return Err(CommandError::new(
+                "unsupported",
+                "Opening Jatayu in a browser doesn’t work on Windows yet.",
+            ));
+        }
         // Awaited, not merely signalled: what follows binds the same port.
         self.stop_and_wait().await;
         let name = service.get().map(|v| v.name()).unwrap_or_else(|| "Jatayu".into());

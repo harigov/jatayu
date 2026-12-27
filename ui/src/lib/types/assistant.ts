@@ -66,6 +66,22 @@ export interface Pronunciation {
   say: string
 }
 
+/** What the assistant can do at the computer a window is on, as its shell
+ *  reports it (`desk_abilities`). Opening links and timers every desk does. */
+export interface DeskAbilities {
+  apps: boolean
+  files: boolean
+  sections: boolean
+  media: boolean
+  volume: boolean
+  /** The desktop's own switches that can be flipped there. */
+  settings: ('do_not_disturb' | 'dark_mode' | 'night_light')[]
+  lock: boolean
+  copy: boolean
+  see: boolean
+  act: boolean
+}
+
 export interface AgentSettings {
   /** Off until somebody turns it on, and off in a new vault. */
   enabled: boolean
@@ -84,6 +100,11 @@ export interface AgentSettings {
   quickAsks: QuickPolicy
   /** The person's own standing instructions. */
   instructions: string
+  /**
+   * Whether the times written out in reminders, notifications and the brief run
+   * to twenty-four hours. Absent until a window has said, and reads as twelve.
+   */
+  hour24?: boolean | null
   /** Whether a destructive tool call stops and asks first. */
   confirmDestructive: boolean
   /**

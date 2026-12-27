@@ -116,3 +116,17 @@ impl<R: Runtime> Phone<R> {
         self.run("request", serde_json::json!({ "kind": permission })).await
     }
 }
+
+#[derive(Deserialize)]
+struct Metered {
+    metered: bool,
+}
+
+impl<R: Runtime> Phone<R> {
+    /// Whether the network in use now is one the person pays for by the byte:
+    /// mobile data, a hotspot, or one the system was told to spare.
+    pub async fn network_metered(&self) -> Result<bool> {
+        let answer: Metered = self.run("networkMetered", NO_ARGS).await?;
+        Ok(answer.metered)
+    }
+}

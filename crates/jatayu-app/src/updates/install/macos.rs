@@ -17,6 +17,10 @@ pub(super) fn place(kind: Kind, _env: &tauri::Env) -> Result<PathBuf, String> {
     Ok(program)
 }
 
+pub(super) fn program_to_start() -> std::io::Result<PathBuf> {
+    std::env::current_exe()
+}
+
 pub(super) fn now(kind: Kind, file: &Path, place: &Path) -> Result<Finish, String> {
     match kind {
         Kind::App => replace(file, place)?,

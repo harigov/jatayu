@@ -183,7 +183,7 @@ const PROGRAMS_NOT_ON_A_SERVER: &str = "connections that run a program are not a
 /// Whether the caller may set up, change or start a program: the shell on
 /// this computer, and never on a server holding several people, where there is
 /// no such thing as a computer that is one person's own.
-fn may_run_programs(ctx: &Ctx) -> bool {
+pub(crate) fn may_run_programs(ctx: &Ctx) -> bool {
     ctx.is_local() && !jatayu_core::host::is_multi_user()
 }
 
@@ -371,7 +371,7 @@ async fn update_connection(
     // The token, header values and client secret stored for a connection are
     // sent to wherever it points; moving it is the owner's alone.
     let owner = ctx.require_owner_for_destination(svc.now());
-    blocking(move || {
+    let moved = blocking(move || {
         // `save_connection` adds what it does not know; an edit of one that
         // has been removed meanwhile is an error, not a resurrection.
         let before = writing.connection(id)?;
@@ -414,9 +414,12 @@ async fn update_connection(
         if before.transport != after.transport || auth_changed {
             writing.save_connection_state(id, ConnectionState::default())?;
         }
-        Ok(())
+        Ok(moved)
     })
     .await?;
+    if moved {
+        crate::security::say_destination_changed(&svc, &ctx);
+    }
     hub.forget(id);
     blocking(move || Ok(one_view(&vault, &hub, id)?)).await
 }

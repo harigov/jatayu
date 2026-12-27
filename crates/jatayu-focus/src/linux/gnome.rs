@@ -22,6 +22,13 @@ use crate::{Backend, Error, Focused, Result, Watcher};
 const IDLE_MONITOR: &str = "org.gnome.Mutter.IdleMonitor";
 const IDLE_MONITOR_PATH: &str = "/org/gnome/Mutter/IdleMonitor/Core";
 
+/// The milliseconds since the last input, as Mutter counts them.
+pub(super) fn mutter_idle(session: &mut Bus) -> Result<Duration> {
+    let millis: u64 =
+        session.call_for(IDLE_MONITOR, IDLE_MONITOR_PATH, IDLE_MONITOR, "GetIdletime", &())?;
+    Ok(Duration::from_millis(millis))
+}
+
 pub(crate) struct Gnome {
     session: Bus,
     logind: Logind,
@@ -45,14 +52,7 @@ impl Watcher for Gnome {
     }
 
     fn idle(&mut self) -> Result<Duration> {
-        let millis: u64 = self.session.call_for(
-            IDLE_MONITOR,
-            IDLE_MONITOR_PATH,
-            IDLE_MONITOR,
-            "GetIdletime",
-            &(),
-        )?;
-        Ok(Duration::from_millis(millis))
+        mutter_idle(&mut self.session)
     }
 
     fn locked(&mut self) -> Result<bool> {

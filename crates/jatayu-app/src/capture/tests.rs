@@ -528,6 +528,80 @@ fn finish_with_retry_gives_up_after_its_own_cap_without_discarding() {
     assert!(err.0.contains("vault unreachable"));
 }
 
+// ---- after the recording ends --------------------------------------------
+
+/// What the outbox said, one body per notice.
+#[derive(Default)]
+struct Said(Mutex<Vec<String>>);
+
+impl EventSink for Said {
+    fn notify(&self, notification: jatayu_service::events::Notification) {
+        self.0.lock().unwrap().push(notification.body.unwrap_or_default());
+    }
+}
+
+#[test]
+fn a_recording_that_cannot_be_finished_yet_is_kept_and_not_thrown_away() {
+    let sink = Box::new(FlakyFinishSink { fail_times: u32::MAX, attempts: 0 });
+    assert!(finish_or_keep(sink, Duration::from_millis(1)).is_some());
+    let sink = Box::new(FlakyFinishSink { fail_times: 1, attempts: 0 });
+    assert!(finish_or_keep(sink, Duration::from_millis(1)).is_none());
+}
+
+#[test]
+fn the_outbox_sends_until_the_vault_is_back_and_says_it_arrived() {
+    let said = Said::default();
+    let mut waited = Duration::ZERO;
+    let sink = Box::new(FlakyFinishSink { fail_times: 3, attempts: 0 });
+    super::outbox::send(sink, Some(&said), "Standup", |step| waited += step);
+    assert_eq!(waited, Duration::from_secs(5 + 10 + 20 + 40));
+    let said = said.0.lock().unwrap();
+    assert_eq!(
+        *said,
+        [
+            "Not all of “Standup” has reached your vault. Keep Jatayu open.",
+            "“Standup” has reached your vault.",
+        ]
+    );
+}
+
+#[test]
+fn the_outbox_stops_when_the_vault_will_not_take_the_rest() {
+    let call = Box::new(|_: &str, _: Value| -> CommandResult<Value> {
+        Err(CommandError::new("invalid", "recording is done and cannot take more audio"))
+    });
+    let mut sink = RecordingSink::new(RecordingId::new(), call);
+    sink.append(Track::Mic, 0, 0, vec![1, 2, 3]).unwrap();
+    let said = Said::default();
+    let mut waited = Duration::ZERO;
+    super::outbox::send(Box::new(sink), Some(&said), "Review", |step| waited += step);
+    assert_eq!(waited, Duration::from_secs(5), "one try");
+    let said = said.0.lock().unwrap();
+    assert_eq!(said.last().unwrap(), "The last part of “Review” couldn’t be added.");
+}
+
+#[test]
+fn the_outbox_gives_up_once_the_app_has_left_that_computer() {
+    let call = Box::new(|_: &str, _: Value| -> CommandResult<Value> {
+        panic!("nothing is sent to a computer that was left")
+    });
+    let sink = RecordingSink::new(RecordingId::new(), call)
+        .with_host(Some("Study".into()), Box::new(|| true));
+    let said = Said::default();
+    super::outbox::send(Box::new(sink), Some(&said), "Review", |_| {});
+    let said = said.0.lock().unwrap();
+    assert_eq!(said.last().unwrap(), "The end of “Review” was not sent to Study.");
+}
+
+#[test]
+fn a_recording_the_vault_ended_for_itself_counts_as_finished() {
+    let call = Box::new(|name: &str, _: Value| -> CommandResult<Value> {
+        assert_eq!(name, "finish_recording");
+        Err(CommandError::new("invalid", "recording is transcribing and cannot be finished"))
+    });
+    RecordingSink::new(RecordingId::new(), call).finish().unwrap();
+}
+
 // ---- RecordingSink retry/backlog ---------------------------------------
 
 #[test]

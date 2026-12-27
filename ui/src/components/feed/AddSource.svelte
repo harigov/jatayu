@@ -18,6 +18,7 @@
   import { onMount } from 'svelte'
   import { feed } from '../../lib/feed/feed.svelte'
   import { HN_LIST_LABELS, HN_LIST_NOTES, clampPoints, hostOf } from '../../lib/feed/feed'
+  import { giveText, giveWord } from '../../lib/files/handoff'
   import { plural } from '../../lib/format'
   import { focusOnMount } from '../../lib/ui/focus'
   import {
@@ -183,8 +184,10 @@
 
   let file = $state<HTMLInputElement | null>(null)
   let report = $state<OpmlImportReport | null>(null)
-  /** The exported text, kept so it can be copied if the download did not land. */
+  /** The exported text, kept so it can be copied if the file did not land. */
   let exported = $state<string | null>(null)
+  /** It was saved somewhere worth saying so. */
+  let saved = $state(false)
   let copied = $state(false)
 
   async function pickFile(e: Event) {
@@ -202,23 +205,12 @@
       problem = 'Couldn’t read that file. Choose an OPML file exported by another reader.'
   }
 
-  /** Hand a file to the browser, the way the data export does outside the desktop shell. */
-  function download(name: string, text: string) {
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/x-opml' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = name
-    link.click()
-    // Freed on the next turn rather than at once: revoking in the same tick
-    // can cancel the download that was just started.
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
-  }
-
   async function exportFeeds() {
     if (busy) return
     busy = true
     problem = null
     copied = false
+    saved = false
     const xml = await feed.exportOpml()
     busy = false
     if (xml === null) {
@@ -226,7 +218,11 @@
       return
     }
     exported = xml
-    download('subscriptions.opml', xml)
+    try {
+      saved = await giveText('subscriptions.opml', xml, 'text/x-opml')
+    } catch {
+      problem = 'Couldn’t save the file. Copy it instead.'
+    }
   }
 
   async function copyExport() {
@@ -468,12 +464,12 @@
         disabled={busy || feed.sources.length === 0}
         onclick={() => void exportFeeds()}
       >
-        Export OPML
+        {giveWord} OPML
       </button>
       {#if exported !== null}
-        <span class="hint">Saved as subscriptions.opml.</span>
+        {#if saved}<span class="hint">Saved as subscriptions.opml.</span>{/if}
         <button class="link" onclick={() => void copyExport()}>
-          {copied ? 'Copied' : 'Didn’t save? Copy it instead'}
+          {copied ? 'Copied' : saved ? 'Didn’t save? Copy it instead' : 'Copy it instead'}
         </button>
       {/if}
     </div>

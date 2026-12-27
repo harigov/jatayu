@@ -652,7 +652,13 @@
             note="If it’s more than {graceText(editing.graceMinutes)} late, it’s skipped."
           >
             {#if schedule}
-              <SettingRow label="Time" for="routine-time">
+              <SettingRow
+                label="Time"
+                for="routine-time"
+                hint={app.vaultOnThisPhone
+                  ? 'A phone that keeps its own vault runs routines only when the system lets it.'
+                  : null}
+              >
                 <TimeField id="routine-time" required value={schedule.at} onchange={setTime} />
               </SettingRow>
               {#if schedule.dayOfMonth != null}

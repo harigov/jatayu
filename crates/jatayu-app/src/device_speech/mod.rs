@@ -99,7 +99,8 @@ fn prepare(choice: &DeviceSpeech) {
 #[serde(rename_all = "camelCase")]
 pub struct DeviceSpeechView {
     choice: DeviceSpeech,
-    /// What a person calls this device: "Mac", "iPhone", "phone", "computer".
+    /// What a person calls this device: "Mac", "iPhone", "iPad", "phone",
+    /// "computer".
     device: &'static str,
     /// This system has engines of its own at all, whether or not they can be
     /// used right now.
@@ -124,7 +125,7 @@ async fn view(app: &AppHandle) -> DeviceSpeechView {
     };
     DeviceSpeechView {
         choice: choice(),
-        device: platform::DEVICE,
+        device: platform::device(),
         own_speech: engines.is_some(),
         hearing,
         speaking,

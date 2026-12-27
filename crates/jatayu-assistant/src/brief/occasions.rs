@@ -247,7 +247,8 @@ fn event_words(life: &Life, e: &Event) -> String {
         line.push_str(&format!(", {}", day_words(e.local_date)));
     } else {
         let at = e.start.to_zoned(life.zone.clone());
-        line.push_str(&format!(", {}", by_words(at.date(), Some(at.time()))));
+        let when = by_words(at.date(), Some(at.time()), life.vault.hour24());
+        line.push_str(&format!(", {when}"));
     }
     if !e.location.trim().is_empty() {
         line.push_str(&format!(", at {}", one_line_ellipsized(&e.location, 60)));
@@ -326,6 +327,7 @@ struct Signs {
     done: Vec<String>,
     /// The subjects and first words of what they sent lately.
     sent: Vec<String>,
+    hour24: bool,
 }
 
 impl Signs {
@@ -362,7 +364,8 @@ impl Signs {
                 }
             }
         }
-        Signs { open: tasks(open, TaskSort::DueAsc), done, sent }
+        let hour24 = life.vault.hour24();
+        Signs { open: tasks(open, TaskSort::DueAsc), done, sent, hour24 }
     }
 
     /// Whether `text`, written about something coming, is about `one`: it has the
@@ -406,7 +409,7 @@ impl Signs {
             if !late && Self::is_about(one, &format!("{} {}", t.title, t.notes), today) {
                 let due = t
                     .due_date
-                    .map(|d| format!(", due {}", by_words(d, t.due_time)))
+                    .map(|d| format!(", due {}", by_words(d, t.due_time, self.hour24)))
                     .unwrap_or_default();
                 out.push(format!("{ON_THEIR_LIST}{}{due}", t.title));
             }

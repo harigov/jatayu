@@ -19,7 +19,7 @@ In Tasks a session opens in the column on the right, from this page or from **St
 
 You can also start from:
 
-- **A task**: **Start** on a goal’s session, a task with subtasks, or one with something under **Starts**. Right-click any open task for **Start**.
+- **A task**: **Start** on a goal’s session, a task with subtasks, or one with something under **Starts**. Right-click any open task, or press and hold it, for **Start**.
 - **The calendar**: **Start** on a time block, or on an event with exactly the name of something saved.
 - **A goal**: **Start** beside today’s session on the **Plan** tab.
 - **Health**: **Start** under **Saved workouts** in **Training**.
@@ -27,7 +27,7 @@ You can also start from:
 
 ## Going through it
 
-Every step ends when you say so: press **Done**, or **Ctrl+Shift+D** (**⌘⇧D**). Only a rest moves on by itself. A step with a time shows the clock, and waits for you when it runs out.
+Every step ends when you say so: press **Done**, or **Ctrl+Shift+D** (**⌘⇧D**). Only a rest moves on by itself. A step with a time shows the clock, and waits for you when it runs out. The end of a rest or a timed step rings in the phone apps. In a phone’s browser the screen stays on while a clock runs, and nothing rings once it is locked.
 
 In a workout, change the weight or reps before **Done**. During the rest you can **Change** the set before it, add **+30 s** or **Skip rest**. **Undo** and **Skip** are under the step.
 

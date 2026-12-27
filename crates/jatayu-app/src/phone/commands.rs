@@ -306,6 +306,13 @@ pub async fn keyboard_clear(app: AppHandle) -> CommandResult<()> {
     super::keyboard::forget(&app).await
 }
 
+/// Draw the status bar and the system's other parts `light` or `dark`, or, with
+/// no scheme, as the system is set. The page calls this as its theme changes.
+#[tauri::command]
+pub async fn phone_set_appearance(app: AppHandle, scheme: Option<String>) -> CommandResult<()> {
+    app.phone().set_appearance(scheme.as_deref()).await.map_err(native_error)
+}
+
 /// What the camera view says while it looks. Android's scanner shows its own.
 const SCAN_PROMPT: &str = "Point the camera at the code on your computer’s screen";
 
@@ -328,6 +335,27 @@ pub async fn phone_pick_folder(app: AppHandle) -> CommandResult<jatayu_phone::Pi
     ask(&app, None, |app| async move { app.phone().folder_pick().await })
         .await
         .map_err(native_error)
+}
+
+/// Whether the page may record: an iPhone asks the person if it has not yet.
+/// Waits on the person, so no limit.
+#[tauri::command]
+pub async fn phone_microphone(app: AppHandle) -> CommandResult<bool> {
+    ask(&app, None, |app| async move { app.phone().microphone_permission().await })
+        .await
+        .map_err(native_error)
+}
+
+/// Whether new episodes download over mobile data too.
+#[tauri::command]
+pub async fn phone_mobile_downloads(app: AppHandle) -> CommandResult<bool> {
+    Ok(app.state::<Shell>().snapshot().download_on_mobile_data)
+}
+
+/// Let new episodes download over mobile data, or have them wait.
+#[tauri::command]
+pub async fn set_phone_mobile_downloads(app: AppHandle, on: bool) -> CommandResult<()> {
+    app.state::<Shell>().change(|config| config.download_on_mobile_data = on)
 }
 
 /// Open this app's page in the phone's settings, where the keyboard and iOS

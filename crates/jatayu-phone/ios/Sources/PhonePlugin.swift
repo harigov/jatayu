@@ -80,6 +80,7 @@ import FamilyControls
 import Foundation
 import HealthKit
 import LocalAuthentication
+import Network
 import Tauri
 import UIKit
 import UserNotifications
@@ -1131,6 +1132,30 @@ class PhonePlugin: Plugin {
     AVAudioSession.sharedInstance().requestRecordPermission { _ in
       invoke.resolve(Self.emptyAnswer)
     }
+  }
+
+  /// Ask to use the microphone, if the person has not been asked yet, and
+  /// say whether the page may record.
+  @objc public func askMicrophone(_ invoke: Invoke) throws {
+    AVAudioSession.sharedInstance().requestRecordPermission { granted in
+      invoke.resolve(["granted": granted])
+    }
+  }
+
+  /// Whether the network in use is one to spare: mobile data, a hotspot, or
+  /// Low Data Mode.
+  @objc public func networkMetered(_ invoke: Invoke) throws {
+    let monitor = NWPathMonitor()
+    let queue = DispatchQueue(label: "app.jatayu.network")
+    var answered = false
+    monitor.pathUpdateHandler = { path in
+      // Told again on every change until it is cancelled; answer once.
+      if answered { return }
+      answered = true
+      monitor.cancel()
+      invoke.resolve(["metered": path.isExpensive || path.isConstrained])
+    }
+    monitor.start(queue: queue)
   }
 
   /// This app's page in Settings, where the keyboard and Full Access are

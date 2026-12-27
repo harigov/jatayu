@@ -33,8 +33,9 @@
   // drawn here at all, so for one it is the only way on.
 
   import { untrack } from 'svelte'
-  import { fetchWhole, fileUrl, fileVersion, mobileShell, thumbnailUrl } from '../../lib/api'
+  import { fetchWhole, fileUrl, fileVersion, thumbnailUrl } from '../../lib/api'
   import { isReadable } from '../../lib/files/documents'
+  import { giveWord, sharesFiles } from '../../lib/files/handoff'
   import { formatSize, kindIcon, previewOf } from '../../lib/files/files'
   import { files as store } from '../../lib/files/files.svelte'
   import { focusOnMount, trapFocus } from '../../lib/ui/focus'
@@ -189,11 +190,11 @@
                 ? {
                     state: 'image',
                     url: thumb,
-                    note: 'Showing a preview. Export the file to see it full size.',
+                    note: `Showing a preview. ${giveWord} the file to see it full size.`,
                   }
                 : {
                     state: 'failed',
-                    reason: 'Can’t preview this kind of file. Export it to open it.',
+                    reason: `Can’t preview this kind of file. ${giveWord} it to open it.`,
                   }
             }
           }
@@ -326,14 +327,18 @@
           icon: 'share',
           run: () => void store.openExternally(current.id),
         },
-      !mobileShell &&
-        !!current && {
-          label: 'Export',
-          icon: 'download',
-          run: () => void store.exportFiles([current.id]),
-        },
+      !!current && {
+        label: giveWord,
+        icon: sharesFiles ? 'share' : 'download',
+        run: () => void store.exportFiles([current.id]),
+      },
     ]),
   )
+
+  const only = $derived.by(() => {
+    const [first, ...more] = rest
+    return first && !more.length && 'run' in first ? first : null
+  })
 
   function raiseRest(e: MouseEvent) {
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
@@ -499,18 +504,20 @@
       onclick={() => void store.openExternally(current.id)}
     />
   {/if}
-  <!-- Saving a copy is a computer's: the phone shell has nowhere to put one. -->
-  {#if current && !mobileShell && !phone.on}
+  {#if current && !phone.on}
     <button
       class="tool labelled"
-      aria-label="Export"
+      aria-label={giveWord}
       onclick={() => void store.exportFiles([current.id])}
     >
-      <Icon name="download" size={16} />
-      <span class="lbl">Export</span>
+      <Icon name={sharesFiles ? 'share' : 'download'} size={16} />
+      <span class="lbl">{giveWord}</span>
     </button>
   {/if}
-  {#if phone.on && rest.length > 0}
+  <!-- A ⋯ with one row in it is that row's button. -->
+  {#if phone.on && only}
+    <IconButton icon={only.icon ?? 'more'} label={only.label} onclick={() => void only.run?.()} />
+  {:else if phone.on && rest.length > 0}
     <IconButton icon="more" label="More" menu onclick={raiseRest} />
   {/if}
 {/snippet}
@@ -568,13 +575,13 @@
                 Open in another program
               </button>
             {/if}
-            {#if current && current.status.state === 'present' && !mobileShell}
+            {#if current && current.status.state === 'present'}
               <button
                 class="btn"
                 class:btn-primary={!readable}
                 onclick={() => void store.exportFiles([current.id])}
               >
-                Export…
+                {giveWord}…
               </button>
             {/if}
           </div>
@@ -684,7 +691,7 @@
             <pre>{shown.text}</pre>
           {/if}
           {#if shown.truncated}
-            <p class="cut">Showing the first 1 MB. Export the file to read the rest.</p>
+            <p class="cut">Showing the first 1 MB. {giveWord} the file to read the rest.</p>
           {/if}
         </div>
       {/if}

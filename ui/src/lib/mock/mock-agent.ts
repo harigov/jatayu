@@ -43,6 +43,7 @@ function dreamRoutines(): Routine[] {
 export const MOCK_AGENT_COMMANDS: ReadonlySet<string> = new Set([
   'agent_settings',
   'save_agent_settings',
+  'browser_found',
   'trust_site',
   'save_growth_settings',
   'untrust_site',
@@ -57,6 +58,9 @@ export function mockAgent(cmd: string, args: Record<string, unknown>): unknown {
   switch (cmd) {
     case 'agent_settings':
       return agentSettings
+
+    case 'browser_found':
+      return true
 
     case 'save_agent_settings': {
       // The safe websites are `trust_site`'s and `untrust_site`'s to change,

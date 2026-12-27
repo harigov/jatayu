@@ -20,9 +20,11 @@
 //!   DeviceActivity), which shields the apps chosen on the iPhone.
 //! - `health`: **health data.** Health Connect on Android, HealthKit on
 //!   iOS, read incrementally and sent to the computer's Health app.
+//! - `appearance`: **light or dark** for the status bar (iOS).
 //! - `badge`: the number on the app's icon (iOS).
-//! - `calendars`: **the calendars already on the phone** (iPhone), read
-//!   through EventKit with the person's permission.
+//! - `calendars`: **the calendars already on the phone**, read through
+//!   EventKit on an iPhone and `CalendarContract` on Android, with the
+//!   person's permission.
 //! - `contacts`: **the people on the phone**, read through `CNContactStore`
 //!   on an iPhone and `ContactsContract` on Android, with the person's
 //!   permission.
@@ -67,6 +69,7 @@
 //! - `background`: **time in the background** the system hands out, and
 //!   asking for more.
 //! - `folders`: **a folder the person picked** (Android), a backup target.
+//! - `share`: **files given out** through the system's share sheet.
 //!
 //! The native code is in `android/` (Kotlin) and `ios/` (Swift). Nothing here
 //! talks to the computer: the shell (`jatayu-app/src/phone`) does that over
@@ -78,6 +81,7 @@
 //! clippy --workspace` reaches it) but [`init`] registers nothing and every
 //! call answers [`Error::Unsupported`].
 
+mod appearance;
 mod audio;
 mod auth;
 mod background;
@@ -97,6 +101,7 @@ mod pages;
 mod player;
 mod reader;
 mod scan;
+mod share;
 mod sitting;
 mod speech;
 mod status;
@@ -104,7 +109,7 @@ mod usage;
 mod vault_key;
 
 pub use background::{BackgroundEvent, Wake};
-pub use calendars::{CALENDARS, CalendarAccess, CalendarKind, DeviceCalendar, DeviceCalendars};
+pub use calendars::{CalendarAccess, CalendarKind, DeviceCalendar, DeviceCalendars};
 pub use calls::{CallAction, VoipToken};
 pub use contacts::ContactsAccess;
 pub use folders::PickedFolder;

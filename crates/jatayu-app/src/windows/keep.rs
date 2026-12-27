@@ -78,6 +78,19 @@ pub struct Keeper {
     /// The apps' windows have been opened again, which is done once: a lock
     /// and an unlock later is not another start.
     reopened: AtomicBool,
+    /// Held from a start that showed nothing until the main window is first
+    /// brought up.
+    unseen: Mutex<Option<Unseen>>,
+}
+
+/// What waits for the main window to be seen.
+#[derive(Default)]
+struct Unseen {
+    /// Where the desktop is to put it: GNOME gives up on a window that does
+    /// not appear within seconds of asking.
+    put: Option<Put>,
+    /// The apps to open in windows of their own.
+    apps: Option<Vec<String>>,
 }
 
 impl Default for Keeper {
@@ -87,6 +100,7 @@ impl Default for Keeper {
             strays: Mutex::default(),
             due: AtomicBool::new(false),
             reopened: AtomicBool::new(false),
+            unseen: Mutex::new(crate::login::started_hidden().then(Unseen::default)),
         }
     }
 }
@@ -94,6 +108,10 @@ impl Default for Keeper {
 impl Keeper {
     fn kept(&self) -> MutexGuard<'_, Kept> {
         self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn unseen(&self) -> MutexGuard<'_, Option<Unseen>> {
+        self.unseen.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Change what is kept, and write it down if `change` says it did. Under
@@ -166,8 +184,42 @@ pub fn built(app: &AppHandle, window: &WebviewWindow, put: Option<&Put>) {
     });
 }
 
+/// [`built`] for the main window of a start that shows nothing. Where the
+/// desktop does the placing it is asked once the window is there to be placed.
+pub fn built_hidden(app: &AppHandle, window: &WebviewWindow, put: Option<&Put>) {
+    if places(put, app) {
+        built(app, window, put);
+    } else if let Some(unseen) = app.state::<Keeper>().unseen().as_mut() {
+        unseen.put = put.copied();
+    }
+}
+
+/// The main window has been brought up for the first time since a start that
+/// showed nothing: what waited for it is done now.
+fn first_seen(app: &AppHandle) {
+    let Some(unseen) = app.state::<Keeper>().unseen().take() else { return };
+    if let Some(window) = app.get_webview_window(MAIN) {
+        built(app, &window, unseen.put.as_ref());
+    }
+    let Some(apps) = unseen.apps else { return };
+    // Locked meanwhile: the page asks again once it is unlocked.
+    let locked = app
+        .state::<AppState>()
+        .local_service()
+        .is_some_and(|service| !service.get().is_some_and(|vault| vault.is_unlocked()));
+    if !locked {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            let _ = reopen_app_windows(app, apps).await;
+        });
+    }
+}
+
 /// A window's events, for what they say about where it is.
 pub fn on_window_event(window: &Window, event: &WindowEvent) {
+    if window.label() == MAIN && matches!(event, WindowEvent::Focused(true)) {
+        first_seen(window.app_handle());
+    }
     if is_kept(window.label())
         && matches!(
             event,
@@ -289,10 +341,15 @@ pub fn leaving(app: &AppHandle) {
 /// Open the apps that had a window of their own when the app last ran, and
 /// are among `apps`: the ones the interface can show, an app switched off
 /// since staying shut. Asked by the main window once the vault is open; every
-/// time but the first does nothing.
+/// time but the first does nothing. After a start that showed no window, they
+/// wait for the main one to be brought up.
 #[tauri::command]
 pub async fn reopen_app_windows(app: AppHandle, apps: Vec<String>) -> CommandResult<()> {
     let keeper = app.state::<Keeper>();
+    if let Some(unseen) = keeper.unseen().as_mut() {
+        unseen.apps = Some(apps);
+        return Ok(());
+    }
     if keeper.reopened.swap(true, Ordering::SeqCst) {
         return Ok(());
     }

@@ -19,6 +19,7 @@
   import SettingRow from '../SettingRow.svelte'
   import SettingsSection from '../SettingsSection.svelte'
   import SwitchRow from '../SwitchRow.svelte'
+  import RemoteNote from '../parts/RemoteNote.svelte'
   import WakeContactPanel from '../parts/WakeContactPanel.svelte'
 
   const status = $derived(app.status)
@@ -330,19 +331,21 @@
       disabled={opensItself}
       onchange={setAutoLock}
     />
-    <ChoiceRow
-      label="Forget the key after"
-      hint={opensItself
-        ? `Off because this computer keeps the key.`
-        : 'Also stops phones, other windows and routines until you enter your password.'}
-      info="While your vault is unlocked, this {mobileShell
-        ? 'phone'
-        : 'computer'} lets your other windows, devices and routines use it. Quitting forgets the key."
-      value={status.forgetKeySeconds}
-      options={KEY_CHOICES}
-      disabled={opensItself}
-      onchange={setForgetKey}
-    />
+    {#if app.vaultOnThisPhone}
+      <p class="set-pad">This phone keeps the key so Jatayu can work in the background.</p>
+    {:else}
+      <ChoiceRow
+        label="Forget the key after"
+        hint={opensItself
+          ? `Off because this computer keeps the key.`
+          : 'Also stops phones, other windows and routines until you enter your password.'}
+        info="While your vault is unlocked, {app.vaultPlaceShort} lets your other windows, devices and routines use it. Quitting forgets the key."
+        value={status.forgetKeySeconds}
+        options={KEY_CHOICES}
+        disabled={opensItself}
+        onchange={setForgetKey}
+      />
+    {/if}
   </SettingsSection>
 
   <!-- The keychain is the desktop's, so nothing a browser on web access can
@@ -366,6 +369,10 @@
     <!-- Beside it: how the server reaches this person after a restart, while
          the vault is still shut. -->
     <WakeContactPanel />
+  {:else if app.onSharedServer}
+    <RemoteNote
+      say="To be told when the server restarts, set it up in the Jatayu app on a phone or computer."
+    />
   {:else if app.remote && !isWeb && !mobileShell}
     <!-- A vault on another computer that holds one person's vault. Its key is
          that computer's; what is this computer's is this window's own lock,
@@ -387,7 +394,7 @@
       <SwitchRow
         label="Open without a password when the app starts"
         hint="This computer keeps the key, and both auto-lock timers stop."
-        info="Signing in to this computer unlocks your vault. {LOCK_SHORTCUT} still locks it. Lets routines such as your morning brief run after a restart."
+        info="Signing in to this computer unlocks your vault. {LOCK_SHORTCUT} still locks it. Routines such as your morning brief then run after a restart, if Jatayu starts when you sign in (Settings → General)."
         checked={opensItself}
         onchange={() => void setOpensItself(!opensItself)}
       />

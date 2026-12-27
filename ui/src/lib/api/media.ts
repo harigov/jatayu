@@ -147,6 +147,17 @@ export async function playUrl(id: string, version = ''): Promise<string> {
 }
 
 /**
+ * Where a recording or a film kept inside a note or an entry plays from: the
+ * loopback address `playUrl` uses, where there is one, and otherwise
+ * `mediaUrl`.
+ */
+export async function playBlobUrl(blob: string): Promise<string> {
+  if (MOCK) return mockMediaUrl(blob)
+  const base = WEB ? null : await playbackAddress()
+  return base ? `${base}/blob/${encodeURIComponent(blob)}` : mediaUrl(blob)
+}
+
+/**
  * The shell's answer to `media_address`. Kept once there is one; no answer is
  * asked again next time, since the shell starts its server on any ask.
  */

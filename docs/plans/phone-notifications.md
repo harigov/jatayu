@@ -279,6 +279,9 @@ Android, with `collapse_id(key)` as the identifier.
 - **Reminders and events** for three days ahead are scheduled on the iPhone
   (`phone_reminders`, `hold_phone_reminders`), and not pushed to a phone that
   holds them (`push::HeldReminder`). The phone lets go of one only once the
-  computer knows, and goes on listing those it has just shown. Android phones
-  do not schedule reminders themselves and are treated like phones that hold
-  none.
+  computer knows, and goes on listing those it has just shown.
+- **Android** schedules the same reminders but does not hold them: the server
+  keeps pushing to it, and the phone shows each once, by key and moment. It
+  says which it has, so that those finished or moved since are withdrawn with a
+  push that shows nothing (`PayloadKind::Withdraw`).
+  Deadlines and medication doses are scheduled ahead too.

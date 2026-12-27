@@ -380,8 +380,13 @@ check(
     presets.MEASURE_PRESETS.some((p) => p.measure.includes('pitch')),
     false,
   )
-  check('nobody without Meetings is offered a preset', presets.offeredMeasurePresets([]), [])
-  const loudness = presets.offeredMeasurePresets(catalogue).find((p) => p.name === 'Loudness')
+  check('nobody without Meetings is offered a preset', presets.offeredMeasurePresets([], true), [])
+  check(
+    'nothing new is followed where no meeting can be recorded',
+    presets.offeredMeasurePresets(catalogue, false),
+    [],
+  )
+  const loudness = presets.offeredMeasurePresets(catalogue, true).find((p) => p.name === 'Loudness')
   const made = presets.fromMeasurePreset(tracker(), loudness, catalogue, 'Desk')
   check(
     'loudness keeps to one microphone and says which',

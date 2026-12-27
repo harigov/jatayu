@@ -505,7 +505,7 @@ pub enum Caller {
 /// vulnerability this exists to close: a request's body was previously the
 /// *only* thing that said whether a call was MCP's or the vault owner's
 /// own, and a body is exactly the thing an untrusted caller controls.
-pub const MCP_DEVICE_ID_PREFIX: &str = "mcp:";
+pub use jatayu_core::host::MCP_DEVICE_ID_PREFIX;
 
 /// Whether `id` -- the device id carried by `jatayu_service::ctx::
 /// Caller::Device`, as built by `jatayu-server`'s `auth::Registry` -- names

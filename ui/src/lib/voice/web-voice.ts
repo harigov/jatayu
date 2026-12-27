@@ -23,6 +23,7 @@
 // Echo is the browser's to cancel (`echoCancellation`), which on a phone is
 // the platform's own canceller and hears everything the page plays.
 
+import { holdScreen } from '../phone/screen-awake'
 import { VaultError } from '../types'
 import type { VoiceEvent } from '../types'
 
@@ -317,8 +318,7 @@ class BrowserVoice {
   #source: MediaStreamAudioSourceNode | null = null
   #micNode: AudioWorkletNode | null = null
   #speakerNode: AudioWorkletNode | null = null
-  #wakeLock: WakeLockSentinel | null = null
-  #askingWake = false
+  #letScreenGo: (() => void) | null = null
   #grace: ReturnType<typeof setTimeout> | null = null
 
   readonly #conversationId: string
@@ -375,7 +375,8 @@ class BrowserVoice {
     }
     void this.#micContext.resume().catch(() => {})
     void this.#speakerContext.resume().catch(() => {})
-    void this.#holdScreen()
+    // A phone that locks mid-sentence stops the microphone with it.
+    this.#letScreenGo = holdScreen()
     document.addEventListener('visibilitychange', this.#onVisibility)
 
     let socket: WebSocket
@@ -766,46 +767,14 @@ class BrowserVoice {
       this.#socket = null
     }
 
-    if (this.#wakeLock) {
-      void this.#wakeLock.release().catch(() => {})
-      this.#wakeLock = null
-    }
+    this.#letScreenGo?.()
+    this.#letScreenGo = null
   }
 
-  /**
-   * Keep the screen on for the conversation: a phone that dims and locks
-   * mid-sentence stops the microphone with it. Not every browser has a wake
-   * lock, and one that has may refuse it (battery saver); the conversation
-   * goes on regardless. The browser lets go of it whenever the page is
-   * hidden, so it is asked for again each time the page is back.
-   */
-  async #holdScreen(): Promise<void> {
-    if (this.#phase === 'over' || this.#wakeLock || this.#askingWake) return
-    const wake = (navigator as Partial<Navigator>).wakeLock
-    if (!wake || document.visibilityState !== 'visible') return
-    this.#askingWake = true
-    try {
-      const lock = await wake.request('screen')
-      if (this.#over) {
-        void lock.release().catch(() => {})
-        return
-      }
-      this.#wakeLock = lock
-      lock.addEventListener('release', () => {
-        if (this.#wakeLock === lock) this.#wakeLock = null
-      })
-    } catch {
-      // Refused; the conversation does not depend on it.
-    } finally {
-      this.#askingWake = false
-    }
-  }
-
-  /** Back on screen: the wake lock again, and the contexts woken if the
-   *  browser suspended them while the page was hidden. */
+  /** Back on screen: the contexts woken if the browser suspended them while
+   *  the page was hidden. */
   #onVisibility = (): void => {
     if (this.#phase === 'over' || document.visibilityState !== 'visible') return
-    void this.#holdScreen()
     for (const context of [this.#micContext, this.#speakerContext]) {
       if (context && context.state !== 'running' && context.state !== 'closed') {
         void context.resume().catch(() => {})

@@ -18,6 +18,7 @@ use windows as platform;
 use std::fs::{DirBuilder, Metadata, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 /// Whether this system's disks treat `A.txt` and `a.txt` as one name, as
 /// they are set up to unless somebody chose otherwise.
@@ -99,8 +100,24 @@ pub fn mark_from_internet(path: &Path) -> io::Result<()> {
     platform::mark_from_internet(path)
 }
 
-/// The user's own cache folder, when the environment says where it is.
+/// The cache folder the program was told to use. See [`set_user_cache`].
+static USER_CACHE: OnceLock<PathBuf> = OnceLock::new();
+
+/// Say where the user's cache folder is, where the environment cannot: a
+/// phone's `HOME` means nothing, and only the app knows its folder. Said once,
+/// before anything asks; a relative path is not believed.
+pub fn set_user_cache(dir: PathBuf) {
+    if dir.is_absolute() {
+        let _ = USER_CACHE.set(dir);
+    }
+}
+
+/// The user's own cache folder: what [`set_user_cache`] was told, else what
+/// the environment says, when it says.
 pub fn user_cache() -> Option<PathBuf> {
+    if let Some(dir) = USER_CACHE.get() {
+        return Some(dir.clone());
+    }
     let absolute = |dir: PathBuf| dir.is_absolute().then_some(dir);
     platform::user_cache(&|name| std::env::var_os(name).map(PathBuf::from).and_then(absolute))
 }
@@ -144,6 +161,15 @@ mod tests {
         let meta = std::fs::metadata(&path).unwrap();
         assert_eq!((meta.len(), meta.modified().unwrap()), (1, then));
         assert_eq!(std::fs::read(&path).unwrap(), b"x");
+    }
+
+    #[test]
+    fn a_cache_folder_that_was_said_is_the_one_used() {
+        set_user_cache(PathBuf::from("relative"));
+        assert_ne!(user_cache(), Some(PathBuf::from("relative")));
+        let said = std::env::temp_dir().join("said-cache");
+        set_user_cache(said.clone());
+        assert_eq!(user_cache(), Some(said));
     }
 
     #[test]

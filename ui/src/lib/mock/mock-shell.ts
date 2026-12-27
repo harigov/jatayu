@@ -57,8 +57,13 @@ let panelSettings: PanelSettings = {
   recordingCard: true,
 }
 
+/** Whether this "computer" starts Jatayu at sign-in. */
+let startsAtLogin = false
+
 export const MOCK_SHELL_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'set_tray_meeting',
+  'start_at_login',
+  'set_start_at_login',
   'set_badge',
   'open_app_window',
   'show_in_main',
@@ -74,6 +79,12 @@ export const MOCK_SHELL_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'say_on_device',
   'set_panel_theme',
   'panel_reset_place',
+  'desk_abilities',
+  'save_export',
+  'save_mail_part',
+  'save_text',
+  'save_blob',
+  'share_page_as_pdf',
 ])
 
 /** Answers the commands above, as the service would. */
@@ -90,6 +101,13 @@ export function mockShell(cmd: string, args: Record<string, unknown>): unknown {
 
     case 'set_tray_meeting':
       return undefined
+
+    case 'start_at_login':
+      return { on: startsAtLogin, problem: null }
+
+    case 'set_start_at_login':
+      startsAtLogin = args.on === true
+      return { on: startsAtLogin, problem: null }
 
     // The badge on the application's icon. Unreachable for the same reason:
     // `badge.supported` is `!isMock` -- see `lib/shell/badge.svelte.ts`.
@@ -160,9 +178,35 @@ export function mockShell(cmd: string, args: Record<string, unknown>): unknown {
     case 'say_on_device':
       return mockVoiceSample()
 
+    // This "computer" is a GNOME one, as its screen time is.
+    case 'desk_abilities':
+      return {
+        apps: true,
+        files: true,
+        sections: true,
+        media: true,
+        volume: true,
+        settings: ['do_not_disturb', 'dark_mode', 'night_light'],
+        lock: true,
+        copy: true,
+        see: true,
+        act: true,
+      }
+
     case 'set_panel_theme':
     case 'panel_reset_place':
       return undefined
+
+    // Giving files out: as though the save dialog was answered. A page made
+    // into a PDF goes to a share sheet, which announces nothing.
+    case 'save_export':
+    case 'save_mail_part':
+    case 'save_text':
+    case 'save_blob':
+      return true
+
+    case 'share_page_as_pdf':
+      return false
     default:
       throw new VaultError('unknown', `no mock for command ${cmd}`)
   }

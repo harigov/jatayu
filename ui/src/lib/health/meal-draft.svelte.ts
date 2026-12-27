@@ -21,7 +21,7 @@ import { errorMessage } from '../errors'
 import { addFiles } from '../files/files'
 import { asJpeg } from '../files/heic'
 import { models } from '../models/models.svelte'
-import { handle, isLocked } from '../state.svelte'
+import { app, handle, isLocked } from '../state.svelte'
 import { latest } from '../store/latest'
 import { isoDate } from '../time'
 import { VaultError } from '../types'
@@ -162,7 +162,9 @@ export class MealDraft {
 
   /** Where an estimate goes, said beside what asks for one. */
   get sends(): string {
-    return models.staysHere ? 'Stays on this computer.' : `Jatayu sends this to ${models.sentTo}.`
+    return models.staysHere
+      ? `Stays on ${app.vaultPlace}.`
+      : `Jatayu sends this to ${models.sentTo}.`
   }
 
   /** Something to save: foods, or what was said and shown. */

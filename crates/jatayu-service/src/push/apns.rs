@@ -226,6 +226,7 @@ pub(super) fn kind_name(kind: PayloadKind) -> &'static str {
         PayloadKind::Call => "call",
         PayloadKind::MissedCall => "missedCall",
         PayloadKind::Test => "test",
+        PayloadKind::Withdraw => "withdraw",
     }
 }
 

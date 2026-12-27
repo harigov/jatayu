@@ -39,7 +39,12 @@
       ],
       content: untrack(() => value),
       editorProps: {
-        attributes: { class: 'ed-content', 'aria-label': label, spellcheck: 'true' },
+        attributes: {
+          class: 'ed-content',
+          'aria-label': label,
+          spellcheck: 'true',
+          'data-writing-mail': '',
+        },
       },
       onUpdate: ({ editor: e }) => {
         own = e.getText().trim() ? e.getHTML() : ''

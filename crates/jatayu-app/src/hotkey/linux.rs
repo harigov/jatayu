@@ -35,6 +35,12 @@ pub const JOIN: &str = "+";
 /// What the portal is doing, kept with the rest of the state.
 #[derive(Default)]
 pub struct Portal {
+    /// This is a Wayland session, so keys are the portal's or nobody's. Set
+    /// by `install` before it looks for one, so that nothing is grabbed
+    /// through Xwayland meanwhile.
+    wayland: bool,
+    /// `install` has had its answer about whether there is a portal.
+    answered: bool,
     /// Set once `install` has found a GlobalShortcuts portal; every claim
     /// goes through it from then on.
     shortcuts: Option<crate::portal::Shortcuts>,
@@ -68,9 +74,25 @@ fn description(binding: Binding) -> &'static str {
 }
 
 pub fn status(inner: &Inner, binding: Binding) -> Option<KeyStatus> {
-    let portal = inner.portal.shortcuts.as_ref()?;
+    if !inner.portal.wayland {
+        return None;
+    }
     let on = inner.wanted(binding);
     let fallback = inner.described(binding);
+    let Some(portal) = inner.portal.shortcuts.as_ref() else {
+        let unavailable = inner.portal.answered;
+        return Some(KeyStatus {
+            on,
+            registered: false,
+            shortcut: fallback,
+            desktop_managed: false,
+            asks_desktop: false,
+            problem: unavailable
+                .then(|| "This desktop doesn’t let apps take a key for themselves.".into()),
+            unavailable,
+            command: unavailable.then(open_command).flatten(),
+        });
+    };
     let (registered, shortcut, problem) = match portal.bound() {
         None if on => (false, fallback, Some("waiting for the desktop to confirm the key".into())),
         None => (false, fallback, None),
@@ -95,7 +117,22 @@ pub fn status(inner: &Inner, binding: Binding) -> Option<KeyStatus> {
         desktop_managed: true,
         asks_desktop: asks_desktop(),
         problem,
+        unavailable: false,
+        command: None,
     })
+}
+
+/// What a shortcut runs to open this copy: an AppImage is a file somewhere,
+/// with nothing of its name on the `PATH`.
+fn open_command() -> Option<String> {
+    let program = crate::updates::program_to_start().ok()?;
+    Some(as_command(program.to_str()?))
+}
+
+/// `path` as one word of a command line.
+fn as_command(path: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "/._-+".contains(c);
+    if path.chars().all(plain) { path.into() } else { format!("'{}'", path.replace('\'', r"'\''")) }
 }
 
 /// Wait -- briefly -- for the desktop to answer whatever the next `set_*`
@@ -123,13 +160,13 @@ pub fn reports_releases(portal: &Portal) -> bool {
     portal.shortcuts.as_ref().is_none_or(crate::portal::Shortcuts::reports_releases)
 }
 
-/// Whether keys are claimed through the plugin: not when a portal has them.
+/// Whether keys are claimed through the plugin: never on Wayland.
 pub fn through_plugin(portal: &Portal) -> bool {
-    portal.shortcuts.is_none()
+    !portal.wayland
 }
 
-/// With a portal, ask it for the keys and say so: nothing is left for the
-/// plugin to do.
+/// On Wayland, ask the portal for the keys if there is one, and say that
+/// nothing is left for the plugin to do.
 pub fn plan(inner: &mut Inner) -> bool {
     // Through the portal, all four keys are asked for once, whatever is
     // switched on, and switching one off only stops it doing anything.
@@ -141,7 +178,7 @@ pub fn plan(inner: &mut Inner) -> bool {
     // back. A switch in this application should not do either. (Checked
     // against GNOME 50.) Asked again only if the last asking was
     // refused.
-    if inner.portal.shortcuts.is_none() {
+    if !inner.portal.wayland {
         return false;
     }
     if inner.portal.needs_asking()
@@ -337,6 +374,7 @@ pub fn install(
     if !crate::writing::wayland_session(app) {
         return false;
     }
+    app.state::<Hotkeys>().inner.lock().expect("hotkeys lock").portal.wayland = true;
     let handle = app.clone();
     // Read here, on the main thread, where `setup` runs.
     let parent =
@@ -365,17 +403,16 @@ pub fn install(
         {
             let mut inner = hotkeys.inner.lock().expect("hotkeys lock");
             inner.portal.shortcuts = portal;
+            inner.portal.answered = true;
             // The ids of a choice made on GNOME are not another desktop's.
             if asks_desktop() {
                 inner.portal.choices = crate::machine_config::load(FILE);
             }
         }
         let _ = hotkeys.set_palette(&handle, true);
-        // Through the portal the line above asked for all three, and
-        // these only record whether writing help and voice typing are on.
-        // Without a portal -- a compositor with no GlobalShortcuts -- each
-        // key is the plugin's to try, as on X11, however little that grab
-        // is worth here.
+        // Through the portal the line above asked for every key, and
+        // these only record which of the others are on. Without a portal --
+        // a compositor with no GlobalShortcuts -- nothing is claimed.
         let _ = hotkeys.set_writing(&handle, writing);
         let _ = hotkeys.set_voice_typing(&handle, voice_typing);
         let _ = hotkeys.set_talk(&handle, talk);
@@ -417,6 +454,34 @@ mod tests {
         assert_eq!(holder(Some(&bound), "CTRL+SHIFT+space"), None);
         // Refused them all: two of the same must not be asked for either.
         assert_eq!(holder(None, "CTRL+SHIFT+space"), Some(Binding::Palette));
+    }
+
+    #[test]
+    fn a_wayland_desktop_with_no_portal_takes_no_key() {
+        let mut inner = Inner {
+            palette: true,
+            portal: Portal { wayland: true, ..Portal::default() },
+            ..Inner::default()
+        };
+        assert!(!through_plugin(&inner.portal));
+        assert!(plan(&mut inner), "nothing is left for the plugin");
+        let waiting = status(&inner, Binding::Palette).unwrap();
+        assert!(!waiting.registered && !waiting.unavailable && waiting.problem.is_none());
+
+        inner.portal.answered = true;
+        let refused = status(&inner, Binding::Palette).unwrap();
+        assert!(!refused.registered && refused.unavailable && refused.problem.is_some());
+
+        inner.portal = Portal::default();
+        assert!(through_plugin(&inner.portal) && !plan(&mut inner));
+        assert!(status(&inner, Binding::Palette).is_none());
+    }
+
+    #[test]
+    fn a_path_is_one_word_of_a_command() {
+        assert_eq!(as_command("/usr/bin/jatayu-app"), "/usr/bin/jatayu-app");
+        assert_eq!(as_command("/home/me/My Apps/J.AppImage"), "'/home/me/My Apps/J.AppImage'");
+        assert_eq!(as_command("/home/o'n/J"), r"'/home/o'\''n/J'");
     }
 
     #[test]

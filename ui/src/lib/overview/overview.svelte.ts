@@ -855,6 +855,11 @@ class OverviewState {
     for (const need of staleAfter(kind, screenTrackers)) this.#dirty.add(need)
   }
 
+  /** The stream came back having missed changes: any figure read may be old. */
+  noteMissed(): void {
+    for (const need of this.#fetched.keys()) this.#dirty.add(need)
+  }
+
   /**
    * Told by the live router of this window's own write, while the page is on
    * screen. A store redraws what it writes, but the cards here draw what was

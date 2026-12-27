@@ -350,6 +350,8 @@ function withHello(config, answer) {
     // screen time: "clip", "ask". An app from before either says neither.
     limits: Array.isArray(answer.limits) ? answer.limits : [],
     can: Array.isArray(answer.can) ? answer.can : ["heartbeats"],
+    // The app on this computer is showing another computer's vault.
+    remoteVault: answer.remoteVault === true,
     // `hello`'s own, never the server's word.
     proven: answer.proven === true,
   };
@@ -573,6 +575,7 @@ async function describe() {
     connected: !!config,
     endpoint: config ? config.endpoint : "",
     loopback: config ? L.isLoopback(config.endpoint) : false,
+    remoteVault: !!(config && config.remoteVault),
     device: config ? config.device || "" : "",
     can: config && Array.isArray(config.can) ? config.can : [],
     keepTitles: config ? config.keepTitles !== false : true,

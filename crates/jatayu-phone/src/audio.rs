@@ -1,11 +1,29 @@
 //! Keeping the app going while it makes or hears sound with the phone locked.
 
+use serde::Deserialize;
 use serde_json::Value;
 use tauri::Runtime;
 
-use crate::{Phone, Result};
+use crate::status::Platform;
+use crate::{NO_ARGS, Phone, Result, native};
+
+#[derive(Deserialize)]
+struct Granted {
+    granted: bool,
+}
 
 impl<R: Runtime> Phone<R> {
+    /// Whether the page may record: an iPhone asks the person if it has not
+    /// yet, and answers once they have. `true` elsewhere, where the webview
+    /// asks for itself when the page reaches for the microphone.
+    pub async fn microphone_permission(&self) -> Result<bool> {
+        if native::THIS != Some(Platform::Ios) {
+            return Ok(true);
+        }
+        let answer: Granted = self.run("askMicrophone", NO_ARGS).await?;
+        Ok(answer.granted)
+    }
+
     /// Android: say what the app is doing with sound, so that the system lets
     /// it go on with the screen off -- a foreground service of the right
     /// kind, with a quiet ongoing notification and a wake lock while it

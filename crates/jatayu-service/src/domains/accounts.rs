@@ -173,7 +173,7 @@ async fn save_account(svc: Arc<Service>, ctx: Ctx, args: SaveAccount) -> Command
     let mail_on = account.services.mail;
     let now = svc.now();
     let may_retarget = may_retarget(&ctx, now);
-    let (signatures_changed, reconnect) = blocking({
+    let (signatures_changed, reconnect, retargeted) = blocking({
         let vault = vault.clone();
         move || {
             check_acknowledgement(&vault, &account)?;
@@ -189,7 +189,8 @@ async fn save_account(svc: Arc<Service>, ctx: Ctx, args: SaveAccount) -> Command
                 account.services.calendar = false;
             }
             let stored = vault.account(account_id).ok();
-            if stored.as_ref().is_some_and(|old| retargets_credential(old, &account)) {
+            let retargeted = stored.as_ref().is_some_and(|old| retargets_credential(old, &account));
+            if retargeted {
                 may_retarget?;
             }
             check_servers(&account, stored.as_ref())?;
@@ -208,10 +209,13 @@ async fn save_account(svc: Arc<Service>, ctx: Ctx, args: SaveAccount) -> Command
                 account.updated_at = now;
             }
             vault.save_account(&account)?;
-            Ok((changed, reconnect))
+            Ok((changed, reconnect, retargeted))
         }
     })
     .await?;
+    if retargeted {
+        crate::security::say_destination_changed(&svc, &ctx);
+    }
     // Suggestions are written around the signature, and what was measured of
     // this account's writing may have it in as their sign-off.
     if signatures_changed {
@@ -238,9 +242,10 @@ async fn save_account(svc: Arc<Service>, ctx: Ctx, args: SaveAccount) -> Command
     Ok(())
 }
 
-const SERVERS_ARE_LOCAL: &str = "the servers an account signs in to can be changed only from \
-    a computer of your own: from anywhere else the stored password or sign-in would be sent \
-    to whatever address was typed. Change it there";
+const SERVERS_ARE_LOCAL: &str = "the servers an account signs in to can be changed only on the \
+    computer that holds your vault, or from a computer of your own connected for Jatayu to use \
+    (its “Connect a computer Jatayu can use” link, or the box checked when signing in): from \
+    anywhere else the stored password or sign-in would be sent to whatever address was typed";
 
 /// Whether this caller may move an existing account's credential to another
 /// server: the owner at a computer of their own ([`Ctx::require_owner_for_destination`]).

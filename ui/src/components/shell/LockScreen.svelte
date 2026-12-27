@@ -42,8 +42,9 @@
   const whose = $derived(app.remote?.user ?? null)
 
   // "Forgot your password?": the recovery code and a new password. Where the
-  // vault has a code; on a server, always, since an older one does not say.
-  const canReset = $derived(!!whose || app.status?.recoverySet === true)
+  // vault has a code; on a server of several people, always, since it says
+  // nothing about a vault before knowing whose.
+  const canReset = $derived(!!whose || webAsksName() || app.status?.recoverySet === true)
   let forgot = $state(false)
   let code = $state('')
   let fresh = $state('')
@@ -61,7 +62,14 @@
         ? 'The passwords don’t match.'
         : null,
   )
-  const resetReady = $derived(code.trim().length > 0 && fresh.length >= 8 && fresh === again)
+  // Asked even behind the screen lock: the reset signs in afresh, and has to
+  // say whose vault.
+  const resetReady = $derived(
+    (!webAsksName() || name.trim().length > 0) &&
+      code.trim().length > 0 &&
+      fresh.length >= 8 &&
+      fresh === again,
+  )
 
   // The other vaults on this computer: a restore leaves one behind, and the
   // way back must not be only in Settings, behind a password somebody may not
@@ -80,7 +88,12 @@
     try {
       // On success the app moves on to the new recovery code page, and this
       // screen goes with it.
-      await app.resetWithRecovery(code.trim(), fresh, hasOthers && signOutOthers)
+      await app.resetWithRecovery(
+        code.trim(),
+        fresh,
+        hasOthers && signOutOthers,
+        webAsksName() ? name.trim() : undefined,
+      )
       code = fresh = again = ''
     } catch (err) {
       failure =
@@ -90,6 +103,20 @@
       nudge()
     } finally {
       fresh = again = ''
+      busy = false
+    }
+  }
+
+  /** Back to this computer's own vault, or to choosing another: the way out
+   *  when the password of the computer being used is not to hand. */
+  async function leave() {
+    busy = true
+    failure = null
+    try {
+      await app.disconnectRemote()
+    } catch (err) {
+      failure = `Couldn’t stop using it. ${errorMessage(err)}`
+    } finally {
       busy = false
     }
   }
@@ -135,6 +162,19 @@
     {#if whose}<p class="whose">Signed in as <b>{whose}</b></p>{/if}
 
     {#if forgot}
+      {#if webAsksName()}
+        <input
+          class="field pw whom"
+          type="text"
+          placeholder="Your name"
+          aria-label="Your name"
+          bind:value={name}
+          autocomplete="username"
+          autocapitalize="none"
+          spellcheck="false"
+          disabled={busy}
+        />
+      {/if}
       <RecoveryCodeField bind:value={code} disabled={busy} />
       <input
         class="field pw gap"
@@ -241,6 +281,13 @@
           }}>Forgot your password?</button
         >
       {/if}
+      {#if (app.remote && !isWeb) || app.boot?.ownVaultAside}
+        <button class="forgot" type="button" disabled={busy} onclick={() => void leave()}
+          >{app.boot?.ownVaultAside
+            ? 'Go back to this phone’s own vault'
+            : 'Stop using the other computer'}</button
+        >
+      {/if}
       {#if listed}
         <p class="hint others">Open another vault</p>
         {#each others as v (v.path)}
@@ -319,6 +366,10 @@
 
   .gap {
     margin-top: var(--sp-2);
+  }
+
+  .whom {
+    margin-bottom: var(--sp-2);
   }
 
   .plain {
@@ -455,7 +506,7 @@
     height: 36px;
   }
   :global([data-phone]) .forgot {
-    min-height: 40px;
+    min-height: 44px;
   }
 
   /* The nudge is a motion; the message under it says the same thing, so

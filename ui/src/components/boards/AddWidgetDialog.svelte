@@ -25,6 +25,13 @@
   } from '../../lib/boards/dashboard'
   import { customCards } from '../../lib/boards/custom-cards.svelte'
   import { widgetShown } from '../../lib/overview/overview.svelte'
+  import { api } from '../../lib/api'
+  import { quietly } from '../../lib/errors'
+  import { app } from '../../lib/state.svelte'
+  import { addDays } from '../../lib/time'
+  import { currentDay } from '../../lib/today.svelte'
+  import { measures } from '../../lib/trackers/measures.svelte'
+  import { offeredMeasurePresets } from '../../lib/trackers/tracker-presets'
   import type { CustomCardId } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -64,6 +71,23 @@
   const onPage = (id: CustomCardId) =>
     widgets.filter((w) => w.type === 'custom' && w.subject === id).length
 
+  // Where nothing can record a meeting, How you speak is worth adding only
+  // if there are figures recorded elsewhere for it to show.
+  let spoken = $state(false)
+  async function lookForSpeech() {
+    await measures.load()
+    const found = offeredMeasurePresets(measures.entries, true)
+    if (found.length === 0) return
+    const today = currentDay()
+    const points = await api.measurePoints({
+      from: addDays(today, -364),
+      to: today,
+      measures: found.map((p) => ({ measure: p.measure })),
+    })
+    spoken = points.length > 0
+  }
+  if (!app.can('recordMeetings')) void lookForSpeech().catch(quietly)
+
   /**
    * Whether this device can draw the card at all. A card for an app the
    * backend does not keep would only ever say it is not available, so it is
@@ -72,6 +96,7 @@
    * it needs routines.
    */
   function offered(type: WidgetType): boolean {
+    if (type === 'speaking' && !app.can('recordMeetings') && !spoken) return false
     return type !== 'custom' && offeredOn(type, section) && widgetShown(type)
   }
 

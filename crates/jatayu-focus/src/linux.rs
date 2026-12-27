@@ -115,7 +115,8 @@ pub(crate) fn plan(env: &HashMap<String, String>) -> Vec<Attempt> {
 }
 
 /// What [`Watcher::limitation`] says of an X11 watcher on XWayland.
-pub(crate) const XWAYLAND_LIMITATION: &str = "Watching through XWayland: only windows of X11 programs are seen, so time in native Wayland apps is not counted";
+pub(crate) const XWAYLAND_LIMITATION: &str = "This desktop only shows Jatayu some apps (those running \
+     through XWayland), so other time isn’t counted.";
 
 /// The watcher for this Linux desktop. See the module docs for the order.
 pub(crate) fn detect() -> Box<dyn Watcher> {

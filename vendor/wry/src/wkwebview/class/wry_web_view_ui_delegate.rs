@@ -6,7 +6,6 @@
 use std::{cell::RefCell, ptr::null_mut, rc::Rc};
 
 use block2::Block;
-#[cfg(target_os = "macos")]
 use objc2::DefinedClass;
 use objc2::{define_class, msg_send, rc::Retained, runtime::NSObject, MainThreadOnly};
 #[cfg(target_os = "macos")]
@@ -80,7 +79,6 @@ impl WryNSWindowDelegate {
 }
 
 pub struct WryWebViewUIDelegateIvars {
-  #[cfg(target_os = "macos")]
   new_window_req_handler: Option<Box<dyn Fn(String, NewWindowFeatures) -> NewWindowResponse>>,
   #[cfg(target_os = "macos")]
   new_windows: Rc<RefCell<Vec<NewWindow>>>,
@@ -134,6 +132,34 @@ define_class!(
     ) {
       //https://developer.apple.com/documentation/webkit/wkpermissiondecision?language=objc
       (*decision_handler).call((WKPermissionDecision::Grant,));
+    }
+
+    // Patched for Jatayu (see this crate's CHANGELOG): upstream drops the new
+    // window handler on iOS. The handler is told the address and no window is
+    // ever made, whatever it answers. WebKit on iOS asks only during a tap.
+    #[cfg(target_os = "ios")]
+    #[unsafe(method_id(webView:createWebViewWithConfiguration:forNavigationAction:windowFeatures:))]
+    unsafe fn create_web_view_on_ios(
+      &self,
+      _webview: &WryWebView,
+      _configuration: &objc2_web_kit::WKWebViewConfiguration,
+      action: &objc2_web_kit::WKNavigationAction,
+      _window_features: &objc2_web_kit::WKWindowFeatures,
+    ) -> Option<Retained<crate::wkwebview::ios::WKWebView::WKWebView>> {
+      // No `?` or `return` here: the macro takes this body as an expression.
+      if let Some(handler) = &self.ivars().new_window_req_handler {
+        if let Some(url) = action.request().URL().and_then(|url| url.absoluteString()) {
+          let _ = handler(
+            url.to_string(),
+            NewWindowFeatures {
+              size: None,
+              position: None,
+              opener: crate::NewWindowOpener {},
+            },
+          );
+        }
+      }
+      None
     }
 
     #[cfg(target_os = "macos")]
@@ -266,13 +292,9 @@ impl WryWebViewUIDelegate {
     mtm: MainThreadMarker,
     new_window_req_handler: Option<Box<dyn Fn(String, NewWindowFeatures) -> NewWindowResponse>>,
   ) -> Retained<Self> {
-    #[cfg(target_os = "ios")]
-    let _new_window_req_handler = new_window_req_handler;
-
     let delegate = mtm
       .alloc::<WryWebViewUIDelegate>()
       .set_ivars(WryWebViewUIDelegateIvars {
-        #[cfg(target_os = "macos")]
         new_window_req_handler,
         #[cfg(target_os = "macos")]
         new_windows: Rc::new(RefCell::new(vec![])),

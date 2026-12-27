@@ -22,7 +22,7 @@
 //! `Transport::Web`, whose `authenticate` reads those headers and
 //! nothing else.
 
-use axum::extract::{ConnectInfo, Request, State};
+use axum::extract::{ConnectInfo, DefaultBodyLimit, Request, State};
 use axum::handler::Handler;
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Uri, header};
 use axum::middleware::Next;
@@ -134,6 +134,10 @@ pub(crate) fn app(state: Arc<WebState>) -> Router {
     let web = Router::new()
         .route("/web/hello", get(hello))
         .route("/web/login", post(login))
+        .route(
+            "/web/recover",
+            post(recover).layer(DefaultBodyLimit::max(crate::routes::UNAUTHENTICATED_BODY_BYTES)),
+        )
         .route("/web/logout", post(logout))
         .route("/web/events", get(events))
         .route("/web/ring", post(ring))
@@ -396,6 +400,8 @@ async fn hello(
                 "encrypted": full.encrypted,
                 "autoLockSeconds": full.auto_lock_seconds,
                 "forgetKeySeconds": 0,
+                // So the lock screen knows to offer the way back in.
+                "recoverySet": full.recovery_set,
                 "path": "",
                 "writable": full.writable,
             })
@@ -413,6 +419,9 @@ async fn hello(
         "mediaToken": media,
         "status": status,
         "allowUnlock": state.config.allow_unlock,
+        // What the machine holding the vault can do, which is what the page
+        // may offer. A shared server says nothing until somebody signs in.
+        "capabilities": jatayu_service::host::capabilities(),
     });
     if multi && let (Some(rt), Some(object)) = (&rt, answer.as_object_mut()) {
         object.insert("multiUser".into(), Value::Bool(true));
@@ -671,6 +680,101 @@ async fn login_known(
     let opened = state.sessions.open(&rt.id, ip, vault.path());
     let status = serde_json::to_value(vault.status()).unwrap_or(Value::Null);
     Ok((opened, status, rt.handle.clone()))
+}
+
+// ---- /web/recover ---------------------------------------------------------------
+
+/// Not `Debug`: it carries a password and a recovery code.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Recover {
+    /// Whose vault, on a server holding several people.
+    #[serde(default)]
+    user: Option<String>,
+    code: String,
+    /// The new password.
+    password: String,
+    #[serde(default)]
+    sign_out_others: bool,
+}
+
+/// A new password with the recovery code, from a browser that is not signed
+/// in. It needs what signing in needs -- a device the gatekeeper admits, and
+/// leave to unlock if the vault is locked -- and the code, which is stronger
+/// than the password it replaces. Guesses go through the unlock gate. No
+/// device is made: a browser that may then open the vault gets a session.
+///
+/// The new recovery code is in every answer after the password changed,
+/// whatever else went wrong: it is the only copy.
+async fn recover(
+    State(state): State<Arc<WebState>>,
+    ConnectInfo(peer): ConnectInfo<SocketAddr>,
+    axum::Extension(admitted): axum::Extension<Admitted>,
+    headers: HeaderMap,
+    Json(body): Json<Recover>,
+) -> Response {
+    if headers.get(wire::headers::WEB).is_none() {
+        return refuse(
+            StatusCode::FORBIDDEN,
+            "forbidden",
+            "This request did not come from the page.",
+        );
+    }
+    let ip = peer.ip().to_canonical();
+    let multi = state.host.is_multi();
+    let request = wire::RecoverRequest {
+        user: body.user,
+        code: body.code,
+        password: body.password,
+        sign_out_others: body.sign_out_others,
+        ..Default::default()
+    };
+    let allow = state.config.allow_unlock;
+    let reset = if multi {
+        state.host.recover_in_browser(&request, Some(ip), allow).await
+    } else {
+        let Some(rt) = state.host.sole() else {
+            return failure(CommandError::new(
+                codes::NO_VAULT,
+                "No vault is open on that computer.",
+            ));
+        };
+        if rt.service.get().is_some_and(|v| !v.is_encrypted()) {
+            return failure(CommandError::new(
+                codes::FORBIDDEN,
+                "This vault has no password, so it cannot be opened from a browser.",
+            ));
+        }
+        state.host.recover_sole_in_browser(&request, Some(ip), allow).await.map(|code| (rt, code))
+    };
+    let (rt, recovery_code) = match reset {
+        Ok(done) => done,
+        Err(e) => return failure(e),
+    };
+    tracing::info!(%peer, device = %admitted.device, "a password was reset from a browser");
+    // Before the new session is opened, since it ends browsers' sessions too.
+    if request.sign_out_others
+        && let Err(e) = state.registry.sign_out_others(multi.then_some(&rt.id), None, &rt.id)
+    {
+        tracing::warn!(error = %e.message, "could not sign the other devices out");
+    }
+    jatayu_service::security::say_password_reset(&rt.service);
+    let mut answer = json!({ "recoveryCode": recovery_code, "mediaToken": null, "status": null });
+    let mut cookie = None;
+    if let Some(vault) = rt.service.get().filter(|v| v.is_unlocked()) {
+        let opened = state.sessions.open(&rt.id, ip, vault.path());
+        answer["mediaToken"] = Value::String(opened.media);
+        answer["status"] = serde_json::to_value(vault.status()).unwrap_or(Value::Null);
+        cookie = HeaderValue::from_str(&session::set_cookie(&opened.cookie)).ok();
+    }
+    if multi {
+        answer["user"] = Value::String(rt.handle.clone());
+    }
+    let mut response = Json(answer).into_response();
+    if let Some(cookie) = cookie {
+        response.headers_mut().insert(header::SET_COOKIE, cookie);
+    }
+    response
 }
 
 // ---- /web/logout ----------------------------------------------------------------

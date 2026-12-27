@@ -9,7 +9,7 @@ related: mail, library, briefs, files
 words: rss, atom, reader, news, podcasts, subscribe, hacker news, substack, youtube, opml, read later, pocket, player, transcript, episodes
 ---
 
-The Feed gathers what you follow into one list, so you don’t have to visit each site. Stories are kept on your computer for offline reading, and it checks for new ones while your vault is open.
+The Feed gathers what you follow into one list, so you don’t have to visit each site. Stories are kept with your vault for reading offline, and it checks for new ones while your vault is open. A phone that keeps its own vault checks only when Jatayu runs.
 
 ## Following something
 
@@ -18,7 +18,7 @@ Press **+** (**Follow something**), then pick a way:
 - **Address**: paste a site or feed address. Blogs, news sites, Substack and YouTube channels work.
 - **Hacker News**: the front page, Show HN, Ask HN or everything above a number of points.
 - **Mail**: newsletters you already receive.
-- **OPML**: bring your list from another reader, or **Export OPML** to take it out.
+- **OPML**: bring your list from another reader, or **Export OPML** (**Share OPML** on a phone) to take it out.
 
 To find something new, use **Browse podcasts and feeds**.
 
@@ -38,13 +38,15 @@ Lists can show **Unread**, **In progress**, **All** or **Saved**. Open a story t
 
 ## Podcasts and the player
 
-An episode is downloaded before it plays, into your Files folder under Feed. By default Jatayu downloads the newest episode of each show and moves it to Recently deleted a week after you finish it. Change this in [Settings → Feed](settings:feed), or for one show by right-clicking it and choosing **Source settings…**.
+An episode is downloaded before it plays, into your Files folder under Feed. By default Jatayu downloads the newest episode of each show and moves it to Recently deleted a week after you finish it. Change this in [Settings → Feed](settings:feed), or for one show: right-click it, or press and hold it, and choose **Source settings…**.
+
+On a connected phone or computer, episodes play from the computer with your vault, so it has to be on. On a phone that keeps its own vault, new episodes wait while you’re on mobile data, unless you turn on **Download new episodes over mobile data** in [Settings → Feed](settings:feed). One you play downloads; if Jatayu closes first, it downloads when you play it again. Adding to Up Next by itself waits the same way.
 
 The player keeps going while you move between apps. It has speed and a sleep timer, and **Ask about this** pauses so you can ask Jatayu about what you’re hearing, by voice or by typing. Jatayu finds **Topics** you can jump between from an episode’s chapters or, with a Fast model, its transcript.
 
 By default an episode is transcribed the first time you play it. The transcript comes from the publisher when there is one. Otherwise your speech model makes it, and with a provider for speech the episode’s audio is sent there. Change this under **Transcribe episodes** in [Settings → Feed](settings:feed).
 
-**Up Next** is your play queue for episodes, articles and files. Drag to reorder it.
+**Up Next** is your play queue for episodes, articles and files. Drag to reorder it. While your phone is asleep, it goes from episode to episode and stops at an article. In the phone apps, a reading has no lock screen or headset buttons, and the sleep timer may not stop it while the screen is locked. Episodes do both. On some iPhones, audio Jatayu made can’t be resumed from earbuds after a pause.
 
 ## Recommended
 
@@ -52,7 +54,7 @@ By default an episode is transcribed the first time you play it. The transcript 
 
 ## Stopping and cleaning up
 
-Right-click a source for its menu. **Unsubscribe…** asks a newsletter’s sender to remove you; messages you have stay in Mail. **Unfollow…** removes a source and its stories from the Feed, saved ones included. Downloaded episodes stay in your files.
+Right-click a source, or press and hold it, for its menu. **Unsubscribe…** asks a newsletter’s sender to remove you; messages you have stay in Mail. **Unfollow…** removes a source and its stories from the Feed, saved ones included. Downloaded episodes stay in your files.
 
 A read story is removed after 30 days and an unread one after 90. Saved stories stay. When you follow something you get what its feed lists, however old; after that, an item already dated further back than unread stories are kept is left out. Newsletter messages stay in Mail unless you turn on moving them to Trash in that source’s settings.
 

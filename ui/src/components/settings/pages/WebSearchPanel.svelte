@@ -17,6 +17,7 @@
     searchSiteProblem,
   } from '../../../lib/assistant/agent'
   import { agent } from '../../../lib/assistant/agent.svelte'
+  import { api } from '../../../lib/api'
   import { settingsParts } from '../../../lib/settings/settings-map'
   import { settingsPartShown } from '../../../lib/settings/settings-shown'
   import { takesPart } from '../../../lib/settings/settings-part.svelte'
@@ -43,6 +44,16 @@
     (id) => (picked = id),
   )
   const sub = $derived(shownTab(tabs, picked))
+
+  // Said under the switch where the computer that would drive one has none.
+  // Nothing is said when it can't be asked.
+  let noBrowser = $state(false)
+  if (app.can('driveBrowser')) {
+    void api
+      .browserFound()
+      .then((found) => (noBrowser = !found))
+      .catch(() => {})
+  }
 
   // ── Safe websites ──────────────────────────────────────────────────────
 
@@ -121,7 +132,7 @@
   <SettingsSection title="The web">
     <SwitchRow
       label="Let Jatayu use the web"
-      hint="Your searches, web addresses, places and meeting guests’ names leave this computer."
+      hint="Your searches, web addresses, places and meeting guests’ names leave {app.vaultPlace}."
       info="Searches go to your search engine, pages to their sites, weather places to Open-Meteo, and places and routes to OpenStreetMap and Transitous."
       checked={settings.web}
       onchange={(web: boolean) => agent.change({ web })}
@@ -131,7 +142,9 @@
         <SwitchRow
           child
           label="Let Jatayu use a browser"
-          hint="For pages that need a click or a form, or won’t open. Asks before typing."
+          hint={noBrowser
+            ? `No Chrome was found on ${app.vaultPlace}. Install it to use this.`
+            : 'For pages that need a click or a form, or won’t open. Asks before typing.'}
           info={'Uses a separate, signed-out Chrome that stays out of sight, is deleted afterwards and can’t reach your computer or network. It never types passwords, codes or card details.' +
             // A Mac shows a program with no window all the same.
             (macPlatform ? ' Its icon shows in the Dock meanwhile.' : '')}
@@ -180,27 +193,30 @@
         <p class="set-pad set-problem" role="alert">{removeProblem}</p>
       {/if}
     </SettingsSection>
-    <SettingsSection
-      title="Sites read in your browser"
-      note="When a page won’t open any other way, Jatayu can read it in the browser you use."
-      info="It opens in a tab behind yours, signed in if you are, and closes once it’s read. Jatayu asks the first time for each site. Needs the browser extension, with “Let Jatayu read pages that refuse it” on."
-    >
-      <ListEditor
-        label="Sites read in your browser"
-        items={settings.ownBrowserSites ?? []}
-        key={(site: string) => site}
-        name={(site: string) => site}
-        empty="No sites yet. A site you say yes to is listed here."
-        placeholder="example.com"
-        {busy}
-        onadd={(site: string) => changeSites(() => agent.allowOwnBrowserSite(site))}
-        onremove={async (site: string) =>
-          (forgetProblem = await changeSites(() => agent.forgetOwnBrowserSite(site)))}
-      />
-      {#if forgetProblem}
-        <p class="set-pad set-problem" role="alert">{forgetProblem}</p>
-      {/if}
-    </SettingsSection>
+    <!-- The extension in that browser talks to the computer serving it. -->
+    {#if app.can('serveOthers')}
+      <SettingsSection
+        title="Sites read in your browser"
+        note="When a page won’t open any other way, Jatayu can read it in the browser you use."
+        info="It opens in a tab behind yours, signed in if you are, and closes once it’s read. Jatayu asks the first time for each site. Needs the browser extension, with “Let Jatayu read pages that refuse it” on."
+      >
+        <ListEditor
+          label="Sites read in your browser"
+          items={settings.ownBrowserSites ?? []}
+          key={(site: string) => site}
+          name={(site: string) => site}
+          empty="No sites yet. A site you say yes to is listed here."
+          placeholder="example.com"
+          {busy}
+          onadd={(site: string) => changeSites(() => agent.allowOwnBrowserSite(site))}
+          onremove={async (site: string) =>
+            (forgetProblem = await changeSites(() => agent.forgetOwnBrowserSite(site)))}
+        />
+        {#if forgetProblem}
+          <p class="set-pad set-problem" role="alert">{forgetProblem}</p>
+        {/if}
+      </SettingsSection>
+    {/if}
   {/if}
 {:else}
   <AssistantOff />

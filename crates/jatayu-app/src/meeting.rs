@@ -79,6 +79,9 @@ pub enum Carry {
     /// conversation (`Recording::follows`): nothing is carried on now, and
     /// the pipeline decides once the words are in.
     After(RecordingId),
+    /// Started by nobody's press: refused (`taken`) when this occurrence of
+    /// the meeting is already being recorded, or has been, on any computer.
+    Claim,
 }
 
 impl Carry {
@@ -108,32 +111,6 @@ impl From<Option<RecordingId>> for Carry {
     fn from(continues: Option<RecordingId>) -> Self {
         continues.map_or(Carry::Auto, Carry::On)
     }
-}
-
-/// Same as [`meeting_start`], but for a call detected on a calendar the
-/// person has set to "Always" -- see `docs/plans/meeting-notes.md`'s
-/// "'Always' mode". Not a command: nothing in the interface asks for this
-/// by name; [`crate::offers`] calls it directly when an offer says
-/// `automatic`. Failures are logged rather than surfaced, the
-/// way a routine's are: there is no dialog to put them in, and a call that
-/// could not be recorded automatically is still a call the person can
-/// record by hand from the notes app.
-///
-/// The `state_already_recording` peek below is only ever a cheap early
-/// exit -- skip spawning a task, and the `begin_recording` round trip it
-/// would make, when the slot is obviously taken already. It is not what
-/// keeps two starts from racing; [`begin_headless`]'s own reservation is.
-pub fn start_automatic(app: AppHandle, event_id: EventId) {
-    tauri::async_runtime::spawn(async move {
-        if state_already_recording(&app) {
-            return;
-        }
-        if let Err(e) =
-            begin(app, Ctx::local(), Some(event_id), None, None, true, Carry::Auto).await
-        {
-            tracing::warn!(error = %e, "automatic recording could not start");
-        }
-    });
 }
 
 /// Whether a recording is running, or starting -- the slot is taken.
@@ -190,9 +167,8 @@ pub(crate) async fn begin(
 /// this returns `Ok`.
 ///
 /// This is what makes an E2E harness with no Tauri window able to start a
-/// recording through the identical path `meeting_start` and
-/// `start_automatic` do: both ultimately call this, `begin` for the
-/// former and, by way of `begin` itself, for the latter too.
+/// recording through the identical path `meeting_start` and a
+/// start nobody pressed do: both call this by way of `begin`.
 ///
 /// # The slot is reserved before the first await, not after
 ///
@@ -344,6 +320,7 @@ async fn try_begin(
                 "continues": carry.continues(),
                 "apartFrom": carry.apart_from(),
                 "follows": carry.follows(),
+                "claim": carry == Carry::Claim,
                 // Whose call this is taken on, so the service can tell a
                 // Slack huddle from the Zoom meeting beside it.
                 "app": app.as_ref().and_then(crate::offers::call_app_now),
@@ -360,7 +337,19 @@ async fn try_begin(
     let call: Box<capture::CommandCaller> = Box::new(move |name, args| {
         tauri::async_runtime::block_on(sink_session.call(Ctx::local(), name, args))
     });
-    let sink = Box::new(RecordingSink::new(recording.id, call));
+    // Where the audio goes, for what has to be said if it does not all get
+    // there, and when to stop trying: the app was disconnected from there.
+    let computer = match &session {
+        SessionHandle::Remote(remote) => Some(remote.client.connection().name.clone()),
+        SessionHandle::Local(_) => None,
+    };
+    let (began_on, window) = (session.as_session(), app.clone());
+    let over = Box::new(move || {
+        window
+            .as_ref()
+            .is_some_and(|app| !same_session(&began_on, &app.state::<AppState>().session()))
+    });
+    let sink = Box::new(RecordingSink::new(recording.id, call).with_host(computer, over));
 
     let handle = RecordingHandle {
         id: recording.id,
@@ -385,6 +374,14 @@ async fn try_begin(
                 .await;
             Err(e.into())
         }
+    }
+}
+
+fn same_session(held: &Session, now: &SessionHandle) -> bool {
+    match (held, now) {
+        (Session::Local(a), SessionHandle::Local(b)) => Arc::ptr_eq(a, b),
+        (Session::Remote(a), SessionHandle::Remote(b)) => Arc::ptr_eq(a, b),
+        _ => false,
     }
 }
 

@@ -3,12 +3,16 @@
 //! Every object is a file under the root, at its own name. Written to a
 //! temporary name beside where it goes, flushed to the disk and renamed into
 //! place, so a backup interrupted by a pulled cable leaves whole files or no
-//! files -- never a chunk that is half there under its real name.
+//! files -- never a chunk that is half there under its real name. A folder an
+//! Android phone wrote, one file a name, is read and never written to
+//! ([`super::flat`]).
 
 use bytes::Bytes;
 use std::io::Write;
 use std::path::{Path, PathBuf};
+use tokio::sync::OnceCell;
 
+use super::flat::{Holds, flat_name, is_flat_object, plain_name, refused};
 use super::target::{TargetError, TargetErrorKind, TargetResult, object_limit};
 
 /// What a file being written is called until it is whole. Never listed.
@@ -20,28 +24,53 @@ pub struct FolderTarget {
     /// says a backup is whole. Their entries are made durable before that
     /// object is written -- see [`FolderTarget::put`].
     unsynced: std::sync::Arc<std::sync::Mutex<std::collections::HashSet<PathBuf>>>,
+    /// What the folder held when this first looked.
+    holds: OnceCell<Holds>,
 }
 
 impl FolderTarget {
     pub fn new(root: PathBuf) -> Self {
-        Self { root, unsynced: Default::default() }
+        Self { root, unsynced: Default::default(), holds: OnceCell::new() }
     }
 
     /// The file `name` is kept in, refusing a name that would reach outside
     /// the root. Every name comes from the backup itself, so this is a
     /// guard against a bug rather than against anybody.
     fn path(&self, name: &str) -> TargetResult<PathBuf> {
-        if name.is_empty()
-            || name.starts_with('/')
-            || name.split('/').any(|part| part.is_empty() || part == "." || part == "..")
-        {
+        if !is_object_name(name) {
             return Err(TargetError::other(format!("{name:?} is not a name a backup writes")));
         }
         Ok(name.split('/').fold(self.root.clone(), |path, part| path.join(part)))
     }
 
+    async fn holds(&self) -> TargetResult<Holds> {
+        if let Some(holds) = self.holds.get() {
+            return Ok(*holds);
+        }
+        let root = self.root.clone();
+        let (there, holds) = blocking(move || Ok((root.is_dir(), look(&root)))).await?;
+        // A folder that isn't there yet is looked at again.
+        if there {
+            let _ = self.holds.set(holds);
+        }
+        Ok(holds)
+    }
+
+    /// The file `name` is read from: its own path, or in a phone's folder its
+    /// one flat name.
+    async fn kept_at(&self, name: &str) -> TargetResult<PathBuf> {
+        let path = self.path(name)?;
+        let holds = self.holds().await?;
+        Ok(if holds.flat && !holds.nested { self.root.join(flat_name(name)) } else { path })
+    }
+
+    async fn may_write(&self) -> TargetResult<()> {
+        if self.holds().await?.flat { Err(refused("an Android phone")) } else { Ok(()) }
+    }
+
     pub async fn put(&self, name: &str, body: Bytes) -> TargetResult<()> {
         let path = self.path(name)?;
+        self.may_write().await?;
         let root = self.root.clone();
         let is_chunk = name.starts_with("chunks/");
         let unsynced = self.unsynced.clone();
@@ -109,7 +138,7 @@ impl FolderTarget {
     /// that grows past it between being measured and being read is cut off
     /// there rather than followed.
     pub async fn get(&self, name: &str) -> TargetResult<Option<Bytes>> {
-        let path = self.path(name)?;
+        let path = self.kept_at(name).await?;
         let root = self.root.clone();
         let limit = object_limit(name);
         blocking(move || {
@@ -148,11 +177,21 @@ impl FolderTarget {
 
     /// [`FolderTarget::list`], with how long each file is.
     pub async fn list_sized(&self, prefix: &str) -> TargetResult<Vec<(String, Option<u64>)>> {
+        let holds = self.holds().await?;
         let root = self.root.clone();
         let prefix = prefix.to_string();
         blocking(move || {
             if !root.is_dir() {
                 return Err(missing(&root));
+            }
+            if holds.flat && !holds.nested {
+                let mut stored = Vec::new();
+                walk(&root, "", &mut stored).map_err(|e| io_error(&root, &root, e))?;
+                return Ok(stored
+                    .into_iter()
+                    .filter_map(|(name, size)| Some((plain_name(&name)?, size)))
+                    .filter(|(name, _)| is_object_name(name) && name.starts_with(&prefix))
+                    .collect());
             }
             // Walk only the folder the prefix names, not the whole root.
             let (dir_part, _) = prefix.rsplit_once('/').unwrap_or(("", ""));
@@ -172,6 +211,7 @@ impl FolderTarget {
 
     pub async fn delete(&self, name: &str) -> TargetResult<()> {
         let path = self.path(name)?;
+        self.may_write().await?;
         let root = self.root.clone();
         blocking(move || match std::fs::remove_file(&path) {
             Ok(()) => Ok(()),
@@ -180,6 +220,23 @@ impl FolderTarget {
         })
         .await
     }
+}
+
+/// Whether `name` is one a backup writes, so that it stays under the root.
+fn is_object_name(name: &str) -> bool {
+    !name.is_empty()
+        && !name.starts_with('/')
+        && !name.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+}
+
+/// Which layouts are in `root`.
+fn look(root: &Path) -> Holds {
+    let flat = std::fs::read_dir(root)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|entry| entry.file_name().to_str().is_some_and(is_flat_object));
+    Holds { flat, nested: root.join("chunks").is_dir() || root.join("snapshots").is_dir() }
 }
 
 fn walk(dir: &Path, prefix: &str, out: &mut Vec<(String, Option<u64>)>) -> std::io::Result<()> {

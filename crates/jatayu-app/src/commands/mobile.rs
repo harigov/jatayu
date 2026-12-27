@@ -63,8 +63,11 @@ pub(super) async fn disconnecting<'a>(
 /// Remember that the person asked for this, and that there is nothing to
 /// come back for.
 pub(super) async fn disconnected(app: &tauri::AppHandle) {
+    // Leaving the computer is how a phone goes back to its own vault.
+    crate::phone::local::set_aside(app, false);
     crate::phone::sync::set_disconnected(app, true);
     crate::phone::background::reschedule(app).await;
+    crate::phone::sync::resume_own(app);
 }
 
 /// [`disconnecting`], for a pairing being forgotten, connected or not: the
@@ -80,7 +83,15 @@ pub(super) async fn forgetting<'a>(
 
 /// Drop what the phone noted about computer `id`, before its pairing goes.
 pub(super) fn forgotten(app: &tauri::AppHandle, id: &str) {
-    crate::phone::sync::note_forgotten(app, id);
+    let used = crate::phone::sync::note_forgotten(app, id);
+    let another = remotes::list().iter().any(|c| c.id != id);
+    // With the computer this phone used gone, or the last of them, its own
+    // vault is what there is. Another computer's going changes nothing: the one
+    // in use may only be switched off.
+    if !app.state::<AppState>().is_remote() && (used || !another) {
+        crate::phone::local::set_aside(app, false);
+        crate::phone::sync::resume_own(app);
+    }
 }
 
 /// What the system was asked to wake the app for may have gone with it.
@@ -151,12 +162,43 @@ pub(super) fn unlocked_on_attach(app: &tauri::AppHandle) {
     crate::phone::sync::set_disconnected(app, false);
 }
 
-/// Behind the connection being made: the keyboard is no part of it.
-pub(super) fn attached(app: &tauri::AppHandle, remote: &Arc<Remote>) {
+/// Behind the connection being made: the keyboard is no part of it. Answers
+/// whether this connection is what set this phone's own vault aside.
+pub(super) fn attached(app: &tauri::AppHandle, remote: &Arc<Remote>) -> bool {
+    // A phone with a vault of its own has now chosen a computer's instead.
+    // Said here, once there is a connection to go to, so that a pairing that
+    // fails leaves the phone as it was.
+    let leaving_own = crate::phone::local::has_vault(app);
+    if leaving_own {
+        crate::phone::local::set_aside(app, true);
+    }
     let (app, remote) = (app.clone(), remote.clone());
     tauri::async_runtime::spawn(async move {
         crate::phone::keyboard::settle(&app, &remote.client).await;
     });
+    leaving_own
+}
+
+/// The window is on the computer now: what this phone had scheduled from its
+/// own vault, set aside, gives way to what that computer has coming. On
+/// `leaving_own` it goes first, whether or not the computer can answer yet.
+pub(super) fn connected(app: &tauri::AppHandle, leaving_own: bool) {
+    if !crate::phone::local::aside(app) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        if leaving_own {
+            crate::phone::notify_shell::clear_coming(&app).await;
+        }
+        crate::phone::notify_shell::refresh_coming(&app).await;
+        crate::phone::background::reschedule(&app).await;
+    });
+}
+
+/// See `Bootstrap::own_vault_aside`.
+pub(super) fn own_vault_aside(app: &tauri::AppHandle) -> bool {
+    crate::phone::local::aside(app)
 }
 
 pub(super) async fn bootstrap_local(
@@ -172,8 +214,10 @@ pub(super) async fn bootstrap_local(
         .and_then(|s| s.last_path())
         .filter(|p| jatayu_vault::exists(p))
         .unwrap_or_else(jatayu_vault::default_vault_dir);
+    // Set aside: there is a vault here, and the phone is not using it.
+    let aside = crate::phone::local::aside(&app);
     Ok(Bootstrap {
-        vault_exists: jatayu_vault::exists(&path),
+        vault_exists: !aside && jatayu_vault::exists(&path),
         default_path: path,
         backends: jatayu_vault::available_backends(),
         status: service.as_ref().and_then(|s| s.get()).map(|v| v.status()),
@@ -185,7 +229,8 @@ pub(super) async fn bootstrap_local(
         opens_itself: false,
         trusts_login: false,
         mobile: true,
-        local: true,
+        local: !aside,
+        own_vault_aside: aside,
         capabilities: jatayu_service::host::capabilities(),
         person_name: None,
     })

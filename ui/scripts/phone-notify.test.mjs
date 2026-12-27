@@ -31,6 +31,7 @@ const status = (extra = {}) => ({
   on: true,
   registered: true,
   problem: null,
+  own: false,
   ...extra,
 })
 
@@ -66,6 +67,12 @@ assert.equal(
 )
 assert.match(stateLine(status({ registered: false }), true, true), /doesn’t know this phone/)
 
+assert.equal(
+  stateLine(status({ own: true, push: false, registered: false }), false, null),
+  'Allowed.',
+  'its own vault: the phone reminds itself',
+)
+
 assert.ok(switchedOn(status()))
 assert.ok(!switchedOn(status({ on: false })))
 assert.ok(!switchedOn(status({ permission: 'denied' })), 'refused is not on, whatever was chosen')
@@ -83,6 +90,9 @@ assert.equal(
 )
 assert.equal(kindLabel({ kind: 'app' }), 'The app')
 assert.equal(kindLabel({ kind: 'web' }), 'Browser')
+assert.equal(kindLabel({ kind: 'android' }), 'The app')
+assert.equal(notReachedWhy({ kind: 'android', reachable: false }, false), 'Not answering')
+assert.ok(!wantsKey([{ id: 'd', kind: 'android' }], null, false), 'no Apple key for an Android')
 assert.ok(mayOffer('ask', true))
 assert.ok(!mayOffer('ask', false))
 assert.ok(!mayOffer('denied', true), 'never offered what the system already refused')
@@ -114,7 +124,7 @@ assert.ok(!looksLikeKey('-----BEGIN PRIVATE KEY-----\nshort\n-----END PRIVATE KE
 // ── where a routine's result can go ──
 const web = { kind: 'web', reachable: true }
 assert.deepEqual(phoneDelivery([], false), { offer: false, reached: false })
-assert.deepEqual(phoneDelivery([web], false), { offer: false, reached: false }, 'a browser alone')
+assert.deepEqual(phoneDelivery([web], false), { offer: true, reached: true }, 'a browser alone')
 assert.deepEqual(
   phoneDelivery([app], false),
   { offer: true, reached: false },

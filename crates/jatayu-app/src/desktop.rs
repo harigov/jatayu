@@ -9,10 +9,10 @@ use crate::state::AppState;
 use crate::tray::Tray;
 use crate::{MAIN_WINDOW, talk};
 use crate::{
-    askcard, browserext, clipboard, commands, desk, device_speech, dictation, events, files, frame,
-    health, hotkey, listen, meeting, microphone, micwatch, mirror, navigation, notice, oauth_catch,
-    offers, overlay, panel, player, protocol, remote, screenlock, screentime, transfer, tray,
-    updates, voice, voicetyping, wake, webview_locks, windows, writing,
+    askcard, browserext, capture, clipboard, commands, desk, device_speech, dictation, events,
+    files, frame, handoff, health, hotkey, listen, login, meeting, microphone, micwatch, mirror,
+    navigation, notice, oauth_catch, offers, overlay, panel, player, protocol, remote, screenlock,
+    screentime, transfer, tray, updates, voice, voicetyping, wake, webview_locks, windows, writing,
 };
 
 mod os;
@@ -49,14 +49,29 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // Where it was when the app last ran. See `windows::keep`.
     let put = tauri::async_runtime::block_on(windows::keep::place_for(&handle, MAIN_WINDOW));
     config.center &= !windows::keep::places(put.as_ref(), &handle);
+    // Started at sign-in: in the tray, with no window until one is asked for.
+    let hidden = login::started_hidden();
+    config.visible &= !hidden;
     let builder =
         webview_locks::window(tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?);
     let main = frame::frame(windows::keep::build(builder, put.as_ref(), &handle))
         // Never anywhere but the interface itself -- see `navigation`.
         .on_navigation(navigation::guard(navigation::dev_url(app.handle())))
-        .on_new_window(navigation::new_window(app.handle().clone()))
+        .on_new_window(navigation::new_window(app.handle().clone(), crate::MAIN_WINDOW))
         .build()?;
-    windows::keep::built(&handle, &main, put.as_ref());
+    if hidden {
+        windows::keep::built_hidden(&handle, &main, put.as_ref());
+        // Maximising a hidden window shows it on some systems.
+        let _ = main.hide();
+        login::settle(&handle);
+    } else {
+        windows::keep::built(&handle, &main, put.as_ref());
+    }
+    // Whether anything will draw a tray icon, which closing the window and
+    // starting hidden both count on. See `tray::host`.
+    tray::host::watch(&handle);
+    // A login item left naming a program that has since moved.
+    login::refresh();
 
     // Whatever a crash left of another computer's files, made to open here.
     remote::copies::wipe_all();
@@ -325,8 +340,11 @@ pub fn run() {
         // read-only -- but a read-only second window is a confusing thing to
         // be handed when what you wanted was the window you already had. So
         // the second launch raises the first and exits.
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            tray::raise_window(app);
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            // A second start at sign-in asks for no window either.
+            if !argv.iter().any(|arg| arg == login::HIDDEN_ARG) {
+                tray::raise_window(app);
+            }
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
@@ -475,12 +493,18 @@ pub fn run() {
             talk::talk_settings,
             talk::set_talk_settings,
             talk::talk_toggle,
+            // What the assistant can do at this computer. See `desk`.
+            desk::desk_abilities,
             // Calling the assistant by name instead of pressing the talk key.
             wake::wake_settings,
             wake::set_wake_settings,
+            // Whether Jatayu starts when the person signs in. See `login`.
+            login::start_at_login,
+            login::set_start_at_login,
             // What is taken out of the microphone before anything listens.
             microphone::microphone_settings,
             microphone::set_microphone_settings,
+            microphone::microphone_model,
             // What this device hears and speaks with. See `device_speech`.
             device_speech::device_speech,
             device_speech::set_device_speech,
@@ -505,12 +529,16 @@ pub fn run() {
             // neither -- that is the `jatayu://` handler in `protocol/mod.rs`.
             commands::put_blob,
             commands::send_message,
-            // A save dialog and a file picker. The archive between them never
+            // Giving files out, asked where with a save dialog: an export,
+            // an attachment, a list the page wrote. See `handoff`.
+            handoff::save_export,
+            handoff::save_mail_part,
+            handoff::save_text,
+            handoff::save_blob,
+            // A file picker and a folder picker. An archive read in never
             // touches the webview: see `transfer.rs`.
-            transfer::save_export,
             transfer::open_import,
             transfer::pick_folder,
-            transfer::save_mail_part,
             // The files catalog's desktop half: pickers, opening a file in
             // another program, and saving copies. See `files.rs`.
             files::pick_and_import_files,
@@ -518,7 +546,7 @@ pub fn run() {
             files::pick_files_folder,
             files::open_file_externally,
             files::reveal_file,
-            files::export_files,
+            handoff::export_files,
             // One chunk of a page-picked file upload: raw bytes, shared with
             // the phone shell. See `commands::upload_chunk`.
             commands::upload_chunk,
@@ -581,6 +609,7 @@ pub fn run() {
             screentime::screentime_set_device,
             screentime::screentime_install_gnome_extension,
             screentime::screentime_connect_browser,
+            screentime::screentime_allow_titles,
             // The browser extension's folder. See `browserext`.
             browserext::browser_extension_folder,
             browserext::browser_extension_install,
@@ -603,6 +632,8 @@ pub fn run() {
                     service.clear_working_copies();
                 }
                 updates::closed(app);
+                // Audio that never reached the vault goes with the app.
+                capture::say_unsent(app);
             }
             os::on_run_event(app, &event);
         });

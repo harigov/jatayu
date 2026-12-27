@@ -27,10 +27,13 @@
   import { calendar } from '../../../lib/calendar/calendar.svelte'
   import { plural, relativeTime } from '../../../lib/format'
   import { meetings } from '../../../lib/meetings/meetings.svelte'
+  import { app } from '../../../lib/state.svelte'
   import { describeSpeech } from '../../../lib/meetings/meetings-format'
   import { eloquenceProblem, sameModel } from '../../../lib/meetings/speaking-format'
   import { purpose } from '../../../lib/goals/purpose.svelte'
   import { settingsParts } from '../../../lib/settings/settings-map'
+  import { settingsPartShown } from '../../../lib/settings/settings-shown'
+  import { shownTab } from '../../../lib/ui/subtabs'
   import { takesPart } from '../../../lib/settings/settings-part.svelte'
   import { templates } from '../../../lib/meetings/templates.svelte'
   import type {
@@ -58,17 +61,29 @@
   void purpose.load()
   // Only the settings: the brief's web lookup waits on web search being on.
   void agent.loadSettings()
+  // Whether this computer can tell that another app has the microphone. Only
+  // the desktop app answers; elsewhere the row stays.
+  let micWatched = $state(true)
+  void api
+    .wakeSettings()
+    .then((w) => (micWatched = w.micWatched !== false))
+    .catch(() => {})
 
   let draft = $state<MeetingSettings | null>(null)
   let notice = $state<string | null>(null)
   let problem = $state<string | null>(null)
   let saving = $state(false)
-  const tabs = settingsParts('meetings')
-  let sub = $state('general')
-  takesPart(
-    tabs.map((p) => p.id),
-    (id) => (sub = id),
+  // Where nothing can record a call, nothing about recording one is offered.
+  const records = $derived(app.can('recordMeetings'))
+  const tabs = $derived(
+    settingsParts('meetings').filter((p) => settingsPartShown('meetings', p.id)),
   )
+  let picked = $state('general')
+  takesPart(
+    settingsParts('meetings').map((p) => p.id),
+    (id) => (picked = id),
+  )
+  const sub = $derived(shownTab(tabs, picked))
 
   let noticeTimer: ReturnType<typeof setTimeout> | null = null
   function say(message: string) {
@@ -242,37 +257,44 @@
 {#if !draft}
   <Loading centred />
 {:else}
-  <SubTabs {tabs} bind:value={sub} label="Meetings" />
+  <SubTabs {tabs} bind:value={picked} label="Meetings" />
 
   {#if sub === 'general'}
     <SettingsSection title="Meeting notes">
-      <SwitchRow
-        label="Take meeting notes"
-        hint={meetings.view?.usable
-          ? 'Offers to record when a meeting starts, then writes the notes.'
-          : (meetings.view?.problem ?? 'Choose a speech model in Settings → Models first.')}
-        checked={draft.enabled}
-        disabled={!meetings.view?.usable && !draft.enabled}
-        onchange={(on: boolean) => draft && (draft.enabled = on)}
-      />
-      <LinkRow
-        label="Speech model"
-        hint="Also used for voice typing and talking."
-        value={speechLine}
-        tab="models"
-        part="speech"
-      />
-      <p class="set-pad">
-        {#if !meetings.view?.speech}
-          Nothing is recorded until a speech model is chosen, so no audio goes anywhere yet.
-        {:else if meetings.view?.remote}
-          Audio is sent to your speech provider and deleted after the notes are written. The
-          transcript is kept.
-        {:else}
-          Audio stays on this computer and is deleted after the notes are written. The transcript is
-          kept.
-        {/if}
-      </p>
+      {#if !records}
+        <p class="set-pad">Recording a meeting needs a computer.</p>
+      {:else}
+        <SwitchRow
+          label="Take meeting notes"
+          hint={meetings.view?.usable
+            ? 'Offers to record when a meeting starts, then writes the notes.'
+            : (meetings.view?.problem ?? 'Choose a speech model in Settings → Models first.')}
+          checked={draft.enabled}
+          disabled={!meetings.view?.usable && !draft.enabled}
+          onchange={(on: boolean) => draft && (draft.enabled = on)}
+        />
+        <LinkRow
+          label="Speech model"
+          hint="Also used for voice typing and talking."
+          value={speechLine}
+          tab="models"
+          part="speech"
+        />
+        <p class="set-pad">
+          {#if !meetings.view?.speech}
+            Nothing is recorded until a speech model is chosen, so no audio goes anywhere yet.
+          {:else if meetings.view?.remote}
+            Audio is sent to your speech provider and deleted after the notes are written. The
+            transcript is kept.
+          {:else if app.elsewhere}
+            Audio is sent to {app.elsewhere} and deleted there after the notes are written. The transcript
+            is kept.
+          {:else}
+            Audio stays on this computer and is deleted after the notes are written. The transcript
+            is kept.
+          {/if}
+        </p>
+      {/if}
     </SettingsSection>
 
     <SettingsSection title="Template">
@@ -355,11 +377,11 @@
           onchange={(on: boolean) => draft && (draft.autoRecord = on)}
         />
       {/if}
-      {#if draft.offer !== 'off'}
+      {#if draft.offer !== 'off' && micWatched}
         <SwitchRow
           child
           label="Also offer when another app starts using the microphone"
-          hint="For calls not on your calendar, like Zoom in a browser. Linux only."
+          hint="For calls not on your calendar, like Zoom in a browser."
           checked={draft.micOffer}
           onchange={(on: boolean) => draft && (draft.micOffer = on)}
         />
@@ -470,13 +492,17 @@
         onchange={(on: boolean) => draft && (draft.voiceprints = on)}
       />
       {#if draft.voiceprints}
-        <ActionRow
-          label="Your voice"
-          button={enrolling ? 'Recording…' : 'Record my voice (20 s)'}
-          busy={enrolling}
-          onclick={enrol}
-        />
-        {#if enrolNotice}<p class="set-pad" role="status">{enrolNotice}</p>{/if}
+        {#if meetings.canRecord}
+          <ActionRow
+            label="Your voice"
+            button={enrolling ? 'Recording…' : 'Record my voice (20 s)'}
+            busy={enrolling}
+            onclick={enrol}
+          />
+          {#if enrolNotice}<p class="set-pad" role="status">{enrolNotice}</p>{/if}
+        {:else}
+          <p class="set-pad">Record your voice in Jatayu on a computer.</p>
+        {/if}
 
         {#if meetings.voiceprints.length > 0}
           <ul class="set-list" aria-label="Voices">

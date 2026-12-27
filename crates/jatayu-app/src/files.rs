@@ -1,12 +1,11 @@
-//! The files catalog's desktop half: the pickers, opening a file in another
-//! program, and saving copies of files.
+//! The files catalog's desktop half: the pickers and opening a file in another
+//! program. Saving copies out is `handoff`'s, which a phone does too.
 //!
 //! What the vault does with files -- the catalog, the folder, the reconciler --
 //! is [`jatayu_service`]'s, reached through the same `call` every other
 //! command goes through, and the bytes of a file are `protocol/files.rs`'s
 //! (`jatayu://files/file/{id}`). What is here is only what needs this
-//! machine: a path somebody just picked, a program to open a file with, a
-//! folder to save copies in. They are the shell's own commands, by name, and
+//! machine: a path somebody just picked, a program to open a file with. They are the shell's own commands, by name, and
 //! for the same reason `open_vault` is -- a path is a fact about *this* machine,
 //! so a vault on another one must never be the one to name it.
 //!
@@ -30,20 +29,18 @@
 //! what is opened or shown. Which files may be opened at all is decided the same
 //! way on both: [`runs_a_program`] first, by name, before anything is fetched.
 
-use jatayu_core::files::{
-    FileEntry, FileOrigin, UploadTicket, came_from_others, mark_from_internet,
-};
+use jatayu_core::files::{FileEntry, FileOrigin, UploadTicket};
 use jatayu_core::id::FileId;
 use jatayu_service::ctx::Ctx;
 use jatayu_service::error::{CommandError, CommandResult, codes};
 use serde_json::{Value, json};
-use std::io::{Read, Write};
+use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
 use tauri::State;
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 
+use crate::handoff::{CHUNK, download, remote_entry, runs_a_program};
 use crate::remote::{Placement, Remote, Session};
 use crate::state::AppState;
 
@@ -59,14 +56,6 @@ use linux as platform;
 mod none;
 #[cfg(not(target_os = "linux"))]
 use none as platform;
-
-/// How much of a file goes in one piece of an upload, and comes down in one
-/// piece of a copy. Four megabytes: few enough round trips that a film is not
-/// a thousand of them, small enough that one is a fraction of a second on a
-/// tailnet and the memory held is nothing. Under what a response may be
-/// ([`jatayu_core::media::MAX_CHUNK`]) so a download is never answered
-/// short.
-const CHUNK: usize = 4 * 1024 * 1024;
 
 // ---- adding ------------------------------------------------------------------
 
@@ -370,25 +359,6 @@ async fn entry_name(session: &Session, ctx: &Ctx, id: FileId) -> CommandResult<S
     }
 }
 
-/// What a vault on another computer says of a file: its name, and where it
-/// came from. `None` for an origin this copy of Jatayu does not know.
-async fn remote_entry(
-    session: &Session,
-    ctx: &Ctx,
-    id: FileId,
-) -> CommandResult<(String, Option<FileOrigin>)> {
-    let detail = session.call(ctx.clone(), "get_file", json!({ "id": id })).await?;
-    let name = detail
-        .pointer("/file/name")
-        .and_then(Value::as_str)
-        .map(str::to_string)
-        .ok_or_else(|| CommandError::new(codes::NOT_FOUND, "there is no such file"))?;
-    let origin = detail
-        .pointer("/file/origin")
-        .and_then(|origin| serde_json::from_value(origin.clone()).ok());
-    Ok((name, origin))
-}
-
 /// [`open_file_externally`]'s work, for whoever has a session in hand rather
 /// than a window's state: the assistant opening a file for somebody at this
 /// computer (`crate::desk`) is held to exactly the refusal and the
@@ -479,177 +449,6 @@ pub(crate) async fn open_copy(session: &Session, ctx: &Ctx, id: FileId) -> Comma
     }
 }
 
-/// [`Session::download_file`]'s work: a copy of file `id` in `dir`, under its
-/// own name or a free one beside it, never over anything. `name_hint` is what
-/// the caller already knows it is called; empty for the catalog's name.
-pub(crate) async fn download_file(
-    session: &Session,
-    ctx: &Ctx,
-    id: FileId,
-    dir: &Path,
-    name_hint: &str,
-) -> CommandResult<PathBuf> {
-    match session {
-        Session::Local(service) => {
-            let vault = service.require_unlocked()?;
-            let dir = dir.to_path_buf();
-            jatayu_service::blocking(move || {
-                let entry = vault.file(id)?;
-                let dest = free_name(&dir, &entry.name);
-                vault.export_file(id, &dest)?;
-                Ok(dest)
-            })
-            .await
-        }
-        Session::Remote(remote) => {
-            let (name, origin) = remote_entry(session, ctx, id).await?;
-            let name = if name_hint.is_empty() { name } else { name_hint.to_string() };
-            download(remote, id, dir, &name, origin).await
-        }
-    }
-}
-
-/// Whether opening a file by name would start a program rather than show a
-/// document: the kinds Windows runs when they are opened, the scripts and
-/// shortcuts every desktop will, and installers. The files catalog holds what
-/// strangers sent -- a mail attachment, a picture's cousin from a chat -- and
-/// "open" on one of these is the oldest way there is to run something somebody
-/// else chose. Showing it in its folder is still there for the person who means
-/// it.
-///
-/// Also the kinds that are documents in name only. A web page, an SVG and an
-/// MHT archive are opened by the browser, which runs their scripts from a
-/// `file://` page that can read other local files; a macro-enabled Office
-/// file or add-in, a compiled help file and a disk image ask to be run or
-/// mounted; a `.url`, `.webloc` or `.lnk` is a shortcut to somewhere else; and
-/// a console, sandbox, remote desktop, search, library or settings file has
-/// the system act on what is written in it. A list of what is dangerous is
-/// never complete, so this one is only as long as what has been seen to be.
-///
-/// The extension is the last one, in any case, read after what a system or
-/// [`export_name`] would leave off the end of the name.
-fn runs_a_program(name: &str) -> bool {
-    const PROGRAMS: &[&str] = &[
-        // Run by Windows, or by any desktop.
-        "exe",
-        "com",
-        "bat",
-        "cmd",
-        "msi",
-        "msp",
-        "msix",
-        "scr",
-        "pif",
-        "lnk",
-        "url",
-        "website",
-        "cpl",
-        "msc",
-        "reg",
-        "ps1",
-        "psm1",
-        "psd1",
-        "ps1xml",
-        "vbs",
-        "vbe",
-        "js",
-        "jse",
-        "mjs",
-        "cjs",
-        "wsf",
-        "wsh",
-        "wsc",
-        "hta",
-        "jar",
-        "jnlp",
-        "app",
-        "command",
-        "tool",
-        "sh",
-        "bash",
-        "zsh",
-        "ksh",
-        "csh",
-        "fish",
-        "run",
-        "desktop",
-        "appimage",
-        "deb",
-        "rpm",
-        "pkg",
-        "dmg",
-        "apk",
-        "appx",
-        "appinstaller",
-        "scpt",
-        "workflow",
-        "action",
-        "inf",
-        "gadget",
-        "application",
-        "appref-ms",
-        "diagcab",
-        "xll",
-        // What has the system go somewhere or change how it is set up.
-        "wsb",
-        "rdp",
-        "library-ms",
-        "searchconnector-ms",
-        "search-ms",
-        "settingcontent-ms",
-        "fileloc",
-        "inetloc",
-        "webloc",
-        "mobileconfig",
-        "terminal",
-        // Scripts for the languages an interpreter is usually installed for.
-        "py",
-        "pyw",
-        "pyz",
-        "pyc",
-        "pl",
-        "pm",
-        "rb",
-        "php",
-        "phtml",
-        "lua",
-        "tcl",
-        // Pages and images a browser runs scripts in.
-        "html",
-        "htm",
-        "xhtml",
-        "xht",
-        "shtml",
-        "mht",
-        "mhtml",
-        "svg",
-        "svgz",
-        // Documents that carry macros, and what asks to be mounted or run.
-        "docm",
-        "dotm",
-        "xla",
-        "xlsm",
-        "xltm",
-        "xlam",
-        "xlsb",
-        "pptm",
-        "potm",
-        "ppam",
-        "ppsm",
-        "sldm",
-        "chm",
-        "iqy",
-        "slk",
-        "iso",
-        "img",
-        "vhd",
-        "vhdx",
-    ];
-    let name: String = name.chars().filter(|c| !c.is_control()).collect();
-    let name = name.trim_end_matches(|c: char| c == '.' || c.is_whitespace());
-    name.rsplit_once('.').is_some_and(|(_, e)| PROGRAMS.iter().any(|p| e.eq_ignore_ascii_case(p)))
-}
-
 /// Whether the file at `path` would run when opened, judged by its content
 /// rather than its name: what the system's content-type guess makes of the
 /// name and the first bytes (where the system has one), and the magic numbers
@@ -720,163 +519,6 @@ fn is_windows_program(head: &[u8]) -> bool {
     }
 }
 
-// ---- saving copies --------------------------------------------------------------
-
-/// Ask where to save copies of these files, and save them there. Answers how
-/// many were saved; `0` when the dialog was dismissed.
-///
-/// Each goes under its own name, or a free one beside it (`report (2).pdf`):
-/// never over anything already there. A sealed file is decrypted on the way. A
-/// vault on another machine is read by ranges and written here as it arrives,
-/// so a film costs a chunk of memory and not the film.
-///
-/// A file that cannot be saved does not stop the others; what happened is said
-/// at the end, with how many did make it.
-#[tauri::command]
-pub async fn export_files(
-    app: tauri::AppHandle,
-    webview: tauri::Webview,
-    state: State<'_, AppState>,
-    ids: Vec<FileId>,
-) -> CommandResult<u64> {
-    if ids.is_empty() {
-        return Ok(0);
-    }
-    let Some(dir) = ask_folder(&app, "Save copies to").await else { return Ok(0) };
-    let ctx = crate::windows::ctx_for(webview.label());
-    let session = state.session().as_session();
-
-    let mut saved = 0u64;
-    let mut first_failure: Option<CommandError> = None;
-    for id in &ids {
-        match session.download_file(ctx.clone(), *id, &dir, "").await {
-            Ok(_) => saved += 1,
-            Err(e) => {
-                tracing::warn!(%id, error = %e, "could not save a copy of a file");
-                if first_failure.is_none() {
-                    first_failure = Some(e);
-                }
-            }
-        }
-    }
-    match first_failure {
-        None => Ok(saved),
-        Some(e) if saved == 0 => Err(e),
-        Some(e) => Err(CommandError::new(
-            e.code.as_str(),
-            format!("Saved {saved} of {} files. {}", ids.len(), e.message),
-        )),
-    }
-}
-
-/// Copy a file from the vault on the other end of `remote` into `dir`, a range
-/// at a time, by way of a neighbouring file that is renamed once it is whole, so
-/// a connection lost half way cannot leave half a film under the film's name.
-/// Marked as from the internet unless its `origin` says it is the person's own.
-async fn download(
-    remote: &Remote,
-    id: FileId,
-    dir: &Path,
-    name: &str,
-    origin: Option<FileOrigin>,
-) -> CommandResult<PathBuf> {
-    static NEXT: AtomicU64 = AtomicU64::new(0);
-    let n = NEXT.fetch_add(1, Ordering::Relaxed);
-    // `create_new`: whatever is already called this is somebody's, not ours.
-    let temp = dir.join(format!(".jatayu-{}-{n}.part", std::process::id()));
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&temp)
-        .map_err(|e| io(&temp, e))?;
-
-    let copied = copy_down(remote, &id.to_string(), &mut file, &temp).await;
-    let synced = copied.and_then(|()| file.sync_all().map_err(|e| io(&temp, e)));
-    drop(file);
-    let finished = synced.and_then(|()| {
-        // Before it has its name, so it is never under that name unmarked.
-        if origin.is_none_or(came_from_others) {
-            mark_from_internet(&temp);
-        }
-        // The name is chosen now, not when the copy began: another file may
-        // have taken it in the time a film takes to arrive.
-        let dest = free_name(dir, name);
-        std::fs::rename(&temp, &dest).map_err(|e| io(&dest, e))?;
-        Ok(dest)
-    });
-    if finished.is_err() {
-        let _ = std::fs::remove_file(&temp);
-    }
-    finished
-}
-
-pub(crate) async fn copy_down(
-    remote: &Remote,
-    id: &str,
-    file: &mut std::fs::File,
-    temp: &Path,
-) -> CommandResult<()> {
-    let mut start = 0u64;
-    loop {
-        let range = format!("bytes={start}-{}", start + CHUNK as u64 - 1);
-        let served = remote.client.file_range(id, Some(&range)).await?;
-        // A part that begins somewhere else means the file was replaced
-        // between two requests: carrying on would join two files.
-        if served.start != start {
-            return Err(CommandError::new(
-                codes::IO,
-                "that file changed while it was being copied",
-            ));
-        }
-        file.write_all(&served.bytes).map_err(|e| io(temp, e))?;
-        start += served.bytes.len() as u64;
-        if start >= served.total {
-            return Ok(());
-        }
-        if served.bytes.is_empty() {
-            // Neither done nor making progress. Better to stop with an error
-            // than to ask for the same nothing for ever.
-            return Err(CommandError::new(codes::IO, "that file stopped part way through"));
-        }
-    }
-}
-
-/// A file name a copy may be saved under: the last part of what the catalog
-/// calls it, with nothing in it that could reach into another folder or
-/// confuse a file system. The catalog's names come from the folder or from a
-/// sender, and this is where they meet somebody else's disk.
-fn export_name(name: &str) -> String {
-    let base = name.rsplit(['/', '\\']).next().unwrap_or_default();
-    let clean: String = base
-        .chars()
-        .filter(|c| !c.is_control())
-        // Windows refuses some characters in a name; a copy of a file from
-        // somewhere that does not should still be savable there.
-        .map(|c| if jatayu_os::file::refuses_character(c) { '_' } else { c })
-        .collect();
-    let clean = clean.trim();
-    if matches!(clean, "" | "." | "..") { "file".to_string() } else { clean.to_string() }
-}
-
-/// `name` in `dir` if nothing is there, else `name (2)`, `name (3)` and so on
-/// before the extension: never a path that is already taken, so saving a copy
-/// cannot replace anything.
-fn free_name(dir: &Path, name: &str) -> PathBuf {
-    let name = export_name(name);
-    let taken = |path: &Path| std::fs::symlink_metadata(path).is_ok();
-    let first = dir.join(&name);
-    if !taken(&first) {
-        return first;
-    }
-    let path = Path::new(&name);
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or(&name);
-    let extension = path.extension().and_then(|e| e.to_str()).map(|e| format!(".{e}"));
-    (2..=u32::MAX)
-        .map(|n| dir.join(format!("{stem} ({n}){}", extension.as_deref().unwrap_or(""))))
-        .find(|candidate| !taken(candidate))
-        .unwrap_or(first)
-}
-
 // ---- the dialogs and the odds and ends --------------------------------------------
 
 async fn ask_files(app: &tauri::AppHandle) -> Option<Vec<PathBuf>> {
@@ -927,142 +569,6 @@ fn io(path: &Path, e: std::io::Error) -> CommandError {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn a_copy_never_takes_a_name_that_is_taken() {
-        let dir = tempfile::tempdir().unwrap();
-        assert_eq!(free_name(dir.path(), "report.pdf"), dir.path().join("report.pdf"));
-
-        std::fs::write(dir.path().join("report.pdf"), b"somebody's own").unwrap();
-        assert_eq!(free_name(dir.path(), "report.pdf"), dir.path().join("report (2).pdf"));
-
-        std::fs::write(dir.path().join("report (2).pdf"), b"and another").unwrap();
-        assert_eq!(free_name(dir.path(), "report.pdf"), dir.path().join("report (3).pdf"));
-
-        // The extension is the last one, and a name with none is still numbered.
-        std::fs::write(dir.path().join("a.tar.gz"), b"x").unwrap();
-        std::fs::write(dir.path().join("notes"), b"x").unwrap();
-        assert_eq!(free_name(dir.path(), "a.tar.gz"), dir.path().join("a.tar (2).gz"));
-        assert_eq!(free_name(dir.path(), "notes"), dir.path().join("notes (2)"));
-    }
-
-    #[test]
-    fn a_name_from_the_catalog_cannot_reach_into_another_folder() {
-        for (given, want) in [
-            ("invoice.pdf", "invoice.pdf"),
-            ("../../.config/autostart/x.desktop", "x.desktop"),
-            ("..\\..\\evil.exe", "evil.exe"),
-            ("/etc/passwd", "passwd"),
-            (".bashrc", ".bashrc"),
-            ("a\u{0}b\n.txt", "ab.txt"),
-            ("  spaced.txt  ", "spaced.txt"),
-            ("", "file"),
-            ("..", "file"),
-            ("folder/", "file"),
-        ] {
-            assert_eq!(export_name(given), want, "{given:?}");
-        }
-    }
-
-    #[test]
-    fn opening_a_program_is_refused_and_opening_a_document_is_not() {
-        for program in [
-            "setup.exe",
-            "SETUP.EXE",
-            "run.sh",
-            "x.desktop",
-            "a.b.bat",
-            "link.lnk",
-            // What a browser or an interpreter runs, and what carries macros.
-            "page.html",
-            "PAGE.HTM",
-            "a.xhtml",
-            "logo.svg",
-            "saved.mht",
-            "saved.mhtml",
-            "tool.py",
-            "tool.pyw",
-            "tool.pl",
-            "tool.rb",
-            "index.php",
-            "app.js",
-            "app.mjs",
-            "run.vbs",
-            "run.ps1",
-            "budget.docm",
-            "budget.xlsm",
-            "deck.pptm",
-            "help.chm",
-            "disk.iso",
-            "disk.img",
-            "app.jnlp",
-            "x.desktop",
-            "x.AppImage",
-            "bundle.jar",
-            "site.url",
-            "site.webloc",
-            "a.lnk",
-            "x.scr",
-            "x.msi",
-            "x.hta",
-            "x.reg",
-            "x.command",
-            "x.tool",
-            // What has the system act on what is written in it.
-            "Invoice.msc",
-            "add.xll",
-            "add.xla",
-            "add.xlam",
-            "box.wsb",
-            "a.library-ms",
-            "a.searchConnector-ms",
-            "a.search-ms",
-            "server.rdp",
-            "a.msix",
-            "a.appx",
-            "a.appinstaller",
-            "a.settingcontent-ms",
-            "a.website",
-            "a.fileloc",
-            "a.inetloc",
-            "a.mobileconfig",
-            "a.terminal",
-            "a.workflow",
-            "disk.vhd",
-            "disk.vhdx",
-            "disk.dmg",
-            // In any case, and whatever a system leaves off the end.
-            "INVOICE.MSC",
-            "setup.exe.",
-            "setup.exe . . ",
-            "setup.ex\u{1}e",
-            ".msc",
-        ] {
-            assert!(runs_a_program(program), "{program}");
-        }
-        for document in [
-            "photo.jpg",
-            "film.mov",
-            "paper.pdf",
-            "a.tar.gz",
-            "notes",
-            "x.jsonl",
-            "n.txt",
-            "sheet.xlsx",
-            "memo.docx",
-            "deck.pptx",
-            "song.mp3",
-            "photo.png",
-            "data.json",
-            "page.html.txt",
-            "export.xml",
-            "exe",
-            "about.msc.txt",
-            "paper.pdf.",
-        ] {
-            assert!(!runs_a_program(document), "{document}");
-        }
-    }
 
     /// The start of a Windows program: "MZ", a stub, and `e_lfanew` -> "PE".
     fn pe_header() -> Vec<u8> {

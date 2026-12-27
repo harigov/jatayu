@@ -3,6 +3,8 @@
 use jatayu_service::error::{CommandError, CommandResult};
 use std::path::PathBuf;
 
+pub const SUPPORTED: bool = true;
+
 pub(super) fn at(socket: PathBuf) -> CommandResult<reqwest::Client> {
     reqwest::Client::builder()
         .unix_socket(socket)

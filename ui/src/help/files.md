@@ -9,7 +9,7 @@ related: library, privacy, backup
 words: documents, photos, pictures, videos, drive, dropbox, google photos, finder, albums, folder, sync, syncthing, encrypt
 ---
 
-Files shows everything in one folder on your computer, with photos, search inside documents, tags and captions. Other apps and sync tools can use the same folder.
+Files shows everything in one folder on the computer that holds your vault, with photos, search inside documents, tags and captions. Other apps and sync tools can use the same folder. A phone that keeps its own vault has the folder inside Jatayu: to use a file in another app, share it.
 
 **The folder is not encrypted.** Anyone who can open your computer’s folders can open what is in it. The exceptions are encrypted files, and the documents and photos you add to Health. Those are kept inside your vault. A new vault with a password also encrypts what you add in the journal and in notes.
 
@@ -19,9 +19,13 @@ Open Files and press **Use this folder**, or **Choose another…**. Do this on t
 
 ## Adding and organizing
 
-Press **+** (**Add files**) or drag files in. Right-click a file to **Rename**, **Move**, **Add to album**, **Tag…** or **Export…**. The details panel holds a caption, rating, people, place and custom fields, and shows where the file is used.
+Press **+** (**Add files**) or drag files in. Right-click a file, or press and hold it, to **Rename**, **Move**, **Add to album**, **Tag…** or **Export…** (**Share…** on a phone). The details panel holds a caption, rating, people, place and custom fields, and shows where the file is used.
 
 **Not attached** lists files that no journal entry, note or message refers to. Nothing there is deleted for you.
+
+On a phone, **Share** gives a file to another app; an iPhone or iPad also offers AirDrop and Save to Files, and Android offers **Save to this phone**. Jatayu isn’t in other apps’ share menus yet, so add files with **+**.
+
+Opening a file from a vault on another computer opens a copy. Changes made there are not saved back.
 
 ## Encrypting files
 
@@ -37,7 +41,7 @@ A file you added from Files or from a chat stays where it is when you attach it 
 
 On Windows and macOS, Jatayu marks some files as downloaded from the internet, so your computer takes its usual care when you open them. Windows may show an Office document in Protected View. It marks a mail attachment you save, and a copy of a file from Mail, the Feed, a chat with Jatayu, a routine or background work: when you export it, open it while it is encrypted, or choose **Store as a plain file**. Files you added in Files, the journal, notes or Health, and files found in your folder, are not marked.
 
-Jatayu won’t open a program, script, web page, shortcut or disk image for you. Choose **Show in folder** and open it yourself.
+Jatayu won’t open a program, script, web page, shortcut or disk image for you. On a computer, choose **Show in folder** and open it yourself.
 
 ## Photos and albums
 

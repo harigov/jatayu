@@ -401,6 +401,7 @@ pub(in crate::commands) async fn bootstrap_local(
         trusts_login: false,
         mobile: false,
         local: true,
+        own_vault_aside: false,
         capabilities: jatayu_service::host::capabilities(),
         person_name: person_name().await,
     })

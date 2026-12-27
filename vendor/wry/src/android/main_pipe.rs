@@ -167,6 +167,7 @@ impl<'a> MainPipe<'a> {
             initialization_scripts,
             id,
             javascript_disabled,
+            new_window,
             ..
           } = attrs;
 
@@ -216,6 +217,16 @@ impl<'a> MainPipe<'a> {
             "(Z)V",
             &[(!autoplay).into()],
           )?;
+          // Without this a link asking for a window of its own goes nowhere;
+          // with it `RustWebChromeClient.onCreateWindow` is asked.
+          if new_window {
+            self.env.call_method(
+              &web_settings,
+              "setSupportMultipleWindows",
+              "(Z)V",
+              &[true.into()],
+            )?;
+          }
           // set user-agent
           if let Some(user_agent) = user_agent {
             let user_agent = self.env.new_string(user_agent)?;
@@ -597,6 +608,7 @@ pub(crate) struct CreateWebViewAttributes {
   pub user_agent: Option<String>,
   pub initialization_scripts: Vec<InitializationScript>,
   pub javascript_disabled: bool,
+  pub new_window: bool,
 }
 
 // SAFETY: only use this when you are sure the span will be dropped on the same thread it was entered

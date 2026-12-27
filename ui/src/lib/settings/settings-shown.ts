@@ -15,10 +15,9 @@ import { files } from '../files/files.svelte'
 import { meetings } from '../meetings/meetings.svelte'
 import type { SettingsEntry, SettingsTab } from './settings-map'
 import { app } from '../state.svelte'
-import { tray } from '../shell/tray.svelte'
 
 /** A phone that keeps the vault itself, with no computer behind it. */
-export const phoneVault = () => mobileShell && !!app.boot?.local
+export const phoneVault = () => app.vaultOnThisPhone
 
 /** A window onto a vault another computer serves, or a phone: Devices says so
  *  where its sections would be. */
@@ -95,7 +94,12 @@ export function settingsPartShown(tab: SettingsTab, part: string): boolean {
     case 'assistant/proactive':
       return app.supportsProposals || agent.settings?.dreaming === true
     case 'assistant/computer':
-      return app.can('runPrograms')
+      // The host can, but only a desktop window has a desk to lend it.
+      return app.can('runPrograms') && !isWeb && !mobileShell
+    case 'meetings/calls':
+      // These are the vault's, for the computer that records: every window
+      // onto it changes them.
+      return app.can('recordMeetings')
     case 'connections/browser':
       return !isWeb && !mobileShell && app.supportsScreenTime
     default:
@@ -112,7 +116,7 @@ function sectionShown(tab: SettingsTab, title: string): boolean {
     case 'keys/Writing help':
       return agent.supported
     case 'general/This computer':
-      return tray.supported
+      return !isWeb && !mobileShell
     case 'notices/Mail':
       return app.canShow('mail')
     case 'notices/Icon badge':
@@ -127,8 +131,15 @@ function sectionShown(tab: SettingsTab, title: string): boolean {
     case 'files/On this computer':
       return !!app.remote
     case 'devices/Use Jatayu from another computer':
+      return !servesNothing() || phoneVault()
     case 'devices/Open in a browser':
       return !servesNothing()
+    case 'web/Sites read in your browser':
+      return app.can('serveOthers')
+    case 'meetings/Meeting notes':
+      return app.can('recordMeetings')
+    case 'feed/Downloads':
+      return phoneVault()
     default:
       return true
   }

@@ -75,6 +75,8 @@ mod askcard;
 #[cfg_attr(not(mobile), allow(dead_code))]
 mod applock;
 mod guard;
+// Files going out: saved where the person says, or shared from a phone.
+mod handoff;
 #[cfg(desktop)]
 mod health;
 #[cfg(desktop)]
@@ -84,6 +86,8 @@ mod listen;
 #[cfg(desktop)]
 mod listener;
 mod logging;
+#[cfg(desktop)]
+mod login;
 // The scheduler, the jobs loop and the mail supervisor, which both shells
 // start for a vault of their own. See `loops`.
 mod loops;
@@ -96,7 +100,7 @@ mod mcp;
 #[cfg(desktop)]
 mod microphone;
 // `pub`: `meeting::begin_headless` is the window-free core of
-// `meeting_start`/`start_automatic` -- see its own doc -- and an E2E test
+// `meeting_start` -- see its own doc -- and an E2E test
 // (`tests/meeting_e2e.rs`) drives a recording through it with no Tauri
 // window at all. Everything else in this module stays private.
 #[cfg(desktop)]

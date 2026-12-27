@@ -53,6 +53,8 @@ export const screentimeApi = {
       clip: features.clip,
       ask: features.ask,
     }),
+  /** A Mac: ask to be let read window titles, or open where that is allowed. */
+  screentimeAllowTitles: () => invoke<void>('screentime_allow_titles'),
   // The extension's Chrome build, kept in a folder in the home folder for the
   // browser to load. See docs/plans/extension-updates.md.
   browserExtensionFolder: () => invoke<BrowserExtensionFolder>('browser_extension_folder'),

@@ -26,6 +26,8 @@
   import SettingsSection from '../settings/SettingsSection.svelte'
   import SwitchRow from '../settings/SwitchRow.svelte'
   import TextRow from '../settings/TextRow.svelte'
+  import RemoteNote from '../settings/parts/RemoteNote.svelte'
+  import { app } from '../../lib/state.svelte'
 
   let {
     id,
@@ -220,7 +222,7 @@
                 <SignInLink url={pending.url} />
               {/if}
               {#if pending.canPaste}
-                <PasteSignInAddress />
+                <PasteSignInAddress url={pending.url} />
               {/if}
               <div class="set-buttons">
                 <button class="btn" onclick={() => void connections.cancelSignIn()}>Cancel</button>
@@ -292,12 +294,18 @@
             if (draft) draft.name = name
           }}
         />
+        {#if !app.mayChangeDestinations}
+          <div class="set-pad">
+            <RemoteNote say={app.destinationNote('Where it connects')} />
+          </div>
+        {/if}
         {#key epoch}
           <ConnectionFields
             bind:transport={draft.transport}
             bind:auth={draft.auth}
             bind:secrets
             set={view.secrets}
+            fixedAddress={!app.mayChangeDestinations}
             onremovesecret={(patch: ConnectionSecretsPatch) => void removeSecret(patch)}
           />
         {/key}

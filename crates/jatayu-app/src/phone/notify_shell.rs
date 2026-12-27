@@ -26,11 +26,11 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use super::native::{NATIVE_LIMIT, ask, native_error};
 use super::notify::{
-    KeptPass, NotifyConfig, PhoneNotify, Registered, clean_url, holding, must_tell, words,
+    KeptPass, NotifyConfig, PhoneNotify, Registered, clean_url, holding, must_tell, shows, words,
 };
 use super::platform;
 use super::status::said;
-use super::sync::Shell;
+use super::sync::{Holder, Shell};
 use crate::remote::{Remote, Session};
 use crate::state::{AppState, SessionHandle};
 
@@ -70,13 +70,6 @@ fn ctx() -> Ctx {
 /// Google's FCM.
 fn pushes() -> bool {
     matches!(platform::NAME, "ios" | "android")
-}
-
-/// Reminders and events can be scheduled on the phone itself: an iPhone's
-/// notifications, which the system keeps while the app is closed. Android's
-/// are posted by the app while it runs.
-fn schedules() -> bool {
-    platform::NAME == "ios"
 }
 
 fn remote(app: &AppHandle) -> Option<Arc<Remote>> {
@@ -124,16 +117,16 @@ pub(crate) fn shown(app: &AppHandle, title: &str, body: &str, private: bool) -> 
     words(app.state::<Shell>().snapshot().notify.preview, title, body, private)
 }
 
-/// Whether the notification the page calls `key` is a reminder this phone is
-/// showing by itself just now.
-pub(crate) fn holds(app: &AppHandle, key: &str) -> bool {
+/// Whether the notification the page calls `key`, set for `at` when it is a
+/// timed reminder, is one this phone is showing by itself.
+pub(crate) fn holds(app: &AppHandle, key: &str, at: Option<Timestamp>) -> bool {
     let now = Timestamp::now();
     let held = app.state::<Shell>().snapshot().notify.held;
     if key == SEVERAL_SOON {
         // The computer's one line for many events at once: each is up here.
         return held.iter().filter(|h| h.just_shown(&h.key, now)).count() > FRESH_INDIVIDUAL_CAP;
     }
-    held.iter().any(|h| h.just_shown(key, now))
+    shows(&held, key, at, now)
 }
 
 /// A reminder as the computer gives it (`jatayu_service::reminders::PhoneReminder`).
@@ -149,27 +142,49 @@ struct Coming {
     quiet: bool,
 }
 
-/// Schedule what is coming up, and tell the computer which so that it does not
-/// push those too. With no answer from the computer, what was scheduled before
-/// stands: that is what it is for.
-async fn schedule(app: &AppHandle) {
+/// Schedule what is coming up on this phone, in place of what was scheduled
+/// before: from its own vault, or from the computer it is paired with. Called
+/// when the app goes behind, after a background pass and when the vault it
+/// looks at may have changed.
+pub(crate) async fn refresh_coming(app: &AppHandle) {
     let shell = app.state::<Shell>();
-    let config = shell.snapshot().notify;
-    let Some(remote) = remote(app) else { return };
-    let Some(registered) = config.registered.clone().filter(|r| r.server == server_of(&remote))
-    else {
+    let _gate = shell.hold_notify().await;
+    if let Some(holder) = super::sync::reach(app).await {
+        schedule(app, &holder).await;
+    }
+}
+
+/// Take down what was scheduled, for a vault this phone has stopped using:
+/// [`refresh_coming`] leaves it standing when the next one cannot answer.
+pub(crate) async fn clear_coming(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let _gate = shell.hold_notify().await;
+    unschedule(app).await;
+}
+
+/// [`refresh_coming`] with the notifications' gate held. A paired phone also
+/// tells its computer which it has scheduled: an iPhone so that it does not
+/// push those too; an Android phone, pushed them all the same and showing each
+/// once, so that it is told of those no longer coming. With no answer from the
+/// computer, what was scheduled before stands: that is what it is for.
+async fn schedule(app: &AppHandle, holder: &Holder) {
+    let config = app.state::<Shell>().snapshot().notify;
+    // A locked vault says nothing: what was scheduled stands.
+    if let Holder::Here(service) = holder
+        && service.get().is_none_or(|vault| !vault.is_unlocked())
+    {
         return;
-    };
+    }
     let mut coming: Vec<Coming> = Vec::new();
-    if config.reminders {
-        let answer = call(Session::Remote(remote.clone()), "phone_reminders", json!({})).await;
-        let listed = answer
+    if config.reminders && may_post(app).await {
+        let listed = ask_holder(holder, "phone_reminders", json!({}))
+            .await
             .map_err(|e| e.message)
             .and_then(|a| serde_json::from_value(a).map_err(|e| e.to_string()));
         match listed {
             Ok(listed) => coming = listed,
             Err(error) => {
-                tracing::debug!(%error, "phone: the computer did not say what is coming up");
+                tracing::debug!(%error, "phone: the vault did not say what is coming up");
                 return;
             }
         }
@@ -177,9 +192,17 @@ async fn schedule(app: &AppHandle) {
     let next: Vec<HeldReminder> =
         coming.iter().map(|c| HeldReminder { key: c.key.clone(), at: c.at }).collect();
     let items = later(app, coming);
+    // Who is to be told: the computer that holds this phone on this pairing.
+    let registered = match holder {
+        Holder::Computer(client) if pushes() => {
+            config.registered.clone().filter(|r| r.server == client.connection().id)
+        }
+        _ => None,
+    };
     let tell = async |held: &[HeldReminder]| {
+        let Some(registered) = &registered else { return true };
         let args = json!({ "endpoint": registered.token, "held": held });
-        let told = call(Session::Remote(remote.clone()), "hold_phone_reminders", args).await;
+        let told = ask_holder(holder, "hold_phone_reminders", args).await;
         if let Err(e) = &told {
             tracing::debug!(error = %e.message, "phone: the computer was not told what is scheduled");
         }
@@ -215,41 +238,9 @@ fn later(app: &AppHandle, coming: Vec<Coming>) -> Vec<Later> {
                 url: clean_url(&c.url),
                 quiet: c.quiet,
             };
-            Later { post, at: c.at.as_second(), private: c.private }
+            Later { post, key: c.key, at: c.at.as_second(), private: c.private }
         })
         .collect()
-}
-
-/// [`schedule`] for a vault this phone keeps itself
-/// (`docs/plans/phone-own-vault.md`): its own service says what is coming up,
-/// on iPhones and Android alike, and there is no computer to tell. What is
-/// scheduled is still kept as held, so that the service's own notice of the
-/// same reminder, raised when the app next runs, is not shown a second time
-/// ([`holds`]). Called on the timer, when the app goes behind, and after a
-/// background pass.
-pub(crate) async fn schedule_here(app: &AppHandle) {
-    let config = app.state::<Shell>().snapshot().notify;
-    let Some(service) = app.state::<AppState>().local_service() else { return };
-    if service.get().is_none_or(|vault| !vault.is_unlocked()) {
-        return;
-    }
-    let mut coming: Vec<Coming> = Vec::new();
-    if config.reminders {
-        let answer = call(Session::Local(service), "phone_reminders", json!({})).await;
-        let listed = answer
-            .map_err(|e| e.message)
-            .and_then(|a| serde_json::from_value(a).map_err(|e| e.to_string()));
-        match listed {
-            Ok(listed) => coming = listed,
-            Err(error) => {
-                tracing::debug!(%error, "phone: this vault did not say what is coming up");
-                return;
-            }
-        }
-    }
-    let held: Vec<HeldReminder> =
-        coming.iter().map(|c| HeldReminder { key: c.key.clone(), at: c.at }).collect();
-    put_up(app, later(app, coming), held).await;
 }
 
 /// Have the system show `items` in place of what was scheduled before, and
@@ -272,9 +263,7 @@ async fn put_up(app: &AppHandle, items: Vec<Later>, held: Vec<HeldReminder>) -> 
 }
 
 /// Show nothing by itself any more: the switch is off, or the computer these
-/// came from has been left. Whatever system put them up -- an iPhone for a
-/// computer's vault, either for the phone's own ([`schedule_here`]) -- is
-/// what holds some.
+/// came from has been left.
 async fn unschedule(app: &AppHandle) {
     if !app.state::<Shell>().snapshot().notify.held.is_empty() {
         put_up(app, Vec::new(), Vec::new()).await;
@@ -285,17 +274,20 @@ async fn view(app: &AppHandle) -> PhoneNotify {
     let permission = permission(app).await;
     let config = app.state::<Shell>().snapshot().notify;
     let server = remote(app).map(|r| server_of(&r));
-    let held = pushes() && server.as_deref().is_some_and(|s| config.registered_on(s));
+    let own = server.is_none();
+    let push = pushes() && !own;
+    let held = push && server.as_deref().is_some_and(|s| config.registered_on(s));
     PhoneNotify {
         supported: permission != NotifyPermission::Unsupported,
-        push: pushes(),
+        push,
+        own,
         permission: word(permission),
         on: config.on,
         preview: config.preview,
         reminders: config.reminders,
         relayed: match config.registered.as_ref().filter(|_| held) {
             Some(registered) => registered.relayed,
-            None => pushes() && relay::url().is_some(),
+            None => push && relay::url().is_some(),
         },
         registered: held,
         phone: config.registered.filter(|_| held).and_then(|r| r.phone),
@@ -305,6 +297,18 @@ async fn view(app: &AppHandle) -> PhoneNotify {
 
 fn told_wrong(error: &CommandError) -> String {
     if error.code == codes::UNKNOWN_COMMAND { OLD_COMPUTER.to_string() } else { said(error) }
+}
+
+/// Ask whoever holds the vault, with a limit.
+async fn ask_holder(
+    holder: &Holder,
+    name: &str,
+    args: serde_json::Value,
+) -> CommandResult<serde_json::Value> {
+    match tokio::time::timeout(CALL_LIMIT, holder.call(name, args)).await {
+        Ok(answer) => answer,
+        Err(_) => Err(CommandError::new(codes::NETWORK, NO_ANSWER)),
+    }
 }
 
 /// Call the computer, with a limit.
@@ -633,13 +637,8 @@ async fn settle(app: &AppHandle, tell: bool) {
         tracing::info!(%problem, "phone: notifications are not working");
     }
     app.state::<Shell>().change_quietly(|c| c.notify.problem = problem.unwrap_or_default());
-    // A vault on this phone schedules its own reminders, on either system;
-    // one on a computer has them scheduled here on an iPhone, which keeps
-    // them while the app is closed (an Android posts them while it runs).
-    if remote(app).is_none() {
-        schedule_here(app).await;
-    } else if schedules() {
-        schedule(app).await;
+    if let Some(holder) = super::sync::reach(app).await {
+        schedule(app, &holder).await;
     }
 }
 
@@ -784,8 +783,14 @@ pub async fn clear_notifications(app: AppHandle, keys: Vec<String>) -> CommandRe
 pub(crate) async fn leave<'a>(app: &'a AppHandle, id: &str) -> tokio::sync::MutexGuard<'a, ()> {
     let shell = app.state::<Shell>().inner();
     let gate = shell.hold_notify().await;
-    if shell.snapshot().notify.registered_on(id) {
+    let config = shell.snapshot();
+    let registered = config.notify.registered_on(id);
+    // What is scheduled came from it, registered there or not.
+    let looked_at = remote(app).is_some_and(|r| server_of(&r) == id) || config.server == id;
+    if registered || looked_at {
         unschedule(app).await;
+    }
+    if registered {
         shell.change_quietly(|c| c.notify.part());
     }
     settle_left(app, Some(id)).await;

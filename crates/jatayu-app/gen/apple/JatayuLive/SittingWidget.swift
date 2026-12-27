@@ -11,6 +11,9 @@ import SwiftUI
 import WidgetKit
 
 struct SittingWidget: Widget {
+  /// What a tap opens the app with (`SESSIONS_LINK` in `mobile.rs`).
+  private static let sessions = URL(string: "jatayu://open?sessions=1")
+
   var body: some WidgetConfiguration {
     ActivityConfiguration(for: SittingAttributes.self) { context in
       SittingCardView(
@@ -21,6 +24,7 @@ struct SittingWidget: Widget {
       .padding(.vertical, 14)
       .activityBackgroundTint(Color(white: 0.07))
       .activitySystemActionForegroundColor(.white)
+      .widgetURL(SittingWidget.sessions)
     } dynamicIsland: { context in
       let look = SittingLook(context.attributes.look)
       let face = SittingFace(context.state, stale: context.isStale)
@@ -46,6 +50,7 @@ struct SittingWidget: Widget {
         SittingMark(look: look, size: 14)
       }
       .keylineTint(look.colour)
+      .widgetURL(SittingWidget.sessions)
     }
   }
 }

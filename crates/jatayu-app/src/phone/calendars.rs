@@ -1,7 +1,7 @@
 //! **The phone's own calendars**: which of them were chosen, and what the
 //! vault has of each.
 //!
-//! An iPhone already has its owner's calendars, so Jatayu asks to read them
+//! A phone already has its owner's calendars, so Jatayu asks to read them
 //! rather than for an address and a password again. The person ticks the ones
 //! they want; each sync reads those and sends one whose events changed
 //! (`jatayu_service::phonecal`). The parts that need no phone are here, where
@@ -83,8 +83,6 @@ pub(crate) struct OnPhone {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CalendarsStatus {
-    /// This phone's calendars can be read at all: an iPhone's.
-    pub available: bool,
     /// `"granted"`, `"ask"` or `"denied"`.
     pub access: &'static str,
     /// What the phone has; empty unless access is granted.
@@ -105,17 +103,6 @@ pub(crate) struct Offered {
 }
 
 impl CalendarsStatus {
-    /// A phone whose calendars Jatayu cannot read: an Android one.
-    pub(crate) fn unavailable() -> Self {
-        Self {
-            available: false,
-            access: "denied",
-            calendars: Vec::new(),
-            last_at: None,
-            last_error: None,
-        }
-    }
-
     pub(crate) fn new(
         access: &'static str,
         on_phone: Vec<OnPhone>,
@@ -128,7 +115,6 @@ impl CalendarsStatus {
             .map(|c| c.id.clone())
             .collect();
         Self {
-            available: true,
             access,
             calendars: on_phone
                 .into_iter()
@@ -366,7 +352,6 @@ mod tests {
         assert_eq!(
             serde_json::to_value(CalendarsStatus::new("granted", now, &config)).unwrap(),
             json!({
-                "available": true,
                 "access": "granted",
                 "calendars": [
                     { "id": "A", "name": "Home", "color": "#1badf8", "account": "iCloud",
@@ -376,10 +361,6 @@ mod tests {
                 ],
                 "lastAt": "2026-12-24T10:00:00Z",
             })
-        );
-        assert_eq!(
-            serde_json::to_value(CalendarsStatus::unavailable()).unwrap(),
-            json!({ "available": false, "access": "denied", "calendars": [] })
         );
     }
 }

@@ -17,7 +17,8 @@
   import { humanBytes } from '../../lib/format'
   import { focusOnMount, trapFocus } from '../../lib/ui/focus'
   import * as mailApi from '../../lib/mail/mail-api'
-  import { fetchWhole, mobileShell } from '../../lib/api'
+  import { fetchWhole } from '../../lib/api'
+  import { saveWord, sharesFiles } from '../../lib/files/handoff'
   import { closesOnBack } from '../../lib/phone/phone.svelte'
   import {
     applyBodyTheme,
@@ -90,7 +91,7 @@
   let filing = $state<ReadonlySet<number>>(new Set())
   let filed = $state<ReadonlySet<number>>(new Set())
 
-  const COULD_NOT = 'Can’t show this file here. Save it to open it.'
+  const COULD_NOT = `Can’t show this file here. ${saveWord} it to open it.`
 
   function address(messageId: string, a: MailAttachment): string {
     const url =
@@ -285,13 +286,10 @@
           {isFiled ? 'In Files' : 'Save to Files'}
         </button>
       {/if}
-      <!-- A copy saved to disk is a computer's; the phone keeps it in Files. -->
-      {#if !mobileShell}
-        <button class="tool labelled" disabled={isSaving} onclick={() => void save()}>
-          <Icon name="download" size={16} />
-          {isSaved ? 'Saved' : 'Save'}
-        </button>
-      {/if}
+      <button class="tool labelled" disabled={isSaving} onclick={() => void save()}>
+        <Icon name={sharesFiles ? 'share' : 'download'} size={16} />
+        {isSaved ? 'Saved' : saveWord}
+      </button>
     </div>
     <IconButton icon="close" label="Close" size="large" onclick={onclose} />
   </header>
@@ -304,12 +302,11 @@
     {:else if shown.state === 'failed'}
       <div class="failed">
         <p>{shown.reason}</p>
-        {#if !mobileShell}
-          <button class="btn btn-primary" disabled={isSaving} onclick={() => void save()}>
-            {isSaved ? 'Saved' : 'Save'}
-          </button>
-        {:else if onfiles}
-          <button class="btn btn-primary" disabled={isFiling} onclick={() => void keep()}>
+        <button class="btn btn-primary" disabled={isSaving} onclick={() => void save()}>
+          {isSaved ? 'Saved' : saveWord}
+        </button>
+        {#if sharesFiles && onfiles}
+          <button class="btn" disabled={isFiling} onclick={() => void keep()}>
             {isFiled ? 'In Files' : 'Save to Files'}
           </button>
         {/if}
@@ -319,7 +316,7 @@
         class="picture"
         src={shown.url}
         alt={name}
-        onerror={() => failed('Can’t show this picture. Save it to open it.')}
+        onerror={() => failed(`Can’t show this picture. ${saveWord} it to open it.`)}
       />
     {:else if shown.state === 'media'}
       {#if shown.video}
@@ -329,7 +326,7 @@
           class="film"
           src={shown.url}
           controls
-          onerror={() => failed('This video can’t be played here. Save it to open it.')}
+          onerror={() => failed(`This video can’t be played here. ${saveWord} it to open it.`)}
         ></video>
       {:else}
         <div class="recording">
@@ -338,7 +335,8 @@
           <audio
             src={shown.url}
             controls
-            onerror={() => failed('This recording can’t be played here. Save it to open it.')}
+            onerror={() =>
+              failed(`This recording can’t be played here. ${saveWord} it to open it.`)}
           ></audio>
         </div>
       {/if}

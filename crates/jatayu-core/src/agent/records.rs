@@ -207,6 +207,11 @@ pub struct AgentSettings {
     /// in a conversation, has to mean seven where the *person* is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub timezone: Option<String>,
+    /// Whether the times this vault writes out -- in reminders, notifications
+    /// and the brief -- run to twenty-four hours. `None` until a window has
+    /// said what its own clock does, and reads as twelve.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hour24: Option<bool>,
     /// Whether the assistant may search the web.
     ///
     /// Off until somebody says otherwise, and its own switch rather than a
@@ -444,6 +449,7 @@ impl Default for AgentSettings {
             max_steps: DEFAULT_MAX_STEPS,
             remember: true,
             timezone: None,
+            hour24: None,
             web: false,
             browser: false,
             dreaming: false,

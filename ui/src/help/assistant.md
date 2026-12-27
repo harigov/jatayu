@@ -50,6 +50,8 @@ It can show you what it finds. Ask “How do I tie a bowline?” or “Which pan
 
 It can also draw a chart you can explore, as a small page it writes. In the app, that page can’t reach the internet. In a browser you see its picture first: press **Show the moving version** to run the page.
 
+Making a PDF or an infographic needs Chrome, Chromium, Edge or Brave on the computer that holds your vault. A phone that keeps its own uses its own.
+
 For something longer, ask Jatayu to research it or to watch for a change. It works on while you do other things. See [Routines and background work](help:routines#background-work).
 
 ## What it asks first
@@ -76,6 +78,16 @@ Your own time is different. Jatayu schedules and moves your tasks, reminders, ti
 When your own message asked for it, Jatayu may delete something you can restore, or move an event, without a card. So may a request you speak at your computer to change tasks, events, notes or the Library. These shortcuts stop once it has read something written by somebody else, such as a mail, except for moving an event you name. After that, it also asks before it starts research or a watch. It usually asks for a watch on a connected service, because it looks at the service first.
 
 On a card, **Don’t** refuses. **Later**, where offered, saves it as a suggestion. When what it asks about is too long for a phone notification, the notification says how much is left out and offers no **Yes**. With **Later** you can read it all in Jatayu. Without it, ask again in a chat, where the card shows everything.
+
+## On your computer
+
+Once you allow it, Jatayu can act on the computer you’re asking from. A phone or a browser gets none of this.
+
+- **Linux:** apps, links and files, music, volume, the lock screen, the clipboard and timers. Do Not Disturb, dark mode and Night Light work on GNOME only.
+- **Mac:** the same, with dark mode but not Do Not Disturb or Night Light.
+- **Windows:** links, files, Jatayu’s own apps, the clipboard and timers. Not other apps, music, volume or locking yet.
+
+With your say-so it can also see the screen and use the mouse and keyboard. On a Mac and Windows it works from the picture, so it can be less exact than on Linux. Timers ring only on a computer; from a phone or browser, ask for a reminder instead.
 
 ## Needs you
 

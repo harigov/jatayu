@@ -35,10 +35,10 @@ The assistant needs an AI provider. Without one, every app still works. See [AI 
 
 ## Where everything is kept
 
-Your things stay on your computer, locked with your password. There is no Jatayu account, and nobody at Jatayu can read them. [What leaves your computer](help:privacy) lists every exception.
+Your things stay in your vault, on your computer or on the phone that keeps it, locked with your password. There is no Jatayu account, and nobody at Jatayu can read them. [What leaves your computer](help:privacy) lists every exception.
 
 ## Good things to know first
 
 - Press **Ctrl+K**, or **⌘K** on a Mac, to find or do anything.
-- Choose the **?** button at the top right for help with the page you’re on.
+- Choose the **?** button at the top right for help with the page you’re on. On a phone, **Help** is under **More**.
 - Deleted something? Most things wait in [Recently deleted](settings:trash) for a while first.

@@ -32,6 +32,15 @@ class SittingState(val json: JSONObject) {
   /** When the rest shown is over, if one is running. */
   val restEndsAt: Long? get() = if (!paused && card?.optBoolean("movesOn") == true) endsAt else null
 
+  /** When the phone is to make itself heard: the end of a rest, or of a timed step. */
+  val alarmAt: Long? get() = if (!paused && card?.isNull("alarm") == false) endsAt else null
+
+  /** What it says then. */
+  val alarmTitle: String? get() = card?.optJSONObject("alarm")?.optString("title")?.ifEmpty { null }
+
+  /** Whether an alarm is heard; the person can turn sessions' sounds off. */
+  val sound: Boolean get() = json.optBoolean("sound", true)
+
   /** Move on past rests whose time is up, the only thing that happens with nothing pressed. */
   fun settle(now: Long): Boolean {
     var moved = false

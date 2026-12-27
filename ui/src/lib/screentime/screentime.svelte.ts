@@ -882,6 +882,16 @@ class ScreenTimeState {
     void this.#loadBasics(true)
   }
 
+  /** Ask a Mac for Screen Recording, without which it hides window titles. */
+  async allowTitles(): Promise<void> {
+    try {
+      await api.screentimeAllowTitles()
+    } catch (e) {
+      await handle(e)
+    }
+    await this.refreshStatus()
+  }
+
   /** Copy the GNOME Shell extension into place and enable it. */
   async installGnomeExtension(): Promise<void> {
     await this.#shell(() => api.screentimeInstallGnomeExtension())

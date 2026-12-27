@@ -42,10 +42,6 @@
   if (agent.supported) void agent.load()
   const settings = $derived(agent.settings)
 
-  /** The phone holds this vault itself, so what runs while the app is closed
-   *  is a question of the phone, not of a computer left on. */
-  const phoneVault = $derived(mobileShell && !!app.boot?.local)
-
   // Without the assistant there is no router to set, only this computer's
   // panel and icon.
   const tabs = $derived(settingsParts('notices').filter((p) => settingsPartShown('notices', p.id)))
@@ -149,7 +145,9 @@
 {/if}
 
 {#if sub === 'reminders'}
-  {#if phoneVault}
+  <!-- On a phone with its own vault, what runs while the app is closed is a
+       question of the phone, not of a computer left on. -->
+  {#if app.vaultOnThisPhone}
     <div class="set-card phone-note">
       <SettingRow
         label="While Jatayu is closed"
@@ -164,31 +162,34 @@
   {#if !settings}
     <Loading />
   {:else}
-    <SettingsSection
-      title="Tasks"
-      note="If your phone can’t be reached, your computer shows the reminder."
-      info="Turn on notifications in the phone app (Devices tab). Jatayu does tasks you hand it and tells you the result."
-    >
-      <ChoiceRow
-        label="Your task reminders"
-        value={settings.reminders?.yours ?? 'desktop'}
-        options={REMINDER_TO}
-        onchange={(yours: ReminderTo) => remind({ yours })}
-      />
-      <ChoiceRow
-        label="Time-sensitive tasks"
-        info="Reminds you a week, 3 days and 1 day before, that morning, 2 hours before, then daily until done."
-        value={settings.reminders?.timeSensitive ?? 'both'}
-        options={REMINDER_TO}
-        onchange={(timeSensitive: ReminderTo) => remind({ timeSensitive })}
-      />
-      <ChoiceRow
-        label="Results of Jatayu’s tasks"
-        value={settings.reminders?.assistants ?? 'phone'}
-        options={REMINDER_TO}
-        onchange={(assistants: ReminderTo) => remind({ assistants })}
-      />
-    </SettingsSection>
+    <!-- Nothing to choose between where the phone is the computer too. -->
+    {#if !app.vaultOnThisPhone}
+      <SettingsSection
+        title="Tasks"
+        note="If your phone can’t be reached, your computer shows the reminder."
+        info="Turn on notifications in the phone app (Devices tab). Jatayu does tasks you hand it and tells you the result."
+      >
+        <ChoiceRow
+          label="Your task reminders"
+          value={settings.reminders?.yours ?? 'desktop'}
+          options={REMINDER_TO}
+          onchange={(yours: ReminderTo) => remind({ yours })}
+        />
+        <ChoiceRow
+          label="Time-sensitive tasks"
+          info="Reminds you a week, 3 days and 1 day before, that morning, 2 hours before, then daily until done."
+          value={settings.reminders?.timeSensitive ?? 'both'}
+          options={REMINDER_TO}
+          onchange={(timeSensitive: ReminderTo) => remind({ timeSensitive })}
+        />
+        <ChoiceRow
+          label="Results of Jatayu’s tasks"
+          value={settings.reminders?.assistants ?? 'phone'}
+          options={REMINDER_TO}
+          onchange={(assistants: ReminderTo) => remind({ assistants })}
+        />
+      </SettingsSection>
+    {/if}
     <SettingsSection title="Calendar">
       <ChoiceRow
         label="Calendar events"

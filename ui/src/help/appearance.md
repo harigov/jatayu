@@ -38,9 +38,9 @@ It appears on this page when the assistant is available on your vault.
 
 - **Show or hide an app’s sidebar** with **Ctrl+\\** (**⌘\\** on a Mac) or the button at the top left. While it is hidden, rest the pointer at the left edge to look at it. On a phone, the same button opens it.
 - **Choose the phone’s bottom bar**: tap **More**, then **Edit bar**, pick up to four apps and tap **Done**.
-- **Choose the counts at the top right** of the window: right-click them. You can pick up to four, such as your next event or unread mail.
+- **Choose the counts at the top right** of the window: on a computer, right-click them. You can pick up to four, such as your next event or unread mail. A phone doesn’t show them; add cards to Home instead.
 - **Put a number on the app’s icon** under **Icon badge** in [Settings → Notifications](settings:notices).
-- **Open an app in a window of its own**: right-click it in the app bar and choose **Open in a new window**.
+- **Open an app in a window of its own**: on a computer, right-click it in the app bar and choose **Open in a new window**. Windows come back where you left them on Windows, a Mac, Linux with X11, and GNOME with the extension from [Settings → Screen time](settings:screentime). Other Linux desktops place them themselves.
 
 ## Turning apps off
 

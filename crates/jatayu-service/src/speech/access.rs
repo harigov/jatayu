@@ -355,7 +355,7 @@ impl Service {
         client: &ClientSpeech,
     ) -> CommandResult<(Box<dyn SpeechDetector>, Arc<dyn UtteranceTranscriber>)> {
         self.require_unlocked()?;
-        if let Some(refusal) = missing_kit(crate::local::files::speech_kit_installed()) {
+        if let Some(refusal) = missing_kit(crate::speech::detect::detector_installed()) {
             return Err(CommandError::new(codes::INVALID, refusal));
         }
         let transcriber = self.client_transcriber(occasion, client).await?;

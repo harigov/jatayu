@@ -17,9 +17,12 @@
   import StorageOptions from './StorageOptions.svelte'
 
   type Showing = 'welcome' | 'phone' | 'password' | 'already' | 'connect' | 'restore'
+  /** This phone has a vault of its own, closed while it uses a computer's:
+   *  there is nothing to create here, only the way back to it. */
+  const aside = !!app.boot?.ownVaultAside
   // A copy that has connected to another computer before is usually here to do
   // it again.
-  let showing = $state<Showing>(app.remotes.length > 0 ? 'connect' : 'welcome')
+  let showing = $state<Showing>(aside || app.remotes.length > 0 ? 'connect' : 'welcome')
 
   let password = $state('')
   let again = $state('')
@@ -155,12 +158,21 @@
     line={mobileShell
       ? 'On your computer, open Jatayu’s Settings → Devices and choose Add a phone or computer.'
       : 'On the computer that has it, open Settings → Devices and choose Add a phone or computer.'}
-    onback={() => {
-      app.error = null
-      showing = mobileShell ? 'welcome' : 'already'
-    }}
+    onback={aside
+      ? undefined
+      : () => {
+          app.error = null
+          showing = mobileShell ? 'welcome' : 'already'
+        }}
   >
     <Connect />
+    {#if aside}
+      <p class="other after">
+        <button type="button" class="btn" onclick={() => void app.disconnectRemote()}
+          >Go back to this phone’s own vault</button
+        >
+      </p>
+    {/if}
   </Stage>
 {:else}
   <Stage

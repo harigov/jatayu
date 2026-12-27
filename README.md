@@ -237,7 +237,8 @@ lock** forgets the key. Its timer defaults to never, and quitting always
 forgets the key. Background work (routines, jobs, mail sync) runs only
 while the vault is unlocked, so a vault lock stops it until somebody unlocks
 again. Closing the window hides it while the tray icon is showing (the
-default); quit from the tray. The app does not start itself at login. Opening
+default); quit from the tray. **Start Jatayu when you sign in**, under Settings
+→ General and off by default, starts it in the tray with no window. Opening
 a vault at boot without a password is opt-in, and keeps the key in the OS
 keychain. On Linux, the tray icon needs a StatusNotifier host (on GNOME, the
 AppIndicator extension).
@@ -751,8 +752,9 @@ at most, and all end when the vault locks.
 
 Jatayu talks to the open-source `tailscaled` over its Unix socket
 (`TS_SOCKET` overrides the path), so Windows and the macOS App Store build of
-Tailscale are not supported. Adding a Google or Microsoft account from a
-browser does not work on a personal server. Design:
+Tailscale are not supported. To add a Google or Microsoft account from a
+browser, sign in, then copy the address of the page your browser cannot reach
+and paste it into Jatayu. Design:
 [`docs/plans/web-access.md`](docs/plans/web-access.md).
 
 ### A household server
@@ -911,8 +913,9 @@ without one can use a key of your own from Apple, entered in Settings →
 Notifications; [docs/mobile.md](docs/mobile.md) says how to
 make one. What goes through the relay is encrypted to your phone. You choose
 there whether notifications show the message or only that there is one. Event
-reminders, and task reminders that go to your phone, are kept by the iPhone
-itself for three days ahead, so they come with your computer off.
+reminders, deadlines, medication doses, and task reminders that go to your
+phone, are scheduled on the phone itself for three days ahead, so they come with
+your computer off.
 
 When no phone app can be reached, a notification goes to Jatayu's own chat,
 and by email from the mail account chosen in Settings → Notifications → Sources when
@@ -1390,14 +1393,14 @@ service uses it.
 | `scripts/` | Setup, dev and test runners; pinned downloads (`vulkan-sdk.sh`, `sherpa-archives.sh`, `appimage-tools.sh`); `desktop-entry.sh`, `android-env.sh`, `phone-test-vault.sh`; the wake-word training pipeline in `wakeword/` |
 | `data/` | Made-up data the app is tried and tuned on: [`personas/`](data/README.md), twelve people with a life, their mail and the answers |
 | `docs/` | [`design.md`](docs/design.md) (the design rationale), [`mobile.md`](docs/mobile.md) (Android and iOS builds) and [`plans/`](docs/plans/README.md), one design note per feature, listed by area |
-| `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `mail-parser` (a limit on mail inside mail), `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers) and `wry` (new-window navigation and Android photo fields) |
+| `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `mail-parser` (a limit on mail inside mail), `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers) and `wry` (new windows on phones and a Mac, Android photo fields and full screen) |
 | `site/` | The project website, published by `pages.yml` |
 | `launch/` | The launch film: a storyboard and a Remotion project made from real screens of the mock interface |
 
 ### Phones
 
-The Android (8.0 or newer) and iOS (16 or newer) apps are always remote
-clients of a computer that holds the vault. They are built from
+The Android (8.0 or newer) and iOS (16 or newer) apps keep a vault of their own
+or connect to a computer that holds one. They are built from
 `crates/jatayu-app` and `ui/` and are not released yet. Android has been checked
 only on the emulator and iOS only in the simulator. For example, for an
 Android phone:

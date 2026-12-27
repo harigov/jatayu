@@ -16,7 +16,7 @@ The Library is for things you mean to get to and what you thought of them. It al
 1. Choose a shelf in the sidebar, such as **Books** or **Restaurants**.
 2. Type a title and press **Enter**.
 
-With online lookup on (the sparkle button), Jatayu fills in details and a cover as you type. Your search words go to the service for that shelf, such as Open Library for books. To stop it for one shelf, right-click the shelf, choose **Look things up on**, then **Nowhere**. Contacts are never looked up.
+With online lookup on (the sparkle button), Jatayu fills in details and a cover as you type. Your search words go to the service for that shelf, such as Open Library for books. To stop it for one shelf, right-click the shelf, or press and hold it, choose **Look things up on**, then **Nowhere**. Contacts are never looked up.
 
 You can also add from a document in Files. Choose **New shelf** to keep a kind of thing that isn’t listed.
 
@@ -36,7 +36,7 @@ With **Put books, films and shows in the Library** on in [Settings → Files](se
 
 ## Contacts
 
-Contacts are cards on the **Contacts** shelf, with how you know somebody, their email, birthday and your notes. After you talk, press **Caught up**, then pick how on the new line in **History**: **Call**, **Message**, **In person** and so on.
+Contacts are cards on the **Contacts** shelf, with how you know somebody, their email, birthday and your notes. A card’s email has a button to write to them. On a phone, a tablet or a Mac, a phone number has **Call** and **Message** buttons. After you talk, press **Caught up**, then pick how on the new line in **History**: **Call**, **Message**, **In person** and so on.
 
 ### Bringing in the contacts on your phone
 

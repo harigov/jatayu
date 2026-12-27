@@ -22,7 +22,7 @@
 // labels, ids, enabled flags -- and what comes back is the id that was
 // chosen. See `crates/jatayu-app/src/tray.rs`.
 
-import { api, hasShell, onOpenCalendar, onTrayAction } from '../api'
+import { api, hasShell, mobileShell, onOpenCalendar, onTrayAction, onTrayHost } from '../api'
 import { onOffPref } from '../prefs'
 import { ACTIONS, GROUPS, type Group } from './shortcuts.svelte'
 import { app } from '../state.svelte'
@@ -151,7 +151,7 @@ class TrayRegistry {
    * meaningful and cannot be honoured, which is worth saying out loud.
    */
   get supported(): boolean {
-    return hasShell
+    return hasShell && !mobileShell
   }
 
   /**
@@ -185,6 +185,12 @@ class TrayRegistry {
     // `tray.rs`'s `OPEN_MEETING_ID` -- so switching to the calendar app is
     // all that is left to do here.
     onOpenCalendar(() => void app.goTo('calendar'))
+    // Somewhere to put the icon came or went: no menu is resent for that.
+    onTrayHost((there) => {
+      if (!this.enabled) return
+      this.unavailable = !there
+      this.showing = there
+    })
 
     // A reactive scope with no component to own it: the tray outlives every
     // view, and its contents depend on state spread across every app's store.

@@ -1,7 +1,7 @@
 //! Real end-to-end verification of meeting notes: real `cpal` capture
 //! against real PipeWire devices, driven through
 //! [`jatayu_app_lib::meeting::begin_headless`] -- the same window-free
-//! core `meeting_start` and "Always" mode's `start_automatic` call -- into
+//! core `meeting_start` and "Always" mode call -- into
 //! the real spool (`jatayu_service::meeting::spool`) and the real
 //! pipeline (`jatayu_service::meeting::pipeline::run_recording`).
 //!
@@ -630,7 +630,7 @@ impl Harness {
 }
 
 /// Begin recording through [`begin_headless`] -- the identical, window-free
-/// core `meeting_start` and "Always" mode's `start_automatic` both call --
+/// core `meeting_start` and "Always" mode both call --
 /// bound to `event_id`.
 async fn begin(harness: &Harness, event_id: Option<EventId>, automatic: bool) -> Recording {
     begin_headless(
@@ -814,10 +814,10 @@ impl EventSink for OfferSink {
 
 /// "Always" makes `watch::tick` raise an automatic offer, and
 /// [`begin_headless`] -- the same call `jatayu-app`'s `offers::on_calendar_offer`
-/// makes through `start_automatic` when it sees `automatic: true` -- turns
+/// reaches when it sees `automatic: true` -- turns
 /// that straight into a running capture, with no press. "Ask" raises an
-/// offer with `automatic: false`, which `offers::on_calendar_offer` never passes to
-/// `start_automatic` at all (see `offers::starts_automatically`, unit
+/// offer with `automatic: false`, which `offers::on_calendar_offer` never starts
+/// by itself at all (see `offers::starts_automatically`, unit
 /// tested in `jatayu-app`'s own `offers/` for the plain decision); this
 /// scenario proves the *consequence* of that decision by simply not calling
 /// `begin_headless` for it either, and checking nothing started.
@@ -850,7 +850,7 @@ async fn the_watcher_offers_always_mode_starts_capture_and_ask_mode_does_not() {
 
     eprintln!(
         "[watch] Always: starting capture through begin_headless, exactly as \
-               `on_calendar_offer`/`start_automatic` would..."
+               `on_calendar_offer` would..."
     );
     let recording = begin(&harness, Some(offers[0].event_id), true).await;
     assert!(recording.automatic);

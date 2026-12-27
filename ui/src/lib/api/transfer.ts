@@ -24,20 +24,21 @@ export const transferApi = {
     call('runImport', { handle, parts, mode }),
 
   /**
-   * Ask the shell to save an already-built export where the user picks.
+   * Ask the shell to save an already-built export where the user picks, or,
+   * on a phone, to put it up in the share sheet.
    *
-   * Desktop only, and the reason it exists is that the bytes then never come
+   * The shell's alone, and the reason it exists is that the bytes then never come
    * through here at all: the shell pulls the chunks from the session straight
    * into the file. A browser attached to a paired vault assembles them itself
    * instead -- see `transfer.svelte.ts`. Answers false when the dialog was
-   * dismissed, which is not an error.
+   * dismissed, which is not an error, and on a phone: nothing to announce.
    */
   saveExport: (handle: string, name: string) => invoke<boolean>('save_export', { handle, name }),
 
   /**
    * Ask the shell where to put one part of a message, and write it there. The
    * bytes never come through here. Answers false when the dialog was dismissed,
-   * which is not an error.
+   * which is not an error, and on a phone, which shares it.
    */
   saveMailPart: (messageId: string, identifier: string, name: string) =>
     invoke<boolean>('save_mail_part', { messageId, identifier, name }),

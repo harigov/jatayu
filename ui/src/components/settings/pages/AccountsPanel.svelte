@@ -7,7 +7,7 @@
   // The list, an "Add account" sheet, and a detail sheet to edit or remove
   // one are the whole of it; reading and sending mail is a later app. The
   // phone app has a second section under them: what is on the phone itself,
-  // its contacts and an iPhone's calendars.
+  // its contacts and its calendars.
 
   import { accounts } from '../../../lib/accounts/accounts.svelte'
   import { PROVIDER_LABELS, statusLabel } from '../../../lib/accounts/accounts'

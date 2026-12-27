@@ -22,6 +22,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::background::{self, Work};
 use crate::domains::calendars::{SYNC_AT_ONCE, due_calendars, settle, sync_chosen};
 use crate::error::codes;
 use crate::events::{Change, Kind, Op};
@@ -80,7 +81,9 @@ pub async fn run(
         if *stop.borrow() {
             return Ok(Outcome::Done);
         }
+        let _at_work = (!syncing.is_empty()).then(|| background::working(&svc, Work::Fetch));
         tokio::select! {
+            () = svc.state.pass_nudge.notified() => look = tokio::time::Instant::now(),
             stopping = stop.changed() => {
                 // The sender is gone: nobody is left to ask this to stop, or
                 // to want what it does.

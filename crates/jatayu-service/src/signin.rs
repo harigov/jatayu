@@ -126,12 +126,21 @@ pub fn validate_device_redirect(redirect: &str) -> CommandResult<String> {
     Ok(redirect.to_string())
 }
 
-/// The codes the server's callback may still hand over, one per sign-in in
-/// flight, found by the `state` the provider echoes back. A code is accepted
-/// once: delivering removes the entry.
+/// The codes that may still be handed over, one per sign-in in flight, found
+/// by the `state` the provider echoes back. A code is accepted once:
+/// delivering removes the entry.
 #[derive(Default)]
 pub(crate) struct Awaiting {
-    slots: Mutex<HashMap<String, oneshot::Sender<String>>>,
+    slots: Mutex<HashMap<String, Slot>>,
+}
+
+struct Slot {
+    code: oneshot::Sender<String>,
+    /// The provider sends the browser to a loopback, this service's or the
+    /// device's. Only the signed-in command may answer such a sign-in, with an
+    /// address the person pasted or their device caught; the server's open
+    /// callback is never where its code arrives.
+    loopback: bool,
 }
 
 /// The longest authorization code taken from a callback. Providers' codes are
@@ -149,11 +158,15 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 impl Awaiting {
-    /// Start expecting a code for `state`. The receiver hears it, or is
-    /// dropped without a word if the entry is forgotten.
-    pub(crate) fn expect(&self, state: &str) -> oneshot::Receiver<String> {
-        let (tx, rx) = oneshot::channel();
-        self.slots.lock().unwrap_or_else(|e| e.into_inner()).insert(state.to_string(), tx);
+    /// Start expecting a code for `state`; `loopback` says where the provider
+    /// sends the browser. The receiver hears it, or is dropped without a word
+    /// if the entry is forgotten.
+    pub(crate) fn expect(&self, state: &str, loopback: bool) -> oneshot::Receiver<String> {
+        let (code, rx) = oneshot::channel();
+        self.slots
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(state.to_string(), Slot { code, loopback });
         rx
     }
 
@@ -164,8 +177,13 @@ impl Awaiting {
 
     /// Hand `code` to the sign-in that began with `state`. True when there was
     /// one, and it was still waiting; the entry is then gone, so a replayed
-    /// callback finds nothing.
-    pub(crate) fn deliver(&self, state: &str, code: &str) -> bool {
+    /// callback finds nothing. `callback`: it came to the server's open
+    /// callback, which no loopback sign-in takes.
+    ///
+    /// Safe for a signed-in caller to answer any of them: the `state` is
+    /// random and was only given to whoever began the sign-in, and the code is
+    /// bound to that sign-in's PKCE verifier.
+    pub(crate) fn deliver(&self, state: &str, code: &str, callback: bool) -> bool {
         if state.is_empty() || code.is_empty() || code.len() > MAX_CODE {
             return false;
         }
@@ -173,14 +191,14 @@ impl Awaiting {
         // Every entry is looked at, so how long the search took says nothing
         // about which `state` was close.
         let mut found: Option<String> = None;
-        for key in slots.keys() {
-            if same(key, state) {
+        for (key, slot) in slots.iter() {
+            if same(key, state) && !(callback && slot.loopback) {
                 found = Some(key.clone());
             }
         }
         let Some(key) = found else { return false };
         match slots.remove(&key) {
-            Some(tx) => tx.send(code.to_string()).is_ok(),
+            Some(slot) => slot.code.send(code.to_string()).is_ok(),
             None => false,
         }
     }
@@ -191,10 +209,11 @@ impl Awaiting {
     }
 }
 
-/// What a sign-in waits on for its code: a loopback it bound itself, or the
-/// server's callback delivering through [`Awaiting`].
+/// What a sign-in waits on for its code: a loopback it bound itself, with a
+/// code handed over instead when the browser is on another machine, or only
+/// what is delivered through [`Awaiting`].
 pub(crate) enum Waiter {
-    Loopback(Loopback),
+    Loopback(Loopback, oneshot::Receiver<String>),
     Delivered(oneshot::Receiver<String>),
 }
 
@@ -208,7 +227,14 @@ impl Waiter {
         mut cancel: watch::Receiver<bool>,
     ) -> Result<String, LoopbackError> {
         match self {
-            Self::Loopback(loopback) => loopback.wait(state, timeout, cancel).await,
+            Self::Loopback(loopback, delivered) => {
+                tokio::select! {
+                    // A receiver whose sender was forgotten matches nothing
+                    // here, and the loopback goes on waiting by itself.
+                    Ok(code) = delivered => Ok(code),
+                    code = loopback.wait(state, timeout, cancel) => code,
+                }
+            }
             Self::Delivered(rx) => {
                 if *cancel.borrow() {
                     return Err(LoopbackError::Cancelled);
@@ -271,7 +297,7 @@ pub struct SignIns {
     epoch: AtomicU64,
     /// The server's own redirect, when there is one. See [`FixedRedirect`].
     redirect: FixedRedirect,
-    /// Codes the server's callback may deliver. Empty on a personal install.
+    /// Codes that may be handed over, for every sign-in in flight.
     awaiting: Awaiting,
     /// Sign-ins begun with the household's own registration, by `sign_in_id`,
     /// until `attach_oauth_sign_in` claims it to write onto the account.
@@ -329,7 +355,9 @@ impl SignIns {
         let now = clock.now();
         self.sweep(now);
 
+        let device = device_redirect.is_some();
         let fixed = device_redirect.or_else(|| self.redirect.get());
+        let on_loopback = device || fixed.is_none();
         let loopback = match &fixed {
             Some(_) => None,
             None => Some(Loopback::bind().await.map_err(|e| {
@@ -344,9 +372,10 @@ impl SignIns {
         let authorization = client.begin(login_hint).map_err(command_error_from_oauth)?;
         // Expected only once the authorization is built, so a request that
         // failed to build leaves nothing waiting.
+        let delivered = self.awaiting.expect(&authorization.state, on_loopback);
         let waiter = match loopback {
-            Some(loopback) => Waiter::Loopback(loopback),
-            None => Waiter::Delivered(self.awaiting.expect(&authorization.state)),
+            Some(loopback) => Waiter::Loopback(loopback, delivered),
+            None => Waiter::Delivered(delivered),
         };
 
         let sign_in_id = uuid::Uuid::now_v7().to_string();
@@ -547,10 +576,15 @@ impl SignIns {
         self.household.lock().unwrap().clear();
     }
 
-    /// Hand a code the server's callback received to the flow that began with
-    /// `state`. True when this set of sign-ins had one waiting.
+    /// Hand the flow that began with `state` a code a signed-in caller holds.
+    /// True when this set of sign-ins had one waiting.
     pub fn deliver(&self, state: &str, code: &str) -> bool {
-        self.awaiting.deliver(state, code)
+        self.awaiting.deliver(state, code, false)
+    }
+
+    /// [`SignIns::deliver`] for what reached the server's own callback.
+    pub fn deliver_callback(&self, state: &str, code: &str) -> bool {
+        self.awaiting.deliver(state, code, true)
     }
 
     /// Use `redirect` as the address every sign-in sends the browser back to,
@@ -654,6 +688,14 @@ impl crate::service::Service {
     /// Mail sign-ins and connections' sign-ins are both asked, since the
     /// server has one callback for both. A code is taken once.
     pub fn deliver_oauth(&self, state: &str, code: &str) -> bool {
+        self.sign_ins().deliver_callback(state, code)
+            || self.state.hub.sign_ins().deliver_callback(state, code)
+    }
+
+    /// [`Service::deliver_oauth`] for the signed-in command: a code the
+    /// person pasted or their device caught, which may answer a loopback
+    /// sign-in too.
+    pub(crate) fn deliver_oauth_code(&self, state: &str, code: &str) -> bool {
         self.sign_ins().deliver(state, code) || self.state.hub.sign_ins().deliver(state, code)
     }
 
@@ -966,11 +1008,36 @@ mod tests {
     #[test]
     fn awaiting_refuses_empty_and_oversized_codes() {
         let awaiting = Awaiting::default();
-        let _rx = awaiting.expect("s");
-        assert!(!awaiting.deliver("s", ""));
-        assert!(!awaiting.deliver("", "c"));
-        assert!(!awaiting.deliver("s", &"x".repeat(MAX_CODE + 1)));
-        assert!(awaiting.deliver("s", "c"));
+        let _rx = awaiting.expect("s", false);
+        assert!(!awaiting.deliver("s", "", true));
+        assert!(!awaiting.deliver("", "c", true));
+        assert!(!awaiting.deliver("s", &"x".repeat(MAX_CODE + 1), true));
+        assert!(awaiting.deliver("s", "c", true));
+    }
+
+    #[test]
+    fn the_open_callback_never_answers_a_loopback_sign_in() {
+        let awaiting = Awaiting::default();
+        let _rx = awaiting.expect("s", true);
+        assert!(!awaiting.deliver("s", "c", true));
+        assert!(awaiting.deliver("s", "c", false));
+    }
+
+    #[tokio::test]
+    async fn a_pasted_code_completes_a_loopback_sign_in() {
+        let token_url = mock_token_endpoint("at-p").await;
+        let sign_ins = Arc::new(SignIns::new());
+        let begun =
+            sign_ins.begin(client(token_url), None, None, crate::clock::system()).await.unwrap();
+        let parsed = url::Url::parse(&begun.url).unwrap();
+        let state = parsed.query_pairs().find(|(k, _)| k == "state").unwrap().1.into_owned();
+
+        assert!(!sign_ins.deliver("some-other-state", "abc"));
+        assert!(!sign_ins.deliver_callback(&state, "abc"));
+        assert!(sign_ins.deliver(&state, "abc"));
+
+        sign_ins.wait(&begun.sign_in_id).await.unwrap();
+        assert_eq!(sign_ins.claim_tokens(&begun.sign_in_id).unwrap().access_token, "at-p");
     }
 
     #[test]

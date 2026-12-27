@@ -54,5 +54,25 @@ check('a typed row says nothing', catchUpSource(null), '')
 check('the Contacts shelf', isContactShelf({ slug: 'contact' }), true)
 check('any other', isContactShelf({ slug: 'book' }), false)
 
+const contact = await load('/src/lib/library/contact.ts')
+const { contactWays, dialAddress } = contact.module
+check(
+  'the first of each',
+  contactWays({ email: 'a@b.co; c@d.co', phone: '+44 (0)1223 555-010, 999' }),
+  { email: 'a@b.co', phone: '+44 (0)1223 555-010' },
+)
+check('words get no button', contactWays({ email: 'ask at the desk', phone: 'ext. 4' }), {
+  email: null,
+  phone: null,
+})
+check('an address that would carry more is not one', contactWays({ email: 'a@b.co?bcc=x@y.co' }), {
+  email: null,
+  phone: null,
+})
+check('nothing written', contactWays({}), { email: null, phone: null })
+check('a call', dialAddress('tel', '+44 (0)1223 555-010'), 'tel:+4401223555010')
+check('a message', dialAddress('sms', '555 010'), 'sms:555010')
+await contact.close()
+
 finish('keepintouch')
 await close()

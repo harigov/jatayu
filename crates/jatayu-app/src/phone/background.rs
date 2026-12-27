@@ -130,6 +130,7 @@ async fn on_event(app: &AppHandle, event: BackgroundEvent) {
         BackgroundEvent::Foreground => {
             IN_FRONT.store(true, Ordering::Relaxed);
             super::player::came_to_front();
+            crate::handoff::sweep(crate::handoff::LINGER);
             if let Some(service) = local(app) {
                 // Catch up on what came due while the app was closed.
                 service.wake_scheduler();
@@ -153,10 +154,12 @@ async fn on_event(app: &AppHandle, event: BackgroundEvent) {
         BackgroundEvent::Background => {
             IN_FRONT.store(false, Ordering::Relaxed);
             if local(app).is_some() {
-                super::notify_shell::schedule_here(app).await;
                 keep_going(app);
             }
             reschedule(app).await;
+            // Last: it may wait for a computer that does not answer, longer
+            // than the system lets the app run.
+            super::notify_shell::refresh_coming(app).await;
         }
     }
 }
@@ -223,24 +226,24 @@ async fn run_pass_inner(app: &AppHandle, budget: Duration) -> bool {
             let begun = tokio::time::Instant::now();
             // The phone's own calendars, contacts and Health first, in a
             // third of the time: a wake may be HealthKit's own, saying there is something
-            // new, and a read from this phone into this phone is quick. Only
-            // on an iPhone, whose Health is readable while it is unlocked; an
-            // Android phone reads nothing from behind without a permission of
-            // its own.
-            if is_ios && protected {
+            // new, and a read from this phone into this phone is quick. An
+            // iPhone's are readable only while it is unlocked; an Android
+            // phone reads its calendars here and leaves Health for the app.
+            if !is_ios || protected {
                 let holder = super::sync::Holder::Here(service.clone());
-                super::sync::sync_headless(app, holder, begun + budget / 3).await;
+                let health = platform::HEALTH_BEHIND;
+                super::sync::sync_headless(app, holder, begun + budget / 3, health).await;
             }
             let left = budget.saturating_sub(begun.elapsed());
             let report = jatayu_service::background::pass(&service, left).await;
-            super::notify_shell::schedule_here(app).await;
+            super::notify_shell::refresh_coming(app).await;
             report.ran
         }
         super::plan::PassPath::RemoteSession => {
             let Some(SessionHandle::Remote(remote)) = session else { return false };
             let deadline = tokio::time::Instant::now() + budget;
             let holder = super::sync::Holder::Computer(remote.client.clone());
-            super::sync::sync_headless(app, holder, deadline).await
+            super::sync::sync_headless(app, holder, deadline, true).await
         }
         super::plan::PassPath::Headless => {
             if server.is_empty() {
@@ -259,7 +262,7 @@ async fn run_pass_inner(app: &AppHandle, budget: Duration) -> bool {
             };
             let deadline = tokio::time::Instant::now() + budget;
             let holder = super::sync::Holder::Computer(Arc::new(client));
-            super::sync::sync_headless(app, holder, deadline).await
+            super::sync::sync_headless(app, holder, deadline, true).await
         }
     }
 }
@@ -293,7 +296,9 @@ pub(crate) async fn reschedule(app: &AppHandle) {
                 && c.health_source.is_some()
                 && !c.server.is_empty()
         });
-    let calendars_on = is_ios
+    // An Android phone reads its calendars from behind only into a vault of
+    // its own: nothing there resumes a pairing with the app shut.
+    let calendars_on = (is_ios || local_active)
         && config.as_ref().is_some_and(|c| {
             !c.calendars.chosen.is_empty()
                 && (local_active || !c.disconnected)
@@ -342,7 +347,12 @@ pub(crate) async fn reschedule(app: &AppHandle) {
     // Keep the local notification schedule in step when a vault is on this
     // phone; harmless otherwise.
     if local_active {
-        super::notify_shell::schedule_here(app).await;
+        // Not waited for: what calls this may be holding the notifications'
+        // gate, as leaving a computer does.
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            super::notify_shell::refresh_coming(&app).await;
+        });
     }
 }
 

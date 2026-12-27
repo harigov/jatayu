@@ -611,7 +611,9 @@ fn opening(life: &Life, d: &BriefDigest) -> Option<String> {
                 .filter(|(a, b)| *a < end && *b > start)
                 .collect();
             let day_name = day.strftime("%A");
-            let clock = |t: Timestamp| time_words(t.to_zoned(life.zone.clone()).time());
+            let clock = |t: Timestamp| {
+                time_words(t.to_zoned(life.zone.clone()).time(), life.vault.hour24())
+            };
             let long_enough = |a: Timestamp, b: Timestamp| b.duration_since(a) >= A_CALL;
             // All of it, or what is left of it before the first thing or after the last.
             match (taken.iter().map(|t| t.0).min(), taken.iter().map(|t| t.1).max()) {
@@ -674,7 +676,8 @@ fn shape(life: &Life, d: &BriefDigest) -> Vec<BriefShape> {
 }
 
 fn event_said(life: &Life, e: &BriefEvent) -> String {
-    let clock = |t: Timestamp| time_words(t.to_zoned(life.zone.clone()).time());
+    let clock =
+        |t: Timestamp| time_words(t.to_zoned(life.zone.clone()).time(), life.vault.hour24());
     let mut line = format!("{} to {}, {}", clock(e.start), clock(e.end), e.title.trim());
     if !e.location.trim().is_empty() && !e.location.contains("://") {
         line.push_str(&format!(", at {}", one_line_ellipsized(&e.location, 60)));
@@ -721,7 +724,8 @@ fn one_day(life: &Life, d: &BriefDigest, day: Date, many: bool) -> Vec<BriefShap
         if when.is_empty() { line.to_string() } else { format!("{when}: {line}") }
     };
     let mut out = Vec::new();
-    let clock = |t: Timestamp| time_words(t.to_zoned(life.zone.clone()).time());
+    let clock =
+        |t: Timestamp| time_words(t.to_zoned(life.zone.clone()).time(), life.vault.hour24());
     let begins = day.to_zoned(life.zone.clone()).map(|z| z.timestamp()).unwrap_or_default();
     // What ran into it from the night before was said the day before, except to whoever
     // is still at it; and what is over is over.
@@ -736,7 +740,7 @@ fn one_day(life: &Life, d: &BriefDigest, day: Date, many: bool) -> Vec<BriefShap
 
     // What their own notes say of the day, and when to leave.
     for h in life.holds.iter().filter(|h| h.day == day && h.start > life.now) {
-        let at = time_words(h.start.to_zoned(life.zone.clone()).time());
+        let at = time_words(h.start.to_zoned(life.zone.clone()).time(), life.vault.hour24());
         let on_the_calendar = timed.iter().any(|e| e.start == h.start);
         let (fact, plain) = match (h.leave, h.quiet) {
             (true, true) => (
@@ -845,7 +849,7 @@ fn one_day(life: &Life, d: &BriefDigest, day: Date, many: bool) -> Vec<BriefShap
             false => e.clone(),
         })
         .collect();
-    for clash in super::markdown::overlaps(&told, &life.zone) {
+    for clash in super::markdown::overlaps(&told, &life.zone, life.vault.hour24()) {
         let plain = if many { format!("{name}: {clash}.") } else { format!("{clash}.") };
         out.push(BriefShape { day: Some(day), fact: head(&clash), plain, must: true });
     }

@@ -446,8 +446,11 @@
       >
         {#snippet note()}
           {#if noModel}
-            Choose an AI provider and add its API key. Or run one on this computer with Ollama or LM
-            Studio, so no AI company sees what you write.
+            Choose an AI provider and add its API key.
+            {#if app.can('localModels')}
+              Or run one on {app.vaultPlace} with Ollama or LM Studio, so no AI company sees what you
+              write.
+            {/if}
           {:else}
             Turn it on to ask {agent.displayName} about anything you keep here.
           {/if}

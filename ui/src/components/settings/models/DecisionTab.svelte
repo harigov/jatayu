@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { mobileShell } from '../../../lib/api'
   import {
     KNOWN_DECISION_ENDPOINTS,
     LOCAL_DECISION_MODEL,
@@ -12,6 +11,7 @@
   import { humanBytes } from '../../../lib/format'
   import { namesAt, type ModelsDraft } from '../../../lib/models/models-draft.svelte'
   import { models } from '../../../lib/models/models.svelte'
+  import { app } from '../../../lib/state.svelte'
   import type { DecisionApi, DecisionConfig } from '../../../lib/types'
   import Advanced from '../Advanced.svelte'
   import ChoiceRow from '../ChoiceRow.svelte'
@@ -110,16 +110,17 @@
     if (preset) pickDecision(d, preset)
   }
 
-  const device = mobileShell ? 'phone' : 'computer'
+  const device = $derived(app.vaultPlaceShort)
 </script>
 
 <SettingsSection
   title="Sorting model"
-  info="It doesn’t write. It picks one of your categories for each message, quickly and cheaply. On this {device} it’s free and takes a few seconds."
+  info="It doesn’t write. It picks one of your categories for each message, quickly and cheaply. On {app.vaultPlace} it’s free and takes a few seconds."
   aside={models.serverOwns('decision') ? serverBadge : undefined}
 >
   <SwitchRow
     label="Use a sorting model"
+    disabled={!form.canMove}
     hint={draft.decision
       ? 'Sorts mail into your own categories.'
       : 'Off: your Fast model uses the standard categories, and your own stay empty.'}
@@ -139,13 +140,14 @@
     <ChoiceRow
       label="Where it runs"
       hint={here
-        ? `Runs on this ${device}, so your mail goes nowhere.`
+        ? `Runs on ${device}, so your mail goes nowhere.`
         : isHomeHttp(decision.url)
           ? HOME_NETWORK_NOTE
           : 'Mail being sorted is sent to this provider.'}
       value={where}
+      disabled={!form.canMove}
       options={[
-        ...(models.localDecisions || here ? [{ value: 'local', label: `On this ${device}` }] : []),
+        ...(models.localDecisions || here ? [{ value: 'local', label: `On ${device}` }] : []),
         ...KNOWN_DECISION_ENDPOINTS.map((k) => ({ value: k.label, label: k.label })),
         { value: 'llm', label: 'A language model' },
         ...(where === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
@@ -156,11 +158,10 @@
     {#if here}
       {#if !models.localDecisions}
         <p class="set-pad">
-          This version of Jatayu can’t run a sorting model on this {device}. Choose a provider
-          above.
+          This version of Jatayu can’t run a sorting model on {device}. Choose a provider above.
         </p>
       {/if}
-      <div role="radiogroup" aria-label="Sorting model on this {device}" class="set-rows">
+      <div role="radiogroup" aria-label="Sorting model on {device}" class="set-rows">
         {#each models.local as m (m.id)}
           <div>
             <PickRow
@@ -206,9 +207,9 @@
         card="decision"
         address={endpoint}
         stored={keyed}
-        storedNote={`For ${decisionProviderLabel(decision)}${decision.api === 'llm' ? ', shared with your language models' : ''}`}
+        storedNote={`For ${decisionProviderLabel(decision, device)}${decision.api === 'llm' ? ', shared with your language models' : ''}`}
         placeholder={local
-          ? `Not needed for a model on this ${device}`
+          ? `Not needed for a model on ${device}`
           : home
             ? 'Only if your server asks for one'
             : 'Paste your API key'}
@@ -224,6 +225,7 @@
           label="API type"
           value={decision.api}
           options={DECISION_APIS}
+          disabled={!form.canMove}
           onchange={(v: DecisionApi) => setDecisionApi(decision, v)}
         />
         <TextRow
@@ -235,6 +237,7 @@
             ? 'Uses the same API key as your other models at that address.'
             : null}
           value={decision.url ?? ''}
+          disabled={!form.canMove}
           placeholder={decisionEndpointOf({ api: decision.api, url: null }) ?? ''}
           oninput={(v: string) => (decision.url = v.trim() || null)}
         />

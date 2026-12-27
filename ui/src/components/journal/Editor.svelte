@@ -339,6 +339,7 @@
         oninsert={(t: Template) => void insertTemplate(t)}
         markdown={dayAsMarkdown}
         source={daySource}
+        onfiles={(f: File[]) => rich?.insertDroppedFiles(f)}
       />
 
       <!-- A press in the empty room below the page lands at the end of the

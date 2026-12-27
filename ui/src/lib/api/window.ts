@@ -1,5 +1,5 @@
 import { invoke, type OpenItem } from './transport'
-import type { BadgeSources, TrayMenuItem } from '../types'
+import type { BadgeSources, LoginStart, TrayMenuItem } from '../types'
 import type { Section } from '../apps'
 
 export const windowApi = {
@@ -36,6 +36,11 @@ export const windowApi = {
    * itself being on) rather than mirroring a vault write.
    */
   setTrayMeeting: (on: boolean) => invoke<void>('set_tray_meeting', { on }),
+
+  /** Whether Jatayu starts when the person signs in to this computer. A
+   *  desktop's own window only. */
+  startAtLogin: () => invoke<LoginStart>('start_at_login'),
+  setStartAtLogin: (on: boolean) => invoke<LoginStart>('set_start_at_login', { on }),
 
   /**
    * Open an app in a window of its own, or bring forward the one already

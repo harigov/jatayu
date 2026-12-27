@@ -298,12 +298,21 @@ fn place(
     Ok(Placed { entry, download: facts.download })
 }
 
+/// How an episode put in Up Next by `added_by` is asked for: a show adding
+/// its own, and Up Next topping itself up, are nobody asking.
+fn asking(added_by: AddedBy) -> fn(&Arc<Service>, StoryId) -> CommandResult<()> {
+    match added_by {
+        AddedBy::Show | AddedBy::Recommended => downloads::request_automatic,
+        AddedBy::Person | AddedBy::Daily | AddedBy::Assistant => downloads::request,
+    }
+}
+
 /// Ask for an episode, if there is one to ask for. Never fails the add: the
 /// thing is in Up Next either way, and the downloader works through what is
 /// missing on its own.
-fn download_for(svc: &Arc<Service>, placed: &Placed) {
+fn download_for(svc: &Arc<Service>, placed: &Placed, added_by: AddedBy) {
     if let Some(story) = placed.download
-        && let Err(e) = downloads::request(svc, story)
+        && let Err(e) = asking(added_by)(svc, story)
     {
         tracing::info!(error = %e, "could not ask for a downloaded episode for Up Next");
     }
@@ -322,7 +331,7 @@ pub(crate) async fn put(
     // Recommended offers only what is not queued, so it must not go on
     // showing what was just put here.
     rank::forget_window(svc);
-    download_for(svc, &placed);
+    download_for(svc, &placed, added_by);
     Ok(placed.entry)
 }
 
@@ -363,7 +372,9 @@ pub async fn request_missing(svc: &Arc<Service>) -> CommandResult<u32> {
         for entry in vault.queue()? {
             let ContentRef::Story(_) = entry.what else { continue };
             match vault.describe_content(entry.what) {
-                Ok(facts) => missing.extend(facts.download),
+                Ok(facts) => {
+                    missing.extend(facts.download.map(|story| (story, entry.added_by)));
+                }
                 // Expired since it was queued: nothing to ask for.
                 Err(Error::NotFound { .. }) => {}
                 Err(e) => return Err(e.into()),
@@ -373,8 +384,8 @@ pub async fn request_missing(svc: &Arc<Service>) -> CommandResult<u32> {
     })
     .await?;
     let mut asked = 0;
-    for story in missing {
-        match downloads::request(svc, story) {
+    for (story, added_by) in missing {
+        match asking(added_by)(svc, story) {
             Ok(()) => asked += 1,
             Err(e) => tracing::info!(error = %e, "could not ask for a downloaded episode"),
         }

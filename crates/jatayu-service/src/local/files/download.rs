@@ -161,6 +161,9 @@ fn register_download(id: &'static str, total: u64) -> Option<Arc<Download>> {
 /// Start `id` downloading in the background. A no-op if it is already
 /// installed, or already downloading.
 pub fn start_download(id: &str) -> Result<(), String> {
+    if !crate::host::capabilities().local_models {
+        return Err("A model can’t run on this device.".into());
+    }
     let spec = spec(id).ok_or_else(|| format!("there is no such model: {id}"))?;
     if spec.sources.is_empty() {
         return Err(format!("{} is not published for this kind of computer", spec.name));

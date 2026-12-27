@@ -1,6 +1,6 @@
-//! Every desktop but Linux: the plain title-and-body notification of
-//! `tauri-plugin-notification`, with no buttons. See the module doc of
-//! [`super`] for why buttons are Linux-only.
+//! The plain title-and-body notification of `tauri-plugin-notification`, with
+//! no buttons and no word of a click: what a Mac uses, and what `windows` falls
+//! back to. See the module doc of [`super`].
 
 use tauri::AppHandle;
 use tauri_plugin_notification::NotificationExt;

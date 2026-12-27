@@ -63,3 +63,7 @@ fn android_context(window: &tauri::WebviewWindow) {
         tracing::warn!(error = %e, "audio: the webview was not there to find the Android context through");
     }
 }
+
+/// Nothing opens the app by a link here: a notification carries its own
+/// address.
+pub(super) fn on_event(_app: &tauri::AppHandle, _event: tauri::RunEvent) {}

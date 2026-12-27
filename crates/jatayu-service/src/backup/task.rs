@@ -80,20 +80,25 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
             }
             Woke::Due => {
                 look = tokio::time::Instant::now() + LOOK_EVERY;
-                if !vault.is_unlocked() || slot.running() {
-                    continue;
-                }
-                let due = {
-                    let (vault, slot) = (vault.clone(), slot.clone());
-                    tokio::task::spawn_blocking(move || is_due(&vault, &slot))
-                        .await
-                        .unwrap_or(false)
-                };
-                if due && let Err(why) = start(&svc, &vault, Trigger::Schedule) {
-                    tracing::debug!("backup: not started: {why}");
-                }
+                run_if_due(&svc, &vault).await;
             }
         }
+    }
+}
+
+/// Start the backup that is due, if one is. The loop's look, and a phone's
+/// background pass, which may come when the loop's clock has stood still.
+pub(crate) async fn run_if_due(svc: &Arc<Service>, vault: &Arc<Vault>) {
+    let slot = svc.state.backup.clone();
+    if !vault.is_unlocked() || slot.running() {
+        return;
+    }
+    let due = {
+        let (vault, slot) = (vault.clone(), slot);
+        tokio::task::spawn_blocking(move || is_due(&vault, &slot)).await.unwrap_or(false)
+    };
+    if due && let Err(why) = start(svc, vault, Trigger::Schedule) {
+        tracing::debug!("backup: not started: {why}");
     }
 }
 

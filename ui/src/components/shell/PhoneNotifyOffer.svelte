@@ -10,11 +10,11 @@
 -->
 <script lang="ts">
   import { phoneNotify } from '../../lib/phone/phone-notify.svelte'
-  import { isIOS } from '../../lib/platform'
+  import { handheld } from '../../lib/platform'
   import { offerLine } from '../../lib/phone/phone-notify-text'
   import { push } from '../../lib/phone/push.svelte'
 
-  const phone = isIOS() ? 'iPhone' : 'phone'
+  const phone = handheld()
 </script>
 
 {#if phoneNotify.offering}
@@ -23,8 +23,8 @@
       <b>Get notifications on this {phone}</b>
       <span
         >{offerLine(
-          phoneNotify.status?.push ?? false,
-          push.appleKey === null && !phoneNotify.status?.relayed,
+          !!(phoneNotify.status?.push || phoneNotify.status?.own),
+          !phoneNotify.status?.own && push.appleKey === null && !phoneNotify.status?.relayed,
         )}</span
       >
       {#if phoneNotify.error}<span class="error" role="alert">{phoneNotify.error}</span>{/if}

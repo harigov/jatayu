@@ -57,6 +57,10 @@ export const MOCK_PHONE_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'phone_contacts_allow',
   'phone_contacts_keep',
   'phone_scan_code',
+  'phone_set_appearance',
+  'phone_microphone',
+  'phone_mobile_downloads',
+  'set_phone_mobile_downloads',
   'keyboard_status',
   'keyboard_setup',
   'keyboard_clear',
@@ -114,7 +118,7 @@ export function mockPhoneComputer(hooks: PhoneComputer): void {
   computer = hooks
 }
 
-// ── The calendars on an iPhone ─────────────────────────────────────────
+// ── The calendars on a phone ───────────────────────────────────────────
 
 /** The vault's half: which of the phone's calendars it holds, and holding
  *  these and no others from now on. */
@@ -129,7 +133,7 @@ export function mockPhoneCalendars(vault: PhoneCalendarVault): void {
   calendarVault = vault
 }
 
-const ON_THE_IPHONE: Omit<PhoneCalendarChoice, 'chosen'>[] = [
+const PHONE_CALENDARS: Omit<PhoneCalendarChoice, 'chosen'>[] = [
   { id: 'ek-home', name: 'Family', color: '#34c759', account: 'iCloud', kind: 'own' },
   { id: 'ek-gmail', name: 'Climbing', color: '#1a73e8', account: 'Gmail', kind: 'own' },
   { id: 'ek-work', name: 'Calendar', color: '#0f6cbd', account: 'Exchange', kind: 'own' },
@@ -145,14 +149,12 @@ const ON_THE_IPHONE: Omit<PhoneCalendarChoice, 'chosen'>[] = [
 let calendarAccess: PhoneCalendars['access'] = 'ask'
 
 function calendarsNow(): PhoneCalendars {
-  if (!ios()) return { available: false, access: 'denied', calendars: [] }
   const held = calendarVault.held()
   return {
-    available: true,
     access: calendarAccess,
     calendars:
       calendarAccess === 'granted'
-        ? ON_THE_IPHONE.map((c) => ({ ...c, chosen: held.includes(c.id) }))
+        ? PHONE_CALENDARS.map((c) => ({ ...c, chosen: held.includes(c.id) }))
         : [],
     ...(held.length > 0 ? { lastAt: now() } : {}),
   }
@@ -200,6 +202,7 @@ const ON_THE_PHONE: PhoneContact[] = [
 
 let contactsAccess: PhoneContactsStatus['access'] = 'ask'
 let contactsOn = false
+let mobileDownloads = false
 let contactsAt: string | undefined
 
 function contactsNow(): PhoneContactsStatus {
@@ -386,15 +389,14 @@ export function mockPhone(cmd: string, args: Record<string, unknown>): unknown {
     case 'phone_calendars':
       return calendarsNow()
     case 'phone_calendars_allow':
-      if (!ios()) throw new VaultError('unsupported', 'Only an iPhone’s own calendars can be read')
       if (calendarAccess === 'ask') calendarAccess = denies() ? 'denied' : 'granted'
       return calendarsNow()
     case 'phone_calendars_choose': {
       if (calendarAccess !== 'granted')
-        throw new VaultError('forbidden', 'Jatayu isn’t allowed to read this iPhone’s calendars.')
+        throw new VaultError('forbidden', 'Jatayu isn’t allowed to read this phone’s calendars.')
       const ids = (args.ids ?? []) as string[]
       calendarVault.choose(
-        ON_THE_IPHONE.filter((c) => ids.includes(c.id)).map((c) => ({ ...c, chosen: true })),
+        PHONE_CALENDARS.filter((c) => ids.includes(c.id)).map((c) => ({ ...c, chosen: true })),
       )
       return calendarsNow()
     }
@@ -420,6 +422,15 @@ export function mockPhone(cmd: string, args: Record<string, unknown>): unknown {
       contactsOn = on
       return contactsNow()
     }
+    case 'phone_set_appearance':
+      return {}
+    case 'phone_microphone':
+      return true
+    case 'phone_mobile_downloads':
+      return mobileDownloads
+    case 'set_phone_mobile_downloads':
+      mobileDownloads = args.on as boolean
+      return undefined
     case 'phone_scan_code':
       // What the camera would read off the computer's Share pane.
       return 'jatayu://pair?host=computer%3A7397&fp=mock&code=MOCK2345&name=Vault'

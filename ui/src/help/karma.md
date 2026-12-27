@@ -45,7 +45,7 @@ Check **Hide points** to keep the card without the numbers.
 
 Your lifetime total gives you a rank: Shishya, then Abhyasi at 300, Sadhaka at 1,000, Tapasvi at 2,500, Yogi at 5,000, Muni at 9,000 and Siddha at 15,000. A rank is never lost, even if your total falls.
 
-Milestones are one-time marks for real changes, such as keeping one habit on 24 of 28 days or reaching a goal. Once earned, you keep them. Point at one to see what earned it.
+Milestones are one-time marks for real changes, such as keeping one habit on 24 of 28 days or reaching a goal. Once earned, you keep them. Press one to see what earned it.
 
 ## When a day is settled
 

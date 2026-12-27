@@ -8,7 +8,7 @@ related: privacy, devices, troubleshooting
 words: back up, restore, recover, undelete, trash, bin, download my data, migrate, move to a new computer, s3, google drive, dropbox, usb, csv, markdown, zip
 ---
 
-Your computer holds the only copy of your vault until you set up a backup. A backup is an encrypted copy that brings everything back. An export is a set of plain files that other apps can read. Recently deleted covers the everyday mistake.
+The computer or phone that holds your vault has the only copy until you set up a backup. A backup is an encrypted copy that brings everything back. An export is a set of plain files that other apps can read. Recently deleted covers the everyday mistake.
 
 ## Turning on backup
 
@@ -18,7 +18,9 @@ Your computer holds the only copy of your vault until you set up a backup. A bac
 4. On the **When** tab, turn on **Back up automatically**, choose **How often** and **Keep the last** (7 copies to start with), and save.
 5. Press **Back up now** and check that **Last backup** fills in.
 
-Backups run while your vault is open on this computer. A missed one runs once the computer is awake and the vault is unlocked.
+Backups run while your vault is open. A missed one runs once the computer is awake and the vault is unlocked, or on a phone with its own vault, once Jatayu next runs.
+
+From a phone, a browser or a connection that may not change where data goes, **Where** is shown but can’t be changed, and you take over backups on the computer that holds your vault.
 
 **Last backup** says how far back the copies go. Jatayu keeps the number you chose, and pressing **Back up now** never removes the newest copy from any of the last seven days.
 
@@ -26,7 +28,7 @@ A folder for backups has to be apart from your Files folder, the vault and Jatay
 
 A copy opens with your vault’s password, or its [recovery code](help:privacy), so keep both somewhere other than this computer. After you change the password, the next backup changes it for every copy. A vault with no password makes backups that anyone can read. A copy includes your Files folder, but not downloaded models or the mail search index.
 
-On a phone that keeps its own vault, copies go to a folder on the phone (Android) or to Amazon S3. Android’s own backup and phone-to-phone copy leave Jatayu out, so to move to a new Android phone, restore a copy from here. A folder on the old phone has to be copied to the new one first. On a shared server, the administrator chooses where backups go. A vault kept on a database server isn’t backed up from here.
+On a phone that keeps its own vault, copies go to a folder on the phone (Android) or to Amazon S3. Android’s own backup and phone-to-phone copy leave Jatayu out, so to move to a new Android phone, restore a copy from here. A folder on the old phone has to be copied to the new one first. A folder written by a computer can be restored on an Android phone, and the other way round, but not written into: choose another folder. A copy in Google Cloud Storage opens only on a computer, and a copy in a folder can’t be opened on an iPhone. On a shared server, the administrator chooses where backups go. A vault kept on a database server isn’t backed up from here.
 
 ## Restoring a copy
 
@@ -35,7 +37,7 @@ On a phone that keeps its own vault, copies go to a folder on the phone (Android
 3. Type the password the vault had when it was last backed up. If you’ve forgotten it, choose **Use your recovery code instead** and set a new password.
 4. Press **Restore** and keep Jatayu open. You can press **Stop** while it copies, and nothing changes. If the window locks itself meanwhile, unlock it and press **Open it** once the vault is ready.
 
-The restored vault opens in place of the one you have now, with everything as it was when the copy was made. Files that are already in your Files folder are left alone, and missing ones are put back. If the copy is of a different vault, its files go in a new folder beside yours.
+The restored vault opens in place of the one you have now, with everything as it was when the copy was made. Files that are already in your Files folder are left alone, and missing ones are put back. If the copy is of a different vault, its files go in a new folder beside yours, except on a phone, which has one files folder for both.
 
 The vault you had before isn’t deleted, so both take up space. To return to it, open the **Copies** tab again and press **Go back to it…**, or press **Open another vault** on the lock screen. Each vault opens with its own password. Every vault you restore or leave stays listed there.
 
@@ -69,13 +71,13 @@ An export is not a backup. The files aren’t encrypted, so guard them as you wo
 
 1. Open [Settings → Import & export](settings:data).
 2. Check the parts you want, and whether to **Include photographs, video and cover art**.
-3. Press **Export…** and choose where to save the zip.
+3. Press the **Export** button, which says how many items, and choose where to save the zip. On a phone it says **Share**, and you send the zip from the share sheet.
 
 Notes and journal entries come out as Markdown, calendars as .ics files, and shelves and tracking as CSV.
 
 ## Importing
 
-Under **Import**, press **Choose a file…** and pick a Jatayu export or a zip of Markdown files. You see what is inside before anything changes. **Only add what’s missing** keeps what you have. **Replace what’s here** overwrites matching items with the file’s copy.
+Under **Import**, press **Choose a file…** and pick a Jatayu export or a zip of Markdown files. Loose Markdown files come in as notes; to bring in journal entries, keep them in a journal folder. Jatayu can’t read a Day One export yet. You see what is inside before anything changes. **Only add what’s missing** keeps what you have. **Replace what’s here** overwrites matching items with the file’s copy.
 
 ## Getting back something you deleted
 

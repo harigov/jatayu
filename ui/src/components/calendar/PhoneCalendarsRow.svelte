@@ -1,11 +1,12 @@
 <script lang="ts">
-  // The calendars on this iPhone as one row: how many are in Jatayu, and the
+  // The calendars on this phone as one row: how many are in Jatayu, and the
   // way to choose them, in a dialog. Used after pairing and in Settings. Draws
   // nothing where the phone has none to offer.
 
   import { calendar } from '../../lib/calendar/calendar.svelte'
   import { plural } from '../../lib/format'
   import type { PhoneCalendarPicker } from '../../lib/phone/phone-calendars.svelte'
+  import { handheld } from '../../lib/platform'
   import { portal } from '../../lib/ui/portal'
   import ActionRow from '../settings/ActionRow.svelte'
   import Sheet from '../ui/Sheet.svelte'
@@ -21,6 +22,7 @@
   } = $props()
 
   let open = $state(false)
+  const device = handheld()
 
   const said = $derived(
     picker.chosen > 0
@@ -47,7 +49,7 @@
     <ActionRow label="Calendars" hint={said} button="Choose…" onclick={choose} />
   {:else}
     <div class="calendars">
-      <p class="title">Calendars on this iPhone</p>
+      <p class="title">Calendars on this {device}</p>
       <p>{said}</p>
       <button type="button" class="btn btn-outline" onclick={() => void choose()}>Choose…</button>
     </div>
@@ -58,7 +60,12 @@
   <!-- Over the window: this row can stand inside another dialog, which would
        hold this one inside itself. -->
   <div class="over" use:portal>
-    <Sheet title="Calendars on this iPhone" onclose={() => (open = false)}>
+    <Sheet title="Calendars on this {device}" onclose={() => (open = false)}>
+      {#if picker.status?.access === 'ask'}
+        <p class="hint">
+          Choose calendars, then allow Jatayu to read them when your {device} asks. It never changes them.
+        </p>
+      {/if}
       <PhoneCalendarList {picker} />
       {#if picker.error}<p class="problem" role="alert">{picker.error}</p>{/if}
       {#snippet footer()}

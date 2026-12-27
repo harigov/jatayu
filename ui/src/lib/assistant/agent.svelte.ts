@@ -41,6 +41,7 @@ import { plural } from '../format'
 import { registerApply } from '../live-apply'
 import { models } from '../models/models.svelte'
 import { pref } from '../prefs'
+import { deviceHour24 } from '../time'
 import { app, handle, isLocked, quietly } from '../state.svelte'
 import { latest } from '../store/latest'
 import { notify } from '../ui/notify.svelte'
@@ -207,6 +208,7 @@ class AgentState {
     if (this.settings) return
     try {
       ;[this.settings] = await Promise.all([api.agentSettings(), models.load()])
+      this.#seedClock()
     } catch (e) {
       // Quiet: every caller of this draws a suggestion or nothing, and the
       // rail's own `load` reports properly for the case somebody is looking.
@@ -230,12 +232,22 @@ class AgentState {
     if (!this.supported) return
     try {
       ;[this.settings] = await Promise.all([api.agentSettings(), models.load()])
+      this.#seedClock()
       await this.#readThreads()
       if (!this.conversationId) await this.openRegular()
     } catch (e) {
       if (isLocked(e)) return void (await handle(e))
       this.error = e instanceof Error ? e.message : String(e)
     }
+  }
+
+  /** The clock that reminders and notices are written in follows the person,
+   *  and they are written where no device is looking: a vault that has none
+   *  yet takes this device's. Not a vault that can only be read: nobody asked
+   *  for this write, so there is nobody to tell that it was refused. */
+  #seedClock() {
+    if (app.status?.writable === false) return
+    if (this.settings && this.settings.hour24 == null) void this.change({ hour24: deviceHour24() })
   }
 
   /** Begin a thread. Not saved until something is said in it. */

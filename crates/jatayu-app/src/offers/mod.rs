@@ -131,6 +131,7 @@ const CONTINUE_PREFIX: &str = "Continue notes for ";
 const CONTINUE_KEY: &str = "continue-notes";
 
 mod answering;
+mod auto;
 mod book;
 mod card;
 mod decide;
@@ -141,6 +142,7 @@ mod words;
 pub(crate) use answering::{
     new_note, on_notice_action, running_recording, separate, take_now, take_oldest,
 };
+pub(crate) use auto::on_recording_changed;
 pub(crate) use book::Offers;
 pub(crate) use card::{on_meeting_brief, on_panel_action};
 pub(crate) use decide::StopCause;

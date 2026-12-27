@@ -53,7 +53,8 @@
 //! claimed here does nothing but say what it is ([`PRESSED_EVENT`]), and on a
 //! Mac Fn is listened for in this application's own window.
 //!
-//! A desktop without the portal leaves the keys unclaimed. That is reported
+//! A Wayland desktop without the portal leaves the keys unclaimed: nothing is
+//! grabbed through Xwayland, which would only look as if it worked. That is reported
 //! to the settings pane as a fact about this desktop, and the tray remains
 //! the way in. Nothing else depends on a key being claimed.
 
@@ -345,6 +346,11 @@ pub struct KeyStatus {
     pub asks_desktop: bool,
     /// Why it is not claimed, when somebody wants it and it is not.
     pub problem: Option<String>,
+    /// This desktop lets no application take a key: no switch changes that.
+    pub unavailable: bool,
+    /// Where it is, what a shortcut made in the system's own settings runs to
+    /// open Jatayu.
+    pub command: Option<String>,
 }
 
 impl Inner {
@@ -457,6 +463,8 @@ impl Hotkeys {
                 desktop_managed: false,
                 asks_desktop: false,
                 problem,
+                unavailable: false,
+                command: None,
             };
         }
         // Asked of the plugin with the lock released, as everything the
@@ -470,6 +478,8 @@ impl Hotkeys {
             asks_desktop: false,
             problem: (on && !registered)
                 .then(|| "this desktop didn’t grant that key; the tray is the way in".into()),
+            unavailable: false,
+            command: None,
         }
     }
 
@@ -787,7 +797,7 @@ fn take_back(app: &AppHandle, binding: Binding, at: Instant) {
 
 /// Raise the main window, passing a portal's activation token on so the
 /// desktop lets it take focus.
-fn raise_main(app: &AppHandle, token: Option<String>) {
+pub(crate) fn raise_main(app: &AppHandle, token: Option<String>) {
     platform::raise_main(app, token);
 }
 

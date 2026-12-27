@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // SPDX-License-Identifier: MIT
 
-use super::{PageLoadEvent, WebViewAttributes, RGBA};
+use super::{NewWindowFeatures, NewWindowResponse, PageLoadEvent, WebViewAttributes, RGBA};
 use crate::{
   custom_protocol_workaround,
   inject_initialization_scripts::{inject_scripts_into_html, keep_to_main_frame},
@@ -75,6 +75,7 @@ define_static_handlers! {
   TITLE_CHANGE_HANDLER = UnsafeTitleHandler { handler: Box<dyn Fn(String)> };
   URL_LOADING_OVERRIDE = UnsafeUrlLoadingOverride { handler: Box<dyn Fn(String) -> bool> };
   ON_LOAD_HANDLER = UnsafeOnPageLoadHandler { handler: Box<dyn Fn(PageLoadEvent, String)> };
+  NEW_WINDOW_HANDLER = UnsafeNewWindowHandler { handler: Box<dyn Fn(String, NewWindowFeatures) -> NewWindowResponse> };
 }
 define_static_handlers! {
   WebviewId, WITH_ASSET_LOADER = bool;
@@ -96,6 +97,7 @@ pub fn destroy_webview(activity_id: ActivityId, webview_id: &WebviewId) {
   TITLE_CHANGE_HANDLER.lock().unwrap().remove(webview_id);
   URL_LOADING_OVERRIDE.lock().unwrap().remove(webview_id);
   ON_LOAD_HANDLER.lock().unwrap().remove(webview_id);
+  NEW_WINDOW_HANDLER.lock().unwrap().remove(webview_id);
   WITH_ASSET_LOADER.lock().unwrap().remove(webview_id);
   ASSET_LOADER_DOMAIN.lock().unwrap().remove(webview_id);
 }
@@ -319,6 +321,14 @@ impl InnerWebView {
         .insert(id.clone(), UnsafeOnPageLoadHandler::new(h));
     }
 
+    let new_window = attributes.new_window_req_handler.is_some();
+    if let Some(h) = attributes.new_window_req_handler {
+      NEW_WINDOW_HANDLER
+        .lock()
+        .unwrap()
+        .insert(id.clone(), UnsafeNewWindowHandler::new(h));
+    }
+
     let attributes = CreateWebViewAttributes {
       id: id.clone(),
       url,
@@ -333,6 +343,7 @@ impl InnerWebView {
       user_agent,
       initialization_scripts,
       javascript_disabled,
+      new_window,
     };
 
     WEBVIEW_ATTRIBUTES

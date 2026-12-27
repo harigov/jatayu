@@ -269,11 +269,25 @@ fn meeting(automatic: bool, ready: bool) -> MeetingOffer {
         automatic,
         join_url: None,
         ready,
+        alone: false,
         auto_record: false,
     }
 }
 
 // ---- when capture starts by itself ------------------------------------
+
+/// Only a meeting recorded already is dropped without a word; a computer that
+/// does not answer is asked again, and anything unforeseen is told.
+#[test]
+fn what_a_refused_start_does_next_goes_by_its_code() {
+    use super::auto::{Refused, refused};
+    assert_eq!(refused("taken"), Refused::Taken);
+    assert_eq!(refused("conflict"), Refused::Busy);
+    assert_eq!(refused("locked"), Refused::Locked);
+    assert_eq!(refused("network"), Refused::Away);
+    assert_eq!(refused("unreachable"), Refused::Away);
+    assert_eq!(refused("invalid"), Refused::Failed);
+}
 
 #[test]
 fn an_always_offer_starts_automatically() {

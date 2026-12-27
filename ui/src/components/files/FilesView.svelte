@@ -31,6 +31,7 @@
   import { dragIsFromOutside, droppedFiles, folderName } from '../../lib/files/files-ui.svelte'
   import { plural } from '../../lib/format'
   import { panels } from '../../lib/ui/panels.svelte'
+  import { app } from '../../lib/state.svelte'
   import { details, phone } from '../../lib/phone/phone.svelte'
   import AlbumsView from './AlbumsView.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -155,7 +156,9 @@
     browse: {
       lead: 'This folder is empty.',
       note: 'Add files, or drag them here. They stay ordinary files that other apps can open.',
-      phoneNote: 'Add files. They stay ordinary files that other apps can open.',
+      phoneNote: app.vaultOnThisPhone
+        ? 'Add files. To use one in another app, share it.'
+        : 'Add files. They stay ordinary files that other apps can open.',
     },
     recent: {
       lead: 'Nothing has been added yet.',
@@ -274,8 +277,13 @@
   {:else if folder?.state === 'notSetUp'}
     <EmptyState lead="Choose where your files live.">
       {#snippet note()}
-        Your files stay in a normal folder that other apps can open. Encrypted files are the
-        exception: they stay in your vault.
+        {#if app.vaultOnThisPhone}
+          Your files stay in a folder inside Jatayu on this phone. To use one in another app, share
+          it.
+        {:else}
+          Your files stay in a normal folder that other apps can open. Encrypted files are the
+          exception: they stay in your vault.
+        {/if}
       {/snippet}
       {#snippet action()}
         <div class="suggest">
@@ -296,7 +304,7 @@
             </button>
           {/if}
         </div>
-        {#if !files.local}
+        {#if !files.local && !app.vaultOnThisPhone}
           <p class="small">To use another folder, choose it in Settings on your computer.</p>
         {/if}
       {/snippet}

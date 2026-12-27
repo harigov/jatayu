@@ -34,9 +34,7 @@
   import { lendAsk, lendable } from '../../lib/settings/lending'
 
   const readOnly = $derived(app.status?.writable === false)
-  // The computer's own name for the vault where it is known; failing that, a
-  // plain "your computer", which is true of a browser on web access too.
-  const computer = $derived(app.remote?.name ?? app.status?.name ?? 'your computer')
+  const computer = $derived(app.elsewhere ?? 'your computer')
   // A connection nobody has said yes or no for: asked in the main window,
   // where the answer would change anything.
   const unsaid = $derived(
@@ -57,7 +55,10 @@
   <div class="notice offline" role="status">
     <div class="text">
       <strong>Can’t reach {computer}.</strong>
-      <span>You’re seeing what was last loaded. It updates when the connection is back.</span>
+      <span>
+        You’re seeing what was last loaded. It updates when the connection is back. What you type
+        now is kept only while Jatayu stays open.
+      </span>
     </div>
   </div>
 {/if}

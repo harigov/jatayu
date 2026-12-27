@@ -37,6 +37,8 @@ use tauri_plugin_opener::OpenerExt;
 
 use jatayu_service::error::{CommandError, CommandResult};
 
+pub(crate) mod host;
+
 /// Emitted with the id of the menu item that was chosen.
 pub const TRAY_ACTION: &str = "jatayu://tray-action";
 
@@ -484,7 +486,7 @@ impl Tray {
             // Puts it back if the setting was switched off and on again.
             tray.set_visible(true).map_err(menu_error)?;
             *self.showing.lock().unwrap() = true;
-            return Ok(true);
+            return Ok(host::present());
         }
 
         // No `on_menu_event` or `on_tray_icon_event` here: they are the
@@ -510,7 +512,9 @@ impl Tray {
             Ok(tray) => {
                 *slot = Some(tray);
                 *self.showing.lock().unwrap() = true;
-                Ok(true)
+                // Built whether or not anything draws it yet, so that it
+                // appears if the desktop gets somewhere to put it.
+                Ok(host::present())
             }
             // Not an error to report: the application is fine, this desktop
             // simply has nowhere to put an icon.
@@ -534,7 +538,7 @@ impl Tray {
     /// handler, for the life of the process.
     /// Is an icon on screen right now?
     pub fn is_showing(&self) -> bool {
-        *self.showing.lock().unwrap()
+        *self.showing.lock().unwrap() && host::present()
     }
 
     pub fn hide(&self) {

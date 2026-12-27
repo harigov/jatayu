@@ -106,14 +106,14 @@ pub fn due_nudge(task: &Task, now: Timestamp, zone: &TimeZone) -> Option<Timesta
 
 /// How the deadline reads in a reminder, relative to `now`: "Due in 7 days",
 /// "Due tomorrow", "Due today at 5:00 pm", "Due in 2 hours", "Overdue by 3
-/// days".
-pub fn describe(task: &Task, now: Timestamp, zone: &TimeZone) -> String {
+/// days". `hour24` is the person's clock ([`crate::vault::Vault::hour24`]).
+pub fn describe(task: &Task, now: Timestamp, zone: &TimeZone, hour24: bool) -> String {
     let (Some(due), Some(end)) = (task.due_date, deadline(task, zone)) else {
         return String::new();
     };
     let today = now.to_zoned(zone.clone()).date();
     let days = i64::from((due - today).get_days());
-    let clock = task.due_time.map(|t| t.strftime("%-I:%M %P").to_string());
+    let clock = task.due_time.map(|t| crate::text::time_of_day(t, hour24));
     if end <= now {
         return match (days, clock) {
             (0, Some(c)) => format!("Overdue since {c}"),
@@ -314,7 +314,8 @@ mod tests {
     #[test]
     fn it_reads_the_way_a_person_would_say_it() {
         let z = TimeZone::UTC;
-        let say = |on: Date, at: Option<Time>, now: Timestamp| describe(&task(on, at), now, &z);
+        let say =
+            |on: Date, at: Option<Time>, now: Timestamp| describe(&task(on, at), now, &z, false);
         let d = date(2026, 4, 15);
         assert_eq!(say(d, None, local(&z, 2026, 4, 8, 9, 0)), "Due in 7 days");
         assert_eq!(say(d, None, local(&z, 2026, 4, 12, 9, 0)), "Due in 3 days");
@@ -346,5 +347,13 @@ mod tests {
             say(d, Some(time(17, 0, 0, 0)), local(&z, 2026, 4, 17, 9, 0)),
             "Overdue by 2 days"
         );
+    }
+
+    #[test]
+    fn the_time_in_it_follows_their_clock() {
+        let z = TimeZone::UTC;
+        let t = task(date(2026, 4, 15), Some(time(17, 0, 0, 0)));
+        assert_eq!(describe(&t, local(&z, 2026, 4, 14, 9, 0), &z, true), "Due tomorrow at 17:00");
+        assert_eq!(describe(&t, local(&z, 2026, 4, 15, 18, 0), &z, true), "Overdue since 17:00");
     }
 }

@@ -43,6 +43,7 @@ use tokio::sync::watch;
 use tokio::time::Instant;
 
 use super::{Asker, BACKGROUND, Models, Prompt, Subject, ask_for, draw, import, mark, prepare};
+use crate::background::{self, Work};
 use crate::ctx::Scope;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Level, Notification, Op};
@@ -343,7 +344,11 @@ pub(super) async fn pass(desk: &Desk<'_>, tries: &mut Tries) -> Option<Instant> 
         let Some((id, work)) = next.and_then(key) else { break };
         let kind = next.map(PracticeItem::kind);
 
-        let given_up = match attempt(desk, id, work).await {
+        let outcome = {
+            let _at_work = background::working(desk.svc, Work::Practice);
+            attempt(desk, id, work).await
+        };
+        let given_up = match outcome {
             Ok(()) => {
                 tries.items.remove(&(id, work));
                 continue;

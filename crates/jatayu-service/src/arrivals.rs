@@ -807,8 +807,13 @@ pub fn due_reminders(events: &[ReminderEvent], now: Timestamp) -> Vec<DueReminde
 
 /// The notification for an event coming up: how long is left, in words that
 /// suit how long that is, and where.
-pub fn reminder_notice(event: &ReminderEvent, now: Timestamp, zone: &TimeZone) -> Notification {
-    let mut body = when_it_starts(event, now, zone);
+pub fn reminder_notice(
+    event: &ReminderEvent,
+    now: Timestamp,
+    zone: &TimeZone,
+    hour24: bool,
+) -> Notification {
+    let mut body = when_it_starts(event, now, zone, hour24);
     let location = event.location.trim();
     if !location.is_empty() {
         body.push_str(" \u{b7} ");
@@ -832,7 +837,12 @@ pub const SEVERAL_SOON: &str = "event-soon:several";
 
 /// One notification standing for more reminders than the stack should hold
 /// at once -- a machine woken just before a morning of meetings.
-pub fn reminders_notice(due: &[DueReminder], now: Timestamp, zone: &TimeZone) -> Notification {
+pub fn reminders_notice(
+    due: &[DueReminder],
+    now: Timestamp,
+    zone: &TimeZone,
+    hour24: bool,
+) -> Notification {
     let names: Vec<String> = due
         .iter()
         .take(FRESH_INDIVIDUAL_CAP)
@@ -840,7 +850,7 @@ pub fn reminders_notice(due: &[DueReminder], now: Timestamp, zone: &TimeZone) ->
             format!(
                 "{} ({})",
                 excerpt(d.event.title.trim(), 40),
-                when_it_starts(&d.event, now, zone)
+                when_it_starts(&d.event, now, zone, hour24)
             )
         })
         .collect();
@@ -858,7 +868,7 @@ pub fn reminders_notice(due: &[DueReminder], now: Timestamp, zone: &TimeZone) ->
 /// "Starting now", "Starts in 10 minutes", "Starts at 3:30 pm",
 /// "Tomorrow at 9:00 am", "Fri, Nov 6 at 9:00 am"; "Today" and "Tomorrow"
 /// alone for an all-day event, which has no time to give.
-fn when_it_starts(event: &ReminderEvent, now: Timestamp, zone: &TimeZone) -> String {
+fn when_it_starts(event: &ReminderEvent, now: Timestamp, zone: &TimeZone, hour24: bool) -> String {
     let start = event.start.to_zoned(zone.clone());
     let today = now.to_zoned(zone.clone()).date();
     let day_name = |d: Date| match d {
@@ -872,7 +882,7 @@ fn when_it_starts(event: &ReminderEvent, now: Timestamp, zone: &TimeZone) -> Str
     let delta = event.start.as_second() - now.as_second();
     // To the nearest minute: a tick 4:59 out says five, not four.
     let minutes = (delta + 30) / 60;
-    let clock = start.strftime("%-I:%M %P").to_string();
+    let clock = jatayu_core::text::time_of_day(start.time(), hour24);
     // Within the hour it is minutes, whatever the date: at five to midnight a
     // meeting seven minutes away "starts in 7 minutes", not "tomorrow at
     // 12:02 am", which reads as a day away.
@@ -980,7 +990,7 @@ pub(crate) fn for_phone(
         ..Default::default()
     })?;
     let events: Vec<ReminderEvent> = events.iter().map(|e| considering(e, &settings)).collect();
-    let mut out = phone_reminders(&events, now, until, zone);
+    let mut out = phone_reminders(&events, now, until, zone, vault.hour24());
     // What the router makes of the same notice: nothing on the phone when the
     // person muted the calendar or only wants it kept, no sound at night.
     let notices = vault.notice_settings()?;
@@ -1001,12 +1011,13 @@ fn phone_reminders(
     now: Timestamp,
     until: Timestamp,
     zone: &TimeZone,
+    hour24: bool,
 ) -> Vec<(Notification, PhoneReminder)> {
     let mut out = Vec::new();
     for event in events.iter().filter(|e| !e.cancelled && !e.uid.is_empty()) {
         for at in event.at.iter().map(|minutes| event.alert_at(*minutes)) {
             if at > now && at <= until {
-                let notice = reminder_notice(event, at, zone);
+                let notice = reminder_notice(event, at, zone, hour24).at(at);
                 let reminder = PhoneReminder::of(&notice, at);
                 out.push((notice, reminder));
             }
@@ -1017,6 +1028,7 @@ fn phone_reminders(
 
 fn tick_calendars_inner(svc: &Service, vault: &Vault) -> CoreResult<()> {
     let settings = vault.agent_settings().map(|s| s.reminders.events).unwrap_or_default();
+    let hour24 = vault.hour24();
     let now = svc.now();
     let zone = svc.zone();
     let today = now.to_zoned(zone.clone()).date();
@@ -1056,10 +1068,11 @@ fn tick_calendars_inner(svc: &Service, vault: &Vault) -> CoreResult<()> {
         svc.events().notify(notice);
     };
     if fresh.len() > FRESH_INDIVIDUAL_CAP {
-        raise(reminders_notice(&fresh, now, &zone), &fresh);
+        raise(reminders_notice(&fresh, now, &zone, hour24), &fresh);
     } else {
         for due in &fresh {
-            raise(reminder_notice(&due.event, now, &zone), std::slice::from_ref(due));
+            let notice = reminder_notice(&due.event, now, &zone, hour24).at(due.at);
+            raise(notice, std::slice::from_ref(due));
         }
     }
     Ok(())
@@ -1595,7 +1608,7 @@ mod tests {
         off.cancelled = true;
         let later = reminding("later", ts(until.as_second() + 60 * 60), &[10]);
         let given: Vec<_> =
-            phone_reminders(&[meeting.clone(), off, later], now, until, &TimeZone::UTC)
+            phone_reminders(&[meeting.clone(), off, later], now, until, &TimeZone::UTC, false)
                 .into_iter()
                 .map(|(_, reminder)| reminder)
                 .collect();
@@ -1603,7 +1616,7 @@ mod tests {
         assert_eq!(given[1].at, ts(start.as_second() - 10 * 60));
         assert_eq!(given[1].body.as_deref(), Some("Starts in 10 minutes"));
         // What the computer's own tick would send then has the same key.
-        let sent = reminder_notice(&meeting, given[1].at, &TimeZone::UTC);
+        let sent = reminder_notice(&meeting, given[1].at, &TimeZone::UTC, false);
         assert_eq!(sent.key.as_deref(), Some(given[1].key.as_str()));
     }
 
@@ -1655,7 +1668,7 @@ mod tests {
         // 2023-11-14 22:13:20 UTC.
         let now = ts(1_700_000_000);
         let say = |start: i64| {
-            reminder_notice(&reminding("e", ts(now.as_second() + start), &[]), now, &zone)
+            reminder_notice(&reminding("e", ts(now.as_second() + start), &[]), now, &zone, false)
                 .body
                 .unwrap()
         };
@@ -1669,18 +1682,18 @@ mod tests {
         let late = ts(1_700_006_100); // 2023-11-14 23:55:00 UTC.
         let soon = reminding("e", ts(late.as_second() + 7 * 60), &[]);
         assert_eq!(
-            reminder_notice(&soon, late, &zone).body.as_deref(),
+            reminder_notice(&soon, late, &zone, false).body.as_deref(),
             Some("Starts in 7 minutes")
         );
         let later = reminding("e", ts(late.as_second() + 70 * 60), &[]);
         assert_eq!(
-            reminder_notice(&later, late, &zone).body.as_deref(),
+            reminder_notice(&later, late, &zone, false).body.as_deref(),
             Some("Tomorrow at 1:05 am")
         );
 
         let mut event = reminding("e", ts(now.as_second() + 5 * 60), &[]);
         event.location = "Room 4".into();
-        let notice = reminder_notice(&event, now, &zone);
+        let notice = reminder_notice(&event, now, &zone, false);
         assert_eq!(notice.title, "Design sync");
         assert_eq!(notice.body.as_deref(), Some("Starts in 5 minutes \u{b7} Room 4"));
         assert!(matches!(notice.reach, Reach::User));
@@ -1689,7 +1702,7 @@ mod tests {
         event.start = ts(now.as_second() + 2 * 60 * 60);
         event.local_date = jiff::civil::date(2023, 11, 15);
         assert_eq!(
-            reminder_notice(&event, now, &zone).body.as_deref(),
+            reminder_notice(&event, now, &zone, false).body.as_deref(),
             Some("Tomorrow \u{b7} Room 4")
         );
     }
@@ -1834,7 +1847,8 @@ mod tests {
         let (svc, vault, _dir) = env();
         let calendar = account_calendar(&vault, "Work");
         seed(&vault, calendar.id, &event_at(calendar.id, "Design sync", 60 * 60, false));
-        let given = || crate::reminders::for_phone(&svc, &vault, true, true).unwrap();
+        let may = crate::reminders::MayHear { tasks: true, calendars: true, health: true };
+        let given = || crate::reminders::for_phone(&svc, &vault, may).unwrap();
         assert_eq!(given().len(), 1);
         assert!(!given()[0].quiet);
 

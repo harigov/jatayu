@@ -125,9 +125,29 @@ async fn follow(vault: &Arc<Vault>) {
     }
 }
 
-/// Whether this phone keeps a vault of its own (the same choice `open` and
-/// the UI's bootstrap make).
+/// Whether this phone's own vault is set aside for a computer's. See
+/// `PhoneConfig::own_vault_aside`.
+pub(crate) fn aside(app: &AppHandle) -> bool {
+    app.try_state::<super::sync::Shell>().is_some_and(|shell| shell.snapshot().own_vault_aside)
+}
+
+/// Set this phone's own vault aside, or take it up again.
+pub(crate) fn set_aside(app: &AppHandle, aside: bool) {
+    if let Some(shell) = app.try_state::<super::sync::Shell>()
+        && shell.snapshot().own_vault_aside != aside
+    {
+        shell.change_quietly(|config| config.own_vault_aside = aside);
+    }
+}
+
+/// Whether this phone keeps a vault of its own and is using it (the same
+/// choice `open` and the UI's bootstrap make). One set aside answers as
+/// though there were none, so everything else treats the phone as any other
+/// paired one.
 pub(crate) fn has_vault(app: &AppHandle) -> bool {
+    if aside(app) {
+        return false;
+    }
     let Some(service) = app.try_state::<AppState>().and_then(|s| s.local_service()) else {
         return false;
     };
@@ -163,10 +183,14 @@ pub(crate) async fn hold_opening() -> tokio::sync::MutexGuard<'static, ()> {
 }
 
 /// Open the vault this phone keeps and unlock it with the kept key. Does
-/// nothing while the app looks at a computer's vault, when there is no vault
-/// here, or when it is open already; safe to call again, and at once.
+/// nothing while the app looks at a computer's vault, while this one is set
+/// aside, when there is no vault here, or when it is open already; safe to
+/// call again, and at once.
 pub(crate) async fn open(app: &AppHandle) {
     let _opening = OPENING.lock().await;
+    if aside(app) {
+        return;
+    }
     let state = app.state::<AppState>();
     let Some(service) = state.local_service() else { return };
     if service.get().is_none() {

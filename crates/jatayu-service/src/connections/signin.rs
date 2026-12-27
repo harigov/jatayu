@@ -59,7 +59,7 @@ pub struct ConnectionSignIns {
     /// loopback is bound, and the server's callback delivers the code. Unset
     /// on a personal install. See [`crate::signin::FixedRedirect`].
     redirect: FixedRedirect,
-    /// Codes the server's callback may deliver, by `state`.
+    /// Codes that may be handed over, by `state`.
     awaiting: Awaiting,
 }
 
@@ -110,7 +110,9 @@ impl ConnectionSignIns {
         // On a server, the browser is somewhere else and a loopback here is no
         // use to it: the server's own callback address stands in, and the
         // connection's `redirect_port` (a loopback matter) is not consulted.
+        let device = device_redirect.is_some();
         let fixed = device_redirect.or_else(|| self.redirect.get());
+        let on_loopback = device || fixed.is_none();
         let loopback = match &fixed {
             Some(_) => None,
             None => {
@@ -175,9 +177,10 @@ impl ConnectionSignIns {
 
         // Expected only now that everything that can fail has not, so a
         // refused registration leaves nothing waiting.
+        let delivered = self.awaiting.expect(&state, on_loopback);
         let waiter = match loopback {
-            Some(loopback) => Waiter::Loopback(loopback),
-            None => Waiter::Delivered(self.awaiting.expect(&state)),
+            Some(loopback) => Waiter::Loopback(loopback, delivered),
+            None => Waiter::Delivered(delivered),
         };
 
         let sign_in_id = uuid::Uuid::new_v4().to_string();
@@ -280,10 +283,16 @@ impl ConnectionSignIns {
         self.awaiting.clear();
     }
 
-    /// Hand a code the server's callback received to the connection sign-in
-    /// that began with `state`. True when this person had one waiting.
+    /// Hand the connection sign-in that began with `state` a code a signed-in
+    /// caller holds. True when this person had one waiting.
     pub fn deliver(&self, state: &str, code: &str) -> bool {
-        self.awaiting.deliver(state, code)
+        self.awaiting.deliver(state, code, false)
+    }
+
+    /// [`ConnectionSignIns::deliver`] for what reached the server's own
+    /// callback.
+    pub fn deliver_callback(&self, state: &str, code: &str) -> bool {
+        self.awaiting.deliver(state, code, true)
     }
 
     /// Use `redirect` for every sign-in instead of binding a loopback; `None`
@@ -473,6 +482,19 @@ mod tests {
         assert_eq!(loopback_error(LoopbackError::TimedOut).code, Some(codes::TIMED_OUT));
         assert_eq!(loopback_error(LoopbackError::Cancelled).code, Some(codes::CANCELLED));
         assert_eq!(loopback_error(LoopbackError::NoCode).code, Some(codes::PROVIDER));
+    }
+
+    #[tokio::test]
+    async fn a_loopback_connection_sign_in_takes_a_pasted_code_and_no_callback() {
+        let sign_ins = ConnectionSignIns::default();
+        let code = sign_ins.awaiting.expect("s", true);
+        assert!(!sign_ins.deliver_callback("s", "c"));
+        assert!(!sign_ins.deliver("t", "c"));
+        assert!(sign_ins.deliver("s", "c"));
+        assert_eq!(code.await.unwrap(), "c");
+        let cleared = sign_ins.awaiting.expect("u", true);
+        sign_ins.clear();
+        assert!(cleared.await.is_err());
     }
 
     #[tokio::test]

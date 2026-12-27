@@ -41,6 +41,7 @@ use super::{
     ConnectorError, FETCH_LIMIT, Fetch, Form, Net, Registry, SIGN_IN_LIMIT, SignedIn, Tripped,
     guarded, intake,
 };
+use crate::background::{self, Work};
 use crate::ctx::Scope;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Level, Notification, Op};
@@ -569,17 +570,20 @@ pub(crate) async fn run(
         // Raced with the signal so a server that has stopped answering never
         // holds up a lock; what a fetch stores goes through the blocking
         // pool and lands whether or not anyone is still waiting.
+        let at_work = background::working(&svc, Work::Fetch);
         let Some(looked) = worker::unless_stopped(&mut stop, pass(&svc, &vault, registry)).await
         else {
             return Ok(Outcome::Done);
         };
+        drop(at_work);
         let sleep = match looked {
             Ok(sleep) => sleep,
             // Locked between one turn and the next: wait.
             Err(e) if e.code == codes::LOCKED => LONGEST_SLEEP,
             Err(e) => return Err(e.into()),
         };
-        if worker::rest(&mut stop, None, Some(tokio::time::Instant::now() + sleep)).await
+        let nudge = Some(&*svc.state.pass_nudge);
+        if worker::rest(&mut stop, nudge, Some(tokio::time::Instant::now() + sleep)).await
             == Woke::Stop
         {
             return Ok(Outcome::Done);

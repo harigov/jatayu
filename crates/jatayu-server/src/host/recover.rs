@@ -2,9 +2,11 @@
 //! yet: what is left when the password is forgotten and no paired device is
 //! at hand.
 //!
-//! It does what `reset_password_with_recovery` does for the vault, opens the
-//! vault as signing in would, and on a server of several people pairs the
-//! device. A wrong name, a vault with no recovery code and a wrong code are
+//! It does what `reset_password_with_recovery` does for the vault, takes back
+//! what devices kept to unlock it, and opens the vault as signing in would.
+//! On a server of several people `/v1/recover` then pairs the device; a
+//! browser (`/web/recover`) makes no device and opens a session instead,
+//! which is its route's to do. A wrong name, a vault with no recovery code and a wrong code are
 //! one answer, throttled and timed as a wrong password is. Nothing here
 //! writes the code down anywhere.
 
@@ -35,6 +37,64 @@ impl Host {
         request: &RecoverRequest,
         source: Option<IpAddr>,
     ) -> CommandResult<Enrolled> {
+        // The code is used up before the device is paired, and its answer
+        // carries the only copy of the next one.
+        let (entry, _, recovery_code) =
+            self.reset_named(request, source, true, || self.registry.can_pair()).await?;
+        let (token, device_id) = self.registry.issue_for(
+            &entry.id,
+            &request.device_name,
+            vec![Scope::All],
+            request.desktop,
+        )?;
+        self.prove(&device_id, request.desktop);
+        if let Some(old) = request.replaces.as_deref().filter(|old| *old != device_id)
+            && let Err(e) = self.registry.revoke_replaced(&entry.id, old)
+        {
+            tracing::warn!(error = %e.message, "could not revoke the device this one replaced");
+        }
+        if request.sign_out_others
+            && let Err(e) =
+                self.registry.sign_out_others(Some(&entry.id), Some(&device_id), &entry.id)
+        {
+            tracing::warn!(error = %e.message, "could not sign the other devices out");
+        }
+        Ok(Enrolled {
+            paired: Paired {
+                token,
+                device_id,
+                protocol: PROTOCOL,
+                user: Some(entry.handle.clone()),
+            },
+            recovery_code,
+        })
+    }
+
+    /// `/web/recover` on a server holding several people's vaults: the new
+    /// password and nothing paired. `may_open` is whether a browser may open
+    /// a locked vault. Answers whose it was and the new recovery code.
+    pub(crate) async fn recover_in_browser(
+        &self,
+        request: &RecoverRequest,
+        source: Option<IpAddr>,
+        may_open: bool,
+    ) -> CommandResult<(Arc<UserRuntime>, String)> {
+        let started = Instant::now();
+        let outcome = self.reset_named(request, source, may_open, || Ok(())).await;
+        wait_until(login_deadline(started, jitter_ms())).await;
+        outcome.map(|(_, rt, code)| (rt, code))
+    }
+
+    /// Change the password of the person `request` names. `ready` is asked
+    /// whoever was named, before the code is tried: what the caller does next
+    /// must be able to happen.
+    async fn reset_named(
+        &self,
+        request: &RecoverRequest,
+        source: Option<IpAddr>,
+        may_open: bool,
+        ready: impl FnOnce() -> CommandResult<()>,
+    ) -> CommandResult<(UserEntry, Arc<UserRuntime>, String)> {
         let Some(backend) = &self.backend else {
             return Err(CommandError::new(codes::UNSUPPORTED, "this server holds one vault"));
         };
@@ -52,9 +112,7 @@ impl Host {
             tokio::time::sleep(backoff).await;
         }
         let gate = self.registry.unlock_gate(&caller).await?;
-        // The code is used up before the device is paired, and its answer
-        // carries the only copy of the next one. Asked whoever was named.
-        self.registry.can_pair()?;
+        ready()?;
         let section = Instant::now();
         let pad = self.sign_in_pad();
         let Some(entry) = entry.filter(|_| {
@@ -66,6 +124,14 @@ impl Host {
             return Err(not_right());
         };
         let rt = self.runtime_for(&entry.id).await?;
+        // A vault this caller may not open reads as a wrong code, as signing
+        // in does: that it is locked is not a stranger's to learn.
+        if !may_open && rt.service.get().is_none_or(|v| !v.is_unlocked()) {
+            self.record_guess(&gate, &entry.id, false);
+            drop(gate);
+            self.pad_sign_in(section, pad).await;
+            return Err(not_right());
+        }
         let ctx = Ctx {
             caller,
             scopes: vec![Scope::All],
@@ -103,33 +169,7 @@ impl Host {
             tracing::warn!(error = %e.message, "could not clear what devices kept to unlock");
         }
         open_with(&rt, ctx, &request.password).await;
-        let (token, device_id) = self.registry.issue_for(
-            &entry.id,
-            &request.device_name,
-            vec![Scope::All],
-            request.desktop,
-        )?;
-        self.prove(&device_id, request.desktop);
-        if let Some(old) = request.replaces.as_deref().filter(|old| *old != device_id)
-            && let Err(e) = self.registry.revoke_replaced(&entry.id, old)
-        {
-            tracing::warn!(error = %e.message, "could not revoke the device this one replaced");
-        }
-        if request.sign_out_others
-            && let Err(e) =
-                self.registry.sign_out_others(Some(&entry.id), Some(&device_id), &entry.id)
-        {
-            tracing::warn!(error = %e.message, "could not sign the other devices out");
-        }
-        Ok(Enrolled {
-            paired: Paired {
-                token,
-                device_id,
-                protocol: PROTOCOL,
-                user: Some(entry.handle.clone()),
-            },
-            recovery_code,
-        })
+        Ok((entry, rt, recovery_code))
     }
 
     /// The vault's half of `/v1/recover` on a server holding one vault, for a
@@ -143,7 +183,21 @@ impl Host {
         may_open: bool,
     ) -> CommandResult<String> {
         let started = Instant::now();
-        let outcome = self.reset_sole(request, source, may_open).await;
+        // The route pairs the device once the code is used up.
+        let outcome = self.reset_sole(request, source, may_open, || self.registry.can_pair()).await;
+        wait_until(login_deadline(started, jitter_ms())).await;
+        outcome
+    }
+
+    /// [`Host::recover_sole`] for `/web/recover`, which pairs nothing.
+    pub(crate) async fn recover_sole_in_browser(
+        &self,
+        request: &RecoverRequest,
+        source: Option<IpAddr>,
+        may_open: bool,
+    ) -> CommandResult<String> {
+        let started = Instant::now();
+        let outcome = self.reset_sole(request, source, may_open, || Ok(())).await;
         wait_until(login_deadline(started, jitter_ms())).await;
         outcome
     }
@@ -153,6 +207,7 @@ impl Host {
         request: &RecoverRequest,
         source: Option<IpAddr>,
         may_open: bool,
+        ready: impl FnOnce() -> CommandResult<()>,
     ) -> CommandResult<String> {
         jatayu_vault::validate_password(&request.password)?;
         let rt = self.sole().ok_or_else(|| {
@@ -170,8 +225,7 @@ impl Host {
         }
         let caller = Caller::Device(format!("recover:{}", source_label(source)));
         let gate = self.registry.unlock_gate(&caller).await?;
-        // As above: the route pairs the device once the code is used up.
-        self.registry.can_pair()?;
+        ready()?;
         let ctx = Ctx {
             caller,
             scopes: vec![Scope::All],
@@ -188,6 +242,10 @@ impl Host {
         }
         drop(gate);
         let code = outcome.map_err(|e| if is_wrong_code(&e.code) { not_right() } else { e })?;
+        // As above: the new code is answered whatever happens to the tidying.
+        if let Err(e) = self.registry.clear_other_unlocks(None, None) {
+            tracing::warn!(error = %e.message, "could not clear what devices kept to unlock");
+        }
         if may_open {
             open_with(&rt, ctx, &request.password).await;
         }

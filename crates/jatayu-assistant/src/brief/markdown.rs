@@ -342,8 +342,8 @@ pub(super) fn rested_from_the_night<'a>(
 
 /// The pairs of clashing events, with when they overlap, worked out here so
 /// that nobody reading the list has to.
-pub(super) fn overlaps(events: &[BriefEvent], zone: &TimeZone) -> Vec<String> {
-    let at = |t: Timestamp| time_words(t.to_zoned(zone.clone()).time());
+pub(super) fn overlaps(events: &[BriefEvent], zone: &TimeZone, hour24: bool) -> Vec<String> {
+    let at = |t: Timestamp| time_words(t.to_zoned(zone.clone()).time(), hour24);
     let mut out = Vec::new();
     for (i, a) in events.iter().enumerate().filter(|(_, e)| e.clash) {
         for b in events.iter().skip(i + 1).filter(|e| e.clash) {

@@ -86,10 +86,7 @@
     <Stage
       mark={{ app: 'lock', tint: 'var(--accent)' }}
       title={heading}
-      line="If you forget your password, this code is the only other way in. Keep it on paper or in a password manager, not just on this {app
-        .boot?.capabilities?.runPrograms === false
-        ? 'phone'
-        : 'computer'}. You can make a new one in Settings → Security."
+      line="If you forget your password, this code is the only other way in. Keep it on paper or in a password manager, not just on {app.vaultPlaceShort}. You can make a new one in Settings → Security."
       next={{ label: 'Continue', busy, disabled: !saved, run: () => go(onDone) }}
       later={onWithout ? { label: 'Go without one', run: () => (sure = true) } : null}
     >

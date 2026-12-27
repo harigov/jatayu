@@ -11,7 +11,7 @@
   // signed out when the vault locks, so there is nothing to revoke. Locking
   // the vault is how every browser is sent away at once.
   import { api } from '../../../lib/api'
-  import { userAgentMac, userAgentWindows } from '../../../lib/platform'
+  import { userAgentMac } from '../../../lib/platform'
   import { app } from '../../../lib/state.svelte'
   import { notify } from '../../../lib/ui/notify.svelte'
   import type { WebStatus } from '../../../lib/types'
@@ -71,7 +71,11 @@
   const encrypted = $derived(app.status?.encrypted !== false)
 </script>
 
-{#if web}
+{#if web?.supported === false}
+  <SettingsSection title="Open in a browser">
+    <p class="set-pad">Opening Jatayu in a browser doesn’t work on Windows yet.</p>
+  </SettingsSection>
+{:else if web}
   <SettingsSection title="Open in a browser">
     <SwitchRow
       label="Open in a browser through Tailscale"
@@ -91,7 +95,7 @@
     {#if !web.running}
       <div class="set-pad">
         Needs Tailscale on this computer, with MagicDNS and HTTPS certificates turned on.
-        {#if !userAgentMac && !userAgentWindows}
+        {#if !userAgentMac}
           Run <code>sudo tailscale set --operator=$USER</code> once, too.
         {/if}
       </div>

@@ -188,7 +188,7 @@ async fn deliver_oauth_code(
     if args.state.len() > 512 || args.code.len() > 4096 {
         return Err(CommandError::new(codes::INVALID, "that is not a sign-in code"));
     }
-    Ok(DeliveredCode { delivered: svc.deliver_oauth(&args.state, &args.code) })
+    Ok(DeliveredCode { delivered: svc.deliver_oauth_code(&args.state, &args.code) })
 }
 
 /// Which providers the household's server holds a registration for, so the

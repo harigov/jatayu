@@ -65,7 +65,8 @@ pub struct LocalModelInfo {
     pub error: Option<String>,
 }
 
-pub(crate) fn info(spec: &models::ModelSpec) -> LocalModelInfo {
+/// A model on this computer's disk, as a settings row draws it.
+pub fn info(spec: &models::ModelSpec) -> LocalModelInfo {
     let status = models::status(spec.id);
     LocalModelInfo {
         id: spec.id.to_string(),

@@ -1313,6 +1313,11 @@
           "type": "RecordingId | null"
         },
         {
+          "name": "claim",
+          "required": false,
+          "type": "boolean"
+        },
+        {
           "name": "app",
           "required": false,
           "type": "string | null"
@@ -1484,10 +1489,32 @@
       "args": [],
       "changes": null,
       "effect": "read",
+      "name": "browser_found",
+      "orScope": null,
+      "returns": "boolean",
+      "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
       "name": "calendar_providers",
       "orScope": null,
       "returns": "ProviderInfo[]",
       "scope": "calendars",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "caller_may",
+      "orScope": null,
+      "returns": "CallerMay",
+      "scope": "any",
       "sensitive": false,
       "streams": false
     },

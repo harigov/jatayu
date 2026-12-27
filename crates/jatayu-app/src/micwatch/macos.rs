@@ -425,6 +425,8 @@ fn read(app: &AppHandle, own_pid: u32) -> Option<Vec<(u32, MicUser)>> {
     }
 }
 
+pub(crate) const SUPPORTED: bool = true;
+
 /// Start watching: CoreAudio's polling thread.
 pub(super) fn watch(app: &AppHandle, shared: Arc<Shared>) -> bool {
     spawn(app.clone(), shared);

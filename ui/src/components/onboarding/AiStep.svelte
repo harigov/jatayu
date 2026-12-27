@@ -58,9 +58,8 @@
 
   // The models answer on the computer that holds the vault, which a phone or a
   // second computer looking at it is not.
-  const elsewhere = $derived(app.boot?.local === false || !!app.remote)
-  const here = $derived(elsewhere ? 'the computer that holds your vault' : 'this computer')
-  const canRunHere = $derived(app.boot?.capabilities?.localModels !== false)
+  const here = $derived(app.vaultPlace)
+  const canRunHere = $derived(app.can('localModels'))
   const invited = onboarding.invited
 
   const WAYS = $derived<{ id: ProviderId; name: string; about: string }[]>([
@@ -84,7 +83,7 @@
       ? [
           {
             id: 'local' as const,
-            name: elsewhere ? 'On that computer' : 'On this computer',
+            name: `On ${app.vaultPlaceShort}`,
             about: 'Free, and nothing leaves it. Slower, and needs a free app called Ollama.',
           },
         ]
@@ -219,6 +218,16 @@
           await onToMail()
         }),
     }}
+  />
+{:else if !app.mayChangeDestinations && showing === 'choose'}
+  <Stage
+    mark={{ app: 'sparkle', tint: 'var(--app-assistant)' }}
+    title="Connect an AI provider on your computer"
+    line={app.destinationNote('AI providers')}
+    {onback}
+    {at}
+    {of}
+    next={{ label: 'Continue', run: () => void done() }}
   />
 {:else if showing === 'choose'}
   <Stage

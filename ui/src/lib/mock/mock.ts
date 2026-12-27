@@ -492,6 +492,12 @@ export const mockInvoke = async <T>(
   }
 
   switch (cmd) {
+    case 'caller_may':
+      return {
+        changeDestinations: true,
+        addPrograms: !MOCK_MULTI_USER && !new URLSearchParams(location.search).has('mobile'),
+      } as T
+
     case 'bootstrap':
       if (new URLSearchParams(location.search).has('unreached')) refuseForVersion()
       return {
@@ -552,6 +558,7 @@ export const mockInvoke = async <T>(
         // do is allowed. Otherwise it answers as a desktop, which can do
         // everything.
         local: true,
+        ownVaultAside: false,
         // A phone does not tell apps who owns it.
         personName: new URLSearchParams(location.search).has('mobile') ? undefined : 'Alma Reyes',
         capabilities: new URLSearchParams(location.search).has('mobile')

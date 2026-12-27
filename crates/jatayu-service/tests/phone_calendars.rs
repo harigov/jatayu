@@ -104,6 +104,24 @@ async fn a_phone_chooses_its_calendars_and_sends_what_is_on_them() {
     assert!(titles().await.is_empty());
 }
 
+/// Every Android phone counts its calendars from 1, so what it calls one says
+/// which phone it is, and another's is not taken for it.
+#[tokio::test]
+async fn two_android_phones_keep_their_own_calendars() {
+    let (svc, _dir) = support::vault::service(None);
+    let choose = |phone: &str| {
+        let remote = format!("{phone}:1:0a1b2c3d");
+        json!({ "calendars": [{ "remoteId": remote, "name": "Home", "account": "On this phone" }] })
+    };
+    let one = svc.call(paired("phone-1"), "choose_phone_calendars", choose("a1")).await.unwrap();
+    let two = svc.call(paired("phone-2"), "choose_phone_calendars", choose("b2")).await.unwrap();
+    assert_ne!(one[0]["id"], two[0]["id"]);
+    let listed = svc.call(Ctx::local(), "list_calendars", json!({})).await.unwrap();
+    let devices: Vec<&Value> =
+        listed.as_array().unwrap().iter().filter(|c| c["origin"]["type"] == "device").collect();
+    assert_eq!(devices.len(), 2);
+}
+
 #[tokio::test]
 async fn only_a_phone_sends_a_phones_calendars() {
     let (svc, _dir) = support::vault::service(None);

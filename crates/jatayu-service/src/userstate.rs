@@ -54,6 +54,10 @@ pub(crate) struct UserState {
     /// What waits to be listened to or looked at, and what is at work. See
     /// [`crate::extract::queue`].
     pub extract: crate::extract::queue::QueueState,
+    /// What a loop is in the middle of. See [`crate::background::Work`].
+    pub at_work: Arc<crate::background::AtWork>,
+    /// Rung by each background pass, to end the waits of the loops that fetch.
+    pub pass_nudge: Arc<tokio::sync::Notify>,
     /// The backup running for this person, its wake and what was said.
     pub backup: Arc<crate::backup::BackupSlot>,
     /// Decrypted, scaled copies of pictures. See [`crate::covers::Covers`].

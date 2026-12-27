@@ -70,7 +70,15 @@ Open Money and look at the account. If the bank wants you to sign in, press **Si
 
 ## You forgot your password
 
-On the lock screen, press **Forgot your password?**, type your recovery code and set a new password. Save the new recovery code you’re shown. The link shows only where a code was made. Without the password or the code, nobody can open the vault.
+On the lock screen, in the app or a browser, press **Forgot your password?** (on a shared server a browser asks your name too), type your recovery code and set a new password. Save the new recovery code you’re shown. The link shows only where a code was made. Without the password or the code, nobody can open the vault.
+
+## No icon in the system tray
+
+On GNOME, turn on the AppIndicator extension. Without a tray, closing the window quits Jatayu, and **Start Jatayu when you sign in** starts it minimised.
+
+## “No Chrome or Chromium was found”
+
+Making a PDF or an infographic needs Chrome, Chromium, Edge or Brave on the computer that holds your vault. Install one and ask again.
 
 ## An update won’t install
 

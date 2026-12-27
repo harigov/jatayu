@@ -216,8 +216,8 @@ export interface Bootstrap {
    */
   mobile?: boolean
   /**
-   * What the program hosting the service can do at all. Absent from an old
-   * shell, which is read as "everything" (a desktop's answer).
+   * What the program hosting the service can do at all. A boot that does not
+   * say cannot: a shared server says nothing until somebody signs in.
    */
   capabilities?: HostCapabilities
   /**
@@ -225,6 +225,12 @@ export interface Bootstrap {
    * the desktop). Absent from an old shell: read as "not on a phone".
    */
   local?: boolean
+  /**
+   * A phone that keeps a vault of its own and is using a computer's instead:
+   * its own is closed until it goes back. Absent from an old shell and a
+   * browser.
+   */
+  ownVaultAside?: boolean
   /**
    * The name on this computer's account, which setup starts its name field
    * from. Only the desktop shell sends it, for a vault on this computer.
@@ -339,4 +345,15 @@ export interface MyDevice {
   expired: boolean
   /** The one asking. */
   current: boolean
+}
+
+/**
+ * What the service would let this caller do, answered by the same checks that
+ * would refuse it (`caller_may`).
+ */
+export interface CallerMay {
+  /** Change where data is sent: a model, a backup, an account, a connection. */
+  changeDestinations: boolean
+  /** Add a connection that runs a program on the computer. */
+  addPrograms: boolean
 }

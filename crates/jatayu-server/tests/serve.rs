@@ -805,7 +805,7 @@ async fn a_client_reads_an_attachment_and_then_reads_it_from_memory() {
 
 #[tokio::test]
 async fn a_client_hears_what_the_server_says() {
-    use jatayu_server::client::{RemoteClient, ServerEvent};
+    use jatayu_server::client::{RemoteClient, ServerEvent, StreamNews};
     use std::sync::Mutex;
 
     let h = Harness::start().await;
@@ -827,7 +827,8 @@ async fn a_client_hears_what_the_server_says() {
         let (client, seen) = (client.clone(), seen.clone());
         tokio::spawn(async move {
             let _ = client
-                .events(|event| {
+                .events(|news| {
+                    let StreamNews::Event(event) = news else { return };
                     let name = match event {
                         ServerEvent::Changed(change) => {
                             format!("changed:{}", serde_json::to_string(&change.kind).unwrap())

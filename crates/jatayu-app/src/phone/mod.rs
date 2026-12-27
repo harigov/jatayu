@@ -15,7 +15,7 @@
 //!   an iPhone -- whether this process runs or not.
 //! - **Health data**, Health Connect's or HealthKit's, read a batch at a time
 //!   and sent to the Health app as a source of the phone's own (`health`).
-//! - **The calendars already on the phone** (iPhone), those the person ticked,
+//! - **The calendars already on the phone**, those the person ticked,
 //!   sent to the Calendar when something on one changed (`calendars`, and the
 //!   sync's next step).
 //! - **The people already on the phone**, sent to the Contacts shelf when the
@@ -89,6 +89,8 @@ pub(crate) mod keyboard;
 pub(crate) mod local;
 #[cfg(mobile)]
 pub(crate) mod native;
+#[cfg(mobile)]
+pub(crate) mod network;
 #[cfg(mobile)]
 pub(crate) mod notify_shell;
 #[cfg(mobile)]

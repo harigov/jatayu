@@ -41,6 +41,23 @@ scripts, the one with the invoke key among them, for the main frame: kept
 there, as on every other system, a page in a frame has no way to call the app.
 Scripts for all frames are left as they are.
 
+And the new window handler on iOS and Android, which upstream drops: without
+it a link in a mail or a story does nothing on a phone. On iOS
+(`src/wkwebview/class/wry_web_view_ui_delegate.rs`) the UI delegate answers
+`createWebViewWithConfiguration` by telling the handler the address and making
+no window, and the navigation policy lets a request with no target frame
+through only for a webview that has a handler. On Android
+(`src/android/`), a webview built with a handler turns on
+`setSupportMultipleWindows`; `RustWebChromeClient.onCreateWindow` answers only
+a tap (`isUserGesture`), gives the request a `WebView` that is never attached,
+reads the address it is sent to, hands it to `Rust.onNewWindow` and destroys
+it. What the handler answers is not looked at on either.
+
+And full screen on Android (`RustWebChromeClient.onShowCustomView`): upstream
+turns it down, so a video's full screen button did nothing. The view is laid
+over the window with the system bars hidden, and the back gesture, or the app
+leaving the screen, takes it down again.
+
 Also removed from the published package: `.cargo/`, `.gitignore`,
 `Cargo.toml.orig`, `renovate.json`, `.license_template`, `.cargo-ok`,
 `.cargo_vcs_info.json` and `Cargo.lock`. And `Cargo.toml` allows the

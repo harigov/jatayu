@@ -213,6 +213,7 @@ class NotesState {
   reset() {
     // Nothing loaded before the lock may land after it.
     this.#generation.next()
+    this.#started = false
     this.list = []
     this.open = null
     this.selected = null
@@ -229,6 +230,12 @@ class NotesState {
     this.#base = null
   }
 
+  #started = false
+  /** Whether it has been read since the vault opened: what `live.missed` reads again. */
+  get loaded() {
+    return this.#started
+  }
+
   /**
    * Load the list. Called by `NotesNav`, which is where the list is drawn.
    *
@@ -239,6 +246,7 @@ class NotesState {
    */
   async start() {
     if (!app.supportsNotes) return
+    this.#started = true
     // See `todo.start` for why this is idempotent and safe to ask twice, and
     // why it loads beside the list rather than ahead of it.
     const ghosts = proposals.loaded ? null : proposals.refresh()

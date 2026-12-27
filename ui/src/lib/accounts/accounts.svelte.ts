@@ -7,8 +7,8 @@
 // The list is small -- a handful of accounts, not a hundred thousand
 // messages -- so there is no paging here, unlike what mail itself will need.
 
-import { api, hasShell } from '../api'
-import { beginCatching, withDelivery } from './oauth-catch'
+import { api, hasShell, mobileShell } from '../api'
+import { beginCatching, catchesHere, withDelivery } from './oauth-catch'
 import { openExternal } from '../shell/open-external'
 import { registerApply, type ChangeWithIds } from '../live-apply'
 import { app, handle } from '../state.svelte'
@@ -35,6 +35,10 @@ class AccountsState {
   /** Which load is current, so a slow one cannot land after a lock or a newer call. */
   #generation = latest()
   #loaded = false
+  /** Whether it has been read since the vault opened: what `live.missed` reads again. */
+  get loaded() {
+    return this.#loaded
+  }
   #presetsLoaded = false
   /** The load under way. A caller that only needs the list loaded waits for it
    *  rather than starting a second, which would retire the first and leave
@@ -281,8 +285,8 @@ export async function beginAccountSignIn(
     loginHint?: string
   },
 ): Promise<OAuthSignInHandle> {
-  const isClient = !!app.remote
-  const { begun, catcher } = await beginCatching(isClient, (redirect) =>
+  const here = catchesHere(!!app.remote, mobileShell)
+  const { begun, catcher } = await beginCatching(here, (redirect) =>
     api.beginOauthSignIn(redirect ? { ...args, redirect } : args),
   )
   const finished = (async () => {
@@ -306,6 +310,6 @@ export async function beginAccountSignIn(
       void api.cancelOauthSignIn(begun.signInId)
     },
     open: () => (catcher ? catcher.open(begun.url) : openExternal(begun.url)),
-    canPaste: !!catcher || !hasShell || isClient,
+    canPaste: !!catcher || !hasShell || here,
   }
 }

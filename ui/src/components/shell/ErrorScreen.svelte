@@ -9,7 +9,7 @@
    *  A phone always answers `bootstrap` about itself first (`local`), with or
    *  without a vault of its own, so what says the vault is here is a vault
    *  existing here as well. */
-  const reachesComputer = $derived(mobileShell && !(app.boot?.local && app.boot?.vaultExists))
+  const reachesComputer = $derived(mobileShell && !(app.vaultOnThisPhone && app.boot?.vaultExists))
 
   const heading = $derived(
     app.gap === 'here'
@@ -87,6 +87,15 @@
     {#if mobileShell}
       <button class="btn wide other" onclick={() => app.chooseComputer()} disabled={retrying}>
         Use another computer
+      </button>
+    {/if}
+    {#if app.boot?.ownVaultAside}
+      <button
+        class="btn wide other"
+        onclick={() => retry(() => app.disconnectRemote())}
+        disabled={retrying}
+      >
+        Go back to this phone’s own vault
       </button>
     {/if}
 

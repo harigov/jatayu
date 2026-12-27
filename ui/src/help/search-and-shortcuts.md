@@ -72,7 +72,7 @@ On a Mac, use **⌘** where this says **Ctrl**. Single letters work only when yo
 
 Press **?**, or **Ctrl+/**, to open **Keyboard shortcuts**. It lists the keys that work on the screen you’re on, and **Find a shortcut** narrows the list. You can also point at many buttons to see their key.
 
-**?** as a key opens shortcuts. The **?** button at the top right opens Help, as does **F1** (**⌘?** on a Mac).
+**?** as a key opens shortcuts. The **?** button at the top right opens Help, as does **F1** (**⌘?** on a Mac). On a phone, **Help** is under **More**.
 
 ## Rewriting text in other programs
 
@@ -85,6 +85,10 @@ Select text in any program on your computer and press **Ctrl+Alt+Space** (**⌃�
 
 The new text replaces your selection at once. To go back, undo it in that program, with **Ctrl+Z** (**⌘Z**). What you select is sent to your AI provider, unless the model runs on your computer.
 
+This needs a computer. On a phone, use the [Jatayu keyboard](help:voice#the-jatayu-keyboard-on-a-phone). A browser has no rewrite.
+
 ## Keys that work in other programs
 
-On a computer, four keys work everywhere: opening Jatayu, writing help, voice typing and talking to Jatayu. Writing help, voice typing and talking each have a switch and a shortcut on their tab in [Settings → Keyboard & voice](settings:keys). To change a key, click the shortcut and press the new one. **Esc** cancels. Some Linux desktops keep these keys themselves, and you change them in the system’s keyboard settings. See [Voice and dictation](help:voice).
+On a computer, four keys work everywhere: opening Jatayu, writing help, voice typing and talking to Jatayu. Writing help, voice typing and talking each have a switch and a shortcut on their tab in [Settings → Keyboard & voice](settings:keys). To change a key, click the shortcut and press the new one. **Esc** cancels. Some Linux desktops keep these keys themselves, and you change them in the system’s keyboard settings.
+
+On Wayland, these keys need a desktop that gives them, such as GNOME, KDE or Hyprland. Elsewhere there are no switches for writing help, voice typing or the talk key, and **Try it** still starts a conversation. To open Jatayu with a key there, add a system shortcut that runs the command shown in [Settings → Keyboard & voice](settings:keys). See [Voice and dictation](help:voice).

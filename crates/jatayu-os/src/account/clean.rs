@@ -28,9 +28,40 @@ pub fn name(gecos: &str, login: &str) -> Option<String> {
     (!not_a_name).then_some(name)
 }
 
+/// What follows a comma in a name that is already the right way round.
+const SUFFIXES: [&str; 8] = ["jr", "sr", "ii", "iii", "iv", "phd", "md", "esq"];
+
+/// A directory's "Reyes, Alma" the way the person says it. Anything that is
+/// not one family name, one comma and the rest is left alone, for [`name`] to
+/// cut at the comma.
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn forename_first(full: &str) -> String {
+    match full.split_once(',') {
+        Some((family, rest)) if !rest.contains(',') => {
+            let (family, rest) = (family.trim(), rest.trim());
+            let suffix = rest.trim_end_matches('.').to_lowercase();
+            if family.is_empty() || rest.is_empty() || SUFFIXES.contains(&suffix.as_str()) {
+                full.to_string()
+            } else {
+                format!("{rest} {family}")
+            }
+        }
+        _ => full.to_string(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::name;
+    use super::{forename_first, name};
+
+    #[test]
+    fn a_family_name_written_first_is_put_last() {
+        assert_eq!(forename_first("Reyes, Alma"), "Alma Reyes");
+        assert_eq!(forename_first("van der Berg,Anna"), "Anna van der Berg");
+        for left in ["Alma Reyes", "Alma Reyes, Jr.", "Alma,Room 4,555,", "Reyes,", ", Alma"] {
+            assert_eq!(forename_first(left), left);
+        }
+    }
 
     #[test]
     fn a_name_is_the_first_part_of_the_comment() {

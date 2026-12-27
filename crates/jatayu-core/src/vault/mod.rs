@@ -298,11 +298,12 @@ pub struct Vault {
     integrity_check: Mutex<Option<maintenance::IntegrityCheck>>,
     /// The per-domain write gates -- see [`Vault::write_in`].
     gates: session::Gates,
-    /// The person's time zone, read once from their assistant settings and
-    /// kept until those change or the vault locks. `None` until first read.
+    /// The person's time zone, and whether their clock runs to twenty-four
+    /// hours, read once from their assistant settings and kept until those
+    /// change or the vault locks. `None` until first read.
     /// Only consulted on a server holding several people's vaults -- see
     /// [`Vault::zone`].
-    person_zone: RwLock<Option<jiff::tz::TimeZone>>,
+    person_clock: RwLock<Option<(jiff::tz::TimeZone, bool)>>,
     /// Uploads begun here and neither finished nor cancelled, by ticket. A
     /// ticket belongs to the vault that issued it: another person's vault in
     /// the same process neither sees it nor counts against its table.
@@ -322,6 +323,8 @@ pub struct Vault {
     /// handed over by the app that opened it here and never written to the
     /// vault: see [`Vault::set_device_speech`].
     device_speech: RwLock<crate::speech::DeviceSpeech>,
+    /// See [`Vault::set_own_speech_fallback`].
+    own_speech_fallback: AtomicBool,
 }
 
 /// One lock for each record this vault changes by reading it whole, changing
@@ -486,13 +489,14 @@ impl Vault {
             write_lock: crate::lockfile::acquire(root)?,
             integrity_check: Mutex::new(None),
             gates: session::Gates::default(),
-            person_zone: RwLock::new(None),
+            person_clock: RwLock::new(None),
             uploads: files::UploadTable::default(),
             last_prune: AtomicI64::new(0),
             edit_locks: EditLocks::default(),
             layout: RwLock::new(None),
             shared_models: RwLock::new(None),
             device_speech: RwLock::default(),
+            own_speech_fallback: AtomicBool::new(false),
         };
 
         // A backend that cannot be opened must not leave a vault behind.
@@ -587,13 +591,14 @@ impl Vault {
             write_lock,
             integrity_check: Mutex::new(None),
             gates: session::Gates::default(),
-            person_zone: RwLock::new(None),
+            person_clock: RwLock::new(None),
             uploads: files::UploadTable::default(),
             last_prune: AtomicI64::new(0),
             edit_locks: EditLocks::default(),
             layout: RwLock::new(None),
             shared_models: RwLock::new(None),
             device_speech: RwLock::default(),
+            own_speech_fallback: AtomicBool::new(false),
         };
         if activate && !encrypted {
             vault.activate(None)?;

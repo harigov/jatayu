@@ -12,6 +12,8 @@
 //!   Headless Chrome on a computer, the phone's own web view on a phone.
 //! - [`reader`]: opening somebody else's page in a browser nobody sees, to
 //!   read it. A phone's own web view; a computer uses the Chrome on it.
+//! - [`network`]: whether what nobody asked for should wait for a network
+//!   that isn't metered. A phone's.
 //! - [`folders`]: a folder the person picked through the system, as a backup
 //!   destination. Android's document tree.
 //! - [`Capabilities`]: what this host can do at all.
@@ -22,6 +24,7 @@
 //! only the phone shell sets anything. See `docs/plans/phone-own-vault.md`.
 
 pub mod folders;
+pub mod network;
 pub mod pages;
 pub mod reader;
 

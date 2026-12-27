@@ -611,6 +611,10 @@ pub struct WakeSettings {
     /// Why it is not listening right now, while switched on: a moment that
     /// will pass, unlike `problem`.
     pub waiting: Option<&'static str>,
+    /// Whether this computer can tell that another application has the
+    /// microphone, which stopping during calls and offering notes for them
+    /// both rest on.
+    pub mic_watched: bool,
 }
 
 /// Switched on, and about to listen.
@@ -649,6 +653,7 @@ fn settings(app: &AppHandle) -> WakeSettings {
         listening: listener.hearing,
         problem: if config.enabled { listener.problem.clone() } else { None },
         waiting,
+        mic_watched: crate::micwatch::SUPPORTED,
     }
 }
 

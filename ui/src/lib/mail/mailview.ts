@@ -490,6 +490,8 @@ function readForTheme(html: string, options: RenderOptions): RenderedBody {
     `body>:first-child,body>style:first-child+*,body>:first-child>:first-child{margin-top:0}` +
     `body>:last-child,body>:last-child>:last-child{margin-bottom:0}` +
     `details>summary{display:none}` +
+    // Mail sent as plain text, read in its own direction.
+    `pre{unicode-bidi:plaintext}` +
     `blockquote{margin:0.5em 0;padding-left:12px;border-left:2px solid ${rule}}` +
     `hr{border:0;border-top:1px solid ${rule}}` +
     (imagesHidden ? WAITING_PICTURES : '') +

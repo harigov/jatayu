@@ -28,6 +28,8 @@ const RETRY: Duration = Duration::from_secs(30);
 /// audio, not merely open.
 const PW_NODE_STATE_RUNNING: i32 = 3;
 
+pub(crate) const SUPPORTED: bool = true;
+
 /// Start watching: the sound server's thread.
 pub(super) fn watch(_app: &tauri::AppHandle, shared: Arc<Shared>) -> bool {
     spawn(shared);

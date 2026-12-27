@@ -1298,6 +1298,29 @@ class TodoState {
     void this.refreshStats()
   }
 
+  /** Where "Move to top / up / down" would put a card within its own column
+   *  of the board, or null when it is there already. */
+  #columnSlot(id: TaskId, how: 'top' | 'up' | 'down') {
+    const task = this.tasks.find((t) => t.id === id)
+    if (!task) return null
+    const column = this.column(task.status)
+    const at = column.findIndex((t) => t.id === id)
+    if (at < 0) return null
+    // Counted without the card itself, as `move` counts.
+    const index = how === 'top' ? 0 : how === 'up' ? at - 1 : at + 1
+    const moves = how === 'down' ? index < column.length : at > 0
+    return moves ? { status: task.status, index } : null
+  }
+
+  canMoveInColumn(id: TaskId, how: 'top' | 'up' | 'down'): boolean {
+    return this.#columnSlot(id, how) !== null
+  }
+
+  async moveInColumn(id: TaskId, how: 'top' | 'up' | 'down') {
+    const slot = this.#columnSlot(id, how)
+    if (slot) await this.move(id, slot.status, slot.index)
+  }
+
   /** Write the `sortOrder`s that make `order` read in order. */
   #renumber(order: TaskId[], moved: TaskId) {
     const current = new Map(this.tasks.map((t) => [t.id, t.sortOrder]))

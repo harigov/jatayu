@@ -236,6 +236,25 @@ async fn list_commands(_svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> Command
     Ok(Surface { protocol: PROTOCOL, commands })
 }
 
+/// What the service will let this caller do, answered by the functions that
+/// decide it, so that the interface does not offer what it can only refuse.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CallerMay {
+    /// Change where data or a stored secret goes. May still be asked for the
+    /// password first.
+    pub change_destinations: bool,
+    /// Set up a connection that runs a program.
+    pub add_programs: bool,
+}
+
+async fn caller_may(_svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandResult<CallerMay> {
+    Ok(CallerMay {
+        change_destinations: ctx.may_change_destinations(),
+        add_programs: crate::domains::connections::may_run_programs(&ctx),
+    })
+}
+
 /// Every tool this vault can offer and this caller may reach, with a title.
 ///
 /// Filtered twice, for two different reasons. `tools::available` is the same
@@ -508,6 +527,14 @@ pub static COMMANDS: &[crate::command::Command] = &[
         run: list_commands,
     },
     command! {
+        // About the caller, not the vault: answered with none open, and by
+        // any token, which learns only what it would be told on trying.
+        name: "caller_may", scope: Any, effect: Read,
+        idle: true,
+        args: Nothing, returns: "CallerMay", signature: &[],
+        run: caller_may,
+    },
+    command! {
         // `Any`, not a domain: this answers with whatever the caller may
         // reach, so a token holding one narrow scope gets a short list
         // rather than a refusal. The filtering is in the handler.
@@ -550,6 +577,19 @@ pub static COMMANDS: &[crate::command::Command] = &[
 mod tests {
     use super::*;
     use crate::ctx::Scope;
+
+    #[tokio::test]
+    async fn caller_may_answers_as_the_checks_would() {
+        assert_eq!(may(Caller::Local).await, (true, true));
+        assert_eq!(may(Caller::Desktop("d".into())).await, (true, false));
+        assert_eq!(may(Caller::Device("d".into())).await, (false, false));
+    }
+
+    async fn may(caller: Caller) -> (bool, bool) {
+        let ctx = Ctx { caller, ..token(vec![Scope::All]) };
+        let may = caller_may(Arc::new(Service::new()), ctx, Nothing {}).await.unwrap();
+        (may.change_destinations, may.add_programs)
+    }
 
     #[test]
     fn a_title_is_the_name_read_aloud() {

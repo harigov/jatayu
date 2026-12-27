@@ -91,6 +91,10 @@ class AssistantState {
 
   /** Whether the tabs' lists have been read since the vault opened. */
   #loaded = false
+  /** Whether it has been read since the vault opened: what `live.missed` reads again. */
+  get loaded() {
+    return this.#loaded
+  }
   /** Whether the topics have been read, so a change to one is worth reading. */
   #topicsLoaded = false
   #changesLoaded = false

@@ -359,10 +359,14 @@ export function decisionEndpointOf(d: Pick<DecisionConfig, 'api' | 'url'>): stri
   return KNOWN_DECISION_ENDPOINTS.find((k) => k.api === d.api)?.url ?? null
 }
 
-/** What to call a decision model's provider in a sentence. */
-export function decisionProviderLabel(d: Pick<DecisionConfig, 'api' | 'url'>): string {
+/** What to call a decision model's provider in a sentence. `here` is what to
+ *  call the machine holding the vault, in this and the three below. */
+export function decisionProviderLabel(
+  d: Pick<DecisionConfig, 'api' | 'url'>,
+  here = 'this computer',
+): string {
   const endpoint = decisionEndpointOf(d)
-  if (endpoint == null) return 'this computer'
+  if (endpoint == null) return here
   const known = KNOWN_DECISION_ENDPOINTS.find((k) => k.url === endpoint)
   if (known) return known.provider
   // A provider's usual address, given a decision model's path.
@@ -438,10 +442,10 @@ export function voiceEndpointOf(s: SynthesiserConfig): string | null {
 }
 
 /** What to call where a speech model's audio goes, in a sentence. */
-export function speechProviderLabel(t: TranscriberConfig): string {
+export function speechProviderLabel(t: TranscriberConfig, here = 'this computer'): string {
   switch (t.type) {
     case 'local':
-      return 'this computer'
+      return here
     case 'builtin':
       return 'this device'
     case 'openAi':
@@ -456,8 +460,8 @@ export function speechProviderLabel(t: TranscriberConfig): string {
 }
 
 /** What to call where the voice is made, in a sentence. */
-export function voiceProviderLabel(t: SynthesiserConfig): string {
-  if (t.type === 'local') return 'this computer'
+export function voiceProviderLabel(t: SynthesiserConfig, here = 'this computer'): string {
+  if (t.type === 'local') return here
   if (t.type === 'builtin') return 'this device'
   if (t.type === 'openAi') return 'OpenAI'
   if (t.type === 'google') return 'Google'
@@ -466,8 +470,8 @@ export function voiceProviderLabel(t: SynthesiserConfig): string {
 }
 
 /** What to call where the pictures are made, in a sentence. */
-export function imageProviderLabel(g: ImageGeneratorConfig): string {
-  if (g.type === 'local') return 'this computer'
+export function imageProviderLabel(g: ImageGeneratorConfig, here = 'this computer'): string {
+  if (g.type === 'local') return here
   if (g.type === 'openAi') return 'OpenAI'
   if (g.type === 'google') return 'Google'
   const endpoint = imageEndpointOf(g)

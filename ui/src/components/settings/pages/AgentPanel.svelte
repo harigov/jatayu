@@ -12,7 +12,9 @@
 
   import { onDestroy } from 'svelte'
   import { providerLabel } from '../../../lib/accounts/accounts'
+  import { api } from '../../../lib/api'
   import { isLoopback } from '../../../lib/assistant/agent'
+  import { deskInfo } from '../../../lib/assistant/desk'
   import { agent } from '../../../lib/assistant/agent.svelte'
   import { assistant } from '../../../lib/assistant/assistant.svelte'
   import { PROPOSAL_KIND_LABELS } from '../../../lib/assistant/dream'
@@ -23,7 +25,7 @@
   import { app } from '../../../lib/state.svelte'
   import { shownTab } from '../../../lib/ui/subtabs'
   import { PROPOSAL_KINDS } from '../../../lib/types'
-  import type { AgentSettings, ProposalKind, Push } from '../../../lib/types'
+  import type { AgentSettings, DeskAbilities, ProposalKind, Push } from '../../../lib/types'
   import InterviewSheet from '../../interview/InterviewSheet.svelte'
   import type { Applied } from '../../interview/apply'
   import Loading from '../../ui/Loading.svelte'
@@ -42,6 +44,13 @@
   void models.load()
 
   const settings = $derived(agent.settings)
+
+  /** What this computer lets Jatayu do, as its own shell reports it. */
+  let can = $state<DeskAbilities | null>(null)
+  void api
+    .deskAbilities()
+    .then((a) => (can = a))
+    .catch(() => {})
 
   const tabs = $derived(
     settingsParts('assistant').filter((p) => settingsPartShown('assistant', p.id)),
@@ -320,12 +329,15 @@
           checked={settings.reachOut ?? false}
           onchange={(reachOut: boolean) => change({ reachOut })}
         />
-        <SwitchRow
-          label="Let Jatayu call me"
-          hint="Only for important things you missed, and never at night."
-          checked={settings.calls ?? false}
-          onchange={(calls: boolean) => change({ calls })}
-        />
+        <!-- A phone with its own vault has nothing to ring it from. -->
+        {#if !app.vaultOnThisPhone}
+          <SwitchRow
+            label="Let Jatayu call me"
+            hint="Only for important things you missed, and never at night."
+            checked={settings.calls ?? false}
+            onchange={(calls: boolean) => change({ calls })}
+          />
+        {/if}
         <ChoiceRow
           label="How much it follows up"
           hint={PUSHES.find((p) => p.value === push)?.about}
@@ -374,7 +386,7 @@
       <SwitchRow
         label="Let Jatayu act on this computer"
         hint="Only when you ask from this computer. Never from routines or background work."
-        info="Opens apps, files and links, searches sites, controls music, volume and display modes, locks the screen, copies text and sets timers."
+        info={deskInfo(can)}
         checked={settings.desktop ?? false}
         onchange={(desktop: boolean) => change({ desktop })}
       />

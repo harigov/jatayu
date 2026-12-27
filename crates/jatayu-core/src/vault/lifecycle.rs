@@ -32,9 +32,13 @@ impl Vault {
     /// Returns [`Error::BadPassword`] on the wrong password — the AEAD tag on
     /// the wrapped key is what detects this, so there is no separate
     /// password verifier to leak.
+    ///
+    /// A vault that is already open checks it too: a yes from here is taken
+    /// as proof of the person, by the server's lockout and by what it then
+    /// lets that device change.
     pub fn unlock(&self, password: Option<&str>) -> Result<()> {
         if self.is_unlocked() {
-            return Ok(());
+            return self.verify_password(password);
         }
         super::refuse_unencrypted_on_server(&self.header_read())?;
         let dek = self.data_key(password)?;
@@ -544,6 +548,17 @@ mod tests {
         };
         let kek = derive_key(password, &from_hex(salt).unwrap(), kdf).unwrap();
         unwrap_key(&kek, &from_hex(wrapped).unwrap()).is_ok()
+    }
+
+    #[test]
+    fn unlocking_an_open_vault_still_checks_the_password() {
+        let dir = tempfile::tempdir().unwrap();
+        let v = Vault::create(dir.path(), cfg(Some("the pw")), registry()).unwrap();
+        assert!(v.is_unlocked());
+        assert_eq!(v.unlock(Some("not it")).unwrap_err().code(), "bad_password");
+        assert_eq!(v.unlock(None).unwrap_err().code(), "bad_password");
+        assert!(v.is_unlocked(), "a wrong guess closes nothing");
+        v.unlock(Some("the pw")).unwrap();
     }
 
     #[test]

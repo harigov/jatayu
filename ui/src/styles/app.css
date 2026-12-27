@@ -5,6 +5,7 @@
 @import './charts.css';
 @import './controls.css';
 @import './settings.css';
+@import './print.css';
 
 /* ── Reset ─────────────────────────────────────────────────────────────── */
 
@@ -92,6 +93,23 @@ button {
   padding: 0;
   cursor: pointer;
 }
+/* What a person wrote or received reads in its own direction, so Arabic and
+   Hebrew run right to left. Only that: on the app's own lines, one starting
+   with such a name would have its punctuation turned about. */
+input,
+textarea,
+.ProseMirror :is(p, h1, h2, h3, h4, li, blockquote, td, th),
+.md :is(p, h1, h2, h3, h4, li, blockquote, td, th),
+.said,
+.titletext,
+.text > .title,
+.cardbody > .title,
+.side-text,
+.subject,
+.snippet {
+  unicode-bidi: plaintext;
+}
+
 :where(a) {
   color: var(--accent);
   text-decoration-thickness: 1px;
@@ -1757,4 +1775,25 @@ kbd {
 }
 :root[data-fab] .floatbar {
   right: calc(var(--floatbar-in) * 2 + var(--floatbar-fab) + var(--safe-right));
+}
+
+/* ── Printing ─────────────────────────────────────────────────────────────
+   While something is waiting to be printed (`lib/shell/print.ts`), paper gets
+   it and nothing of the window. Without it, printing the page is unchanged. */
+@media screen {
+  body > #print-root {
+    display: none;
+  }
+}
+@media print {
+  html:has(> body > #print-root),
+  body:has(> #print-root) {
+    height: auto;
+    overflow: visible;
+    background: white;
+    color-scheme: light;
+  }
+  body:has(> #print-root) > :not(#print-root) {
+    display: none !important;
+  }
 }

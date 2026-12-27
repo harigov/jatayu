@@ -47,6 +47,7 @@
   import Icon from '../../ui/Icon.svelte'
   import Loading from '../../ui/Loading.svelte'
   import McpPanel from '../parts/McpPanel.svelte'
+  import RemoteNote from '../parts/RemoteNote.svelte'
   import SettingsSection from '../SettingsSection.svelte'
   import SubTabs from '../../ui/SubTabs.svelte'
 
@@ -298,6 +299,9 @@
           {/each}
         {/if}
       </SettingsSection>
+      {#if isWeb || app.remote}
+        <RemoteNote what="Letting other AI tools in" />
+      {/if}
     {/if}
   </div>
 {/if}
@@ -306,6 +310,7 @@
   .conn {
     display: flex;
     flex-direction: column;
+    gap: var(--sp-3);
     min-width: 0;
   }
 

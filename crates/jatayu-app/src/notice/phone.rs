@@ -24,10 +24,6 @@ pub(super) async fn deliver(
     if !crate::phone::notify_shell::may_post(app).await {
         return false;
     }
-    // This phone is showing that reminder by itself.
-    if crate::phone::notify_shell::holds(app, key) {
-        return true;
-    }
     let (title, body) = crate::phone::notify_shell::shown(app, summary, body, private);
     let post = Post {
         id: jatayu_service::push::collapse_id(key),

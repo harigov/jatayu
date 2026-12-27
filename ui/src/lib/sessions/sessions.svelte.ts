@@ -22,6 +22,7 @@ import { untrack } from 'svelte'
 import { api, mobileShell } from '../api'
 import { health } from '../health/health.svelte'
 import { phone } from '../phone/phone.svelte'
+import { holdScreen } from '../phone/screen-awake'
 import { app, handle, isLocked, quietly } from '../state.svelte'
 import { latest } from '../store/latest'
 import { Writes } from '../store/writes'
@@ -207,6 +208,12 @@ class SessionsState {
     // What is under way belongs in the bar as soon as the vault is open, and
     // after midnight it is another day's sessions.
     $effect.root(() => {
+      // A phone's browser keeps the screen on while a clock runs: nothing
+      // rings there once it locks. The app rings, and needs no help.
+      const lit = $derived(!mobileShell && phone.on && !!this.front?.clock && !this.front.pausedAt)
+      $effect(() => {
+        if (lit) return holdScreen()
+      })
       $effect(() => {
         currentDay()
         if (app.screen === 'main') untrack(() => void this.refresh())

@@ -250,12 +250,29 @@ pub(crate) struct PhoneNotify {
     pub preview: Preview,
     /// Reminders and events are shown by the phone itself.
     pub reminders: bool,
+    /// The vault is this phone's own, so there is no computer to push.
+    pub own: bool,
     /// The computer reaches it through the relay -- or, before it holds this
     /// phone, is expected to -- so nobody need add a key of Apple's.
     pub relayed: bool,
     /// What is wrong, in a sentence for a person.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub problem: Option<String>,
+}
+
+/// Whether the phone, holding `held`, shows by itself the notification `key`:
+/// the reminder set for `at`, or, where the moment is not known, one whose
+/// moment was just now.
+pub(crate) fn shows(
+    held: &[HeldReminder],
+    key: &str,
+    at: Option<Timestamp>,
+    now: Timestamp,
+) -> bool {
+    match at {
+        Some(at) => held.iter().any(|h| h.key == key && h.at == at),
+        None => held.iter().any(|h| h.just_shown(key, now)),
+    }
 }
 
 /// Where a tap may go. The address of a push or of a page's notification is
@@ -370,6 +387,18 @@ mod tests {
         assert_eq!(holding(&before[..2], &next, now).first, None);
         // Switched off: the computer has them all back first.
         assert_eq!(holding(&before, &[], now).first, Some(vec![of("shown", -5)]));
+    }
+
+    #[test]
+    fn a_reminder_is_known_by_its_moment_however_late_it_comes_round() {
+        let moment = at("2026-12-12T08:00:00Z");
+        let held = [HeldReminder { key: "reminder:t1".into(), at: moment }];
+        let hours_on = at("2026-12-12T13:00:00Z");
+        assert!(shows(&held, "reminder:t1", Some(moment), hours_on));
+        assert!(!shows(&held, "reminder:t1", Some(hours_on), hours_on), "another moment");
+        assert!(!shows(&held, "reminder:t2", Some(moment), hours_on));
+        assert!(shows(&held, "reminder:t1", None, at("2026-12-12T08:01:00Z")));
+        assert!(!shows(&held, "reminder:t1", None, hours_on));
     }
 
     fn at(text: &str) -> Timestamp {
@@ -502,6 +531,7 @@ mod tests {
             phone: None,
             preview: Preview::Careful,
             reminders: true,
+            own: false,
             relayed: false,
             problem: None,
         };
@@ -510,7 +540,7 @@ mod tests {
             serde_json::json!({
                 "supported": true, "push": true, "permission": "granted",
                 "on": true, "registered": false, "phone": null,
-                "preview": "careful", "reminders": true, "relayed": false
+                "preview": "careful", "reminders": true, "own": false, "relayed": false
             })
         );
     }

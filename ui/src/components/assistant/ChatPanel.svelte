@@ -297,8 +297,11 @@
       >
         {#snippet note()}
           {#if noModel}
-            Choose an AI provider and add its API key. Or run one on this computer with Ollama or LM
-            Studio, so no AI company sees what you write.
+            Choose an AI provider and add its API key.
+            {#if app.can('localModels')}
+              Or run one on {app.vaultPlace} with Ollama or LM Studio, so no AI company sees what you
+              write.
+            {/if}
           {:else}
             Turn it on to ask {agent.displayName} about anything you keep here.
           {/if}
@@ -540,8 +543,18 @@
   :global([data-phone]) .head {
     padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-1);
   }
+  /* Laid over the panel from its very top, so they clear the status bar by
+     themselves: the panel's own padding does not move them. */
+  :global([data-phone]) .panel.floating .head {
+    height: calc(var(--safe-top) + var(--thread-top) + var(--sp-4));
+    padding: calc(var(--safe-top) + var(--sp-1)) calc(var(--safe-right) + var(--sp-1)) 0
+      calc(var(--safe-left) + var(--sp-1));
+  }
+  :global([data-phone]) .stage {
+    top: calc(var(--safe-top) + var(--sp-2));
+  }
   :global([data-phone]) .panel.floating .history {
-    top: calc(var(--sp-1) + 48px);
+    top: calc(var(--safe-top) + var(--sp-1) + 48px);
     left: var(--sp-2);
     right: var(--sp-2);
     max-height: min(60dvh, 420px);

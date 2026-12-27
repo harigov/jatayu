@@ -83,6 +83,10 @@ impl EventSink for NoticeSink {
         self.inner.lock_state(locked);
     }
 
+    fn recorders(&self) -> usize {
+        self.inner.recorders()
+    }
+
     fn meeting_offer(&self, offer: MeetingOffer) {
         // Meeting notes live in the Notes app: none offered while it is off.
         if !self.off("notes") {

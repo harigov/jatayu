@@ -44,7 +44,7 @@
   import { moneyHome, type MoneyPart } from '../../lib/money/moneyhome.svelte'
   import { dateFormat, plural } from '../../lib/format'
   import { app } from '../../lib/state.svelte'
-  import { localeWeekStart, startOfDay } from '../../lib/time'
+  import { isoDate, localeWeekStart, startOfDay } from '../../lib/time'
   import { currentDay } from '../../lib/today.svelte'
   import { shownColor } from '../../lib/ui/shown-color'
   import DayHeatmap from './DayHeatmap.svelte'
@@ -677,7 +677,7 @@
               : formatMoney(a.balance, a.currency),
             [
               isLiability(a.kind) ? 'Owed' : '',
-              large && a.balanceAt ? `as of ${shortDate(a.balanceAt.slice(0, 10))}` : '',
+              large && a.balanceAt ? `as of ${shortDate(isoDate(new Date(a.balanceAt)))}` : '',
             ]
               .filter(Boolean)
               .join(', '),

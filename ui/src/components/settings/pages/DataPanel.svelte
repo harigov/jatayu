@@ -12,8 +12,9 @@
   // `list_parts`, which every app answers for itself; adding a sixth app puts
   // a row here without this file being opened.
 
+  import { giveWord } from '../../../lib/files/handoff'
   import { dateFormat, humanBytes, plural } from '../../../lib/format'
-  import { hasShell, transfer } from '../../../lib/settings/transfer.svelte'
+  import { picksByDialog, transfer } from '../../../lib/settings/transfer.svelte'
   import { app } from '../../../lib/state.svelte'
   import Loading from '../../ui/Loading.svelte'
   import Icon from '../../ui/Icon.svelte'
@@ -59,7 +60,7 @@
   }
 
   function startImport() {
-    if (hasShell()) void transfer.chooseFile()
+    if (picksByDialog) void transfer.chooseFile()
     else picker?.click()
   }
 </script>
@@ -121,9 +122,9 @@
         disabled={transfer.busy || chosen.length === 0}
         onclick={() => transfer.exportNow()}
       >
-        {records ? `Export ${plural(records, 'item')}…` : 'Export…'}
+        {records ? `${giveWord} ${plural(records, 'item')}…` : `${giveWord}…`}
       </button>
-      {#if chosen.length === 0}<span>Check at least one to export.</span>{/if}
+      {#if chosen.length === 0}<span>Check at least one to {giveWord.toLowerCase()}.</span>{/if}
     </div>
   {/if}
 </SettingsSection>
@@ -242,10 +243,16 @@
   {/if}
 </SettingsSection>
 
-<!-- The browser's own picker, for a window with no shell behind it. Hidden
+<!-- The page's own picker, for a browser and a phone. Hidden
      rather than absent: it is what the button presses when there is no
      platform dialog to open. -->
-<input hidden type="file" accept=".zip,application/zip" bind:this={picker} onchange={offer} />
+<input
+  hidden
+  type="file"
+  accept=".zip,application/zip,application/x-zip-compressed"
+  bind:this={picker}
+  onchange={offer}
+/>
 
 {#if stage.at === 'working'}
   <p class="working">

@@ -145,6 +145,10 @@ pub mod headers {
     /// (see `jatayu_service::Ctx::origin`). Only an origin suffix: never an
     /// identity, never a scope. Validated by [`window_value`].
     pub const WINDOW: &str = "x-jatayu-window";
+    /// Sent on the event stream by a computer, which could record a meeting.
+    /// A meeting that records itself asks whether anybody is at the computer
+    /// only when there is another one that could.
+    pub const RECORDS: &str = "x-jatayu-records";
 
     /// A [`WINDOW`] header's value, if it is one a window could have sent:
     /// 1 to 48 characters of `[A-Za-z0-9:_.-]`. Anything else -- empty, too
@@ -158,6 +162,18 @@ pub mod headers {
         ok.then_some(raw)
     }
 }
+
+/// How often a comment is sent down an idle event stream.
+///
+/// Server-sent events over a network with a proxy or a phone radio in the way
+/// die quietly otherwise, and the client cannot tell "nothing has happened"
+/// from "this connection is gone".
+pub const KEEPALIVE: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// How long an event stream may say nothing before its reader opens another.
+/// Three keepalives, and measured on the wall clock, so that a computer that
+/// slept finds out as soon as it wakes.
+pub const STREAM_SILENCE: std::time::Duration = std::time::Duration::from_secs(45);
 
 /// Say which protocol this build speaks, and the oldest it speaks with.
 pub fn protocol_headers(request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {

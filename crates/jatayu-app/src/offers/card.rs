@@ -292,9 +292,9 @@ pub fn on_panel_action(app: &AppHandle, key: &str, action: &str) {
         if drop_notice(app, key).is_none() {
             crate::panel::dismiss(app, key);
         }
-        on_notice_action(app, key, "notNow");
+        on_notice_action(app, key, "notNow", None, None);
     } else if matches!(action, "take" | "fresh" | "join" | "notNow") {
-        on_notice_action(app, key, action);
+        on_notice_action(app, key, action, None, None);
     } else if let Some(task) = point_of(action) {
         let (app, key) = (app.clone(), key.to_string());
         tauri::async_runtime::spawn(async move { complete_point(&app, &key, task).await });

@@ -15,7 +15,8 @@
 
 import { Node, mergeAttributes } from '@tiptap/core'
 import { NodeSelection, TextSelection } from '@tiptap/pm/state'
-import { fileUrl, mediaUrl } from '../api'
+import { fileUrl, mediaUrl, playBlobUrl, playUrl } from '../api'
+import { giveBlob, saveWord } from '../files/handoff'
 import type { FileId, MediaKind } from '../types'
 
 export interface MediaAttrs {
@@ -149,12 +150,31 @@ export const Media = Node.create<MediaOptions>({
           button.addEventListener('click', () => this.options.openFile(attrs.file))
           return button
         }
-        const link = document.createElement('a')
-        link.href = url
-        link.className = 'ed-file'
-        link.textContent = attrs.filename || 'Attachment'
-        link.download = attrs.filename
-        return link
+        // A button, since a shell's webview has nowhere to put a download.
+        const save = document.createElement('button')
+        save.type = 'button'
+        save.className = 'ed-file'
+        save.textContent = attrs.filename || 'Attachment'
+        save.title = saveWord
+        save.addEventListener('click', (e) => {
+          e.preventDefault()
+          void giveBlob(attrs.blob, attrs.filename || 'Attachment').catch(async () => {
+            const { notify } = await import('../ui/notify.svelte')
+            notify.warn('Couldn’t save the file', { body: 'Try again.', key: 'editor-file' })
+          })
+        })
+        return save
+      }
+
+      // A Linux webview plays nothing from the custom protocol, so a film or a
+      // recording is given the address a player can read.
+      const play = (player: HTMLMediaElement) => {
+        const address = attrs.file && !attrs.blob ? playUrl(attrs.file) : playBlobUrl(attrs.blob)
+        void address
+          .catch(() => url)
+          .then((src) => {
+            player.src = src
+          })
       }
 
       if (attrs.kind === 'image') {
@@ -172,14 +192,14 @@ export const Media = Node.create<MediaOptions>({
         frame.append(img)
       } else if (attrs.kind === 'video') {
         const video = document.createElement('video')
-        video.src = url
+        play(video)
         video.controls = true
         video.preload = 'metadata'
         video.playsInline = true
         frame.append(video)
       } else if (attrs.kind === 'audio') {
         const audio = document.createElement('audio')
-        audio.src = url
+        play(audio)
         audio.controls = true
         audio.preload = 'metadata'
         frame.append(audio)

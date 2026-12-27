@@ -186,6 +186,11 @@ assert.equal(speechEndpointOf({ type: 'compatible', baseUrl: ' ', model: 'w' }),
 assert.equal(speechEndpointOf({ type: 'local', model: 'parakeetV3' }), null, 'sent nothing')
 assert.equal(speechProviderLabel({ type: 'local', model: 'whisperTurbo' }), 'this computer')
 assert.equal(
+  speechProviderLabel({ type: 'local', model: 'whisperTurbo' }, 'that computer'),
+  'that computer',
+  'seen from another device',
+)
+assert.equal(
   speechProviderLabel({ type: 'compatible', baseUrl: '', model: 'w' }),
   'a compatible server',
   'no address yet is not OpenAI',

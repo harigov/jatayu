@@ -83,6 +83,7 @@
 
 pub mod bring_back;
 mod creds;
+mod flat;
 pub mod folder;
 pub mod gcs;
 pub mod keyless;

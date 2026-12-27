@@ -5,6 +5,7 @@
   import Sheet from '../ui/Sheet.svelte'
   import { focusOnMount } from '../../lib/ui/focus'
   import type { IconName } from '../../lib/icons'
+  import { SEP } from '../../lib/ui/menu'
   import { menu } from '../../lib/ui/menu.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
   import { practice } from '../../lib/practice/practice.svelte'
@@ -19,6 +20,7 @@
     oninsert,
     markdown,
     source,
+    onfiles,
   }: {
     editor: Editor | null
     /**
@@ -40,7 +42,19 @@
      * from as the caller names its page. Asked for at the press.
      */
     source?: () => PracticeSource
+    /** Offer "Add a photo or file", handing over what was chosen. */
+    onfiles?: (files: File[]) => void
   } = $props()
+
+  let picker = $state<HTMLInputElement | null>(null)
+
+  function pickFiles(e: Event) {
+    const input = e.currentTarget as HTMLInputElement
+    const chosen = [...(input.files ?? [])]
+    // Cleared so that choosing the same file again still fires.
+    input.value = ''
+    if (chosen.length > 0) onfiles?.(chosen)
+  }
 
   $effect(() => {
     if (templateFor) void templates.ensure()
@@ -60,6 +74,31 @@
         ...offered.map((t) => ({ label: t.name, run: () => oninsert?.(t) })),
       ],
       templateMenu,
+    )
+  }
+
+  // ── A table ────────────────────────────────────────────────────────────
+  //
+  // Its rows and columns, while the caret is in one: there is no other way to
+  // them, by key or by pointer.
+
+  const tableMenu = Symbol('table')
+
+  function openTable(e: MouseEvent) {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const c = () => editor!.chain().focus()
+    menu.showAt(
+      box.left,
+      box.bottom + 4,
+      [
+        { label: 'Add row below', run: () => c().addRowAfter().run() },
+        { label: 'Add column after', run: () => c().addColumnAfter().run() },
+        SEP,
+        { label: 'Delete row', run: () => c().deleteRow().run() },
+        { label: 'Delete column', run: () => c().deleteColumn().run() },
+        { label: 'Delete table', danger: true, run: () => c().deleteTable().run() },
+      ],
+      tableMenu,
     )
   }
 
@@ -113,6 +152,8 @@
     icon: IconName
     run: () => void
     on?: () => boolean
+    /** Nothing for it to do just now. */
+    off?: () => boolean
     /** Its row in `editor-keys.ts`, for the tooltip. */
     keys: string
   }
@@ -121,7 +162,31 @@
   const groups = (): Tool[][] => {
     if (!editor) return []
     const c = () => editor.chain().focus()
+    // A phone has no keys for these. Computers do.
+    const history: Tool[] = [
+      {
+        label: 'Undo',
+        icon: 'undo',
+        keys: 'undo',
+        run: () => c().undo().run(),
+        off: () => {
+          void tick
+          return !editor.can().undo()
+        },
+      },
+      {
+        label: 'Redo',
+        icon: 'redo',
+        keys: 'redo',
+        run: () => c().redo().run(),
+        off: () => {
+          void tick
+          return !editor.can().redo()
+        },
+      },
+    ]
     return [
+      ...(phone.on ? [history] : []),
       [
         {
           label: 'Bold',
@@ -237,7 +302,7 @@
   let writing = $state(false)
   /** The link's sheet is up. */
   let linkOpen = $state(false)
-  const borrowed = $derived(linkOpen || menu.owner === templateMenu)
+  const borrowed = $derived(linkOpen || menu.owner === templateMenu || menu.owner === tableMenu)
 
   $effect(() => {
     const page = editor
@@ -398,7 +463,7 @@
   role="toolbar"
   aria-label="Formatting"
   onmousedown={keepFocus}
-  use:edges={offered.length}
+  use:edges={offered.length + (active('table') ? 1 : 0)}
 >
   {#each groups() as group, g (g)}
     {#if g > 0}<span class="sep" aria-hidden="true"></span>{/if}
@@ -410,7 +475,8 @@
           class:on
           aria-label={tool.label}
           data-shortcut="write:{tool.keys}"
-          aria-pressed={on}
+          aria-pressed={tool.on ? on : undefined}
+          disabled={tool.off?.() ?? false}
           onclick={tool.run}
         >
           <Icon name={tool.icon} size={17} weight={1.6} />
@@ -418,6 +484,23 @@
       {/each}
     </div>
   {/each}
+  {#if editor && onfiles}
+    <span class="sep" aria-hidden="true"></span>
+    <div class="group">
+      <button class="tool" aria-label="Add a photo or file" onclick={() => picker?.click()}>
+        <Icon name="paperclip" size={17} weight={1.6} />
+      </button>
+      <input hidden type="file" multiple bind:this={picker} onchange={pickFiles} />
+    </div>
+  {/if}
+  {#if editor && active('table')}
+    <span class="sep" aria-hidden="true"></span>
+    <div class="group">
+      <button class="tool" aria-label="Table" aria-haspopup="menu" onclick={openTable}>
+        <Icon name="table" size={17} weight={1.6} />
+      </button>
+    </div>
+  {/if}
   {#if editor && oninsert && offered.length > 0}
     <span class="sep" aria-hidden="true"></span>
     <div class="group">

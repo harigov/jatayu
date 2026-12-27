@@ -61,6 +61,10 @@ pub struct UserLayout {
     pub backup_cache: std::path::PathBuf,
 }
 
+/// What the device id of a token issued for an MCP client starts with, put
+/// there by the server's authentication and nowhere else.
+pub const MCP_DEVICE_ID_PREFIX: &str = "mcp:";
+
 // ---- what a household's administrator allowed ------------------------------
 
 /// The addresses on the server's own network a household may reach, as the

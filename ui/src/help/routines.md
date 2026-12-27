@@ -31,7 +31,7 @@ Every run is saved under **What Jatayu did**. Under **When it’s done** you can
 - send a notification with the routine’s name only, with **Your phone**
 - email the result from your mail account to itself, with **Email it to me**
 
-With **Your phone** on, you can also choose **Call me with it** and **Ask me when it needs me**. **Your phone** appears once a phone is set up.
+With **Your phone** on, you can also choose **Call me with it** and **Ask me when it needs me**. **Your phone** appears once a phone or browser gets notifications.
 
 ## Running and checking one
 
@@ -61,7 +61,7 @@ Research needs web access. Follow progress under **What Jatayu did**, where you 
 
 ## When runs happen
 
-Jatayu has to be running and your vault unlocked. On a computer, turn on **Show Jatayu in the tray** (the menu bar on a Mac) in [Settings → General](settings:general), so closing the window doesn’t quit.
+Jatayu has to be running and your vault unlocked. On a computer, turn on **Show Jatayu in the tray** (the menu bar on a Mac) in [Settings → General](settings:general), so closing the window doesn’t quit. **Start Jatayu when you sign in**, there too, starts it after a restart. A phone that keeps its own vault runs routines only when the system lets it.
 
 A run that is late by more than its allowance, 60 minutes unless you change **Run late by up to**, is **Skipped** with the reason. Runs happen one at a time.
 

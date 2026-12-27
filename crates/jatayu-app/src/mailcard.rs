@@ -67,6 +67,7 @@ use std::time::Duration;
 use jatayu_core::mail::compose::{find_signature, quote_start};
 use jatayu_core::mail::{AttendeeResponse, UNDO_SEND_DEFAULT_SECONDS};
 use jatayu_core::markup::escape_html;
+use jatayu_core::text::time_of_day;
 use jatayu_service::Ctx;
 use jatayu_service::arrivals::mailbox_key;
 use jatayu_service::error::{CommandError, CommandResult};
@@ -177,6 +178,8 @@ struct Held {
     trouble: Option<String>,
     /// How long the card stays up unread, from Settings when it went up.
     seconds: u32,
+    /// Whether their clock runs to twenty-four hours, once the vault has said.
+    hour24: bool,
 }
 
 impl Held {
@@ -193,6 +196,7 @@ impl Held {
             checks_off: None,
             trouble: None,
             seconds,
+            hour24: false,
         }
     }
 }
@@ -327,6 +331,10 @@ fn expire(app: &AppHandle, id: &str) {
 /// without it.
 async fn add_what_is_known(app: &AppHandle, id: &str, notice: &MailNotice) {
     let session = session(app);
+    let hour24 = crate::desk::hour24(&session).await;
+    if hour24 && !change(app, id, |held| held.hour24 = true) {
+        return;
+    }
     let accounts = match session.call(Ctx::window(CALLER), "list_accounts", json!({})).await {
         Ok(accounts) => accounts,
         Err(e) => {
@@ -929,7 +937,7 @@ fn mail_block(held: &Held, now: Timestamp, zone: &TimeZone) -> MailCard {
         subject: subject_or(&notice.subject),
         snippet: (!snippet.is_empty() && !repeats).then(|| clip(snippet, SNIPPET_CHARS)),
         message_id: Some(notice.message_id.clone()),
-        received: Some(received_words(notice.date, now, zone)),
+        received: Some(received_words(notice.date, now, zone, held.hour24)),
         account: held.account.clone(),
         attachments: notice.attachments,
     }
@@ -1092,12 +1100,13 @@ fn day_words(day: Date, today: Date) -> String {
 }
 
 /// "2:14 pm" for mail that came today, "Tue 2:14 pm" for mail that did not.
-fn received_words(date: Timestamp, now: Timestamp, zone: &TimeZone) -> String {
+fn received_words(date: Timestamp, now: Timestamp, zone: &TimeZone, hour24: bool) -> String {
     let at = date.to_zoned(zone.clone());
+    let clock = time_of_day(at.time(), hour24);
     if at.date() == now.to_zoned(zone.clone()).date() {
-        at.strftime("%-I:%M %P").to_string()
+        clock
     } else {
-        at.strftime("%a %-I:%M %P").to_string()
+        format!("{} {clock}", at.strftime("%a"))
     }
 }
 
@@ -1545,8 +1554,11 @@ mod tests {
         assert_eq!(day_words(today, today), "Today");
         assert_eq!(day_words(jiff::civil::date(2023, 11, 15), today), "Tomorrow");
         assert_eq!(day_words(jiff::civil::date(2023, 11, 23), today), "Thu, Nov 23");
-        assert_eq!(received_words(ts(NOW - 600), ts(NOW), &TimeZone::UTC), "10:03 pm");
-        assert_eq!(received_words(ts(NOW - 86_400), ts(NOW), &TimeZone::UTC), "Mon 10:13 pm");
+        assert_eq!(received_words(ts(NOW - 600), ts(NOW), &TimeZone::UTC, false), "10:03 pm");
+        assert_eq!(
+            received_words(ts(NOW - 86_400), ts(NOW), &TimeZone::UTC, false),
+            "Mon 10:13 pm"
+        );
 
         let mut late = invite();
         late.start = Some(ts(NOW + 2 * 3_600));

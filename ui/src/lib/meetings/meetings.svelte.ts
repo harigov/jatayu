@@ -21,6 +21,7 @@ import {
   api,
   callCommand,
   isMock,
+  isWeb,
   mobileShell,
   onMeetingCountdown,
   onMeetingOffer,
@@ -144,9 +145,10 @@ class MeetingsState {
    *  its own (its capabilities say it cannot) or a computer's: the recording
    *  is made by the vault's machine's microphone and audio (`meeting_start`),
    *  and a computer's would be recording a room the phone is not in. What
-   *  was recorded is still listed. */
+   *  was recorded is still listed. Nor in a browser, which has no shell to
+   *  record with, whatever the computer behind it can do. */
   get canRecord(): boolean {
-    return this.supported && !mobileShell && app.can('recordMeetings')
+    return this.supported && !isWeb && !mobileShell && app.can('recordMeetings')
   }
 
   /**

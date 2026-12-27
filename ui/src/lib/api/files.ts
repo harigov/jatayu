@@ -99,6 +99,22 @@ export const filesApi = {
   openFileExternally: (id: FileId) => invoke<void>('open_file_externally', { id }),
   /** Show a plain file in the system file manager. */
   revealFile: (id: FileId) => invoke<void>('reveal_file', { id }),
-  /** Ask where to save copies of these files, and save them; how many were saved. */
+  /**
+   * Ask where to save copies of these files, and save them; how many were
+   * saved. A phone shares them and answers 0.
+   */
   exportFiles: (ids: FileId[]) => invoke<number>('export_files', { ids }),
+  /**
+   * Save text the page made as a file, or share it from a phone. True when it
+   * was saved somewhere worth saying so.
+   */
+  saveText: (name: string, text: string) => invoke<boolean>('save_text', { name, text }),
+  /** The same for a blob: an attachment of an entry or a note. */
+  saveBlob: (blob: string, name: string) => invoke<boolean>('save_blob', { blob, name }),
+  /**
+   * A phone only: make this standalone page a PDF and share it, which is where
+   * a phone prints from.
+   */
+  sharePageAsPdf: (title: string, html: string) =>
+    invoke<boolean>('share_page_as_pdf', { title, html }),
 }

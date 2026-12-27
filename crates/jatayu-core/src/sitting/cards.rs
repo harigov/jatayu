@@ -30,6 +30,8 @@ pub struct SittingCards {
     pub paused_at: Option<Timestamp>,
     /// The end of the clock on the first card, when one is running.
     pub ends_at: Option<Timestamp>,
+    /// Whether the alarm at the end of a clock makes a sound.
+    pub sound: bool,
     /// From the current step on. Empty once there is nothing left but to finish.
     pub cards: Vec<SittingCard>,
 }
@@ -59,11 +61,27 @@ pub struct SittingCard {
     pub after_skip: Option<usize>,
     pub done: usize,
     pub total: usize,
+    /// What the phone says when this card's clock runs out, with the app
+    /// asleep. None for a card with no clock of its own.
+    pub alarm: Option<SittingAlarm>,
+}
+
+/// The words of the alarm at the end of a card's clock.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct SittingAlarm {
+    pub title: String,
+    pub body: String,
 }
 
 /// The cards of `sitting` at `now`. With `hide` they say nothing of what the
-/// session is.
-pub fn cards(sitting: &Sitting, now: Timestamp, pounds: bool, hide: bool) -> SittingCards {
+/// session is; `sound`, whether its alarms are heard.
+pub fn cards(
+    sitting: &Sitting,
+    now: Timestamp,
+    pounds: bool,
+    hide: bool,
+    sound: bool,
+) -> SittingCards {
     let mut walk = sitting.clone();
     walk.settle(now);
     let ends_at = walk.clock.map(|c| c.ends_at);
@@ -99,6 +117,7 @@ pub fn cards(sitting: &Sitting, now: Timestamp, pounds: bool, hide: bool) -> Sit
     }
     for i in 0..cards.len() {
         cards[i].after_skip = cards.iter().position(|c| Some(c.step) == skips[i]);
+        cards[i].alarm = alarm(&cards[i], cards.get(i + 1), sitting, hide);
     }
     SittingCards {
         sitting: sitting.id,
@@ -109,6 +128,7 @@ pub fn cards(sitting: &Sitting, now: Timestamp, pounds: bool, hide: bool) -> Sit
         started_at: walk.started_at + SignedDuration::from_secs(paused_seconds),
         paused_at,
         ends_at,
+        sound,
         cards,
     }
 }
@@ -168,7 +188,31 @@ fn card(sitting: &Sitting, step: &Step, then: Option<&Step>, pounds: bool) -> Si
         after_skip: None,
         done: sitting.done(),
         total: sitting.work().count(),
+        alarm: None,
     }
+}
+
+/// What is said when `card`'s clock runs out, with `next` the card after it: a
+/// rest says what follows, a timed step that its time is up.
+fn alarm(
+    card: &SittingCard,
+    next: Option<&SittingCard>,
+    sitting: &Sitting,
+    hide: bool,
+) -> Option<SittingAlarm> {
+    let (title, body) = match card.kind {
+        StepKind::Rest => next.map(|n| (n.title.clone(), n.place.clone()))?,
+        StepKind::Do if card.seconds.is_some() => {
+            let what = lower_first(&sitting.step(card.step)?.what);
+            (format!("Time’s up: {what}"), card.place.clone())
+        }
+        _ => return None,
+    };
+    Some(if hide {
+        SittingAlarm { title: "Time’s up".to_string(), body: HIDDEN.to_string() }
+    } else {
+        SittingAlarm { title, body }
+    })
 }
 
 /// A step that waits to be ended, past the end of its clock.
@@ -323,7 +367,7 @@ mod tests {
 
     #[test]
     fn the_cards_are_what_pressing_done_would_show() {
-        let made = cards(&workout(), t(10), false, false);
+        let made = cards(&workout(), t(10), false, false, true);
         assert_eq!(made.cards.len(), 8);
         assert_eq!(made.ends_at, None);
         let set = &made.cards[0];
@@ -346,17 +390,17 @@ mod tests {
         let mut sitting = workout();
         let step = sitting.current.unwrap();
         sitting.act(&StampedAct::new("1", t(30), Act::Done { step, did: None }));
-        let made = cards(&sitting, t(40), false, false);
+        let made = cards(&sitting, t(40), false, false, true);
         assert_eq!(made.ends_at, Some(t(210)));
         assert_eq!(made.cards[0].kind, StepKind::Rest);
         // Once its time is up the cards begin at the set after it.
-        assert_eq!(cards(&sitting, t(211), false, false).cards[0].kind, StepKind::Set);
+        assert_eq!(cards(&sitting, t(211), false, false, true).cards[0].kind, StepKind::Set);
     }
 
     #[test]
     fn weights_are_in_the_persons_unit_with_no_trailing_zeros() {
         let sitting = begun("Workout A", vec![sets("Squat", 1, 135.0 * 0.453_592_37)]);
-        assert_eq!(cards(&sitting, t(0), true, false).cards[0].line, "135 lb × 5 reps");
+        assert_eq!(cards(&sitting, t(0), true, false, true).cards[0].line, "135 lb × 5 reps");
     }
 
     #[test]
@@ -366,10 +410,10 @@ mod tests {
             SavedStep { what: "One line in the journal".into(), ..SavedStep::default() },
         ];
         let sitting = begun("Wind down", steps_of(&steps, 1));
-        let running = &cards(&sitting, t(10), false, false).cards[0];
+        let running = &cards(&sitting, t(10), false, false, true).cards[0];
         assert_eq!(running.title, "Breathe slowly");
         assert_eq!(running.button, "Next step");
-        let over = &cards(&sitting, t(301), false, false).cards[0];
+        let over = &cards(&sitting, t(301), false, false, true).cards[0];
         assert_eq!(over.title, "Time’s up: breathe slowly");
         assert_eq!(over.place, "Then one line in the journal · 1 of 2");
     }
@@ -384,15 +428,42 @@ mod tests {
             },
             SavedStep { what: "Phone away".into(), ..SavedStep::default() },
         ];
-        let made = cards(&begun("Wind down", steps_of(&steps, 1)), t(0), false, false);
+        let made = cards(&begun("Wind down", steps_of(&steps, 1)), t(0), false, false, true);
         let buttons: Vec<_> = made.cards.iter().map(|c| c.button.as_str()).collect();
         assert_eq!(buttons, ["Answer", "Done"]);
         assert_eq!(made.cards[0].after_skip, Some(1));
     }
 
     #[test]
+    fn a_clock_that_runs_out_says_what_follows_or_that_time_is_up() {
+        let made = cards(&workout(), t(0), false, false, false);
+        assert!(!made.sound);
+        assert_eq!(made.cards[0].alarm, None, "a set has no clock");
+        let after = &made.cards[2];
+        let rest = made.cards[1].alarm.as_ref().unwrap();
+        assert_eq!((&rest.title, &rest.body), (&after.title, &after.place));
+        let steps = [
+            SavedStep { what: "Breathe slowly".into(), seconds: Some(300), ..SavedStep::default() },
+            SavedStep {
+                what: "One line in the journal".into(),
+                ask: Some(StepAsk::Journal),
+                ..SavedStep::default()
+            },
+        ];
+        let sitting = begun("Wind down", steps_of(&steps, 1));
+        let made = cards(&sitting, t(0), false, false, true);
+        assert!(made.sound);
+        let timed = made.cards[0].alarm.as_ref().unwrap();
+        assert_eq!(timed.title, "Time’s up: breathe slowly");
+        assert_eq!(made.cards[1].alarm, None);
+        let hidden = cards(&sitting, t(0), false, true, true);
+        let words = SittingAlarm { title: "Time’s up".into(), body: HIDDEN.into() };
+        assert_eq!(hidden.cards[0].alarm, Some(words));
+    }
+
+    #[test]
     fn hidden_cards_say_nothing_of_the_session() {
-        let made = cards(&workout(), t(0), false, true);
+        let made = cards(&workout(), t(0), false, true, true);
         assert_eq!(made.name, HIDDEN);
         assert_eq!(made.look, SessionLook::Other);
         assert_eq!(made.cards[1].place, "Step 2 of 5");
@@ -406,7 +477,7 @@ mod tests {
     #[test]
     fn a_workout_of_twenty_five_sets_stays_small() {
         let plan = (1..=5).map(|n| sets(&format!("Exercise {n}"), 5, 60.0)).collect();
-        let made = cards(&begun("Workout A", plan), t(0), false, false);
+        let made = cards(&begun("Workout A", plan), t(0), false, false, true);
         assert_eq!(made.cards.len(), 45);
         assert!(serde_json::to_vec(&made).unwrap().len() < 16 * 1024);
     }

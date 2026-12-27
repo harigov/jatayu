@@ -71,6 +71,14 @@ pub(crate) fn reschedule(
     }
 }
 
+/// Whether reaching the vault, with no session, means resuming the pairing
+/// with `server` (`PhoneConfig::server`, `here…` for a vault of this phone's
+/// own). A vault this phone is using comes first: what was last synced may
+/// still name the computer it has just left.
+pub(crate) fn resumes(has_local_vault: bool, server: &str) -> bool {
+    !has_local_vault && !server.is_empty() && !server.starts_with("here")
+}
+
 /// Whether a connection being made should send the device key and clear a
 /// deliberate Disconnect: always on a desktop; on a phone only in front.
 pub(crate) fn attach_unlocks(mobile: bool, foreground: bool) -> bool {
@@ -136,6 +144,14 @@ mod tests {
             reschedule(true, None, false, now),
             WakeChoice { at: None, overnight: true, cancel: false }
         );
+    }
+
+    #[test]
+    fn a_vault_of_this_phones_own_is_reached_before_an_old_pairing() {
+        assert!(resumes(false, "computer"));
+        assert!(!resumes(true, "computer"), "just left, and not yet synced since");
+        assert!(!resumes(false, "here:vault"));
+        assert!(!resumes(false, ""), "never synced");
     }
 
     #[test]

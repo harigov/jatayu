@@ -23,14 +23,15 @@ import {
   onOwnWrite,
   onPalette,
   onShowInMain,
+  onStream,
   onTalk,
   type OpenItem,
   type ShowInMain,
 } from './api'
+import { untrack } from 'svelte'
 import type { Section } from './apps'
 import { ownOrigin, pinned } from './shell/appwindow'
 import { openRecord } from './shell/open-record'
-import { onWebStream } from './web'
 import { accounts } from './accounts/accounts.svelte'
 import { agent } from './assistant/agent.svelte'
 import { calendar } from './calendar/calendar.svelte'
@@ -400,6 +401,43 @@ registerApply(
 )
 
 /**
+ * What to read again after changes that were never announced, beyond what is
+ * held (`HELD`) and what every catch-up reads: each target once, and what is
+ * read once and kept only where it has been read.
+ */
+export function missedTargets(): ReloadTarget[] {
+  const targets: [ReloadTarget, boolean][] = [
+    ['accounts', accounts.loaded],
+    ['threads', true],
+    ['journals', true],
+    ['entries', true],
+    ['calendar', true],
+    ['notes', notes.loaded],
+    ['templates', true],
+    ['assistant', assistant.loaded],
+    ['jobs', jobs.loaded],
+    ['shelves', library.kinds.length > 0],
+    ['mail', mail.loaded],
+    ['mailboxes', true],
+    ['tracking', true],
+    ['overview', onScreen('overview')],
+    // The meters read the goals first.
+    ['goalTargets', onScreen('todo') && purpose.loaded],
+    ['purpose', purpose.loaded && !onScreen('todo')],
+    ['status', true],
+    ['meetings', true],
+    ['upnext', true],
+    ['consumption', true],
+    ['files', true],
+    ['trash', true],
+    ['notices', true],
+    ['learned', true],
+    ['measures', true],
+  ]
+  return targets.filter(([, read]) => read).map(([target]) => target)
+}
+
+/**
  * The kinds that can carry a purpose, and so change what the reports say.
  *
  * A purpose is a pointer on a project, a task, a block, an entry, a shelf item
@@ -714,8 +752,10 @@ class Live {
   #timer: ReturnType<typeof setTimeout> | null = null
   #started = false
   #downTimer: ReturnType<typeof setTimeout> | null = null
-  /** The stream has dropped since it was last up, so changes may have been missed. */
+  /** Changes were made that this window was not told of, and are yet to be read. */
   #missed = false
+  /** A catch-up put off until the last one is far enough behind. */
+  #later: ReturnType<typeof setTimeout> | null = null
   /** When catch-up last ran, so focus and visibility do not double-read. */
   #caughtUpAt = 0
 
@@ -727,37 +767,42 @@ class Live {
    */
   reachable = $state(true)
 
-  /** What the stream loop sees, however it is carried. Debounced down, not
+  /** Whether the stream is up, however it is carried. Debounced down, not
    *  up: coming back is good news to say at once. */
   setStream(up: boolean) {
     if (up) {
       if (this.#downTimer !== null) clearTimeout(this.#downTimer)
       this.#downTimer = null
       this.reachable = true
-      // Whatever changed while it was down was never announced, so nothing
-      // held may draw what it has: each reads in full on its way back, and
-      // the one on screen now.
-      if (this.#missed) {
-        this.#missed = false
-        for (const held of HELD) held.store.markStale()
-        // The pages of cards are read wherever they are drawn, on screen or
-        // not: one left as it was would have its next change saved over the
-        // newer page.
-        void boards.reload()
-        void customCards.reload()
-        moneyHome.refreshSoon()
-        stocks.refreshSoon()
-        void sessions.refresh()
-        this.#catchUp()
-      }
       return
     }
-    this.#missed = true
     if (this.#downTimer === null && this.reachable) {
       this.#downTimer = setTimeout(() => {
         this.#downTimer = null
         this.reachable = false
       }, DOWN_MS)
+    }
+  }
+
+  /**
+   * The stream is back, and things were said while it was away: read again
+   * what this window holds. A locked window does once it is unlocked.
+   */
+  missed() {
+    this.setStream(true)
+    this.#missed = true
+    this.#catchUp()
+  }
+
+  /** Nothing that was not announced may be drawn as it was: what is held
+   *  reads in full on its way back, and the rest is read now. */
+  #readMissed() {
+    for (const held of HELD) held.store.markStale()
+    moneyHome.refreshSoon()
+    stocks.refreshSoon()
+    overview.noteMissed()
+    for (const target of missedTargets()) {
+      void Promise.resolve(RELOAD[target]()).catch(() => {})
     }
   }
 
@@ -793,12 +838,29 @@ class Live {
     }
   }
 
-  /** Read again the held app on screen, if anything has marked it stale. */
+  /** Read again the held app on screen, if anything has marked it stale, and
+   *  everything where changes were missed. */
   #catchUp() {
     if (app.screen !== 'main') return
     const now = Date.now()
-    if (now - this.#caughtUpAt < 500) return
+    const since = now - this.#caughtUpAt
+    // A stream that keeps dropping and returning is not to read the whole
+    // window each time.
+    if (this.#missed && since < 2000) {
+      if (this.#later === null) {
+        this.#later = setTimeout(() => {
+          this.#later = null
+          this.#catchUp()
+        }, 2000 - since)
+      }
+      return
+    }
+    if (since < 500) return
     this.#caughtUpAt = now
+    if (this.#missed) {
+      this.#missed = false
+      this.#readMissed()
+    }
     for (const held of HELD) {
       if (onScreen(held.section) && held.store.stale) void held.store.start().catch(() => {})
     }
@@ -839,9 +901,18 @@ class Live {
       if (onScreen('overview')) overview.wroteHere(kind)
       if (RELOADS[kind] === 'money') moneyHome.refreshSoon()
     })
-    // Only a browser on web access has a stream of its own to watch; the
-    // desktop shell's remote client would feed `setStream` from its own.
-    onWebStream((up) => this.setStream(up))
+    // A browser's own stream, or the one the shell holds open to the computer
+    // with the vault.
+    onStream((state) => {
+      if (state === 'missed') this.missed()
+      else this.setStream(state === 'up')
+    })
+    // Missed behind the lock screen: read once past it.
+    $effect.root(() => {
+      $effect(() => {
+        if (app.screen === 'main' && this.#missed) untrack(() => this.#catchUp())
+      })
+    })
     // A window hidden in the tray holds the reloads of the app it shows, as
     // an app off screen does (see `onScreen`); being shown again is when
     // that app catches up.

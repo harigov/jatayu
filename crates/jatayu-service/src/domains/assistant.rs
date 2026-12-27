@@ -305,6 +305,13 @@ async fn agent_settings(
     svc.on_vault(move |vault| vault.agent_settings()).await
 }
 
+/// Whether the computer holding the vault has a browser the assistant can
+/// drive, so that the switch for it can say when there is none. Looked for on
+/// every ask: one installed a moment ago is found.
+async fn browser_found(_svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<bool> {
+    blocking(|| Ok(crate::browser::available())).await
+}
+
 async fn save_agent_settings(
     svc: Arc<Service>,
     ctx: Ctx,
@@ -946,6 +953,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "agent_settings", scope: Agent, effect: Read,
         args: Nothing, returns: "AgentSettings", signature: &[],
         run: agent_settings,
+    },
+    command! {
+        name: "browser_found", scope: Agent, effect: Read,
+        args: Nothing, returns: "boolean", signature: &[],
+        run: browser_found,
     },
     command! {
         name: "save_agent_settings", scope: Agent, effect: Write,

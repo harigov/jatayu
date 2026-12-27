@@ -9,6 +9,7 @@
 
   import { api, mobileShell } from '../../../lib/api'
   import { agent } from '../../../lib/assistant/agent.svelte'
+  import { app } from '../../../lib/state.svelte'
   import { errorMessage } from '../../../lib/errors'
   import { panels } from '../../../lib/ui/panels.svelte'
   import { settingsParts } from '../../../lib/settings/settings-map'
@@ -411,6 +412,38 @@
   />
 {/snippet}
 
+{#snippet talkRest(t: TalkSettings, child: boolean)}
+  <!-- What is kept ready is the models, which are on the computer with the
+       vault and not this one's to keep. -->
+  {#if !app.remote}
+    <SwitchRow
+      label="Keep ready"
+      hint="Answers faster. Uses more memory while your vault is unlocked."
+      checked={t.keepReady}
+      disabled={talkBusy}
+      {child}
+      onchange={(on: boolean) => saveTalk(true, null, null, on)}
+    />
+  {/if}
+  <ChoiceRow
+    label="Carry on the last chat"
+    hint="If it ended less than this long ago."
+    value={t.continueMinutes}
+    options={talkContinue}
+    disabled={talkBusy}
+    {child}
+    onchange={(minutes: number) => saveTalk(true, null, null, null, minutes)}
+  />
+  <ActionRow
+    label="Start talking now"
+    hint={t.key.unavailable ? 'Press again to end.' : 'Same as the shortcut. Press again to end.'}
+    button="Try it"
+    disabled={talkTrying}
+    {child}
+    onclick={tryTalk}
+  />
+{/snippet}
+
 {#if mobileShell}
   <KeyboardCard />
 {:else}
@@ -424,7 +457,12 @@
 
   {#if sub === 'shortcuts'}
     <SettingsSection title="Shortcuts">
-      {#if hotkey}
+      {#if hotkey?.unavailable}
+        <p class="set-pad">
+          This desktop doesn’t let apps take a key. In your system’s keyboard settings, add a
+          shortcut that runs <code>{hotkey.command ?? 'jatayu-app'}</code> to open Jatayu.
+        </p>
+      {:else if hotkey}
         <SwitchRow
           label="Open Jatayu from anywhere"
           hint={`${hotkey.shortcut} brings up Jatayu, ready to search.`}
@@ -459,7 +497,13 @@
       />
     </SettingsSection>
 
-    {#if agent.supported && writing}
+    {#if agent.supported && writing?.key.unavailable}
+      <SettingsSection title="Writing help">
+        <p class="set-pad">
+          Writing help needs a system-wide key, which this desktop doesn’t give.
+        </p>
+      </SettingsSection>
+    {:else if agent.supported && writing}
       <SettingsSection title="Writing help">
         <SwitchRow
           label="Rewrite selected text anywhere"
@@ -486,6 +530,11 @@
         {@render problem(writingNotice)}
       </SettingsSection>
     {/if}
+  {:else if sub === 'typing' && voiceTyping?.key.unavailable}
+    <SettingsSection title="Voice typing">
+      <p class="set-pad">Voice typing needs a system-wide key, which this desktop doesn’t give.</p>
+      {@render speechModel()}
+    </SettingsSection>
   {:else if sub === 'typing' && voiceTyping}
     <SettingsSection title="Voice typing">
       <SwitchRow
@@ -560,66 +609,49 @@
     <AssistantOff />
     {#if talk}
       <SettingsSection title="Talk to Jatayu">
-        <SwitchRow
-          label="Talk to Jatayu from anywhere"
-          hint={`${talk.mode === 'hold' ? 'Hold' : 'Press'} ${talk.key.shortcut || talk.shortcut}. Jatayu listens and answers.`}
-          info="Jatayu speaks the answer, shows it in a corner and keeps it in a chat of its own."
-          checked={talk.enabled}
-          disabled={talkBusy}
-          onchange={(on: boolean) => saveTalk(on)}
-        />
-        {@render problem(talkKeyProblem)}
-        {@render problem(talkNotice)}
-        {#if talk.enabled}
-          {#key refusals}
-            <ChoiceRow
-              label="How the talk key works"
-              hint="Hold to talk, let go to mute. A quick tap is hands-free."
-              value={talk.mode}
-              options={TALK_MODES}
-              disabled={talkBusy}
-              child
-              onchange={(mode: VoiceTypingKeyMode) => saveTalk(true, null, mode)}
-            />
-          {/key}
-          <KeysShortcutRow
-            name="Talk shortcut"
-            binding="talk"
-            keyStatus={talk.key}
-            current={talk.shortcut}
-            bind:draft={talkKey}
-            placeholder="Ctrl+Alt+A"
-            hint={shortcutHint('Ctrl+Alt+A', true)}
-            info={talkingKeyInfo()}
-            busy={talkBusy}
-            onuse={() => saveTalk(true, talkKey)}
-            onchosen={loadKeys}
-          />
+        {#if talk.key.unavailable}
+          <!-- No key to set up, but a conversation can still be started here. -->
+          <p class="set-pad">A talk key needs a desktop that gives apps a system-wide key.</p>
+          {@render talkRest(talk, false)}
+          {@render problem(talkNotice)}
+        {:else}
           <SwitchRow
-            label="Keep ready"
-            hint="Answers faster. Uses more memory while your vault is unlocked."
-            checked={talk.keepReady}
+            label="Talk to Jatayu from anywhere"
+            hint={`${talk.mode === 'hold' ? 'Hold' : 'Press'} ${talk.key.shortcut || talk.shortcut}. Jatayu listens and answers.`}
+            info="Jatayu speaks the answer, shows it in a corner and keeps it in a chat of its own."
+            checked={talk.enabled}
             disabled={talkBusy}
-            child
-            onchange={(on: boolean) => saveTalk(true, null, null, on)}
+            onchange={(on: boolean) => saveTalk(on)}
           />
-          <ChoiceRow
-            label="Carry on the last chat"
-            hint="If it ended less than this long ago."
-            value={talk.continueMinutes}
-            options={talkContinue}
-            disabled={talkBusy}
-            child
-            onchange={(minutes: number) => saveTalk(true, null, null, null, minutes)}
-          />
-          <ActionRow
-            label="Start talking now"
-            hint="Same as the shortcut. Press again to end."
-            button="Try it"
-            disabled={talkTrying}
-            child
-            onclick={tryTalk}
-          />
+          {@render problem(talkKeyProblem)}
+          {@render problem(talkNotice)}
+          {#if talk.enabled}
+            {#key refusals}
+              <ChoiceRow
+                label="How the talk key works"
+                hint="Hold to talk, let go to mute. A quick tap is hands-free."
+                value={talk.mode}
+                options={TALK_MODES}
+                disabled={talkBusy}
+                child
+                onchange={(mode: VoiceTypingKeyMode) => saveTalk(true, null, mode)}
+              />
+            {/key}
+            <KeysShortcutRow
+              name="Talk shortcut"
+              binding="talk"
+              keyStatus={talk.key}
+              current={talk.shortcut}
+              bind:draft={talkKey}
+              placeholder="Ctrl+Alt+A"
+              hint={shortcutHint('Ctrl+Alt+A', true)}
+              info={talkingKeyInfo()}
+              busy={talkBusy}
+              onuse={() => saveTalk(true, talkKey)}
+              onchosen={loadKeys}
+            />
+            {@render talkRest(talk, true)}
+          {/if}
         {/if}
         {@render speechModel()}
       </SettingsSection>
@@ -630,13 +662,17 @@
         <SwitchRow
           label={`Answer when you say “${wake.name}”`}
           hint={wakeHint(wake)}
-          info={`Say “${wake.name}” and what you want, like “${wake.name}, type I won’t be free tomorrow”. Jatayu listens whenever no other app is using the microphone, and never while this computer is locked.`}
+          info={`Say “${wake.name}” and what you want, like “${wake.name}, type I won’t be free tomorrow”. ${
+            wake.micWatched === false
+              ? 'Jatayu never listens while this computer is locked.'
+              : 'Jatayu listens whenever no other app is using the microphone, and never while this computer is locked.'
+          }`}
           checked={wake.enabled}
           disabled={wakeBusy}
           onchange={(on: boolean) => saveWake(on)}
         />
         {@render problem(wakeNotice)}
-        {#if wake.enabled}
+        {#if wake.enabled && wake.micWatched !== false}
           <SwitchRow
             label="Stop listening during calls"
             hint="Ignores you while another app is using the microphone."

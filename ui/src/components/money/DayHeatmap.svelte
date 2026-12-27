@@ -6,8 +6,9 @@
 
   import { dateFormat, weekdayShort } from '../../lib/format'
   import { heatLevel, heatThresholds, weekColumns, type DayValue } from '../../lib/money/moneyhome'
-  import { addDays, startOfDay } from '../../lib/time'
+  import { startOfDay } from '../../lib/time'
   import { currentDay } from '../../lib/today.svelte'
+  import { stepDay } from '../../lib/ui/daypick'
 
   interface Props {
     /** A value a day, oldest first. */
@@ -62,11 +63,10 @@
       onpick?.(shown)
       return
     }
-    const step = { ArrowLeft: -7, ArrowRight: 7, ArrowUp: -1, ArrowDown: 1 }[e.key]
-    if (step === undefined) return
+    const next = stepDay(shown, e.key, from, to)
+    if (next === null) return
     e.preventDefault()
-    const next = addDays(shown, step)
-    picked = next < from ? from : next > to ? to : next
+    picked = next
     scroller?.querySelector(`[data-day="${picked}"]`)?.scrollIntoView({
       block: 'nearest',
       inline: 'nearest',

@@ -119,7 +119,8 @@ impl LocalModel {
 
 /// Who turns speech into text. There is deliberately no default: nothing
 /// that listens can be switched on until somebody has chosen one of these
-/// and made it usable.
+/// and made it usable, save where the system has speech of its own
+/// ([`Vault::set_own_speech_fallback`](crate::Vault::set_own_speech_fallback)).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
