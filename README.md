@@ -1275,8 +1275,9 @@ anybody until it is published.
 other branch the run stops at once. A build with `release` set to `none` and
 TestFlight not ticked works from any branch and reads no secret, so its Mac app
 is signed ad hoc and not notarised. The jobs that sign or publish run in the
-`release` environment, which a repository setting limits to `main`; the secrets
-can be kept there rather than on the repository.
+`release` environment, which a repository setting limits to `main`, and the
+secrets are kept there (`gh secret set NAME --env release`). Do not set them on
+the repository: any branch can read those, and the environment's copy wins.
 
 `draft` and `publish` also need these secrets, and fail at once without them:
 

@@ -3,8 +3,9 @@
 # belongs:
 #
 #   the public half   crates/jatayu-app/updater.pub, to be committed
-#   the private half  the repository's secrets TAURI_SIGNING_PRIVATE_KEY and
-#                     TAURI_SIGNING_PRIVATE_KEY_PASSWORD, and a file of yours
+#   the private half  the secrets TAURI_SIGNING_PRIVATE_KEY and
+#                     TAURI_SIGNING_PRIVATE_KEY_PASSWORD of the `release`
+#                     environment on GitHub, and a file of yours
 #
 #   scripts/updater-key.sh [file for the private key]
 #
@@ -25,7 +26,9 @@
 # in CI.
 #
 # Setting the secrets needs `gh` signed in as somebody who may. Where it is
-# not, the commands are printed instead.
+# not, the commands are printed instead. They belong to the environment and not
+# to the repository: any branch can read a repository's secrets, and one set
+# there is ignored while the environment has one of the same name.
 set -euo pipefail
 from=$PWD
 cd "$(dirname "$0")/.."
@@ -52,7 +55,7 @@ if [ "${1:-}" = spare ]; then
   generate "$private"
   echo
   echo "The spare private key is in $private. Keep it and its password offline,"
-  echo "and never in CI: not in a repository secret, not on a build machine."
+  echo "and never in CI: not in a GitHub secret, not on a build machine."
   echo "Put its public half in crates/jatayu-app/updater-spare.pub and commit that:"
   echo "  cp '$private.pub' crates/jatayu-app/updater-spare.pub"
   exit 0
@@ -73,15 +76,15 @@ cp "$private.pub" "$public"
 chmod 644 "$public"
 
 echo
-echo "Setting the repository's secrets. Paste the same password when asked."
-if gh secret set TAURI_SIGNING_PRIVATE_KEY --repo "$repo" < "$private" &&
-  gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo "$repo"; then
-  echo "Set both secrets on $repo."
+echo "Setting the secrets of the release environment. Paste the same password when asked."
+if gh secret set TAURI_SIGNING_PRIVATE_KEY --env release --repo "$repo" < "$private" &&
+  gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --env release --repo "$repo"; then
+  echo "Set both secrets in the release environment of $repo."
 else
   echo
   echo "The secrets were not set. Signed in to gh as somebody who may, run:"
-  echo "  gh secret set TAURI_SIGNING_PRIVATE_KEY --repo $repo < '$private'"
-  echo "  gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --repo $repo"
+  echo "  gh secret set TAURI_SIGNING_PRIVATE_KEY --env release --repo $repo < '$private'"
+  echo "  gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD --env release --repo $repo"
 fi
 echo
 echo "The private key is in $private. Keep a copy of it and its password."
