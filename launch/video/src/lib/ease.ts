@@ -1,11 +1,12 @@
 import { Easing, interpolate, spring } from 'remotion'
 
-// Apple-ish curves. `glide` for camera moves (slow in, long settle), `rise`
-// for type coming in, `snap` for UI-feeling pops.
-export const glide = Easing.bezier(0.45, 0, 0.15, 1)
-export const rise = Easing.bezier(0.16, 1, 0.3, 1)
-export const fall = Easing.bezier(0.7, 0, 0.84, 0)
-export const inOut = Easing.bezier(0.65, 0, 0.35, 1)
+// `glide` for camera moves (slow in, slow out), `rise` for things arriving,
+// `fall` for things leaving. v3's were steeper: most of a move was over in its
+// first third, which read as hurried however long the move was given.
+export const glide = Easing.bezier(0.42, 0, 0.28, 1)
+export const rise = Easing.bezier(0.22, 0.75, 0.3, 1)
+export const fall = Easing.bezier(0.5, 0, 0.8, 0.4)
+export const inOut = Easing.bezier(0.5, 0, 0.5, 1)
 
 export const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const
 

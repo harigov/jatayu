@@ -128,7 +128,7 @@ three times and then stops the deploy, so the site keeps what it had.
 - **`learn-videos`**: `<id>.mp4`, `<id>.webm`, `<id>.vtt` and `<id>.jpg` for
   each video, as `launch/video/out/web/learn/` holds them.
 
-The film’s length (2:45) and the sentence about what is in it are typed by hand,
+The film’s length (3:24) and the sentence about what is in it are typed by hand,
 in `index.html` and at the top of `_build/learn.mjs`. When the film is cut
 again, change them there, and look at its `poster.jpg`: that is the largest
 picture on the home page.

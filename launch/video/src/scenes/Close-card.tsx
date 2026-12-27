@@ -28,9 +28,9 @@ const PILLAR_ICONS: Record<'lock' | 'code' | 'chip', React.ReactNode[]> = {
 /** `sub`: a break is where it goes onto a second row under its title; beside its icon (the tall cut) it is one row. */
 export type PillarSpec = { icon: keyof typeof PILLAR_ICONS; title: string; sub: string }
 export const PILLARS: PillarSpec[] = [
-  { icon: 'lock', title: 'An encrypted vault', sub: 'Your mail, notes and journal,\nsealed with your key' },
-  { icon: 'code', title: 'Free and open source', sub: 'MIT license' },
-  { icon: 'chip', title: 'Fully local, if you want it', sub: 'Bring your own AI, or run\nevery model on your machine' },
+  { icon: 'lock', title: 'An encrypted vault', sub: 'Mail, notes and journal,\nlocked with your key' },
+  { icon: 'code', title: 'Free and open source', sub: 'MIT license\nNo account, no tracking' },
+  { icon: 'chip', title: 'Fully local, if you want it', sub: 'Use your own AI provider,\nor run AI on your computer' },
 ]
 
 const PillarIcon: React.FC<{ kind: PillarSpec['icon']; size: number; draw: number }> = ({ kind, size, draw }) => (
@@ -67,10 +67,10 @@ export const Pillar: React.FC<{
   width?: number
 }> = ({ p, at, pace, icon, title, sub, row = false, width }) => {
   const f = useCurrentFrame()
-  const draw = prog(f, at, 26 * pace, glide)
-  const iconIn = prog(f, at, 16 * pace, rise)
-  const tIn = prog(f, at + 4 * pace, 22 * pace, rise)
-  const sIn = prog(f, at + 10 * pace, 20 * pace, rise)
+  const draw = prog(f, at, 34 * pace, glide)
+  const iconIn = prog(f, at, 24 * pace, rise)
+  const tIn = prog(f, at + 4 * pace, 28 * pace, rise)
+  const sIn = prog(f, at + 10 * pace, 28 * pace, rise)
   const words = (
     <div style={{ display: 'flex', flexDirection: 'column', alignItems: row ? 'flex-start' : 'center', gap: row ? sub * 0.32 : sub * 0.42 }}>
       <div
@@ -163,9 +163,9 @@ export const PLATFORMS: Array<{ label: string; path: string; soon?: boolean }> =
 export const Platforms: React.FC<{ at: number; pace: number; icon: number; label: number; gap: number }> = ({ at, pace, icon, label, gap }) => {
   const f = useCurrentFrame()
   const stagger = 4 * pace
-  const divT = prog(f, at + 3 * stagger, 20 * pace, glide)
+  const divT = prog(f, at + 3 * stagger, 28 * pace, glide)
   const items = PLATFORMS.map((p, j) => {
-    const t = prog(f, at + j * stagger, 20 * pace, rise)
+    const t = prog(f, at + j * stagger, 28 * pace, rise)
     return (
       <div
         key={p.label}

@@ -21,7 +21,7 @@ await build({ entryPoints: [join(ROOT, 'src/timeline.ts')], bundle: true, format
 const t = await import(`${outfile}?t=${Date.now()}`)
 
 /** The scenes the score's own sections were written to begin on (music.py TAKES.starts). */
-const ON = { film: ['roll', 'turn', 'sunday'], social: ['roll', 'turn', 'monday'] }
+const ON = { film: ['roll', 'turn', 'sunday', 'health', 'home'], social: ['roll', 'turn', 'monday'] }
 /** Frames after the end card begins that the logo is there to be landed on. */
 const LAND = 5
 

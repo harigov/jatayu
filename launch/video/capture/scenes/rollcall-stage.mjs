@@ -530,7 +530,11 @@ function stageMail(js) {
 
 // ── mock-db.ts: accounts, calendars, events, projects, tasks, notes ──────
 
-function dbRestage() {
+function dbRestage(sessions) {
+  // The demo's two sessions for today put a start button in the top bar.
+  if (!sessions) {
+    for (let i = tasks.length - 1; i >= 0; i--) if (tasks[i].id === 't-sess-workout' || tasks[i].id === 't-sess-wind') tasks.splice(i, 1)
+  }
   // Accounts: names and addresses of Sam's own.
   for (const a of accounts) {
     if (a.id === 'acct-google') Object.assign(a, { displayName: 'Studio', address: 'sam@studio.weatherby.example.com' })
@@ -587,7 +591,7 @@ function dbRestage() {
   for (const r of runs) r.seen = true
 }
 
-function stageDb(js) {
+function stageDb(js, sessions) {
   const W = 'mock-db.ts'
   // "Sam" is the person using the app, not a colleague.
   js = must(js, '"Planning with Sam"', '"Planning with Ana"', W)
@@ -595,7 +599,7 @@ function stageDb(js) {
   js = must(js, '"Sam — send the revised timeline by Thursday."', '"Ana — send the revised timeline by Thursday."', W)
   // On 19 November, when Thursday's meeting card says they last met.
   js = must(js, /("Planning with Ana",\s*"meeting",\s*\[[^\]]*\],\s*)1,(\s*)1,/, '$118,$218,', W)
-  return append(js, iife(dbRestage))
+  return append(js, iife(dbRestage, sessions))
 }
 
 // ── mock-calendar.ts: no office series; mock-proposals.ts: nothing waiting ─
@@ -925,39 +929,11 @@ function stageFiles(js) {
   return js
 }
 
-// ── mock-documents.ts: what is written in Sam's PDF, for the search ──────
-
-/**
- * What the app would have read out of Manuscript.pdf: `chapters`, each
- * `{ title, page, lines: [[page, words]] }`. The mock reads one sample line out
- * of every PDF; the search, its rows and the page beside each are its own.
- */
-function stageDocuments(js, chapters) {
-  const W = 'mock-documents.ts'
-  must(js, '\nfunction documentOf(', '', W)
-  must(js, '\nfunction lay(', '', W)
-  return append(js, iife(function filmManuscript(chapters) {
-    const was = documentOf
-    let made = null
-    documentOf = (file) => {
-      if (file.name !== 'Manuscript.pdf') return was(file)
-      if (made) return made
-      const out = lay('pdf', { ...NO_META, title: 'The Keeper\u2019s Daughter', authors: ['Lena Hart'], language: 'en' }, chapters.map((c) => [h(1, c.title), ...c.lines.map(([, words]) => p(words))]), chapters.map(() => ''))
-      const pages = chapters.flatMap((c) => [c.page, ...c.lines.map(([page]) => page)])
-      out.blocks.forEach((b, i) => Object.assign(b, { page: pages[i], html: '' }))
-      for (const s of out.sections) s.page = out.blocks[s.block].page
-      out.pages = pages.at(-1)
-      out.chapters = []
-      return (made = out)
-    }
-  }, chapters))
-}
-
 // ── mock-health.ts: a well person's record. The seed's persona has two
 //    conditions, their medicines and a glucose monitor, none of them Sam's
 //    (and a launch film shows no diagnoses); devices named plainly ─────────
 
-function stageHealth(js) {
+function stageHealth(js, evening) {
   const W = 'mock-health.ts'
   js = must(js, 'const WATCH = "Sam\'s Apple Watch"', 'const WATCH = "Watch"', W)
   js = must(js, 'const PHONE = "iPhone"', 'const PHONE = "Phone"', W)
@@ -971,6 +947,12 @@ function stageHealth(js) {
     '\tbuildCare();\n\tconditions = []; medications = []; doses = []; labs = []; documents = []; allergies = [];\n',
     W,
   )
+  if (evening) {
+    // A full, ordinary day behind Sam: some 8,000 steps and a mood logged today.
+    js = must(js, /const target = \(weekend \?/, 'const target = day === TODAY ? 9550 : (weekend ?', W)
+    js = must(js, 'round(steps * .045 +', 'round(steps * .05 +', W)
+    js = must(js, /\[\s*8,\s*-1,\s*\["tired", "drained"\]/, '[0, 2, ["content"], ["hobbies"]], [8, -1, ["tired", "drained"]', W)
+  }
   return js
 }
 
@@ -993,7 +975,7 @@ function stageJobs(js) {
  */
 const transforms = (cfg) => ({
   'mock-mail.ts': stageMail,
-  'mock-db.ts': stageDb,
+  'mock-db.ts': (js) => stageDb(js, !!cfg.sessions),
   'mock-calendar.ts': stageCalendar,
   'mock-proposals.ts': stageProposals,
   'mock.ts': (js) => stageMock(js, cfg),
@@ -1003,8 +985,7 @@ const transforms = (cfg) => ({
   'mock-meetings.ts': stageMeetings,
   'mock-files.ts': stageFiles,
   'mock-jobs.ts': stageJobs,
-  'mock-health.ts': stageHealth,
-  ...(cfg.manuscript ? { 'mock-documents.ts': (js) => stageDocuments(js, cfg.manuscript) } : {}),
+  'mock-health.ts': (js) => stageHealth(js, !!cfg.evening),
   ...(cfg.book ? { 'mock-documents.ts': (js) => cfg.book.reduce((was, [from, to]) => must(was, from, to, 'mock-documents.ts'), js) } : {}),
 })
 export const TRANSFORMS = transforms({})
@@ -1012,8 +993,9 @@ export const TRANSFORMS = transforms({})
 /**
  * Register every rewrite on `context`; call checkStage(context) once the app
  * is up. cfg: { lantern: dataUrl of the show artwork, letterHtml: the
- * newsletter issue's body, manuscript: the words in Manuscript.pdf, book: the
- * edits that put the novel's own words in the reader (media-book.mjs) }.
+ * newsletter issue's body, book: the
+ * edits that put the novel's own words in the reader (media-book.mjs),
+ * sessions: true to keep the demo's sessions for today }.
  */
 export async function stageWorld(context, cfg = {}) {
   const edits = transforms(cfg)

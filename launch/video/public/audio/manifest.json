@@ -20,21 +20,21 @@
   },
   "j02_weekly": {
    "file": "vo/j02_weekly.wav",
-   "duration": 11.76,
+   "duration": 8.37,
    "voice": "Lily - Velvety Actress",
    "voice_id": "pFZP5JQG7iQjIQuC4Bku",
    "speaker": "jatayu",
-   "text": "Four meetings this week — Thursday's the big one, with Ana at eleven. Wednesday evening is free: a good time for bike practice with Vera. And your car insurance is due on Thursday.",
+   "text": "Four meetings this week — Thursday's the big one, with Ana at eleven. Wednesday evening is free: a good time for bike practice with Vera.",
    "words_file": "vo/j02_weekly.json",
    "model": "eleven_v4",
    "take": "c",
    "seed": 333,
    "stability": 0.65,
    "lufs": -16.0,
-   "true_peak": -1.9,
-   "method": "linear",
-   "pauses_pinned": 4,
-   "verified_text": "Four meetings this week. Thursday's the big one, with Anna at eleven. Wednesday evening is free. A good time for bike practice with Vera. And your car insurance is due on Thursday."
+   "true_peak": -2.1,
+   "method": "linear, then -0.30 dB",
+   "pauses_pinned": 3,
+   "verified_text": "Four meetings this week. Thursday's the big one, with Anna at eleven. Wednesday evening is free. A good time for bike practice with Vera."
   },
   "s01_keepfree": {
    "file": "vo/s01_keepfree.wav",
@@ -163,6 +163,24 @@
    "phone_file": "vo/j05_call_phone.wav",
    "phone_lufs": -16.2,
    "verified_text": "I've read all three. The second fits the budget, but its timeline clashes with your trip in March. Want me to ask them for April, and copy Anna?"
+  },
+  "s05_friday": {
+   "file": "vo/s05_friday.wav",
+   "duration": 1.87,
+   "voice": "River - Relaxed, Neutral",
+   "voice_id": "SAz9YHcvj6GT2YYXdXww",
+   "speaker": "sam",
+   "text": "Am I free on Friday morning?",
+   "words_file": "vo/s05_friday.json",
+   "model": "eleven_v4",
+   "take": "c",
+   "seed": 333,
+   "stability": 0.55,
+   "lufs": -15.8,
+   "true_peak": -2.1,
+   "method": "linear",
+   "pauses_pinned": 0,
+   "verified_text": "Am I free on Friday morning?"
   },
   "s04_yes": {
    "file": "vo/s04_yes.wav",

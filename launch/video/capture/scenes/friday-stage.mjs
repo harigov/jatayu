@@ -1,5 +1,5 @@
-// Staging for the friday group: scenes `friday` (the desk before the walk) and
-// `private` on the desktop, and the clock its phone (friday-phone.mjs) shares.
+// Staging for the Friday scene: the desk before the walk, and the clock its
+// phone (friday-phone.mjs) shares.
 //
 // Everything here happens at capture time, in the browser: the app's own
 // stores, its mock commands, and in-flight rewrites of the mock's modules.
@@ -31,17 +31,12 @@ export const PROPOSALS = [
   { name: 'Northlight — proposal.pdf', dir: 'Documents/Proposals', size: 1_906_114, at: '2026-12-08T09:40:00Z' },
 ]
 
-/** What Sam types on the lock screen: only its dots are seen, but as many as a real one has (the app takes no fewer than 8). */
-export const PASSWORD = 'a quiet evening'
-
 /** Edits of this group's own, made after the roll call's to the same module. */
 const VAULT = /name:\s*["']My Journal["']/g
-const MOCK_PASSWORD = /let mockPassword = ["']jatayu["']/
 const MORE = {
   'mock.ts': (js) => {
     if (!VAULT.test(js)) throw new Error('friday stage: the vault’s name was not found in mock.ts')
-    if (!MOCK_PASSWORD.test(js)) throw new Error('friday stage: the mock’s password was not found in mock.ts')
-    return js.replace(VAULT, 'name: "Sam\u2019s vault"').replace(MOCK_PASSWORD, `let mockPassword = ${JSON.stringify(PASSWORD)}`)
+    return js.replace(VAULT, 'name: "Sam\u2019s vault"')
   },
 }
 
@@ -131,7 +126,7 @@ export async function openStaged(opts = {}) {
   q.set('unlocked', '')
   await page.goto(`${BASE}/?${q.toString().replace(/=(&|$)/g, '$1')}`, { waitUntil: 'domcontentloaded', timeout: 120_000 })
   // Headless Chrome draws no pointer, and a tooltip under none reads as a slip.
-  await page.addStyleTag({ content: `${FILM_CSS} .tooltip { display: none !important; }` })
+  await page.addStyleTag({ content: `${FILM_CSS} .tooltip, button.soon[title="Today’s session"] { display: none !important; }` })
   await page.locator('.shell').first().waitFor({ timeout: 180_000 })
   const missed = Object.keys(TRANSFORMS).filter((f) => did.get(f) !== 'ok')
   if (missed.length) throw new Error(missed.map((f) => `${f}: ${did.get(f) ?? 'never asked for'}`).join('\n'))

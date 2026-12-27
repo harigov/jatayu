@@ -114,8 +114,8 @@
    }
   },
   "j02_weekly": {
-   "text": "Four meetings this week — Thursday's the big one, with Ana at eleven. Wednesday evening is free: a good time for bike practice with Vera. And your car insurance is due on Thursday.",
-   "say": "Four meetings this week — Thursday's the big one, with Ana at eleven. Wednesday evening is free: a good time for bike practice with Vera. And your car insurance is due on Thursday.",
+   "text": "Four meetings this week — Thursday's the big one, with Ana at eleven. Wednesday evening is free: a good time for bike practice with Vera.",
+   "say": "Four meetings this week — Thursday's the big one, with Ana at eleven. Wednesday evening is free: a good time for bike practice with Vera.",
    "chosen": "c",
    "reason": "pinned in audio.picks.json",
    "takes": [
@@ -124,112 +124,109 @@
      "model": "eleven_v4",
      "seed": 111,
      "stability": 0.45,
-     "score": -0.08,
+     "score": -110.0,
      "why": [
-      "clean"
+      "1 word(s) wrong"
      ],
-     "cache": "342184cbf890eb2b.wav",
-     "duration": 11.68,
+     "cache": "8b041a45714ee525.wav",
+     "duration": 8.4,
      "speech": [
-      0.01,
-      11.51
+      0.04,
+      8.24
      ],
-     "pace": 2.78,
+     "pace": 2.93,
      "gaps": [
-      0.35,
-      0.55,
-      0.31,
-      0.52
+      0.34,
+      0.53,
+      0.32
      ],
-     "peak": "-2.4",
-     "tail_db": -88.5,
-     "f0_sd": 5.22,
-     "align_end_gap": 0.07,
-     "asr": "Four meetings this week. Thursday's the big one, with Anna at eleven. Wednesday evening is free, a good time for bike practice with Vera. And your car insurance is due on Thursday.",
-     "word_errors": 0,
-     "max_gap": 0.55,
-     "n_words": 32
+     "peak": "-3.0",
+     "tail_db": -84.3,
+     "f0_sd": 5.97,
+     "align_end_gap": 0.08,
+     "asr": "Four meetings this week. Thursday's the big one, with Anna at eleven. Wednesda evening is free. A good time for bike practice with Vera.",
+     "word_errors": 1,
+     "max_gap": 0.53,
+     "n_words": 24
     },
     {
      "take": "b",
      "model": "eleven_v4",
      "seed": 222,
      "stability": 0.55,
-     "score": -110.0,
+     "score": -0.21,
      "why": [
-      "1 word(s) wrong"
+      "clean"
      ],
-     "cache": "836649b9c8dbe13b.wav",
-     "duration": 11.68,
+     "cache": "65240c82f8c493c3.wav",
+     "duration": 8.48,
      "speech": [
-      0.04,
-      11.5
+      0.05,
+      8.3
      ],
-     "pace": 2.79,
+     "pace": 2.91,
      "gaps": [
-      0.32,
-      0.58,
-      0.29,
-      0.5
+      0.41,
+      0.51,
+      0.33
      ],
-     "peak": "-3.1",
-     "tail_db": -86.8,
-     "f0_sd": 5.35,
+     "peak": "-2.2",
+     "tail_db": -84.3,
+     "f0_sd": 5.63,
      "align_end_gap": 0.06,
-     "asr": "Four meetings this week. Thursday's the big one, with Anna at eleven. Wednesda evening is free, a good time for bike practice with Vera. And your car insurance is due on Thursday.",
-     "word_errors": 1,
-     "max_gap": 0.58,
-     "n_words": 32
+     "asr": "Four meetings this week. Thursday's the big one, with Anna at eleven. Wednesday evening is free. A good time for bike practice with Vera.",
+     "word_errors": 0,
+     "max_gap": 0.51,
+     "n_words": 24
     },
     {
      "take": "c",
      "model": "eleven_v4",
      "seed": 333,
      "stability": 0.65,
-     "score": -0.04,
+     "score": -0.21,
      "why": [
       "clean"
      ],
-     "cache": "9d2c0042da986fd9.wav",
-     "duration": 11.92,
+     "cache": "ffbbf00cc6f42a52.wav",
+     "duration": 8.48,
      "speech": [
-      0.03,
-      11.7
+      0.05,
+      8.31
      ],
-     "pace": 2.74,
+     "pace": 2.91,
      "gaps": [
-      0.3,
-      0.57,
-      0.36,
-      0.54
+      0.4,
+      0.54,
+      0.39
      ],
      "peak": "-2.5",
-     "tail_db": -88.4,
-     "f0_sd": 5.56,
-     "align_end_gap": 0.1,
-     "asr": "Four meetings this week. Thursday's the big one, with Anna at eleven. Wednesday evening is free. A good time for bike practice with Vera. And your car insurance is due on Thursday.",
+     "tail_db": -84.3,
+     "f0_sd": 5.88,
+     "align_end_gap": 0.07,
+     "asr": "Four meetings this week. Thursday's the big one, with Anna at eleven. Wednesday evening is free. A good time for bike practice with Vera.",
      "word_errors": 0,
-     "max_gap": 0.57,
-     "n_words": 32
+     "max_gap": 0.54,
+     "n_words": 24
     }
    ],
    "output": {
     "file": "vo/j02_weekly.wav",
-    "duration": 11.76,
+    "duration": 8.37,
     "voice": "Lily - Velvety Actress",
     "voice_id": "pFZP5JQG7iQjIQuC4Bku",
     "speaker": "jatayu",
-    "text": "Four meetings this week — Thursday's the big one, with Ana at eleven. Wednesday evening is free: a good time for bike practice with Vera. And your car insurance is due on Thursday.",
+    "text": "Four meetings this week — Thursday's the big one, with Ana at eleven. Wednesday evening is free: a good time for bike practice with Vera.",
     "words_file": "vo/j02_weekly.json",
     "model": "eleven_v4",
     "take": "c",
     "seed": 333,
     "stability": 0.65,
     "lufs": -16.0,
-    "true_peak": -1.9,
-    "method": "linear",
-    "pauses_pinned": 4,
-    "verified_text": "Four meetings this week. Thursday's the big one, with Anna at eleven. Wednesday evening is free. A good time for bike practice with Vera. And your car insurance is due on Thursday."
+    "true_peak": -2.1,
+    "method": "linear, then -0.30 dB",
+    "pauses_pinned": 3,
+    "verified_text": "Four meetings this week. Thursday's the big one, with Anna at eleven. Wednesday evening is free. A good time for bike practice with Vera."
    }
   },
   "s01_keepfree": {
@@ -1235,13 +1232,117 @@
     "phone_lufs": -16.2,
     "verified_text": "Drafted. You'll need to approve that on screen."
    }
+  },
+  "s05_friday": {
+   "text": "Am I free on Friday morning?",
+   "say": "Am I free on Friday morning?",
+   "chosen": "c",
+   "reason": "best score",
+   "takes": [
+    {
+     "take": "a",
+     "model": "eleven_v4",
+     "seed": 111,
+     "stability": 0.35,
+     "score": -2.37,
+     "why": [
+      "fast"
+     ],
+     "cache": "c8de89c8c5dcbc1e.wav",
+     "duration": 1.84,
+     "speech": [
+      0.05,
+      1.73
+     ],
+     "pace": 3.57,
+     "gaps": [],
+     "peak": "-5.4",
+     "tail_db": -84.3,
+     "f0_sd": 4.34,
+     "align_end_gap": 0.13,
+     "asr": "Am I free on Friday morning?",
+     "word_errors": 0,
+     "max_gap": 0.0,
+     "n_words": 6
+    },
+    {
+     "take": "b",
+     "model": "eleven_v4",
+     "seed": 222,
+     "stability": 0.45,
+     "score": -1.05,
+     "why": [
+      "fast"
+     ],
+     "cache": "f536d547ab51d0b2.wav",
+     "duration": 2.08,
+     "speech": [
+      0.08,
+      1.82
+     ],
+     "pace": 3.45,
+     "gaps": [],
+     "peak": "-6.7",
+     "tail_db": -84.0,
+     "f0_sd": 4.16,
+     "align_end_gap": 0.14,
+     "asr": "Am I free on Friday morning?",
+     "word_errors": 0,
+     "max_gap": 0.0,
+     "n_words": 6
+    },
+    {
+     "take": "c",
+     "model": "eleven_v4",
+     "seed": 333,
+     "stability": 0.55,
+     "score": -0.61,
+     "why": [
+      "fast"
+     ],
+     "cache": "9e08531d4a34ff1e.wav",
+     "duration": 2.08,
+     "speech": [
+      0.05,
+      1.81
+     ],
+     "pace": 3.41,
+     "gaps": [],
+     "peak": "-5.7",
+     "tail_db": -84.0,
+     "f0_sd": 4.23,
+     "align_end_gap": 0.13,
+     "asr": "Am I free on Friday morning?",
+     "word_errors": 0,
+     "max_gap": 0.0,
+     "n_words": 6
+    }
+   ],
+   "output": {
+    "file": "vo/s05_friday.wav",
+    "duration": 1.87,
+    "voice": "River - Relaxed, Neutral",
+    "voice_id": "SAz9YHcvj6GT2YYXdXww",
+    "speaker": "sam",
+    "text": "Am I free on Friday morning?",
+    "words_file": "vo/s05_friday.json",
+    "model": "eleven_v4",
+    "take": "c",
+    "seed": 333,
+    "stability": 0.55,
+    "lufs": -15.8,
+    "true_peak": -2.1,
+    "method": "linear",
+    "pauses_pinned": 0,
+    "verified_text": "Am I free on Friday morning?"
+   }
   }
  },
  "sfx": {
   "ui_click": {
    "prompt": "a single soft click on a laptop trackpad, close and dry, clean premium interface sound, subtle, no reverb",
    "chosen": 1,
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "variants": [
     {
      "variant": 0,
@@ -1289,7 +1390,7 @@
   "ui_tap": {
    "prompt": "a very soft light tap on a glass trackpad, single, delicate, dry, minimal interface sound",
    "chosen": 0,
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "variants": [
     {
      "variant": 0,
@@ -1352,7 +1453,7 @@
   "key_typing": {
    "prompt": "light quiet typing on a modern laptop keyboard, steady relaxed pace, soft low-profile keys, close and clean, not a mechanical keyboard, no voices",
    "chosen": 1,
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "variants": [
     {
      "variant": 0,
@@ -1404,7 +1505,7 @@
   "whoosh_soft": {
    "prompt": "a gentle airy whoosh transition, soft and smooth, short, subtle and premium, no impact, no tones",
    "chosen": 0,
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "variants": [
     {
      "variant": 0,
@@ -1454,7 +1555,7 @@
   "whoosh_slide": {
    "prompt": "a soft airy swell as glass panels slide together, smooth rising whoosh that settles gently, subtle premium transition, no impact, no tones",
    "chosen": 1,
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "variants": [
     {
      "variant": 0,
@@ -1504,7 +1605,7 @@
   "card_pop": {
    "prompt": "a tiny soft pop with a delicate glassy chime as a card appears on screen, gentle premium interface sound, very short",
    "chosen": 0,
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "variants": [
     {
      "variant": 0,
@@ -1573,7 +1674,7 @@
   "phone_ring": {
    "prompt": "a gentle modern phone ringtone, soft warm synth plucks playing a simple calm rising three-note phrase that repeats, clean and pleasant, original melody",
    "chosen": 0,
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "variants": [
     {
      "variant": 0,
@@ -1627,7 +1728,7 @@
   "sent_swoosh": {
    "prompt": "a soft quick swoosh of a message being sent, light airy upward whoosh, subtle and premium, short",
    "chosen": 0,
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "variants": [
     {
      "variant": 0,
@@ -1675,7 +1776,7 @@
   "lock_click": {
    "prompt": "a soft mechanical latch clicking shut, small precise lock click, muted and solid, premium, dry",
    "chosen": 0,
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "variants": [
     {
      "variant": 0,
@@ -1724,7 +1825,7 @@
   "notification": {
    "prompt": "a soft single notification chime, one warm glassy tone, gentle short decay, premium interface sound",
    "chosen": 1,
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "variants": [
     {
      "variant": 0,
@@ -1776,7 +1877,7 @@
   "street_ambience": {
    "prompt": "quiet ambience of a Lisbon city street on a calm morning, birds chirping, a distant tram rolling on rails far away, light breeze, faint far-off footsteps, no music, no close voices",
    "chosen": 1,
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "variants": [
     {
      "variant": 0,
@@ -1829,7 +1930,7 @@
   "room_tone": {
    "prompt": "very quiet indoor room tone, the soft still air of a calm apartment, faint distant city hush through a window, no hum, no voices, no music",
    "chosen": 0,
-   "reason": "best score",
+   "reason": "pinned in audio.picks.json",
    "variants": [
     {
      "variant": 0,

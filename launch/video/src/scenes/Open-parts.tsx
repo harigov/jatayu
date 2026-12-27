@@ -1,10 +1,8 @@
-// Shared bits for Open, Turn, Private and Close (helpers local to these
-// scenes; nothing here changes the shared components).
+// Shared bits for Open and Close, and the Sfx other scenes take (nothing
+// here changes the shared components).
 import React from 'react'
 import { Audio, interpolate, Sequence, staticFile, useCurrentFrame } from 'remotion'
-import { Cursor, cursorAt, type CursorKey } from '../components/Cursor'
 import { Mark } from '../components/Mark'
-import { camAt, mapPoint, type CamKey } from '../lib/camera'
 import { clamp, fall, glide, prog, rise } from '../lib/ease'
 import { color, font } from '../theme'
 
@@ -19,47 +17,6 @@ export const Sfx: React.FC<{ name: string; at: number; volume?: number; dur?: nu
       />
     </Sequence>
   )
-}
-
-export type Track = Array<{ i: number; x: number; y: number; down: boolean }>
-
-/**
- * Cursor keys (image px) from a capture's index.json track: one key per
- * captured frame in [i0, i1], placed at the film frame `toFilm(i)` gives;
- * the frame where the button went down becomes the click.
- */
-export function trackKeys(track: Track, toFilm: (i: number) => number, i0: number, i1: number): CursorKey[] {
-  const keys: CursorKey[] = []
-  let last = -Infinity
-  for (const p of track) {
-    if (p.i < i0 || p.i > i1) continue
-    const at = toFilm(p.i)
-    if (at <= last && !p.down) continue
-    keys.push({ at, x: p.x, y: p.y, click: p.down || undefined })
-    last = at
-  }
-  return keys
-}
-
-/**
- * The pointer drawn over an AppWindow (as its child), following the same
- * camera, with an opacity -- so it can leave once the human action is done.
- */
-export const Pointer: React.FC<{ keys: CursorKey[]; cam: CamKey[]; imgW: number; imgH: number; w: number; h: number; opacity?: number }> = ({
-  keys,
-  cam,
-  imgW,
-  imgH,
-  w,
-  h,
-  opacity = 1,
-}) => {
-  const f = useCurrentFrame()
-  const cur = cursorAt(f, keys)
-  if (!cur || opacity <= 0.001) return null
-  const c = camAt(f, cam, imgW, imgH, w, h)
-  const p = mapPoint(cur, c, imgW, w, h)
-  return <Cursor x={p.x} y={p.y} press={cur.press} ring={cur.ring} opacity={opacity} scale={Math.min(1.6, Math.max(1, c.zoom * 0.9))} />
 }
 
 // ---------------------------------------------------------------- gold type

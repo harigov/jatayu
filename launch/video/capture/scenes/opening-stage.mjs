@@ -204,16 +204,12 @@ export async function phrase(page, root, words) {
   )
 }
 
-// ── A faster browser ──────────────────────────────────────────────────────
+// ── The browser ───────────────────────────────────────────────────────────
 //
-// lib.mjs launches Chrome with SwiftShader GL (for the rail's WebGL eaglet).
-// With it every 2880x1800 screenshot of a glass theme costs 2-3 s on an idle
-// machine and timed out (30 s) under load; software compositing renders the
-// same pixels (mean difference 0.7/255, JPEG noise) in ~0.4 s. A page of this
-// group with no eaglet on it needs no WebGL: it is opened exactly as lib.open
-// does, on a Chrome of its own without the GL flags. The one with the rail open
-// (`bird`) has the eaglet drawn by SwiftShader and the page still put together
-// in software, and a clock the capture can move on a frame at a time.
+// Headless Chrome on the GPU, as mobile-stage and rollcall-stage launch it: a
+// 2x glass frame takes a fraction of a second there, and seconds in software.
+// The page with the eaglet (`bird`) has a clock the capture can move on a frame
+// at a time.
 
 import { chromium } from 'playwright-core'
 import { BASE, DAYS, DPR, FILM_CSS, VIEWPORT, settle } from '../lib.mjs'
@@ -228,18 +224,28 @@ const SEED = `(() => {
   }
 })()`
 
-const launched = {}
-const launch = (gpu) =>
+let launched
+const launch = () =>
   chromium.launch({
     executablePath: '/usr/bin/google-chrome',
     headless: true,
-    args: ['--no-sandbox', '--disable-extensions', '--no-first-run', '--font-render-hinting=none', '--hide-scrollbars', ...gpu],
+    args: [
+      '--no-sandbox',
+      '--disable-extensions',
+      '--no-first-run',
+      '--font-render-hinting=none',
+      '--hide-scrollbars',
+      '--use-angle=vulkan',
+      '--enable-features=Vulkan',
+      '--ignore-gpu-blocklist',
+      '--enable-gpu-rasterization',
+      '--lang=en-GB',
+    ],
+    env: { ...process.env, LANG: 'en_GB.UTF-8', LANGUAGE: 'en_GB:en', LC_ALL: 'en_GB.UTF-8' },
   })
 
 export async function openFast(opts = {}) {
-  const b = await (opts.bird
-    ? (launched.bird ??= launch(['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--disable-gpu-compositing']))
-    : (launched.plain ??= launch(['--disable-gpu'])))
+  const b = await (launched ??= launch())
   const when = new Date(DAYS[opts.day] ?? opts.day ?? DAYS.saturday)
   const context = await b.newContext({
     viewport: opts.viewport ?? VIEWPORT,
@@ -260,21 +266,22 @@ export async function openFast(opts = {}) {
   }, theme)
   if (opts.init) await context.addInitScript(opts.init)
   const page = await context.newPage()
-  // A loaded machine can take a while over a 2x frame.
-  page.setDefaultTimeout(120_000)
+  // A selector that matches nothing is waited for this long.
+  page.setDefaultTimeout(30_000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   const q = new URLSearchParams({ theme, ...(opts.query ?? {}) })
   if (opts.section) q.set('section', opts.section)
   if (opts.unlocked !== false) q.set('unlocked', '')
   await page.goto(`${BASE}/?${q.toString().replace(/=(&|$)/g, '$1')}`, { waitUntil: 'domcontentloaded' })
-  // The Esc key on the voice bar's white End button is drawn pale on pale in
-  // Dusk; here its letters take the button's own ink (media.mjs too).
-  await page.addStyleTag({ content: `${FILM_CSS} .voice .end .esc { color: inherit !important; }` })
+  // The demo's session, offered in the top bar, is not Sam's (health's scene
+  // has it). The Esc key on the voice bar's white End button is drawn pale on pale in
+  // Dusk; here its letters take the button's own ink.
+  await page.addStyleTag({ content: `${FILM_CSS} button.soon { display: none !important; } .voice .end .esc { color: inherit !important; }` })
   await settle(page, 600)
   return { context, page, errors, close: () => context.close() }
 }
 
 export async function doneFast() {
-  for (const b of Object.values(launched)) await (await b).close()
+  if (launched) await (await launched).close()
 }

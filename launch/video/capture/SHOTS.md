@@ -2,7 +2,7 @@
 
 Everything on screen in the film is a real screen of the app, captured from
 the UI's mock backend, staged at capture time. Read `../../storyboard.md` (the
-script, v3) and `../../../docs/plans/words.md` for what things are called. The
+script, v4) and `../../../docs/plans/words.md` for what things are called. The
 code-check reports in `~/.cache/jatayu-launch/check/` are from Dec 5: still
 useful for how a thing is staged (`capture.md`: URL switches, stores, chat-turn
 injection, voice bar, panel rewrite, clock), wrong wherever they name a file,
@@ -27,17 +27,15 @@ a selector or Matrix.
 - Theme **dusk**, viewport 1440x900 at DPR 2 (2880x1800 images) unless a shot
   needs otherwise. One browser context per film day (`open({ day })`): the
   mock seeds from page-load time.
-- Shots of another size say so in their sidecar: Monday is 1440x844
-  (2880x1688) and Tuesday 1328x778 (2656x1556), the shape of the film's own
-  window; Sunday's calendar is 2048x1152 at 1.875x and its brief 1600x900 at
-  2.4x (both 3840x2160); Friday's rail is 1440x900 at 3.5x (5040x3150), because
-  the film goes in until that panel fills the frame; the roll call's search in
-  Files is 1240x680 at 3x (3720x2040), and 720x856 at 3x for the 9:16 cut, so
-  that the word typed and the line it finds are read together. Pass
-  `imgW`/`imgH` from the sidecar to `AppWindow`.
-- Monday's `podcast-playing`, `turn-1` and `turn-2` are 15 fps in the film's
-  own time, streamed to the words of the lines: if `j03` or `j04` is recorded
-  again and its marks move, shoot them again (`ONLY=monday`).
+- Shots of another size say so in their sidecar: Sunday's calendar is 2048x1152
+  at 1.875x and its brief 1600x900 at 2.4x (both 3840x2160); Friday's rail is
+  1440x900 at 3.5x (5040x3150), because the film goes in until that panel fills
+  the frame; the phone is 390x844 at 3x; the iPad 1194x834. Pass `imgW`/`imgH`
+  from the sidecar to `AppWindow`.
+- `monday-phone` and `keyboard-marta` read their frames from `src/timeline.ts`
+  and are in time with the words: if a voice line is recorded again or its cue
+  moves, shoot them again. What is typed and answered in a capture is
+  `ON_SCREEN` in `src/captions.ts`: change one and that scene is shot again too.
 - Persona: Sam Weatherby (they/them), Lisbon. Assistant is always "Jatayu"
   (never "Alma"). Ana is **Ana Ferreira** <ana@ferreira.example.com>. No real
   third-party brands legible on screen (The Economist, GitHub, Amazon, MIT
@@ -95,21 +93,25 @@ a selector or Matrix.
   the message box says "Ask or tell Jatayu anything...". Prefer roles and
   classes to a placeholder's words.
 - The Esc key on the voice bar's white **End** button is drawn pale on pale in
-  Dusk. `media.mjs` and `opening-stage.mjs` give its letters the button's own ink
+  Dusk. `opening-stage.mjs` gives its letters the button's own ink
   for the film; take that out once `VoiceBar.svelte` does it.
 - To stop an animation on an exact frame, set it:
   `document.getAnimations().forEach((a) => { a.pause(); a.currentTime = i * 1000 / 30 })`.
 
 ## Groups and scenes
-| group (script) | shots (folders) | film scenes | storyboard beats |
+| group (script) | shots (folders) | film scenes | what |
 |---|---|---|---|
-| opening | `open` (`home-listen-tall` is the 9:16 cut's: a narrower window), `sunday` | open, sunday | 1; the weekly brief, "Keep Wednesday evening for Vera" → the block lands |
-| rollcall | `roll-mail`, `roll-calendar`, `roll-notes`, `roll-files`, `roll-podcast`, `roll-read`, `roll-life` | roll, turn (its one window is `roll-mail/rail`) | 2, 3 |
-| mobile | `mobile` | roll | 2: podcast and Health on the phone |
-| media | `monday`, `tuesday` | monday, tuesday | podcast + voice + journal flash + talking point; reader + chat |
-| thursday | `thu-card`, `thu-notes`, `thu-mail` | thursday | before, after, the email |
-| friday | `friday`, `private` | friday, private | the rail request + routine + the three proposals; Lock → lock screen → unlock |
-| friday-phone | `friday-phone` | friday | the call's chat in the phone app, the approval card, Send |
+| opening | `open`, `sunday` | open, sunday | the morning brief; the weekly brief, "Keep Wednesday evening for Vera" → the block lands |
+| rollcall | `roll-mail`, `roll-calendar`, `roll-life` | roll, turn (its one window is `roll-mail/rail`) | three beats on the computer; the calendar is the week after the film's |
+| monday-phone | `monday-phone` | monday | the player, voice mode, the talking point; the journal entry |
+| browser-pool | `browser` | browser | the extension's side panel beside a made-up page (`browser-pool-page.mjs`) |
+| tablet-book | `tablet` | tablet | the reader and Jatayu's panel at an iPad's size |
+| health-workout | `health` | health | the last set on the phone; the body on the computer, before and after |
+| keyboard-marta | `keyboard` | keyboard | the real Android keyboard, on the emulated phone of `phone-rig/` |
+| thursday | `thu-card`, `thu-notes` | thursday | before and after the meeting |
+| friday | `friday` | friday | the rail request, the routine, the three proposals |
+| friday-phone | `friday-phone` | friday, home | the call's chat in the phone app, the approval card, Send |
+| home-screens | `home` | home | the same chat on a laptop, an iPad and in a browser; **Lock**; the lock screens. After `friday-phone` |
 
 `rollcall-stage.mjs` exports `TRANSFORMS` and `rollcall-art.mjs` exports
 `sketches`, which other groups use to clear real names out of the mock and to
