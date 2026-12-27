@@ -1,0 +1,36 @@
+{
+ "text": "Am I free on Friday morning?",
+ "words": [
+  {
+   "word": "Am",
+   "start": 0.05,
+   "end": 0.218
+  },
+  {
+   "word": "I",
+   "start": 0.301,
+   "end": 0.385
+  },
+  {
+   "word": "free",
+   "start": 0.553,
+   "end": 0.804
+  },
+  {
+   "word": "on",
+   "start": 0.888,
+   "end": 1.056
+  },
+  {
+   "word": "Friday",
+   "start": 1.14,
+   "end": 1.391
+  },
+  {
+   "word": "morning?",
+   "start": 1.475,
+   "end": 1.81
+  }
+ ],
+ "duration": 1.87
+}

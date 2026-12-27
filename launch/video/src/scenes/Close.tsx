@@ -1,5 +1,6 @@
 import React from 'react'
 import { AbsoluteFill, interpolate, useCurrentFrame } from 'remotion'
+import { CAPTIONS } from '../captions'
 import { Backdrop } from '../components/Backdrop'
 import { AppIcon } from '../components/Mark'
 import { clamp, glide, inOut, prog, rise } from '../lib/ease'
@@ -9,17 +10,17 @@ import { arrive, Hairline, Pillar, PILLARS, Platforms } from './Close-card'
 import { Bloom, RevealLines } from './Open-parts'
 import type { SceneProps } from './registry'
 
-// 6. Close. The page's headline, "always beside you." in the site's gold,
-// held long enough to be read; then the end card, built in calm stages: the
-// app icon and "Jatayu", on the music's last chord; three pillars side by side
-// (stacked in the tall cut) -- An encrypted vault / Free and open source /
-// Fully local, if you want it, each with a line icon that draws itself and a
-// sublabel that keeps it literally true; the platforms as icons (the phone
-// apps marked "Soon": not released yet); and the link. The finished card is
-// held while the chord dies away, and the picture goes with the last of it.
+// 13. Close. The headline, its second line in the site's gold, held long enough
+// to be read; then the end card, built in calm stages: the app icon and
+// "Jatayu", on the music's last chord; three pillars side by side (stacked in
+// the tall cut), each with a line icon that draws itself and a sublabel that
+// keeps it literally true; the platforms as icons (the phone apps marked
+// "Soon": not released yet); and the link. The finished card is held while the
+// chord dies away, and is the film's last frame: a player on a page stops on
+// the address, not on black.
 
-const FADE = 16
-
+/** The last words said on screen: the white line, then the gold one. */
+const HEADLINE = [CAPTIONS.close1, CAPTIONS.close2] as const
 export const Close: React.FC<SceneProps> = ({ spec }) => {
   const f = useCurrentFrame()
   const { tall } = useLayout()
@@ -30,18 +31,17 @@ export const Close: React.FC<SceneProps> = ({ spec }) => {
   const pace = tall ? 0.88 : 1
   const at = (x: number) => cardIn + x * pace
 
-  // the headline leaves over [cardIn - 6, cardIn + 12] as the icon arrives
-  const tagOut = cardIn + 12
+  // the headline is gone before the icon arrives
+  const tagOut = cardIn
   const push = 1 + 0.035 * prog(f, tagIn, tagOut - tagIn, (t) => t)
 
   // the end card
   const t = f - cardIn
-  const iconIn = prog(f, at(0), 28 * pace, rise)
-  const wordIn = prog(f, at(6), 26 * pace, rise)
-  const wordWipe = interpolate(f, [at(6), at(6) + 28 * pace], [-12, 120], { ...clamp, easing: glide })
-  const track = interpolate(f, [at(6), at(6) + 44 * pace], [0.05, -0.015], { ...clamp, easing: rise })
+  const iconIn = prog(f, at(0), 34 * pace, rise)
+  const wordIn = prog(f, at(8), 32 * pace, rise)
+  const wordWipe = interpolate(f, [at(8), at(8) + 34 * pace], [-12, 120], { ...clamp, easing: glide })
+  const track = interpolate(f, [at(8), at(8) + 52 * pace], [0.05, -0.015], { ...clamp, easing: rise })
   const cardBreathe = 1 + 0.015 * prog(f, cardIn, D - cardIn, (x) => x)
-  const fadeOut = interpolate(f, [D - FADE, D], [0, 1], { ...clamp, easing: inOut })
 
   const headline: React.CSSProperties = {
     fontFamily: font.display,
@@ -123,16 +123,12 @@ export const Close: React.FC<SceneProps> = ({ spec }) => {
         {/* the headline */}
         <AbsoluteFill style={{ justifyContent: 'center', alignItems: 'center', top: L.tagY - (tall ? 960 : 540), transform: `scale(${push})` }}>
           <RevealLines
-            lines={
-              tall
-                ? [{ text: 'The assistant' }, { text: 'who knows you,' }, { text: 'always beside you.', gold: true }]
-                : [{ text: 'The assistant who knows you,' }, { text: 'always beside you.', gold: true }]
-            }
+            lines={HEADLINE.map((text) => ({ text, gold: text === HEADLINE[1] }))}
             at={tagIn}
             until={tagOut}
-            stagger={tall ? 2.4 : 3}
-            inDur={tall ? 20 : 22}
-            outDur={18}
+            stagger={4}
+            inDur={28}
+            outDur={20}
             style={headline}
           />
         </AbsoluteFill>
@@ -168,9 +164,9 @@ export const Close: React.FC<SceneProps> = ({ spec }) => {
               <div style={{ position: 'absolute', left: L.cx - L.colW / 2, width: L.colW, top: L.pillarsY, display: 'flex', flexDirection: 'column' }}>
                 {PILLARS.map((p, i) => (
                   <React.Fragment key={p.title}>
-                    {i > 0 && <Hairline at={at(28 + 9 * (i - 1))} dur={28 * pace} vertical={false} length={L.colW} />}
+                    {i > 0 && <Hairline at={at(30 + 10 * (i - 1))} dur={32 * pace} vertical={false} length={L.colW} />}
                     <div style={{ height: L.rowH, display: 'flex', alignItems: 'center', paddingLeft: 24 }}>
-                      <Pillar p={p} at={at(20 + 9 * i)} pace={pace} icon={L.pillarIcon} title={L.pillarTitle} sub={L.pillarSub} row />
+                      <Pillar p={p} at={at(24 + 10 * i)} pace={pace} icon={L.pillarIcon} title={L.pillarTitle} sub={L.pillarSub} row />
                     </div>
                   </React.Fragment>
                 ))}
@@ -181,10 +177,10 @@ export const Close: React.FC<SceneProps> = ({ spec }) => {
                   <React.Fragment key={p.title}>
                     {i > 0 && (
                       <div style={{ alignSelf: 'center' }}>
-                        <Hairline at={at(28 + 9 * (i - 1))} dur={28 * pace} vertical length={150} />
+                        <Hairline at={at(30 + 10 * (i - 1))} dur={32 * pace} vertical length={150} />
                       </div>
                     )}
-                    <Pillar p={p} at={at(20 + 9 * i)} pace={pace} icon={L.pillarIcon} title={L.pillarTitle} sub={L.pillarSub} width={L.colW} />
+                    <Pillar p={p} at={at(24 + 10 * i)} pace={pace} icon={L.pillarIcon} title={L.pillarTitle} sub={L.pillarSub} width={L.colW} />
                   </React.Fragment>
                 ))}
               </div>
@@ -192,14 +188,14 @@ export const Close: React.FC<SceneProps> = ({ spec }) => {
 
             {/* where it runs */}
             <div style={band(L.platY)}>
-              <Platforms at={at(50)} pace={pace} icon={L.platIcon} label={L.platLabel} gap={L.platGap} />
+              <Platforms at={at(46)} pace={pace} icon={L.platIcon} label={L.platLabel} gap={L.platGap} />
             </div>
 
             {/* the link */}
             <div
               style={{
                 ...band(L.linkY),
-                ...arrive(f, at(62), 22 * pace),
+                ...arrive(f, at(62), 28 * pace),
                 fontFamily: font.sans,
                 fontSize: L.link,
                 fontWeight: 600,
@@ -212,8 +208,6 @@ export const Close: React.FC<SceneProps> = ({ spec }) => {
           </AbsoluteFill>
         )}
 
-        {/* the film ends: fade to black with the music */}
-        <AbsoluteFill style={{ backgroundColor: '#000', opacity: fadeOut }} />
       </AbsoluteFill>
     </Backdrop>
   )

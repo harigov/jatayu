@@ -1,8 +1,7 @@
 // Pictures the roll call needs and the mock does not have: Sam's pencil
 // sketches and colour work for the picture book (Files), the show artwork
 // for Lantern (the same drawing the media group made, so the podcast looks
-// the same on Monday wherever it is seen), and an issue of the fictional
-// newsletter The Margin with a drawing in it (Feed). All drawn here as SVG.
+// the same on Monday wherever it is seen). All drawn here as SVG.
 
 // ── A hand-drawn line ────────────────────────────────────────────────────
 
@@ -397,12 +396,6 @@ function studioPlan() {
   return `${svgOpen(W, H)}${PAPER(W, H)}${P.svg()}${note(330, 330, 'drawing table, north light', 32, -1)}${note(930, 470, 'plan chest', 30, 1)}${note(540, 745, 'sofa, for visitors', 28, -1)}${note(150, 920, 'the new studio, 5.4 × 3.3 m', 38, -1)}</svg>`
 }
 
-/** Sam's other things, loose at the root of Files. */
-export const loose = [
-  { name: 'Tide poster.png', svg: tidePoster(), w: 1000, h: 1400 },
-  { name: 'Studio plan.png', svg: studioPlan(), w: 1400, h: 1000 },
-]
-
 /** Sam's project folder: name, svg, size in px. */
 export const sketches = [
   { name: 'Ch 4 — harbour.png', svg: harbourDawn(), w: 1600, h: 1000 },
@@ -437,58 +430,3 @@ export async function lanternPng(browser, size = 800) {
 }
 
 // ── The Margin: one issue ────────────────────────────────────────────────
-
-function tree() {
-  const W = 1200
-  const H = 760
-  const P = pencil(91)
-  const g = 650
-  // Trunk: flared at the root, leaning, splitting into two limbs.
-  P.stroke([[540, g], [566, g - 40], [578, g - 130], [566, g - 220], [520, g - 300], [430, g - 360]], { w: 2.6 })
-  P.stroke([[680, g], [650, g - 44], [640, g - 140], [652, g - 220], [700, g - 300], [800, g - 350]], { w: 2.6 })
-  P.stroke([[566, g - 220], [600, g - 250], [620, g - 330], [610, g - 400]], { w: 2 })
-  P.stroke([[652, g - 220], [640, g - 260], [646, g - 340], [660, g - 410]], { w: 2 })
-  // Cork bark: short broken strokes down the trunk.
-  const r = rng(4)
-  for (let i = 0; i < 26; i++) {
-    const y = g - 20 - r() * 200
-    const x = 585 + r() * 50
-    P.line(x, y, x + (r() - 0.5) * 8, y - 14 - r() * 12, { w: 1.2, o: 0.5, passes: 1, wob: 0.6 })
-  }
-  P.hatch(600, g - 200, 40, 190, 6, { o: 0.32 })
-  // Crown: one broad outline and a few inner masses, shadowed underneath.
-  P.scallop(615, g - 420, 400, 150, 26, 0.12, { w: 1.7 })
-  P.scallop(470, g - 440, 170, 80, 9, 0.2, { a0: Math.PI * 0.9, a1: Math.PI * 2.05, w: 1.2, o: 0.5 })
-  P.scallop(760, g - 450, 190, 78, 9, 0.2, { a0: Math.PI * 0.95, a1: Math.PI * 2.1, w: 1.2, o: 0.5 })
-  P.scallop(620, g - 500, 150, 60, 7, 0.22, { a0: Math.PI, a1: Math.PI * 2, w: 1.1, o: 0.45 })
-  for (let k = 0; k < 34; k++) {
-    const x = 270 + k * 20
-    const y0 = g - 330 + Math.abs(k - 17) * 2.2
-    P.line(x, y0, x + 26, y0 - 34, { w: 1, o: 0.3, passes: 1, wob: 0.8 })
-  }
-  // Ground, the bench, a few tufts.
-  P.line(80, g, 1120, g, { w: 1.6 })
-  P.line(150, g - 52, 350, g - 52, { w: 2.2 })
-  P.line(158, g - 52, 158, g, { w: 1.6 })
-  P.line(342, g - 52, 342, g, { w: 1.6 })
-  P.line(170, g - 52, 170, g - 96, { w: 1.4 })
-  P.line(330, g - 52, 330, g - 96, { w: 1.4 })
-  P.line(160, g - 96, 340, g - 96, { w: 1.8 })
-  P.line(160, g - 78, 340, g - 78, { w: 1.2, o: 0.6 })
-  for (const x of [420, 470, 760, 900, 1010]) P.stroke([[x, g], [x + 4, g - 14], [x + 8, g]], { w: 1, o: 0.5, passes: 1 })
-  return `${svgOpen(W, H)}${PAPER(W, H)}${P.svg()}${note(820, 720, 'week 31, a windy one', 28)}</svg>`
-}
-
-const svgData = (svg) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
-
-export const newsletterHtml = `
-<p><strong>Once a week, the same cork oak from the same bench. What changes when the subject stays still, and why the drawings got worse before they got better.</strong></p>
-<figure><img src="${svgData(tree())}" alt="A pencil drawing of a cork oak beside a bench" width="1200" height="760"><figcaption>Week 31. The wind did most of the drawing.</figcaption></figure>
-<p>Last January I made a promise I was sure I would break: every Sunday morning, before anything else, I would walk to the bench at the top of the park and draw the cork oak that leans over it. Same tree, same bench, same soft pencil. Fifty-two drawings.</p>
-<p>For the first month they were good, in the way that drawings are good when you already know what you are going to do. I drew the tree I had in my head. By March they were terrible. I had run out of the tree I knew, and I had not yet started looking at the one in front of me.</p>
-<h3>What changed</h3>
-<p>Somewhere around week twenty I stopped drawing the oak and started drawing the light on it. The bark is never the same grey twice. In August the crown is a single dark mass; in November it comes apart into a hundred small shapes, each with its own edge.</p>
-<blockquote>The subject stayed still, so I had to move. Not my feet — my attention.</blockquote>
-<p>I am not suggesting you draw a tree for a year. But pick one thing you see every day, and draw it more than once. The second drawing is where the looking starts.</p>
-<p>Until next week,<br>Odile</p>
-`

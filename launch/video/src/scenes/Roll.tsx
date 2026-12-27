@@ -1,178 +1,170 @@
 import React from 'react'
-import { AbsoluteFill, Audio, interpolate, Sequence, staticFile, useCurrentFrame } from 'remotion'
+import { AbsoluteFill, interpolate, Sequence, useCurrentFrame } from 'remotion'
+import { CAPTIONS } from '../captions'
+import { AppWindow } from '../components/AppWindow'
 import { Backdrop } from '../components/Backdrop'
-import { clamp, inOut, rise } from '../lib/ease'
-import { useLayout } from '../lib/layout'
-import { XFADE } from '../timeline'
+import { Caption } from '../components/Caption'
+import type { CursorKey } from '../components/Cursor'
+import type { CamKey, Rect } from '../lib/camera'
+import { clamp, glide, rise } from '../lib/ease'
+import { PACE } from '../pace'
+import { Sfx } from './Open-parts'
 import type { SceneProps } from './registry'
-import { BEATS } from './Roll-beats'
-import { RollCaption } from './Roll-caption'
-import { BeatWindow } from './Roll-kit'
-import { LifeView, PhoneView } from './Roll-phone'
+import mail from '../../public/shots/roll-mail/open/index.json'
+import drag from '../../public/shots/roll-calendar/drag/index.json'
 
-// 2. Roll call: seven real apps, one caption and one real human action each.
-// The slots ride a carousel: on every cut the strip pushes one slot left,
-// eased in and out over P frames centred on the cut (the camera easing back
-// a little mid-move so both apps are seen side by side), and the caption
-// swaps. Podcasts play on a phone, and the life beat puts Health on the phone
-// in front of Money and Screen time (Roll-phone).
-//
-// Paced to be followed (Dec 5 review: "transitions too fast, unclear what's
-// happening"): each app keeps its mark (spec.marks.beat, 2.4 s on the film);
-// the push takes P = 26 frames (film) / 16 (social); inside its beat each app
-// is seen wide first, the action plays at or near real speed and the finished
-// state holds ~0.5 s before the strip moves on (Roll-beats).
-//
-// Readability over beat-snapping: a film cut moves to the score's nearest
-// beat only when that is <= SNAP frames away, else it stays on its mark. The
-// roll-call section of public/audio/music/film.wav (film-v3-v1) measures
-// ~110 BPM by its onsets (spectral flux, fitted over the section's 33 strong
-// beats), the first beat ~3.3 frames into the scene: 85, 298 and 445 snap,
-// 12, 156, 228 and 372 keep their marks. Re-measure if the score changes.
-// The social cut's cuts sit on its marks.
+// 2. Roll call, on the computer: three beats. In each a window arrives, one
+// thing happens in it, it is held, and it gives way to the next.
 
-const FILM_GRID = { first: 3.3, period: (60 * 30) / 110 }
-const SNAP = 4
+/** Each beat's Sequence begins this long before its mark. */
+const HALF = 10
+// The old beat is all but gone before the new one shows: pages of text laid
+// over each other read as a fault.
+const LAG = 4
+/** A change of state inside a capture is crossfaded over this many frames. */
+const SOFT = 12
 
-const FILM = { winW: 1500, winH: 820, top: 200, capBottom: 160, gap: 200, push: 26, dip: 0.05, capSize: 64, capMax: 1700, capLead: 6, stagger: 1.5, inDur: 12, outDur: 10 }
-const TALL = { winW: 960, winH: 1140, top: 440, capBottom: 400, gap: 120, push: 16, dip: 0.04, capSize: 66, capMax: 960, capLead: 4, stagger: 1.1, inDur: 9, outDur: 7 }
+/** A view of a capture, in image px: its left edge, top and width. */
+const view = (x: number, y: number, w: number, imgW: number, vw: number, vh: number) => ({
+  cx: x + w / 2,
+  cy: y + (w * vh) / vw / 2,
+  zoom: imgW / w,
+})
 
-const WHOOSH = 'audio/sfx/whoosh_soft.wav' // peak ~4 frames in
+/** A captured pointer, its captured frame 0 shown at local frame `at`. */
+const pointer = (track: Array<{ i: number; x: number; y: number; down: boolean }>, at: number): CursorKey[] =>
+  track.map((p, i) => ({ at: at + p.i, x: p.x, y: p.y, click: p.down && !track[i - 1]?.down }))
 
-/** Scene frames of the cuts: the marks, each moved to the nearest beat if that is within SNAP frames. */
-function cutFrames(n: number, lead: number, L: number, grid: { first: number; period: number } | null) {
-  return Array.from({ length: n }, (_, i) => {
-    const m = lead + i * L
-    if (!grid) return m
-    const b = grid.first + Math.round((m - grid.first) / grid.period) * grid.period
-    return Math.abs(b - m) <= SNAP ? Math.round(b) : m
-  })
+const pad4 = (i: number) => String(i).padStart(4, '0')
+
+/**
+ * A captured action from local frame `at`, up to its frame `change`, where the
+ * app redraws at once: the frame before is held and the sequence's last frame
+ * comes in over it.
+ */
+const action = (dir: string, m: { frames: number; ext: string }, at: number, change: number) => [
+  { source: { seq: { dir, frames: m.frames, ext: m.ext as 'jpg', start: at, rate: 1 } }, to: at + change },
+  { source: { still: `${dir}/${pad4(change - 1)}.${m.ext}` }, from: at + change, to: at + change + SOFT + 1 },
+  { source: { still: `${dir}/${pad4(m.frames - 1)}.${m.ext}` }, from: at + change, fade: SOFT },
+]
+
+/** A window that settles into its place from a little below, at local frame `at`. */
+const Settle: React.FC<{ at: number; x: number; y: number; children: React.ReactNode }> = ({ at, x, y, children }) => {
+  const f = useCurrentFrame()
+  const o = interpolate(f, [at + HALF - LAG, at + 2 * HALF + LAG], [0, 1], clamp)
+  const t = interpolate(f, [at, at + PACE.arrive], [0, 1], { ...clamp, easing: rise })
+  return <div style={{ position: 'absolute', left: x, top: y, opacity: o, transform: `translateY(${(1 - t) * 24}px)` }}>{children}</div>
 }
 
-/** Progress through each push, 0..1 per cut, over `dur` frames centred on it. */
-const through = (f: number, c: number, dur: number) => interpolate(f, [c - dur / 2, c + dur / 2], [0, 1], clamp)
+// The one-window beats: the window every beat and the turn share.
+export const WIN = { x: 272, y: 176, w: 1376, h: 860 }
 
-/** Carousel position at frame f: one slot per cut, eased in and out. */
-function strip(f: number, cuts: number[], dur: number) {
-  let p = 0
-  for (const c of cuts) p += inOut(through(f, c, dur))
-  return p
+// Frames below are of the beat's Sequence, which begins HALF before its mark.
+
+/** The pointer opens Marta's note, which is then left to be read. */
+const Mail: React.FC = () => {
+  // the captured pointer sets off at its frame 4 and presses at 28
+  const at = 36
+  // the window without the bar of apps
+  const cam: CamKey[] = [{ at: 0, ...view(150, 96, 2050, mail.width, WIN.w, WIN.h) }]
+  return (
+    <>
+      <Settle at={0} x={WIN.x} y={WIN.y}>
+        <AppWindow layers={action('shots/roll-mail/open', mail, at, 29)} imgW={mail.width} imgH={mail.height} w={WIN.w} h={WIN.h} cam={cam} cursor={pointer(mail.cursor, at)} />
+      </Settle>
+      <Sfx name="ui_click" at={at + 28 - 6} volume={0.51} />
+    </>
+  )
 }
 
-/** How far the camera has eased back (0..1): a sine bump over each push. */
-function dipAt(f: number, cuts: number[], dur: number) {
-  let d = 0
-  for (const c of cuts) d += Math.sin(Math.PI * through(f, c, dur))
-  return d
+/** A block is dragged from Monday to Wednesday, in the week after the film's. */
+const Calendar: React.FC = () => {
+  const at = HALF + 22
+  // the whole week, without the bar of apps
+  const cam: CamKey[] = [{ at: 0, ...view(182, 97, 1876, drag.width, WIN.w, WIN.h) }]
+  return (
+    <>
+      <Settle at={0} x={WIN.x} y={WIN.y}>
+        <AppWindow layers={action('shots/roll-calendar/drag', drag, at, 46)} imgW={drag.width} imgH={drag.height} w={WIN.w} h={WIN.h} cam={cam} cursor={pointer(drag.cursor, at)} />
+      </Settle>
+      <Sfx name="ui_tap" at={at + 46} volume={0.48} />
+    </>
+  )
 }
 
-/** A horizontal-only motion blur for the push (SVG filter, std dev in px). */
-const HBlur: React.FC<{ id: string; sd: number }> = ({ id, sd }) => (
-  <svg width={0} height={0} style={{ position: 'absolute' }}>
-    <filter id={id} x="-10%" y="0%" width="120%" height="100%">
-      <feGaussianBlur stdDeviation={`${sd.toFixed(2)} 0`} />
-    </filter>
-  </svg>
+/** A board's painted card: `rect` of the capture fills the window. */
+const Card: React.FC<{ src: string; imgW: number; imgH?: number; rect: Rect; w: number; h: number }> = ({ src, imgW, imgH = imgW * 0.625, rect, w, h }) => (
+  <AppWindow layers={[{ source: { still: src } }]} imgW={imgW} imgH={imgH} w={w} h={h} cam={[{ at: 0, ...view(rect.x, rect.y, rect.w, imgW, w, h) }]} />
 )
+
+/** Health, then Money and Screen time, settle in one after another. */
+const Life: React.FC = () => {
+  const big = { x: 120, y: 192, w: 1680, h: 400 }
+    // as tall as makes the screen time card's two margins alike
+  const small = { w: 828, h: 394, y: big.y + big.h + 24 }
+  // all three have landed within 40 frames of the beat's mark
+  const money = 10
+  const time = 18
+  return (
+    <>
+      <Settle at={0} x={big.x} y={big.y}>
+        {/* up to the card's last column (medications), which is left out */}
+        <Card src="shots/roll-life/health.png" imgW={2880} rect={{ x: 728, y: 224, w: 1712, h: 0 }} w={big.w} h={big.h} />
+      </Settle>
+      <Settle at={money} x={big.x} y={small.y}>
+        <Card src="shots/roll-life/money.png" imgW={2332} imgH={1600} rect={{ x: 728, y: 224, w: 1552, h: 0 }} w={small.w} h={small.h} />
+      </Settle>
+      <Settle at={time} x={big.x + big.w - small.w} y={small.y}>
+        <Card src="shots/roll-life/screentime.png" imgW={2560} rect={{ x: 728, y: 224, w: 726, h: 0 }} w={small.w} h={small.h} />
+      </Settle>
+      <Sfx name="card_pop" at={money + 4} volume={0.34} />
+      <Sfx name="card_pop" at={time + 4} volume={0.34} />
+    </>
+  )
+}
+
+const BEATS = [
+  { Beat: Mail, caption: CAPTIONS.rollMail },
+  { Beat: Calendar, caption: CAPTIONS.rollCalendar },
+  { Beat: Life, caption: CAPTIONS.rollLife },
+]
 
 export const Roll: React.FC<SceneProps> = ({ spec }) => {
   const f = useCurrentFrame()
-  const { tall, W } = useLayout()
-  const G = tall ? TALL : FILM
-  const lead = spec.marks?.lead ?? (tall ? 6 : 12)
-  const L = spec.marks?.beat ?? (tall ? 36 : 72)
-  const end = spec.duration - XFADE // the scene's crossfade into the turn starts here
-  const n = BEATS.length
-  const hits = cutFrames(n, lead, L, tall ? null : FILM_GRID)
-  const P = G.push
-  const half = P / 2
-  // slot i's Sequence starts as its push begins (the first is there from the start)
-  const pre = hits.map((h, i) => (i === 0 ? h : Math.ceil(half) + 1))
-  const from = hits.map((h, i) => h - pre[i])
-  const beats = BEATS.map((fn, i) => {
-    const next = i < n - 1 ? hits[i + 1] : end + half
-    // `out`: when this slot starts to leave (its successor's push, or the scene's crossfade)
-    return fn({ H: pre[i], P, L: next - hits[i], out: next - half - from[i], tall, w: G.winW, h: G.winH })
-  })
-  const cuts = hits.slice(1)
-  const p = strip(f, cuts, P)
-  const v = p - strip(f - 1, cuts, P)
-  const slot = G.winW + G.gap
-  const blur = Math.min(5, (v * slot) / 60)
-  const left = (W - G.winW) / 2
-  const back = 1 - G.dip * dipAt(f, cuts, P)
-
-  // first window settles in under the crossfade from the opening
-  const enter = interpolate(f, [0, 26], [0, 1], { ...clamp, easing: rise })
-
+  const lead = spec.marks?.lead ?? 14
+  const L = spec.marks?.beat ?? 97
+  // the first beat is longer, so that the letter can be read
+  const first = spec.marks?.first ?? L
   return (
     <Backdrop>
-      <HBlur id="roll-whip" sd={blur} />
-      <AbsoluteFill
-        style={{
-          filter: blur > 0.3 ? 'url(#roll-whip)' : undefined,
-          transform: back < 0.9999 ? `scale(${back})` : undefined,
-          transformOrigin: `${W / 2}px ${G.top + G.winH / 2}px`,
-        }}
-      >
-        {beats.map((b, i) => {
-          const until = i < n - 1 ? Math.ceil(hits[i + 1] + half) + 1 : spec.duration
-          const x = left + (i - p) * slot
-          if (f < from[i] || f >= until || x > W + 40 || x + G.winW < -40) return null
-          const first = i === 0 ? { transform: `translateY(${(1 - enter) * 26}px) scale(${0.95 + 0.05 * enter})` } : {}
-          return (
-            <div key={i} style={{ position: 'absolute', left: x, top: G.top, width: G.winW, height: G.winH, ...first }}>
-              <Sequence from={from[i]} durationInFrames={until - from[i]} layout="none" name={`roll:${i + 1}`}>
-                {b.life ? (
-                  <LifeView life={b.life} w={G.winW} h={G.winH} />
-                ) : b.phone ? (
-                  <PhoneView shot={b.phone} />
-                ) : (
-                  <BeatWindow shots={b.shots} w={G.winW} h={G.winH} />
-                )}
-              </Sequence>
-            </div>
-          )
-        })}
-      </AbsoluteFill>
-
-      {/* captions: one per beat, arriving with its slot just before the cut, gone before the next one arrives */}
-      <AbsoluteFill>
-        <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: G.capBottom, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}>
-          {beats.map((b, i) => (
-            <div key={i} style={{ position: 'absolute', bottom: 0, left: 0, right: 0, display: 'flex', justifyContent: 'center' }}>
-              <RollCaption
-                text={b.caption}
-                at={hits[i] - (i === 0 ? 0 : G.capLead)}
-                until={i < n - 1 ? hits[i + 1] - G.capLead + 1 : Infinity}
-                phrases={b.phrases && [{ from: 0, at: 0 }, ...b.phrases.map((q) => ({ from: q.from, at: q.at + (i === 0 ? 0 : G.capLead) }))]}
-                stagger={G.stagger}
-                inDur={G.inDur}
-                outDur={G.outDur}
-                size={G.capSize}
-                maxWidth={G.capMax}
-              />
-            </div>
-          ))}
-        </div>
-      </AbsoluteFill>
-
-      {/* sound: a soft whoosh under each push (peaking on the cut), the clicks, taps and drops of the captured hands */}
-      {cuts.map((c, i) => (
-        <Sequence key={`w${i}`} from={Math.max(0, c - 4)} durationInFrames={24} layout="none">
-          <Audio src={staticFile(WHOOSH)} volume={tall ? 0.14 : 0.18} />
-        </Sequence>
-      ))}
-      {beats.flatMap((b, i) =>
-        b.sfx.map((s, j) => (
-          <Sequence key={`s${i}-${j}`} from={Math.max(0, Math.round(from[i] + s.at))} durationInFrames={s.dur ?? 20} layout="none">
-            <Audio
-              src={staticFile(s.file)}
-              volume={s.fade ? (t) => s.vol * interpolate(t, [(s.dur ?? 20) - s.fade!, s.dur ?? 20], [1, 0], clamp) : s.vol}
+      {BEATS.map(({ Beat, caption }, i) => {
+        const mark = lead + (i ? first + (i - 1) * L : 0)
+        const len = i ? L : first
+        const last = i === BEATS.length - 1
+        const from = mark - HALF
+        const to = last ? spec.duration : mark + len + HALF
+        const out = last ? 1 : interpolate(f, [mark + len - HALF - LAG, mark + len - 2], [1, 0], { ...clamp, easing: glide })
+        return (
+          <React.Fragment key={i}>
+            <Sequence from={from} durationInFrames={to - from} name={`roll:${i + 1}`}>
+              <AbsoluteFill style={{ opacity: out }}>
+                <Beat />
+              </AbsoluteFill>
+            </Sequence>
+            <Caption
+              text={caption}
+              at={mark - 2}
+              until={last ? Infinity : mark + len - 2}
+              stagger={2}
+              inDur={20}
+              outDur={12}
+              maxWidth={1700}
+              style={{ position: 'absolute', left: 0, right: 0, margin: '0 auto', top: 74 }}
             />
-          </Sequence>
-        )),
-      )}
+            {i > 0 && <Sfx name="whoosh_soft" at={mark - 6} volume={0.28} />}
+          </React.Fragment>
+        )
+      })}
     </Backdrop>
   )
 }

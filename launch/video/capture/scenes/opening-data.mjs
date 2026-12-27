@@ -311,9 +311,7 @@ export function sundayBrief() {
 - **Thursday is the full day**: Studio plans with **Ana at 11**, then the picture-book pitch at 3.
 - **Friday**: the invoice to Tinta Press.
 
-**Wednesday evening is free: a good time for bike practice with Vera.** Nothing is set aside for it yet; I can keep the evening for you.
-
-Your **car insurance is due on Thursday**, and no time is set aside for it.`,
+**Wednesday evening is free: a good time for bike practice with Vera.** Nothing is set aside for it yet; I can keep the evening for you.`,
       },
       {
         section: 'goals',
@@ -334,9 +332,7 @@ Your **car insurance is due on Thursday**, and no time is set aside for it.`,
     ],
     spoken: `Good morning, Sam. Four meetings this week -- Thursday's the big one, with Ana at eleven.
 
-Wednesday evening is free: a good time for bike practice with Vera.
-
-And your car insurance is due on Thursday.`,
+Wednesday evening is free: a good time for bike practice with Vera.`,
     digest: {
       kind: 'weekly',
       day: '2026-12-06',

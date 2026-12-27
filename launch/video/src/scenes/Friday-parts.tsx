@@ -1,8 +1,9 @@
 import React from 'react'
-import { AbsoluteFill, Audio, interpolate, Sequence, staticFile, useCurrentFrame } from 'remotion'
+import { AbsoluteFill, Audio, Img, interpolate, Sequence, staticFile, useCurrentFrame } from 'remotion'
 import { AppWindow } from '../components/AppWindow'
+import { PACE } from '../pace'
 import { Caption } from '../components/Caption'
-import { clamp, fall, glide, rise } from '../lib/ease'
+import { clamp, fall, glide, inOut, rise } from '../lib/ease'
 import { color, font } from '../theme'
 import type { SceneSpec } from '../timeline'
 import j05 from '../../public/audio/vo/j05_call.json'
@@ -11,17 +12,6 @@ import j06 from '../../public/audio/vo/j06_approve.json'
 import folder from '../../public/shots/friday/files-proposals.json'
 
 // Helpers for the Friday scene (the walk, the call, the yes).
-
-/** Piecewise keyframes for one number: [[frame, value], ...], eased between neighbours. */
-export function kf(f: number, keys: Array<[number, number]>, ease: (t: number) => number = glide) {
-  if (f <= keys[0][0]) return keys[0][1]
-  for (let i = 0; i < keys.length - 1; i++) {
-    const [a, va] = keys[i]
-    const [b, vb] = keys[i + 1]
-    if (f <= b) return va + (vb - va) * interpolate(f, [a, b], [0, 1], { ...clamp, easing: ease })
-  }
-  return keys[keys.length - 1][1]
-}
 
 // ------------------------------------------------------------------ sound
 
@@ -42,6 +32,8 @@ export const Sfx: React.FC<{ name: string; at: number; vol: number; dur?: number
       <Audio
         src={staticFile(`audio/sfx/${name}.wav`)}
         loop={loop}
+        // else a looped sound's volume starts again at every turn
+        loopVolumeCurveBehavior={loop ? 'extend' : undefined}
         volume={(f) => {
           const base = volume ? volume(f + Math.max(0, at)) : vol
           return dur ? base * interpolate(f, [len - fadeOut, len], [1, 0], clamp) : base
@@ -59,12 +51,9 @@ export const vo = { j05: j05 as Words, s04: s04 as Words, j06: j06 as Words }
 /** Scene frame at which word `i` of a clip starting at `at` begins. */
 export const wordAt = (w: Words, at: number, i: number) => at + Math.round(w.words[i].start * 30)
 
-/** Frames the closing line is on screen at least (2.5 s). */
-const LINE = 76
-
 /**
- * Every beat of the scene in scene frames, from the cut's marks and voice
- * cues (the same rules for the film and the tall cut).
+ * Every beat of the scene in scene frames, from the marks and voice cues. The
+ * words said on the call place the findings.
  */
 export function fridayTimes(spec: SceneSpec) {
   const m = spec.marks ?? {}
@@ -72,28 +61,24 @@ export function fridayTimes(spec: SceneSpec) {
   const J5 = cue('j05_call')
   const S4 = cue('s04_yes')
   const J6 = cue('j06_approve')
-  const desk = (m.walk ?? -1) >= 0
   return {
     J5,
     S4,
     J6,
-    desk,
-    walk: desk ? m.walk : 0,
-    ring: m.ring,
+    send: m.send,
+    walk: m.walk,
     accept: m.accept,
+    near: m.near,
     // the approval lands on "You'll need to approve...", never before it
     card: Math.max(m.card, wordAt(vo.j06, J6, 1)),
-    aside: m.aside,
     tap: m.tap,
     sent: m.sent,
-    // the line at its mark, but up for at least LINE frames before the end
-    caption: Math.min(m.caption, spec.duration - LINE),
-    // the proposals come up as the call starts and stay, findings and all,
-    // through the question, leaving on Sam's "Yes, do that." Tall: once the
-    // headline over the ringing phone has been read (it goes as they come)
-    inAt: J5 + (desk ? 2 : 22),
-    outAt: wordAt(vo.s04, S4, 2) + 4,
-    sweepAt: wordAt(vo.j05, J5, desk ? 1 : 3), // "read"; tall, "three"
+    caption: m.caption,
+    back: m.back,
+    // the proposals come once the app has opened, and have gone before the
+    // phone moves
+    inAt: m.accept + 24,
+    outAt: m.near - 30,
     pickAt: wordAt(vo.j05, J5, 5), // "second"
     fitsAt: wordAt(vo.j05, J5, 6), // "fits"
     clashAt: wordAt(vo.j05, J5, 12), // "clashes"
@@ -143,9 +128,9 @@ const BOKEH = Array.from({ length: 30 }).map((_, i) => {
     x: r(1),
     y: r(2),
     size,
-    speed: layer === 0 ? 1.35 : layer === 1 ? 0.8 : 0.38,
+    speed: layer === 0 ? 0.6 : layer === 1 ? 0.36 : 0.18,
     tone: tones[Math.floor(r(5) * tones.length)],
-    a: layer === 0 ? 0.045 + r(6) * 0.04 : layer === 1 ? 0.07 + r(6) * 0.06 : 0.14 + r(6) * 0.12,
+    a: layer === 0 ? 0.045 + r(6) * 0.04 : layer === 1 ? 0.06 + r(6) * 0.05 : 0.07 + r(6) * 0.06,
     edge: layer === 0 ? 0.6 : layer === 1 ? 0.75 : 0.85, // where the rim sits (softer when near)
     ph: r(7) * 6.28,
   }
@@ -156,7 +141,7 @@ const BOKEH = Array.from({ length: 30 }).map((_, i) => {
  * soft out-of-focus lights drift past (as if walking a street, the camera
  * focused on the phone). `on` 0..1 fades the whole thing in.
  */
-export const WalkGround: React.FC<{ on: number; W: number; H: number; tall: boolean }> = ({ on, W, H, tall }) => {
+export const WalkGround: React.FC<{ on: number; W: number; H: number }> = ({ on, W, H }) => {
   const f = useCurrentFrame()
   if (on <= 0) return null
   return (
@@ -164,18 +149,16 @@ export const WalkGround: React.FC<{ on: number; W: number; H: number; tall: bool
       {/* warm light from low and to one side */}
       <AbsoluteFill
         style={{
-          background: tall
-            ? 'linear-gradient(180deg, rgba(20,22,70,0) 0%, rgba(88,52,110,0.24) 50%, rgba(196,112,80,0.30) 80%, rgba(255,170,96,0.30) 100%)'
-            : 'linear-gradient(180deg, rgba(20,22,70,0) 0%, rgba(88,52,110,0.22) 48%, rgba(190,108,78,0.28) 82%, rgba(255,170,96,0.30) 100%)',
+          background: 'linear-gradient(180deg, rgba(20,22,70,0) 0%, rgba(88,52,110,0.22) 48%, rgba(190,108,78,0.28) 82%, rgba(255,170,96,0.30) 100%)',
         }}
       />
       <AbsoluteFill
         style={{
-          background: `radial-gradient(${tall ? '90% 45% at 80% 92%' : '55% 70% at 88% 96%'}, rgba(255,176,96,${0.34 + Math.sin(f / 70) * 0.03}) 0%, rgba(255,140,80,0.10) 45%, transparent 72%)`,
+          background: `radial-gradient(55% 70% at 88% 96%, rgba(255,176,96,${0.34 + Math.sin(f / 70) * 0.03}) 0%, rgba(255,140,80,0.10) 45%, transparent 72%)`,
         }}
       />
       {BOKEH.map((b, i) => {
-        const sz = b.size * (tall ? 1.2 : 1)
+        const sz = b.size
         const span = W + sz * 2
         const x = (((b.x * span - f * b.speed) % span) + span) % span - sz
         // mostly in the warm lower part of the frame, bobbing a touch with the walk
@@ -258,63 +241,31 @@ export const Touch: React.FC<{ x: number; y: number; until: number }> = ({ x, y,
   )
 }
 
-/** A faint diagonal light across the glass that slides as the phone turns (`turn` -1..1). Phone-screen px. */
-export const Sheen: React.FC<{ turn: number }> = ({ turn }) => (
-  <div
-    style={{
-      position: 'absolute',
-      inset: 0,
-      zIndex: 30,
-      pointerEvents: 'none',
-      background: `linear-gradient(115deg, rgba(255,255,255,0) ${18 + turn * 22}%, rgba(255,255,255,0.055) ${34 + turn * 22}%, rgba(255,255,255,0) ${52 + turn * 22}%)`,
-    }}
-  />
-)
-
 // ------------------------------------------------------------- what it found
 
 // The proposals folder, cropped from the real Files capture (image px): from
 // its name down to the third file, and across as far as the longest name.
 const ROWS = [folder.rects.fileAtelier, folder.rects.fileCasaVerde, folder.rects.fileNorthlight]
-const CROP = { x: folder.rects.head.x + 2, y: folder.rects.head.y + 8, w: 880, h: ROWS[2].y + ROWS[2].h + 24 - folder.rects.head.y - 8 }
+const CROP = { x: folder.rects.head.x - 20, y: folder.rects.head.y - 12, w: 880, h: ROWS[2].y + ROWS[2].h + 36 - folder.rects.head.y }
 
 /**
- * The three proposals (a crop of the real Files list) floating beside the
- * phone while Jatayu reports: a reading sweep over the three rows on "read all
- * three", the second row picked out on "the second", and the two findings as
- * the line's own words when they are said.
+ * The three proposals (a crop of the real Files list) beside the phone while
+ * Jatayu reports: the second row picked out on "the second", and the two
+ * findings as the line's own words when they are said.
  */
-export const Findings: React.FC<{
-  w: number
-  inAt: number
-  outAt: number
-  sweepAt: number
-  pickAt: number
-  fitsAt: number
-  clashAt: number
-  findings: boolean
-  textSize?: number
-  gap?: number
-}> = ({ w, inAt, outAt, sweepAt, pickAt, fitsAt, clashAt, findings, textSize = 40, gap = 40 }) => {
+export const Findings: React.FC<{ w: number; inAt: number; outAt: number; pickAt: number; fitsAt: number; clashAt: number }> = ({ w, inAt, outAt, pickAt, fitsAt, clashAt }) => {
   const f = useCurrentFrame()
-  if (f < inAt - 1 || f > outAt + 16) return null
+  if (f < inAt || f > outAt + 16) return null
   const s = w / CROP.w
   const h = Math.round(CROP.h * s)
   const zoom = (s * 2880) / w
-  const a = interpolate(f, [inAt, inAt + 18], [0, 1], { ...clamp, easing: rise })
-  const o = interpolate(f, [outAt, outAt + 14], [0, 1], { ...clamp, easing: fall })
-  const pick = interpolate(f, [pickAt, pickAt + 10], [0, 1], { ...clamp, easing: rise })
+  const a = interpolate(f, [inAt, inAt + PACE.arrive], [0, 1], { ...clamp, easing: rise })
+  const o = interpolate(f, [outAt, outAt + 16], [0, 1], { ...clamp, easing: fall })
+  const pick = interpolate(f, [pickAt, pickAt + 12], [0, 1], { ...clamp, easing: rise })
   const rowY = (top: number) => (top - CROP.y) * s
   const rowH = ROWS[0].h * s
   return (
-    <div
-      style={{
-        opacity: a * (1 - o),
-        transform: `translateX(${(1 - a) * -36 - o * 30}px) scale(${1 + 0.03 * interpolate(f, [inAt, outAt], [0, 1], clamp)})`,
-        transformOrigin: '0% 30%',
-        filter: a < 1 || o > 0 ? `blur(${(1 - a) * 10 + o * 8}px)` : undefined,
-      }}
-    >
+    <div style={{ opacity: a * (1 - o), transform: `translateY(${(1 - a) * 24}px)` }}>
       <AppWindow
         layers={[{ source: { still: 'shots/friday/files-proposals.png' } }]}
         w={w}
@@ -322,29 +273,10 @@ export const Findings: React.FC<{
         radius={20}
         cam={[{ at: 0, cx: CROP.x + CROP.w / 2, cy: CROP.y + CROP.h / 2, zoom }]}
       >
-        {ROWS.map(({ y: top }, i) => {
-          // reading sweep: a soft light passes each row in turn
-          const d = f - (sweepAt + i * 7)
-          const sweep = d > -2 && d < 12 ? Math.sin((Math.max(0, d + 2) / 14) * Math.PI) : 0
-          const dim = i === 1 ? 0 : pick * 0.66
-          return (
-            <React.Fragment key={i}>
-              {sweep > 0 && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    left: 0,
-                    right: 0,
-                    top: rowY(top),
-                    height: rowH,
-                    background: `linear-gradient(90deg, rgba(255,214,150,0) 0%, rgba(255,214,150,${0.16 * sweep}) 30%, rgba(255,214,150,${0.05 * sweep}) 100%)`,
-                  }}
-                />
-              )}
-              {dim > 0 && <div style={{ position: 'absolute', left: 0, right: 0, top: rowY(top), height: rowH, background: `rgba(24,25,52,${dim})` }} />}
-            </React.Fragment>
-          )
-        })}
+        {pick > 0 &&
+          [0, 2].map((i) => (
+            <div key={i} style={{ position: 'absolute', left: 0, right: 0, top: rowY(ROWS[i].y), height: rowH, background: `rgba(24,25,52,${pick * 0.66})` }} />
+          ))}
         {pick > 0 && (
           <div
             style={{
@@ -357,17 +289,14 @@ export const Findings: React.FC<{
               border: `2px solid rgba(255,179,71,${0.9 * pick})`,
               background: `rgba(255,179,71,${0.1 * pick})`,
               boxShadow: `0 0 ${28 * pick}px rgba(255,154,61,${0.35 * pick})`,
-              transform: `scale(${0.98 + pick * 0.02})`,
             }}
           />
         )}
       </AppWindow>
-      {findings && (
-        <div style={{ marginTop: gap, display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <Finding at={fitsAt} good text="Fits the budget." size={textSize} stagger={5} />
-          <Finding at={clashAt} good={false} text="Clashes with your trip in March." size={textSize} stagger={6} />
-        </div>
-      )}
+      <div style={{ marginTop: 40, display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <Finding at={fitsAt} good text="Fits the budget." size={40} stagger={5} />
+        <Finding at={clashAt} good={false} text="Clashes with your trip in March." size={40} stagger={6} />
+      </div>
     </div>
   )
 }
@@ -390,7 +319,6 @@ const Finding: React.FC<{ at: number; good: boolean; text: string; size: number;
           display: 'grid',
           placeItems: 'center',
           opacity: a,
-          transform: `scale(${0.6 + a * 0.4})`,
         }}
       >
         <svg width={d * 0.5} height={d * 0.5} viewBox="0 0 20 20">
@@ -402,6 +330,109 @@ const Finding: React.FC<{ at: number; good: boolean; text: string; size: number;
         </svg>
       </div>
       <Caption text={text} at={at} variant="sub" align="left" stagger={stagger} inDur={14} style={{ fontSize: size, whiteSpace: 'nowrap' }} />
+    </div>
+  )
+}
+
+// ------------------------------------------------------------- the chat on the phone
+
+/** The part of the phone's screen that is the chat, CSS px: under the header, over the voice bar. */
+const CHAT = { top: 101, bottom: 672 }
+
+/**
+ * One state of the phone's chat, from film frame `at`: `src` is its capture on
+ * a given frame. It crossfades over the one before in `fade` frames. `rise` is
+ * how far (CSS px) the chat's content goes up as it arrives (down if negative):
+ * old and new are slid together over `move` frames, so that what both show
+ * stays one thing and never prints twice. `veil` lays the bare ground over a
+ * band of this state (screen px), to take something out of it or bring it in.
+ */
+export type ChatState = { at: number; src: (f: number) => string; fade?: number; rise?: number; move?: number; veil?: Veil }
+type Veil = { top: number; bottom?: number; o: (f: number) => number }
+
+export const PhoneChat: React.FC<{ states: ChatState[] }> = ({ states }) => {
+  const f = useCurrentFrame()
+  const now = states.filter((s) => f >= s.at)
+  if (!now.length) return null
+  const alpha = (s: ChatState) => (s.fade ? interpolate(f, [s.at, s.at + s.fade], [0, 1], { ...clamp, easing: inOut }) : 1)
+  const way = (s: ChatState) => (s.rise ? interpolate(f, [s.at, s.at + s.move!], [0, 1], { ...clamp, easing: glide }) : 1)
+  // the last one that hides all before it
+  let base = 0
+  now.forEach((s, i) => {
+    if (alpha(s) >= 1) base = i
+  })
+  const shown = now.slice(base)
+  const shot: React.CSSProperties = { position: 'absolute', left: 0, top: 0, width: 390, height: 844 }
+  const region: React.CSSProperties = { position: 'absolute', left: 0, top: CHAT.top, width: 390, height: CHAT.bottom - CHAT.top, overflow: 'hidden' }
+  return (
+    <div style={{ position: 'absolute', inset: 0, background: '#0b0d2a' }}>
+      {/* the header and the foot: in place */}
+      {shown.map((s) => (
+        <Img key={s.at} src={staticFile(s.src(f))} style={{ ...shot, opacity: alpha(s) }} />
+      ))}
+      {shown.map((s, i) => {
+        const later = shown.slice(i + 1).reduce((a, n) => a + (n.rise ?? 0) * way(n), 0)
+        const y = (s.rise ?? 0) * (1 - way(s)) - later
+        return (
+          <div key={s.at} style={{ ...region, opacity: alpha(s) }}>
+            {/* behind what has slid away */}
+            <Ground top={0} height={CHAT.bottom - CHAT.top} />
+            <div style={{ position: 'absolute', left: 0, top: y, width: 390, height: CHAT.bottom - CHAT.top, overflow: 'hidden' }}>
+              <Img src={staticFile(s.src(f))} style={{ ...shot, top: -CHAT.top }} />
+              {s.veil && s.veil.o(f) > 0 && (
+                <div style={{ position: 'absolute', left: 0, top: s.veil.top - CHAT.top, width: 390, height: (s.veil.bottom ?? CHAT.bottom) - s.veil.top, overflow: 'hidden', opacity: s.veil.o(f) }}>
+                  <Ground top={0} height={(s.veil.bottom ?? CHAT.bottom) - s.veil.top} />
+                </div>
+              )}
+            </div>
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+/** A band of the chat with nothing on it, screen px. */
+const BARE = { src: 'shots/friday-phone/listening/0000.jpg', top: 400, bottom: 660 }
+
+/** The chat's bare ground over `height` px from `top`: that band, stretched down only, so its shading across stays. */
+const Ground: React.FC<{ top: number; height: number }> = ({ top, height }) => (
+  <div style={{ position: 'absolute', left: 0, top, width: 390, height, overflow: 'hidden' }}>
+    <Img
+      src={staticFile(BARE.src)}
+      style={{ position: 'absolute', left: 0, top: (-BARE.top * height) / (BARE.bottom - BARE.top), width: 390, height: (844 * height) / (BARE.bottom - BARE.top), maxWidth: 'none' }}
+    />
+  </div>
+)
+
+type Box = { x: number; y: number; w: number; h: number }
+
+/**
+ * The approval is what the film has to show: the rest of the screen dims, and a
+ * soft light rests on the message, then moves down to Send. Phone-screen px.
+ */
+export const Spotlight: React.FC<{ card: Box; message: Box; send: Box; on: number; move: number; off: number }> = ({ card, message, send, on, move, off }) => {
+  const f = useCurrentFrame()
+  const a = Math.min(interpolate(f, [on, on + 16], [0, 1], { ...clamp, easing: inOut }), interpolate(f, [off - 10, off], [1, 0], clamp))
+  if (a <= 0) return null
+  const k = interpolate(f, [move, move + 16], [0, 1], { ...clamp, easing: glide })
+  const mix = (p: number, q: number) => p + (q - p) * k
+  return (
+    <div style={{ position: 'absolute', inset: 0, opacity: a, pointerEvents: 'none' }}>
+      <div style={{ position: 'absolute', left: card.x - 3, top: card.y - 3, width: card.w + 6, height: card.h + 6, borderRadius: 16, boxShadow: '0 0 0 1000px rgba(3,4,16,0.5)' }} />
+      <div
+        style={{
+          position: 'absolute',
+          left: mix(message.x, send.x) - 2,
+          top: mix(message.y, send.y) - 2,
+          width: mix(message.w, send.w) + 4,
+          height: mix(message.h, send.h) + 4,
+          borderRadius: mix(10, send.h / 2 + 2),
+          border: '1.5px solid rgba(255,196,120,0.75)',
+          boxShadow: '0 0 22px 5px rgba(255,170,80,0.32), inset 0 0 34px rgba(255,190,110,0.14)',
+          background: 'rgba(255,214,160,0.05)',
+        }}
+      />
     </div>
   )
 }

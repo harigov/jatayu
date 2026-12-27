@@ -7,7 +7,7 @@ import { Mark } from './Mark'
 /**
  * A generic modern phone (no brand), 390x844 CSS screen inside a slim bezel.
  * Two things are ever on it: Jatayu's own phone app, always a real capture
- * (`AppScreen`, or Roll-phone.tsx in the roll call), and the phone's own
+ * (`AppScreen`), and the phone's own
  * incoming call screen (`IncomingCall`), which belongs to the phone and not to
  * the app, so it is drawn, in no maker's likeness.
  */

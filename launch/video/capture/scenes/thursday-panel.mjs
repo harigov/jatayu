@@ -69,7 +69,7 @@ export function meetingCard() {
         folded: false,
         items: [
           {
-            text: 'Seneca: time, not control — from Monday',
+            text: 'Seneca: time, not control',
             detail: 'with Ana',
             check: { action: 'done:task-seneca-ana', done: false },
           },

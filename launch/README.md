@@ -1,6 +1,6 @@
 # Launch: the film and the page
 
-- `storyboard.md` -- the film's script (v3, Dec 24 2026), every line checked
+- `storyboard.md` -- the film's script (v4, Dec 26 2026), every line checked
   against the code. What is claimed, and why it is true, is noted beat by beat.
 - `video/` -- the film, made in [Remotion](https://www.remotion.dev) from real
   screens of the app captured from the UI's mock backend.
@@ -20,14 +20,18 @@
    per group. `capture/SHOTS.md` is the contract.
 
        cd launch/video && npm ci
-       node capture/scenes/opening.mjs     # rollcall, mobile, media, thursday, friday, friday-phone
+       node capture/scenes/opening.mjs     # rollcall, monday-phone, browser-pool, tablet-book, health-workout,
+                                           # keyboard-marta, thursday, friday, friday-phone, home-screens
 
-   `mobile` and `friday-phone` film Jatayu's phone app: the same interface laid
-   out for a phone (`?mobile`), 390x844 at 3x, with the status bar and home
-   indicator a phone draws over it.
+   `monday-phone` and `friday-phone` film Jatayu's phone app: the same interface
+   laid out for a phone (`?mobile`), 390x844 at 3x, with the status bar and home
+   indicator a phone draws over it. `browser-pool` films the browser extension's
+   own side panel, and `keyboard-marta` the real Android keyboard on an emulated
+   phone (`capture/phone-rig/README.md`). `home-screens` needs `friday-phone`'s
+   last picture.
 
-   Run one script at a time. A word after a script's name (`ONLY=` for media)
-   shoots a part of its group; the top of each script says which.
+   A word after a script's name shoots a part of its group; the top of each
+   script says which.
 
 2. **Voice, sound and music** (`video/scripts/audio.py`, `music.py`):
    ElevenLabs (key read from a local file, never committed). Voices: Jatayu =
@@ -41,21 +45,23 @@
    length if you render any other way.
 
 3. **Scenes** (`video/src/`): `timeline.ts` is the single source of truth for
-   scene lengths and voice cue frames (film 16:9 and social 9:16). `Cut.tsx`
+   scene lengths and voice cue frames (film 16:9 and social 9:16), `captions.ts`
+   of every line on screen, and `pace.ts` of how long a move, a rest and a hold
+   are. `Cut.tsx`
    joins the scenes with crossfades, plays the voice lines, ducks the score
    under them and burns subtitles into the social cut. Each scene is a file in
    `src/scenes/`. Design rules: `src/DESIGN.md`.
 
        node scripts/scene.mjs friday sheet       # one scene, needing only its own screens (or: video)
        node scripts/scene.mjs all sheet          # the whole film in stills, every 2 s, on contact sheets
-       node scripts/scene.mjs all social sheet every=90   # and the 9:16 cut, every 3 s
        npx remotion studio src/index.ts          # browse, once every group is shot; F-<scene>/S-<scene> are one scene
-       node scripts/render.mjs film social encode # out/ and out/web/
+       node scripts/render.mjs film encode       # out/ and out/web/
 
 4. **Publish**: upload `out/web/{jatayu-film.mp4, jatayu-film.webm,
    jatayu-film.vtt, poster.jpg}` to a GitHub release tagged
    `launch-film`, then run the Pages workflow (see `site/README.md`). The
-   social cut is `out/web/jatayu-social.mp4` (+ `jatayu-social.vtt`).
+   social cut (9:16) is still v3's: v4's scenes are laid out for 16:9 only, and
+   `SOCIAL` in the timeline does not build on them until it is made again.
 
 `public/shots/`, the audio files under `public/audio/`, `out/` and
 `node_modules/` are not committed (about 1 GB). Re-run the capture scripts to

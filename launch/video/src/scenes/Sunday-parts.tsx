@@ -2,14 +2,13 @@
 // different sizes (each with its own camera) under one shadow, a feathered
 // "read-along" spotlight, and a soft ring for the block landing.
 //
-// (AppWindow gives every layer the same imgW/imgH and one camera; this scene
-// moves from a tall capture of the brief to 3840x2160 calendar frames inside
-// one window, so it composes the same pieces from lib/camera itself.)
+// (AppWindow has one camera for all its layers; this scene dissolves from the
+// brief to the calendar, each under its own, so it composes the same pieces
+// from lib/camera itself.)
 
 import React from 'react'
-import { Img, interpolate, staticFile } from 'remotion'
-import { camAt, camTransform, clampCam, mapPoint, type Cam, type CamKey, type Rect } from '../lib/camera'
-import { clamp, glide } from '../lib/ease'
+import { Img, staticFile } from 'remotion'
+import { camAt, camTransform, mapPoint, type Cam, type CamKey, type Rect } from '../lib/camera'
 import { win } from '../theme'
 
 /** The window's frame: rounded, softly shadowed, clips its children. */
@@ -40,27 +39,6 @@ export const viewAt = (f: number, keys: CamKey[], imgW: number, imgH: number, vw
   vw,
   vh,
 })
-
-/** A long move between the keys at `from` and `to` that pulls back as it travels. */
-export type Arc = { from: number; to: number; dip: number }
-
-/**
- * The camera from keyframes, except inside an arc: there the centre glides,
- * the zoom eases in log space and dips by `dip` (log units) mid-way, so a
- * long pan reads as one calm arc and its fastest frames move less on screen
- * than a straight glide at full zoom. Endpoints are clamped before blending.
- */
-export function viewWithArcs(f: number, keys: CamKey[], arcs: Arc[], imgW: number, imgH: number, vw: number, vh: number): View {
-  const arc = arcs.find((x) => f > x.from && f < x.to)
-  if (!arc) return viewAt(f, keys, imgW, imgH, vw, vh)
-  const { from: t0, to: t1, dip } = arc
-  const a = camAt(t0, keys, imgW, imgH, vw, vh)
-  const b = camAt(t1, keys, imgW, imgH, vw, vh)
-  const e = interpolate(f, [t0, t1], [0, 1], { ...clamp, easing: glide })
-  const lz = Math.log(a.zoom) + (Math.log(b.zoom) - Math.log(a.zoom)) * e - dip * Math.sin(Math.PI * e)
-  const cam = clampCam({ cx: a.cx + (b.cx - a.cx) * e, cy: a.cy + (b.cy - a.cy) * e, zoom: Math.exp(lz) }, imgW, imgH, vw, vh)
-  return { cam, imgW, imgH, vw, vh }
-}
 
 /** One capture placed under a camera. `src` is a path under public/. */
 export const Shot: React.FC<{ src: string; view: View; opacity?: number }> = ({ src, view, opacity = 1 }) => {
@@ -141,23 +119,19 @@ export const Bloom: React.FC<{ r: Rect; t: number; radius?: number }> = ({ r, t,
   )
 }
 
-/** A soft, steady gold outline around a rect (viewport px): "here". o: 0..1. */
-export const Halo: React.FC<{ r: Rect; o: number; radius?: number }> = ({ r, o, radius = 10 }) => {
-  if (o <= 0.001) return null
+/**
+ * A row of the capture that stays at the top of the window once the camera has
+ * gone below it, as the app keeps a week's days over its hours when they are
+ * scrolled. Until then it lies on its own place, and nothing is seen of it.
+ */
+export const Pinned: React.FC<{ src: string; row: Rect; view: View }> = ({ src, row, view }) => {
+  const r = toViewport(row, view)
+  if (r.y >= 0) return null
   return (
-    <div
-      style={{
-        position: 'absolute',
-        left: r.x,
-        top: r.y,
-        width: r.w,
-        height: r.h,
-        borderRadius: radius,
-        border: `2px solid rgba(255, 196, 120, ${0.75 * o})`,
-        background: `rgba(255, 190, 110, ${0.07 * o})`,
-        boxShadow: `0 0 18px rgba(255, 170, 80, ${0.32 * o}), inset 0 0 12px rgba(255, 170, 80, ${0.12 * o})`,
-        pointerEvents: 'none',
-      }}
-    />
+    <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: r.h, overflow: 'hidden', borderBottom: '1px solid rgba(255,255,255,0.09)', boxShadow: '0 10px 24px rgba(8,9,34,0.35)' }}>
+      <div style={{ position: 'absolute', left: 0, top: -r.y, width: view.vw, height: view.vh }}>
+        <Shot src={src} view={view} />
+      </div>
+    </div>
   )
 }

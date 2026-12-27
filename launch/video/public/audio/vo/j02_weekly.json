@@ -1,166 +1,126 @@
 {
- "text": "Four meetings this week \u2014 Thursday's the big one, with Ana at eleven. Wednesday evening is free: a good time for bike practice with Vera. And your car insurance is due on Thursday.",
+ "text": "Four meetings this week \u2014 Thursday's the big one, with Ana at eleven. Wednesday evening is free: a good time for bike practice with Vera.",
  "words": [
   {
    "word": "Four",
-   "start": 0.03,
-   "end": 0.371
+   "start": 0.05,
+   "end": 0.388
   },
   {
    "word": "meetings",
-   "start": 0.456,
-   "end": 0.883
+   "start": 0.472,
+   "end": 0.809
   },
   {
    "word": "this",
-   "start": 0.968,
-   "end": 1.054
+   "start": 0.894,
+   "end": 1.062
   },
   {
    "word": "week\u2014",
-   "start": 1.139,
-   "end": 1.48
+   "start": 1.147,
+   "end": 1.4
   },
   {
    "word": "Thursday's",
-   "start": 1.78,
-   "end": 2.276
+   "start": 1.8,
+   "end": 2.21
   },
   {
    "word": "the",
-   "start": 2.359,
-   "end": 2.4
+   "start": 2.292,
+   "end": 2.333
   },
   {
    "word": "big",
-   "start": 2.441,
-   "end": 2.607
+   "start": 2.374,
+   "end": 2.539
   },
   {
    "word": "one,",
-   "start": 2.689,
-   "end": 2.855
+   "start": 2.621,
+   "end": 2.785
   },
   {
    "word": "with",
-   "start": 3.103,
-   "end": 3.185
+   "start": 3.031,
+   "end": 3.113
   },
   {
    "word": "Ana",
-   "start": 3.268,
-   "end": 3.599
+   "start": 3.195,
+   "end": 3.523
   },
   {
    "word": "at",
-   "start": 3.681,
-   "end": 3.764
+   "start": 3.606,
+   "end": 3.688
   },
   {
    "word": "eleven.",
-   "start": 3.847,
-   "end": 4.26
+   "start": 3.77,
+   "end": 4.18
   },
   {
    "word": "Wednesday",
-   "start": 4.83,
-   "end": 5.236
+   "start": 4.72,
+   "end": 5.045
   },
   {
    "word": "evening",
-   "start": 5.317,
-   "end": 5.561
+   "start": 5.127,
+   "end": 5.371
   },
   {
    "word": "is",
-   "start": 5.642,
-   "end": 5.724
+   "start": 5.452,
+   "end": 5.533
   },
   {
    "word": "free:",
-   "start": 5.805,
-   "end": 6.13
+   "start": 5.615,
+   "end": 5.94
   },
   {
    "word": "a",
-   "start": 6.49,
-   "end": 6.531
+   "start": 6.33,
+   "end": 6.371
   },
   {
    "word": "good",
-   "start": 6.573,
-   "end": 6.738
+   "start": 6.413,
+   "end": 6.577
   },
   {
    "word": "time",
-   "start": 6.862,
-   "end": 6.986
+   "start": 6.701,
+   "end": 6.825
   },
   {
    "word": "for",
-   "start": 7.068,
-   "end": 7.151
+   "start": 6.907,
+   "end": 6.99
   },
   {
    "word": "bike",
-   "start": 7.275,
-   "end": 7.399
+   "start": 7.072,
+   "end": 7.237
   },
   {
    "word": "practice",
-   "start": 7.605,
-   "end": 7.812
+   "start": 7.32,
+   "end": 7.732
   },
   {
    "word": "with",
-   "start": 7.894,
-   "end": 7.977
+   "start": 7.815,
+   "end": 7.897
   },
   {
    "word": "Vera.",
-   "start": 8.06,
-   "end": 8.39
-  },
-  {
-   "word": "And",
-   "start": 8.93,
-   "end": 9.103
-  },
-  {
-   "word": "your",
-   "start": 9.19,
-   "end": 9.363
-  },
-  {
-   "word": "car",
-   "start": 9.449,
-   "end": 9.709
-  },
-  {
-   "word": "insurance",
-   "start": 9.796,
-   "end": 10.315
-  },
-  {
-   "word": "is",
-   "start": 10.402,
-   "end": 10.575
-  },
-  {
-   "word": "due",
-   "start": 10.661,
-   "end": 10.748
-  },
-  {
-   "word": "on",
-   "start": 10.834,
-   "end": 11.008
-  },
-  {
-   "word": "Thursday.",
-   "start": 11.094,
-   "end": 11.7
+   "start": 7.98,
+   "end": 8.31
   }
  ],
- "duration": 11.76
+ "duration": 8.37
 }

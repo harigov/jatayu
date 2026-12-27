@@ -1,17 +1,15 @@
-// The friday group on the desktop: scenes `friday` (the three proposals, the
-// request typed in the rail beside them, the routine it makes) and `private`
-// (Lock, the lock screen, unlock). The phone is friday-phone.mjs. Run from
-// launch/video:
-//   PATH=$HOME/.nvm/versions/node/v24.13.0/bin:$PATH node capture/scenes/friday.mjs [folder|rail|private]
+// The Friday scene on the desktop: the three proposals, the request typed in
+// the rail beside them, and the routine it makes. The phone is
+// friday-phone.mjs. Run from launch/video:
+//   PATH=$HOME/.nvm/versions/node/v24.13.0/bin:$PATH node capture/scenes/friday.mjs [folder|rail]
 //
 // `rail` is the only part shot closer than the rest, the same 1440x900 window
 // at 3.5x (5040x3150), because the film moves in until Jatayu's panel fills
 // the frame, and the request and the reply have to be sharp there.
 
 import { settle } from '../lib.mjs'
-import { openStaged, stageProposals, stageGlance, filmClock, still, frames, box, union, pad, closeBrowser, writeManifest } from './friday-stage.mjs'
-import { privateScene } from './friday-private.mjs'
-import { ASK, FRIDAY_GLANCE, REPLY, ROUTINE } from './friday-words.mjs'
+import { openStaged, stageProposals, filmClock, still, frames, box, union, pad, closeBrowser, writeManifest } from './friday-stage.mjs'
+import { ASK, REPLY, ROUTINE } from './friday-words.mjs'
 
 const manifest = []
 const add = (entry) => {
@@ -33,7 +31,14 @@ async function openFolder(opts = {}) {
   const opened = await openStaged({ day: 'friday', section: 'files', ticking: true, ...opts })
   const { page } = opened
   await stageProposals(page)
-  await stageGlance(page, { ...FRIDAY_GLANCE, tasksToday: 2, unreadMail: 2 })
+  // No next event in the top bar: no calendar of the film has one this evening.
+  await page.evaluate(async () => {
+    const { api } = await window.__jl.mod('/src/lib/api.ts')
+    const { glance } = await window.__jl.mod('/src/lib/shell/glance.svelte.ts')
+    api.glance = async () => ({ tasksToday: 2, unreadMail: 2 })
+    await glance.refresh()
+    if (glance.data?.nextEvent) throw new Error('the top bar kept a next event')
+  })
   await page.locator(row('Northlight')).first().waitFor()
   await settle(page, 1500)
   return opened
@@ -86,8 +91,11 @@ async function railPart() {
   const clock = await filmClock(page, '2026-12-11T11:31:00Z')
   await settle(page, 300)
 
-  // Two characters a frame, played at a quarter of film speed: 15 a second.
-  const chunks = ASK.match(/.{1,2}/gs)
+  // The scene shows only the end of the typing, a character a frame, which the
+  // film plays at its own typing speed.
+  const before = ASK.slice(0, -24)
+  await page.locator(COMPOSER).fill(before)
+  const chunks = [...ASK.slice(before.length)]
   const LEAD = 6
   const TAIL = 10
   const typed = LEAD + chunks.length
@@ -101,7 +109,7 @@ async function railPart() {
       const c = i - LEAD
       if (c >= 0 && c < chunks.length) await page.keyboard.type(chunks[c])
     },
-    { clock, dpr, ms: 4000 / 30, marks: exchange, caret: 'initial', extra: { beats: { typed: typed - 1 } }, note: `Typed over frames ${LEAD}-${typed - 1}, two characters each; held at both ends; not sent.` },
+    { clock, dpr, ms: 4000 / 30, marks: exchange, caret: 'initial', extra: { beats: { typed: typed - 1 } }, note: `Typed over frames ${LEAD}-${typed - 1}, one character each, after the rest of the request; held at both ends; not sent.` },
   )
   add({
     scene,
@@ -109,7 +117,7 @@ async function railPart() {
     kind: 'sequence',
     shows: 'Jatayu’s rail beside the Proposals folder; the request typed into the message box',
     beat: 'Friday: typed in the rail before leaving',
-    notes: `Typing is frames ${LEAD}-${typed - 1}. Play it at a quarter of film speed.`,
+    notes: `Typing is frames ${LEAD}-${typed - 1}, a character a frame.`,
   })
 
   // The reply: the request as a sent turn, then create_routine, then the words.
@@ -166,7 +174,6 @@ const only = process.argv[2]
 try {
   if (!only || only === 'folder') await folderPart()
   if (!only || only === 'rail') await railPart()
-  if (!only || only === 'private') await privateScene(add)
 } finally {
   await closeBrowser()
 }

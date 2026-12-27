@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Voice and sound for the Jatayu launch film (storyboard v3), made with ElevenLabs.
+"""Voice and sound for the Jatayu launch film (storyboard v4), made with ElevenLabs.
 
     python3 scripts/audio.py            # generate what is missing, pick, process, write manifest
     python3 scripts/audio.py --only vo  # just the dialogue (or: sfx)
@@ -85,7 +85,7 @@ LINES = [
      "text": "Good morning, Sam. Your morning's clear until one — a good time to finish the chapter four sketches."},
     {"id": "j02_weekly", "voice": "jatayu",
      "text": "Four meetings this week — Thursday's the big one, with Ana at eleven. Wednesday evening is free: "
-             "a good time for bike practice with Vera. And your car insurance is due on Thursday."},
+             "a good time for bike practice with Vera."},
     {"id": "s01_keepfree", "voice": "sam", "text": "Keep Wednesday evening for Vera."},
     # The podcast is read with a lead-in and a tail so it starts mid-flow and
     # "story" carries on rather than lands; both are cut off afterwards.
@@ -103,6 +103,7 @@ LINES = [
     {"id": "j05_call", "voice": "jatayu", "phone": True,
      "text": "I've read all three. The second fits the budget, but its timeline clashes with your trip in March. "
              "Want me to ask them for April, and copy Ana?"},
+    {"id": "s05_friday", "voice": "sam", "text": "Am I free on Friday morning?"},
     {"id": "s04_yes", "voice": "sam", "text": "Yes, do that."},
     {"id": "j06_approve", "voice": "jatayu", "phone": True, "text": "Drafted. You'll need to approve that on screen."},
 ]

@@ -1,11 +1,14 @@
 import React from 'react'
 import { AbsoluteFill, Audio, interpolate, staticFile, useVideoConfig } from 'remotion'
 import { linearTiming, TransitionSeries } from '@remotion/transitions'
+import type { TransitionPresentation } from '@remotion/transitions'
 import { fade } from '@remotion/transitions/fade'
+import { Backdrop } from './components/Backdrop'
 import { SceneVo } from './components/SceneVo'
 import { Subtitles, type Cue } from './components/Subtitles'
 import { loadFonts } from './fonts'
 import { LayoutProvider } from './lib/layout'
+import { through } from './lib/through'
 import { SCENES } from './scenes/registry'
 import { absoluteVo, starts, total, XFADE, type SceneSpec } from './timeline'
 import manifest from '../public/audio/manifest.json'
@@ -32,12 +35,34 @@ export function cuesFor(specs: SceneSpec[], fps: number): Cue[] {
   })
 }
 
+/**
+ * When the music gives way: under each voice line, and while the phone rings on
+ * Friday. What is less than two seconds apart is one span, so that the music
+ * does not come up for a breath between a question and its answer.
+ */
+function quiet(specs: SceneSpec[]) {
+  const st = starts(specs)
+  const spans = absoluteVo(specs).map((c) => ({ start: c.start, end: c.end }))
+  for (const s of specs) {
+    const m = s.marks
+    if (s.id === 'friday' && m && m.accept > 0) spans.push({ start: st.friday + Math.max(0, m.walk) + 20, end: st.friday + m.accept })
+  }
+  spans.sort((a, b) => a.start - b.start)
+  const out: { start: number; end: number }[] = []
+  for (const s of spans) {
+    const last = out[out.length - 1]
+    if (last && s.start - last.end < 80) last.end = Math.max(last.end, s.end)
+    else out.push({ ...s })
+  }
+  return out
+}
+
 /** Music level: full in the gaps, ducked under every voice line (with soft ramps). */
-function duck(f: number, specs: SceneSpec[], base: number, under: number) {
+function duck(f: number, spans: { start: number; end: number }[], base: number, under: number) {
   let v = base
-  for (const c of absoluteVo(specs)) {
-    const a = interpolate(f, [c.start - 12, c.start], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
-    const b = interpolate(f, [c.end, c.end + 18], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+  for (const c of spans) {
+    const a = interpolate(f, [c.start - 14, c.start], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+    const b = interpolate(f, [c.end, c.end + 36], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
     const k = Math.min(a, b)
     v = Math.min(v, base - (base - under) * k)
   }
@@ -46,9 +71,9 @@ function duck(f: number, specs: SceneSpec[], base: number, under: number) {
 
 // Scene-level music shape (the generated score doesn't dip on its own where
 // the film wants quiet): multiplier per scene, ramped over 24 frames -- and out
-// of the privacy scene over twice that, so that the close rises instead of
+// of the scene at home over twice that, so that the close rises instead of
 // jumping.
-const SHAPE: Partial<Record<string, number>> = { open: 0.85, private: 0.5, tuesday: 0.85 }
+const SHAPE: Partial<Record<string, number>> = { home: 0.75 }
 function shape(f: number, specs: SceneSpec[]) {
   const st = starts(specs)
   let g = 1
@@ -59,7 +84,7 @@ function shape(f: number, specs: SceneSpec[]) {
     const b = a + s.duration
     const t = Math.min(
       interpolate(f, [a - 12, a + 12], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
-      interpolate(f, [b - 12, b + (s.id === 'private' ? 36 : 12)], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
+      interpolate(f, [b - 12, b + (s.id === 'home' ? 36 : 12)], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }),
     )
     g *= 1 - (1 - k) * t
   }
@@ -69,15 +94,17 @@ function shape(f: number, specs: SceneSpec[]) {
 export const Cut: React.FC<{ specs: SceneSpec[]; tall: boolean; music?: string; subtitles?: boolean }> = ({ specs, tall, music, subtitles }) => {
   const { width, height, fps, durationInFrames } = useVideoConfig()
   const cut = tall ? 'social' : 'film'
+  const spans = React.useMemo(() => quiet(specs), [specs])
   return (
     <LayoutProvider value={{ tall, W: width, H: height, cut }}>
       <AbsoluteFill style={{ backgroundColor: '#05061a' }}>
+        <Backdrop />
         <TransitionSeries>
           {specs.map((s, i) => {
             const C = SCENES[s.id]
             return (
               <React.Fragment key={s.id}>
-                {i > 0 && <TransitionSeries.Transition presentation={fade()} timing={linearTiming({ durationInFrames: XFADE })} />}
+                {i > 0 && <TransitionSeries.Transition presentation={(s.id === 'home' ? fade() : through()) as TransitionPresentation<Record<string, unknown>>} timing={linearTiming({ durationInFrames: XFADE })} />}
                 <TransitionSeries.Sequence durationInFrames={s.duration} name={s.id}>
                   <C spec={s} />
                   <SceneVo spec={s} />
@@ -94,7 +121,7 @@ export const Cut: React.FC<{ specs: SceneSpec[]; tall: boolean; music?: string; 
               // dies away to the last frame (scripts/music-fit.mjs). This is only
               // so that a score laid to another length is not cut off.
               const fadeOut = interpolate(f, [durationInFrames - 8, durationInFrames - 1], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
-              return duck(f, specs, 0.9, 0.32) * shape(f, specs) * fadeOut
+              return duck(f, spans, 0.9, 0.32) * shape(f, specs) * fadeOut
             }}
           />
         )}

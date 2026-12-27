@@ -49,17 +49,17 @@ const RESULT =
 const YES = 'Yes, do that.'
 const TO = 'to Inês Duarte <ines@casaverde.example.com>, Cc Ana Ferreira <ana@ferreira.example.com> — Re: Your proposal'
 const BODY =
-  'Hi Inês,\n\nThank you for the proposal. It fits our budget, but the timeline starts in March, when I’m away. ' +
-  'Could we start in April instead?\n\nBest,\nSam'
+  'Hi Inês,\n\nYour proposal fits our budget, but I’m away in March. Could we start in April instead?\n\nBest,\nSam'
 /** As send_draft_card writes it (jatayu-assistant tools/mail.rs): one line of who and what, then the message. */
 const SUBJECT = `${TO}\n\n${BODY}`
 const SENT = 'Sent, with Ana copied.'
 
 // `yes`, in film frames from the start of s04_yes (1.55 s): "that." ends at 45,
-// J's "Drafted." begins at 58 and her "You'll need to approve" at 92.
-const HEARD = 46
-const DRAFTING = 51
-const DRAFTED = 60
+// J's "Drafted." begins at 60 and her "You'll need to approve" at 92.
+// Sam's words appear once the phone has come close and stopped (frame 52).
+const HEARD = 70
+const DRAFTING = 74
+const DRAFTED = 82
 const CARD = 92
 const YES_FRAMES = 230 // past the tap: 223 frames in the film, 195 in the social cut
 // `send`, from the finger landing

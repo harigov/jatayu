@@ -38,10 +38,10 @@ const DAY = '7'
 const FILM = {
   id: 'film',
   title: 'The launch film',
-  promise: 'A week with Sam, an illustrator in Lisbon.',
-  about: 'Jatayu plans their week, talks through a podcast and a novel, takes meeting notes, drafts a reply to a client, and reads proposals in their files before calling them on a walk.',
+  promise: 'A week with Sam, an illustrator in Lisbon, on every screen they have.',
+  about: 'Jatayu plans their week, answers questions about a podcast on the phone, a web page in the browser and a novel on the iPad, goes through a workout with them, answers from its own keyboard in another app, remembers what to raise in a meeting, and calls them on a walk.',
   hue: 264,
-  seconds: 165,
+  seconds: 204,
   chapters: [],
   transcript: [],
   base: '../assets/film/jatayu-film',

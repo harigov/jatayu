@@ -19,10 +19,11 @@ https://github.com/user-attachments/assets/a8d50b7c-cfbe-44e7-a051-aed9b2603351
   <a href="https://github.com/harigov/jatayu/releases">All releases</a>
 </sub></p>
 
-*The launch film (2:45): a week with Sam Weatherby, an illustrator in Lisbon.
-Jatayu plans their week, talks through a podcast and a novel, takes meeting
-notes, drafts a reply to a client, and reads proposals in their files before
-calling them on a walk.*
+*The launch film (3:24): a week with Sam Weatherby, an illustrator in Lisbon, on
+every screen they have. Jatayu plans their week, answers questions about a
+podcast on the phone, a web page in the browser and a novel on the iPad, goes
+through a workout with them, answers from its own keyboard in another app,
+remembers what to raise in a meeting, and calls them on a walk.*
 
 ## Overview
 

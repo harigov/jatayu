@@ -8,7 +8,7 @@
 import manifest from '../public/audio/manifest.json'
 import { FPS } from './theme'
 
-export const XFADE = 16
+export const XFADE = 24
 
 type VoId = keyof typeof manifest.vo
 /**
@@ -37,72 +37,93 @@ export type SceneId =
   | 'turn'
   | 'sunday'
   | 'monday'
-  | 'tuesday'
+  | 'browser'
+  | 'tablet'
+  | 'health'
+  | 'keyboard'
   | 'thursday'
   | 'friday'
-  | 'private'
+  | 'home'
   | 'close'
 
 export type SceneSpec = { id: SceneId; duration: number; vo: VoCue[]; marks?: Record<string, number> }
 
 // ---------------------------------------------------------------- film (16:9)
-// Paced for reading (Dec 5 review: "moves too fast"): voice lines keep their
-// natural speed, the breaths between them, the holds on finished states and
-// the roll call's beats are about a fifth longer than the first cut.
+// Storyboard v4 (Dec 26): one week, on every screen. Slower than v3 all
+// through (the review of v3: "slightly faster, which makes it odd"): longer
+// crossfades, longer camera moves, and a rest between one move and the next.
+// How long a move, a caption and a hold are is in `pace.ts` and `DESIGN.md`.
 export const FILM: SceneSpec[] = [
   // Opens on "Introducing Jatayu" (introIn..introOut), then the morning brief.
-  { id: 'open', duration: 390, vo: [{ id: 'j01_morning', at: 150 }], marks: { introIn: 8, introOut: 128, homeIn: 120, titleIn: -1 } },
-  // 7 apps x 72 frames (2.4 s), 12 lead, 18 tail. Beat i starts at 12 + i*72.
-  { id: 'roll', duration: 534, vo: [], marks: { lead: 12, beat: 72 } },
-  { id: 'turn', duration: 215, vo: [], marks: { line1: 26, line2: 92 } },
+  { id: 'open', duration: 395, vo: [{ id: 'j01_morning', at: 158 }], marks: { introIn: 10, introOut: 136, homeIn: 124, titleIn: -1 } },
+  // Three beats: mail, the week, and what is tracked, which is held longest.
+  { id: 'roll', duration: 382, vo: [], marks: { lead: 14, first: 121, beat: 103 } },
+  { id: 'turn', duration: 296, vo: [], marks: { line1: 48, line2: 176 } },
   {
     id: 'sunday',
-    duration: 560,
+    duration: 484,
     vo: [
-      { id: 'j02_weekly', at: 20 },
-      { id: 's01_keepfree', at: 400 },
+      { id: 'j02_weekly', at: 24 },
+      { id: 's01_keepfree', at: 312 },
     ],
-    marks: { blockLands: 478 },
+    marks: { blockLands: 386 },
   },
   {
+    // On the phone. "...and people love to say the Stoics were all about
+    // control" (cut after 'control'), and Sam asks.
     id: 'monday',
-    duration: 874,
+    duration: 740,
     vo: [
-      { id: 'p01_podcast', at: 10, speaker: true },
-      { id: 's02_stoics', at: 300 },
-      { id: 'j03_seneca', at: 392 },
-      { id: 's03_bringup', at: 646 },
-      { id: 'j04_added', at: 744 },
+      { id: 'p01_podcast', at: 14, speaker: true, trim: 102 },
+      { id: 's02_stoics', at: 160 },
+      { id: 'j03_seneca', at: 262 },
+      { id: 's03_bringup', at: 518 },
+      { id: 'j04_added', at: 616 },
     ],
-    // voice mode starts (episode pauses) just after the podcast's cut
-    marks: { voiceStart: 263, journalFlashIn: 534, journalFlashOut: 630, cardAdded: 746 },
+    marks: { caption: 18, voiceStart: 126, push: 164, journalFlashIn: 396, journalFlashOut: 604, cardAdded: 614 },
   },
-  { id: 'tuesday', duration: 270, vo: [], marks: { typeStart: 40, replyStart: 120 } },
-  { id: 'thursday', duration: 674, vo: [], marks: { card: 0, notes: 189, mail: 359 } },
+  // In a web browser, Jatayu's side panel beside a swimming pool's page.
+  { id: 'browser', duration: 388, vo: [], marks: { caption: 18, look: 56, typeStart: 112, send: 192, replyStart: 218, replied: 264 } },
+  // On the iPad, beside The Hound of the Baskervilles.
+  { id: 'tablet', duration: 384, vo: [], marks: { caption: 18, typeStart: 80, send: 158, push: 173, replyStart: 224, replied: 254 } },
+  // Wednesday morning: the last set of a workout, done on the phone, and Health
+  // on the computer beside it, where what was trained lights up on the body.
+  { id: 'health', duration: 390, vo: [], marks: { caption: 18, done: 84, effort: 118, finish: 148, logged: 163, lit: 222, line2: 252 } },
+  // Jatayu's own keyboard, in a messaging app on the phone.
+  {
+    id: 'keyboard',
+    duration: 384,
+    vo: [{ id: 's05_friday', at: 136 }],
+    marks: { caption: 18, ask: 72, stop: 194, answer: 208, insert: 266, send: 304 },
+  },
+  // On the computer, over a drawing program. `mail: -1`: no email beat.
+  { id: 'thursday', duration: 476, vo: [], marks: { card: 0, cardLands: 50, line1: 128, record: 246, notes: 262, line2: 300, mail: -1 } },
   {
     id: 'friday',
-    duration: 925,
+    duration: 1040,
     vo: [
-      { id: 'j05_call', at: 303, phone: true },
-      { id: 's04_yes', at: 597 },
-      { id: 'j06_approve', at: 655, phone: true },
+      { id: 'j05_call', at: 340, phone: true },
+      { id: 's04_yes', at: 634 },
+      { id: 'j06_approve', at: 692, phone: true },
     ],
-    // `send`: the request is sent, and the camera goes in to it: it and its
-    // answer are held, big enough to read, until `walk`.
-    // The call is answered into Jatayu's phone app. `card`: the approval lands
-    // in the chat as Jatayu says "You'll need to approve that on screen.";
-    // `aside`: the phone moves over and closer, so the draft is read before
-    // the tap; `sent`: the card has become its one line.
-    marks: { send: 42, walk: 205, ring: 230, accept: 290, card: 689, aside: 715, tap: 820, sent: 840, caption: 835 },
+    // `send`: the request is sent, the camera goes in to it, and the answer is
+    // held until `walk`. The call is answered into Jatayu's phone app. `near`:
+    // the phone comes close, and is still before `card`, when the approval
+    // lands as Jatayu says "You'll need to approve that on screen."; `sent`:
+    // the card has become its one line; `back`: the phone returns to stand
+    // whole, where the next scene begins.
+    marks: { send: 42, walk: 244, accept: 328, near: 632, card: 726, tap: 866, sent: 881, back: 904, caption: 936 },
   },
-  { id: 'private', duration: 310, vo: [], marks: { lockClick: 28, line1: 48, line2: 128, line3: 190 } },
+  // One computer at home, every screen open on it, and one lock for them all.
+  { id: 'home', duration: 640, vo: [], marks: { away: 30, line1: 176, box: 278, line2: 326, lock: 466, line3: 490 } },
   // The end card: three pillars (an encrypted vault, free and open source,
   // fully local if you want it) and the platforms as icons. The music's last
   // chord lands on `cardIn` and rings to the end (scripts/music-fit.mjs).
-  { id: 'close', duration: 350, vo: [], marks: { tagIn: 16, cardIn: 130 } },
+  { id: 'close', duration: 410, vo: [], marks: { tagIn: 14, cardIn: 156 } },
 ]
 
 // ------------------------------------------------------- social cut (9:16)
+// Still v3's lengths: this cut is made again once the film itself is agreed.
 export const SOCIAL: SceneSpec[] = [
   { id: 'open', duration: 315, vo: [{ id: 'j01_morning', at: 107 }], marks: { introIn: 4, introOut: 99, homeIn: 93, titleIn: -1 } },
   { id: 'roll', duration: 270, vo: [], marks: { lead: 6, beat: 36 } },
@@ -118,7 +139,7 @@ export const SOCIAL: SceneSpec[] = [
     ],
     marks: { voiceStart: 110, journalFlashIn: 338, journalFlashOut: 430 },
   },
-  { id: 'tuesday', duration: 195, vo: [], marks: { typeStart: 16, replyStart: 74 } },
+  { id: 'tablet', duration: 195, vo: [], marks: { typeStart: 16, send: 60, replyStart: 74, replied: 130 } },
   { id: 'thursday', duration: 235, vo: [], marks: { card: 0, notes: 125, mail: -1 } },
   {
     id: 'friday',

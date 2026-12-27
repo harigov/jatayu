@@ -29,7 +29,7 @@ const video = rest.includes('video')
 const flag = (k, d) => Number(rest.find((a) => a.startsWith(`${k}=`))?.split('=')[1] ?? d)
 const all = id === 'all'
 const File = id ? id[0].toUpperCase() + id.slice(1) : ''
-if (!id || (!all && !existsSync(join(ROOT, 'src/scenes', `${File}.tsx`)))) throw new Error('scene.mjs <all|open|roll|turn|sunday|monday|tuesday|thursday|friday|private|close> [social] sheet|video')
+if (!id || (!all && !existsSync(join(ROOT, 'src/scenes', `${File}.tsx`)))) throw new Error('scene.mjs <all|open|roll|turn|sunday|monday|browser|tablet|health|keyboard|thursday|friday|home|close> [social] sheet|video')
 if (all && video) throw new Error('the whole film is rendered by scripts/render.mjs')
 
 const name = id + (social ? '-social' : '')

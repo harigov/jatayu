@@ -22,20 +22,23 @@ def sec(name, ms, pos, neg=()):
             'duration_ms': int(ms), 'lines': []}
 
 PLANS = {
-  # film (v3, Dec 5): intro + open 0, roll 12.47, turn 29.73, sunday 36.37, monday 54.50,
-  # tuesday 84.63, thursday 93.10, friday 114.23, private 142.03, close 151.00, end 162.00 s
-  # (16-frame crossfades). Long sections drop out mid-way, so none is over ~30 s, and
+  # film (v4, Dec 26): open 0, roll 12.37, turn 25.77, sunday 32.63, monday 47.00,
+  # browser 71.70, tablet 83.57, health 93.43, keyboard 103.63, thursday 116.17,
+  # friday 128.87, home 159.07, close 177.10, end 188.93 s (24-frame crossfades).
+  # Slower than v3's. Long sections drop out mid-way, so none is over ~30 s, and
   # section names must not read like song titles (weekday names were refused).
   'film': [
-    sec('Dawn', 12470, ['solo felt piano', 'sparse', 'soft warm pad', 'quiet', 'morning light'], ['percussion']),
-    sec('Roll call', 17260, ['soft muted plucked arpeggio enters', 'light brushed percussion', '100 BPM', 'gently propulsive', 'building', 'rhythmic and crisp', 'continuous']),
-    sec('The turn', 6640, ['strings swell into an open major chord', 'percussion drops out', 'suspended breath', 'shimmer']),
-    sec('Week one', 18130, ['understated warm groove', 'low steady pulse', 'soft piano chords', 'no lead melody', 'continuous', 'never silent'], ['loud', 'busy', 'silence', 'break']),
-    sec('Week two', 30130, ['warm groove continues', 'gentle pulse', 'soft piano and pads', 'subtle evolving textures', 'continuous', 'never silent'], ['loud', 'busy', 'silence', 'break']),
-    sec('Midweek', 29600, ['slightly brighter', 'light plucks join', 'gentle forward motion', 'continuous', 'never silent'], ['loud', 'silence']),
-    sec('Out on a walk', 27800, ['open air lift', 'a touch more momentum', 'warm bass', 'airy pads', 'restrained optimism', 'continuous'], ['loud', 'silence']),
-    sec('Yours alone', 8970, ['strip back to solo piano and pad', 'intimate', 'quiet', 'tender', 'continuous'], ['percussion', 'silence']),
-    sec('Close', 11000, ['resolving final cadence', 'warm full chord swell', 'gentle ring out', 'ends on a sustained chord'], ['abrupt ending']),
+    sec('Dawn', 12370, ['solo felt piano', 'sparse', 'soft warm pad', 'quiet', 'morning light', '84 BPM'], ['percussion']),
+    sec('Roll call', 13400, ['soft muted plucked arpeggio enters', 'very light brushed percussion', '84 BPM', 'unhurried', 'gently building', 'continuous']),
+    sec('The turn', 6860, ['strings swell into an open major chord', 'percussion drops out', 'suspended breath', 'shimmer']),
+    sec('Week one', 14370, ['understated warm groove', 'low steady pulse', '84 BPM', 'soft piano chords', 'no lead melody', 'continuous', 'never silent'], ['loud', 'busy', 'silence', 'break']),
+    sec('Conversation', 24700, ['warm groove continues', 'gentle pulse', 'soft piano and pads', 'subtle evolving textures', 'continuous', 'never silent'], ['loud', 'busy', 'silence', 'break']),
+    sec('Evening', 21730, ['quieter', 'soft felt piano figure', 'warm pads', 'gentle pulse stays', 'continuous', 'never silent'], ['loud', 'silence', 'break']),
+    sec('Fresh air', 22740, ['brighter', 'light plucks join', 'gentle forward motion', 'a little more pulse', 'continuous', 'never silent'], ['loud', 'silence', 'break']),
+    sec('Afternoon', 12700, ['settles back', 'soft piano chords', 'low steady pulse', 'continuous'], ['loud', 'silence', 'break']),
+    sec('Out on a walk', 30200, ['open air lift', 'warm bass', 'airy pads', 'restrained optimism', 'continuous', 'never silent'], ['loud', 'silence', 'break']),
+    sec('One home', 18030, ['strips back to solo piano and pad', 'then opens slowly into wide warm strings', 'tender', 'arrival', 'continuous'], ['percussion', 'silence']),
+    sec('Close', 11830, ['resolving final cadence', 'warm full chord swell', 'gentle ring out', 'ends on a sustained chord'], ['abrupt ending']),
   ],
   # social (v3): intro + open 0, roll 9.47, turn 17.93, monday 21.40, tuesday 38.53,
   # thursday 44.50, friday 51.13, close 70.60, end 79.27 s
@@ -61,6 +64,9 @@ PLANS = {
   ],
 }
 
+# Which plan a take was made from, in its file's name.
+VERSION = {'film': 'v4', 'social': 'v3', 'lesson': 'v3'}
+
 def post(path, body, raw=False):
     key = open(os.path.expanduser('~/.cache/jatayu-launch/eleven.key')).read().strip()
     req = urllib.request.Request('https://api.elevenlabs.io' + path, data=json.dumps(body).encode(),
@@ -80,14 +86,16 @@ def post(path, body, raw=False):
 # over too soon.
 #
 # `starts` are where the take's own sections begin that have to stay on a cut
-# (roll call, the turn, and what comes after it); between them and to the last
+# (in the film the roll call, the turn, Sunday, the workout and the scene at
+# home); between them and to the last
 # chord it is stretched by the few per cent the timeline has moved since.
-# `ring` is where the take holds its last chord by itself (Eb major in the
+# `ring` is where the take holds its last chord by itself (D major in the
 # film's, an open A in the social cut's) and `root` the chord's root: what is
 # heard there is held on, under the piano's own last note. The film's take drops
 # its own ring very low once that note is struck: `lift` brings it back up, dB.
+# `level`: how loud the score is laid, LUFS, at its beginning and at its end.
 TAKES = {
-  'film': {'take': 'film-v3-v1', 'starts': [12.47, 29.73, 36.37], 'hit': 153.89, 'ring': (155.0, 158.3), 'chord': (3, 7, 10), 'root': 77.78, 'lands': -15.0, 'lift': 11.0},
+  'film': {'take': 'film-v4-v1', 'starts': [12.37, 25.77, 32.63, 93.43, 159.07], 'hit': 180.55, 'ring': (181.6, 184.2), 'chord': (2, 6, 9), 'root': 73.42, 'lands': -13.0, 'lift': 11.0, 'level': (-18.5, -17.0)},
   'social': {'take': 'social-v3-v2', 'starts': [9.47, 17.93, 21.40], 'hit': 71.24, 'ring': (71.6, 74.2), 'chord': (9, 4), 'root': 55.0, 'lands': -12.5, 'lift': 0.0},
 }
 SR = 48000
@@ -126,6 +134,31 @@ def fit(cut, scenes, hit, total):
         part, g = part[:len(out) - i], g[:len(out) - i]
         out[i:i + len(part)] += part * g[:, None]
         print(f'  {cut}: take {a:7.2f}-{b:7.2f} s -> {fa:7.2f}-{fb:7.2f} s  (x{1 / tempo:.3f})')
+
+    # K-weighting (BS.1770), so that levels are set as they are heard
+    def loud(x, window=0.4):
+        y = lfilter([1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.69065929318241, 0.73248077421585], x, axis=0)
+        y = lfilter([1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621], y, axis=0)
+        p = np.cumsum(np.vstack([np.zeros(2), y ** 2]), axis=0).sum(1)
+        half = at(window / 2)
+        i = np.arange(len(x))
+        lo, hi = np.maximum(0, i - half), np.minimum(len(x), i + half)
+        return -0.691 + 10 * np.log10((p[hi] - p[lo]) / (hi - lo) + 1e-12)
+
+    # The take grows louder by some 8 dB as it goes, until it is over the
+    # voices. It is ridden to a level that hardly rises: over 8 s at a time, so
+    # that its own swells are kept, and never by more than 9 dB.
+    if 'level' in t:
+        end = at(hit)
+        step = at(0.05)
+        now = loud(out[:end], 8.0)[::step]
+        aim = np.linspace(*t['level'], len(now))
+        ride = np.clip(aim - now, -9, 6)
+        k = 40  # 2 s either side
+        c = np.cumsum(np.concatenate([[0], np.full(k, ride[0]), ride, np.full(k, ride[-1])]))
+        ride = (c[2 * k:] - c[:-2 * k])[:len(ride)] / (2 * k)
+        out[:end] *= (10 ** (np.interp(np.arange(end), np.arange(len(ride)) * step, ride) / 20))[:, None]
+        print(f'  ridden by {ride.min():+.1f} to {ride.max():+.1f} dB')
 
     # The last chord: the take's own, and its ring held on by a freeze of it.
     left = total - hit
@@ -167,16 +200,6 @@ def fit(cut, scenes, hit, total):
             slow = 1 + 0.10 * np.sin(2 * np.pi * rng.uniform(0.11, 0.27) * s + rng.uniform(0, 6.28))
             pad[:, side] += a * slow * np.sin(2 * np.pi * (f0 + (side - 0.5) * rng.uniform(0.10, 0.24)) * s + rng.uniform(0, 6.28))
     print('  the ring:', ' '.join(f'{p[0]:.0f}' for p in sorted(peaks)), f'Hz, {tune:+.0f} cents')
-
-    # K-weighting (BS.1770), so that levels are set as they are heard
-    def loud(x):
-        y = lfilter([1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.69065929318241, 0.73248077421585], x, axis=0)
-        y = lfilter([1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621], y, axis=0)
-        p = np.cumsum(np.vstack([np.zeros(2), y ** 2]), axis=0).sum(1)
-        half = at(0.2)
-        i = np.arange(len(x))
-        lo, hi = np.maximum(0, i - half), np.minimum(len(x), i + half)
-        return -0.691 + 10 * np.log10((p[hi] - p[lo]) / (hi - lo) + 1e-12)
 
     want = np.interp(s, [0, left - GONE, left], [t['lands'], LAST_LUFS, LAST_LUFS - 3])
     # The chord blooms as the note is struck: up over most of a second.
@@ -222,7 +245,7 @@ def main():
     print(cut, 'total', total / 1000, 's')
     os.makedirs(CACHE, exist_ok=True)
     for v in range(n):
-        mp3 = os.path.join(CACHE, f'{cut}-v3-v{v}.mp3')
+        mp3 = os.path.join(CACHE, f'{cut}-{VERSION[cut]}-v{v}.mp3')
         if not os.path.exists(mp3):
             audio = post('/v1/music?output_format=mp3_44100_192',
                          {'composition_plan': plan, 'model_id': 'music_v1', 'respect_sections_durations': True}, raw=True)

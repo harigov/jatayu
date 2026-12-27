@@ -30,9 +30,9 @@ export const Caption: React.FC<{
   until = Infinity,
   variant = 'line',
   align = 'center',
-  stagger = 2.2,
-  inDur = 16,
-  outDur = 12,
+  stagger = 3,
+  inDur = 24,
+  outDur = 16,
   color: fg = color.text,
   accent = [],
   maxWidth = 1500,
@@ -72,7 +72,7 @@ export const Caption: React.FC<{
                   display: 'inline-block',
                   whiteSpace: 'pre',
                   opacity: t,
-                  transform: `translateY(${(1 - t) * 0.42}em)`,
+                  transform: `translateY(${(1 - t) * 0.3}em)`,
                   filter: t < 1 ? `blur(${(1 - t) * 10}px)` : undefined,
                   color: tint ? color.gold : undefined,
                 }}
@@ -89,15 +89,19 @@ export const Caption: React.FC<{
 }
 
 /** Small gold day label ("SUNDAY") with a hairline, for the week beats. */
-export const Eyebrow: React.FC<{ text: string; at?: number; until?: number; style?: React.CSSProperties }> = ({ text, at = 0, until = Infinity, style }) => {
+/** `then`: what is added to the label later in the scene, such as the hour it has become. */
+export const Eyebrow: React.FC<{ text: string; at?: number; until?: number; then?: { text: string; at: number }; style?: React.CSSProperties }> = ({ text, at = 0, until = Infinity, then, style }) => {
   const f = useCurrentFrame()
-  const a = interpolate(f, [at, at + 14], [0, 1], { ...clamp, easing: rise })
-  const b = until === Infinity ? 1 : interpolate(f, [until - 10, until], [1, 0], { ...clamp, easing: fall })
+  const a = interpolate(f, [at, at + 22], [0, 1], { ...clamp, easing: rise })
+  const b = until === Infinity ? 1 : interpolate(f, [until - 16, until], [1, 0], { ...clamp, easing: fall })
   const o = Math.min(a, b)
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 18, opacity: o, fontFamily: font.sans, color: color.gold, ...type.eyebrow, ...style }}>
       <span style={{ width: 48 * a, height: 2, background: `linear-gradient(90deg, transparent, ${color.gold})` }} />
-      <span style={{ transform: `translateX(${(1 - a) * -10}px)` }}>{text}</span>
+      <span style={{ transform: `translateX(${(1 - a) * -10}px)` }}>
+        {text}
+        {then && <span style={{ opacity: interpolate(f, [then.at, then.at + 22], [0, 1], { ...clamp, easing: rise }) }}>{then.text}</span>}
+      </span>
     </div>
   )
 }

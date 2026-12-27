@@ -3,7 +3,9 @@
 // Vera" landing on the calendar.
 //
 //   cd launch/video && PATH=$HOME/.nvm/versions/node/v24.13.0/bin:$PATH \
-//     node capture/scenes/opening.mjs [open | tall] [sunday | brief | keepfree]
+//     node capture/scenes/opening.mjs [open] [brief] [keepfree]
+//
+// One part a run; no part is all three.
 //
 // Writes public/shots/open/*, public/shots/sunday/* and
 // public/shots/opening.manifest.json: what the film uses and nothing else.
@@ -54,6 +56,13 @@ function add(entry) {
   if (lost.length) throw new Error(`${entry.scene}/${entry.name}: no rect for ${lost.join(', ')}`)
   manifest.push({ ...entry, rects: Object.keys(rects) })
   console.log(`  ${entry.scene}/${entry.name} (${entry.kind}${entry.frames ? `, ${entry.frames} frames` : ''})`)
+}
+
+/** lib's shot, failing at once on a mark whose selector matches nothing. */
+async function take(page, scene, name, opts) {
+  for (const [mark, sel] of Object.entries(opts.marks ?? {}))
+    if (typeof sel === 'string' && !(await page.locator(sel).count())) throw new Error(`${scene}/${name}: nothing matches ${mark}: ${sel}`)
+  await shot(page, scene, name, opts)
 }
 
 async function go(page, section) {
@@ -137,16 +146,15 @@ async function saturday(name, win) {
   await settle(page, 1200)
 
   await listenTo(page, '.brief-actions')
-  await shot(page, 'open', name, {
+  await take(page, 'open', name, {
     marks: {
       briefCard: '.slot:has(.brief)',
-      eyebrow: '.brief-eyebrow',
       headline: '.brief-headline',
       // The sentence itself: the column it is set in is wider than its lines.
       headlineText: await phrase(page, '.brief-headline', 'Your morning’s clear until one — a good time to finish the chapter four sketches.'),
       stats: '.brief .stats',
-      read: '.brief-actions .btn-primary',
-      listen: '.brief-actions .btn-outline',
+      read: '.brief-actions button:has-text("Read")',
+      listen: '.brief-actions button:has-text("Stop")',
       player: '.player[aria-label="Reading aloud"]',
     },
     note: 'Saturday 08:10, Home, the morning brief being read aloud',
@@ -220,12 +228,11 @@ const SUNDAY_PREFS = {
   'jatayu.sidebar.folded': JSON.stringify(['calendar']),
 }
 
-// The calendar beat's window: 2048x1152 CSS px at 1.875x, so its frames are
-// 3840x2160. At 1920x1080 the Wednesday column, with the rail and the To
-// schedule list both open, cut the block's title. The rail is 400 px wide -- a
-// real setting, the width it is dragged to, remembered -- so the tool card's
-// one line does not break its date.
-const CAL = { width: 2048, height: 1152, dpr: 1.875, rail: 400 }
+// The calendar beat's window: 1600x900 CSS px at 2.4x, so its frames are
+// 3840x2160. The rail is 360 px wide -- a real setting, the width it is dragged
+// to, remembered -- which leaves each day wide enough for the block's whole
+// title, large enough to read once the camera is in on Wednesday.
+const CAL = { width: 1600, height: 900, dpr: 2.4, rail: 360 }
 
 // The weekly brief's window, 16:9 as well: the scene shows it in a frame of
 // that shape, and at 900 high the bar down the side has room for every app.
@@ -281,50 +288,18 @@ async function weeklyBrief() {
     thursday: await phrase(page, `${article} .prose li`, 'Thursday is the full day: Studio plans with Ana at 11, then the picture-book pitch at 3.'),
     veraLine: await phrase(page, `${article} .prose p`, 'Wednesday evening is free: a good time for bike practice with Vera.'),
     vera: await phrase(page, `${article} .prose p`, 'Wednesday evening is free: a good time for bike practice with Vera. Nothing is set aside for it yet; I can keep the evening for you.'),
-    insurance: await phrase(page, `${article} .prose p`, 'Your car insurance is due on Thursday, and no time is set aside for it.'),
-    goalsPart: `${article} section.part:has(h2:has-text("Goals this week"))`,
-    goalVera: await phrase(page, `${article} .prose li`, 'Vera rides without stabilisers: no practice for nine days, and none set aside this week.'),
   })
-  await shot(page, 'sunday', 'brief', { marks: await marks(), note: 'Sunday 08:40, Home, the weekly brief opened in its card' })
+  await take(page, 'sunday', 'brief', { marks: await marks(), note: 'Sunday 08:40, Home, the weekly brief opened in its card' })
   rescale('sunday', 'brief', 'still', WIDE.dpr)
   add({
     scene: 'sunday',
     name: 'brief',
     kind: 'still',
     shows:
-      'Home on Sunday 6 December, 08:40, the weekly brief opened in its card and being read aloud (Stop, the player in the app bar): "Four meetings this week, and Thursday’s the big one: Studio plans with Ana at 11." and The week ahead, a line a day, with the Vera sentence and the car insurance under it',
+      'Home on Sunday 6 December, 08:40, the weekly brief opened in its card and being read aloud (Stop, the player in the app bar): "Four meetings this week, and Thursday’s the big one: Studio plans with Ana at 11." and The week ahead, a line a day, with the Vera sentence under it',
     beat: '4. Sunday -- the weekly brief',
-    notes: 'A 1600x900 window at 2.4x (3840x2160). goalVera and goalsPart are below the fold here: brief-tall has them.',
+    notes: 'A 1600x900 window at 2.4x (3840x2160).',
   })
-
-  // The whole page, for the camera to go down it. The window is made as tall
-  // as what it scrolls, so nothing on the page moves.
-  const hidden = await page.evaluate(() => {
-    let most = 0
-    for (const el of document.querySelectorAll('.overview, .overview *, main, main *')) {
-      const over = el.scrollHeight - el.clientHeight
-      if (over > most && /auto|scroll/.test(getComputedStyle(el).overflowY)) most = over
-    }
-    return most
-  })
-  if (!hidden) throw new Error('the open brief does not scroll: nothing to make a tall shot of')
-  await page.setViewportSize({ width: WIDE.width, height: WIDE.height + hidden })
-  await settle(page, 800)
-  await stillReading(page)
-  await shot(page, 'sunday', 'brief-tall', { marks: await marks(), note: 'The same page whole, for a pan' })
-  rescale('sunday', 'brief-tall', 'still', WIDE.dpr)
-  add({
-    scene: 'sunday',
-    name: 'brief-tall',
-    kind: 'still',
-    shows:
-      'The same page at its full height: the headline, The week ahead with the Vera sentence and the insurance, Goals this week (Vera rides without stabilisers: no practice for nine days, and none set aside this week), Who you’ll see, The week’s weather',
-    beat: '4. Sunday -- the weekly brief',
-    notes: '1600 CSS px wide at 2.4x, as tall as the page: pan or crop. The same render as brief.png at the top.',
-  })
-  const at = (name) => JSON.parse(readFileSync(join(SHOTS, 'sunday', `${name}.json`), 'utf8')).rects.headline
-  const [a, b] = [at('brief'), at('brief-tall')]
-  if (Math.abs(a.x - b.x) + Math.abs(a.y - b.y) > 1) throw new Error('brief and brief-tall do not line up')
 
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
   await close()
@@ -350,7 +325,7 @@ async function keepFree() {
     await calendar.refresh()
   })
   await settle(page, 900)
-  const FROM = 8.6
+  const FROM = 10.5
   await scrollGrid(page, FROM)
 
   // Where Wednesday 17:30-19:00 is on the grid, block or no block.
@@ -369,9 +344,6 @@ async function keepFree() {
     grid: '.grid',
     thursday: '.slot.event[title^="Studio plans"]',
     wednesdayEvening: await evening(),
-    // The task in the To schedule list: there before, gone once the block takes
-    // it (the calendar drops a task with time booked in view).
-    toSchedule: 'button.todo:has(.tname:text-is("Bike practice with Vera"))',
   })
 
   // The rail, in voice mode. A real mock voice session is started, its
@@ -413,17 +385,17 @@ async function keepFree() {
   await holdAnimations(page)
   await page.clock.runFor(34)
 
-  await shot(page, 'sunday', 'keep-free-before', { marks: await calMarks(), note: 'The week of 7-13 December and the rail listening, before Sam speaks' })
+  await take(page, 'sunday', 'keep-free-before', { marks: await calMarks(), note: 'The week of 7-13 December and the rail listening, before Sam speaks' })
   rescale('sunday', 'keep-free-before', 'still', CAL.dpr)
   add({
     scene: 'sunday',
     name: 'keep-free-before',
     kind: 'still',
     shows:
-      'Calendar, the week of 7-13 December, seen on Sunday: Monday 11:00 Cover review, Wednesday 14:00 Print proofs, Thursday 11:00 Studio plans and 15:00 Picture-book pitch; Wednesday evening empty; To schedule holds Send the cover roughs to Marta, Pay the car insurance, Invoice Tinta Press for chapter four and Bike practice with Vera; the Jatayu rail beside it in voice mode, Listening',
+      'Calendar, the week of 7-13 December, seen on Sunday: Monday 11:00 Cover review, Wednesday 14:00 Print proofs, Thursday 11:00 Studio plans and 15:00 Picture-book pitch; Wednesday evening empty; To schedule counts four; the Jatayu rail beside it in voice mode, Listening',
     beat: '4. Sunday -- "Keep Wednesday evening for Vera"',
     notes:
-      'The same window as keep-free-voice (2048x1152 at 1.875x, 3840x2160) before its first frame. wednesdayEvening is where the block lands; toSchedule is the task\'s row, which leaves the list when it does.',
+      'The same window as keep-free-voice (1600x900 at 2.4x, 3840x2160) before its first frame. wednesdayEvening is where the block lands.',
   })
 
   const ask = 'Keep Wednesday evening for Vera.'
@@ -519,7 +491,7 @@ async function keepFree() {
     frames,
     shows: `The week beside the rail in voice mode: the eaglet in its header, Listening (0-${V.hearing}), Sam speaking (${V.hearing}-${V.understanding}), "${ask}" as Sam's turn (${V.heard}), the create_time_block step, the Bike practice with Vera block on Wednesday 17:30-19:00 (${V.finished}) as the task leaves To schedule, Speaking (${V.speaking}) as "${reply}" streams in, then Listening`,
     beat: '4. Sunday -- "Keep Wednesday evening for Vera"',
-    notes: `2048x1152 window at 1.875x (3840x2160 frames), 30 fps. Key frames: Sam speaks ${V.hearing}, turn ${V.heard}, block ${V.finished}, speaking ${V.speaking}, reply done ${end}, listening ${end + 6}.`,
+    notes: `1600x900 window at 2.4x (3840x2160 frames), 30 fps. Key frames: Sam speaks ${V.hearing}, turn ${V.heard}, block ${V.finished}, speaking ${V.speaking}, reply done ${end}, listening ${end + 6}.`,
   })
 
   if (errors.length) throw new Error(`page errors: ${errors.join(' | ')}`)
@@ -530,11 +502,8 @@ async function keepFree() {
 
 try {
   if (want('open')) await saturday('home-listen', { width: 1440, height: 900, dpr: 2 })
-  // The 9:16 cut's: the same Home in a window as narrow as its frame, where
-  // the words are half as large again and the page ends at a card's edge.
-  if (want('open') || want('tall')) await saturday('home-listen-tall', { width: 960, height: 1070, dpr: 2.5 })
-  if (want('sunday') || want('brief')) await weeklyBrief()
-  if (want('sunday') || want('keepfree')) await keepFree()
+  if (want('brief')) await weeklyBrief()
+  if (want('keepfree')) await keepFree()
 } finally {
   await doneFast()
   await done()
@@ -545,7 +514,7 @@ const made = new Set(manifest.map((m) => `${m.scene}/${m.name}`))
 const kept = existsSync(manifestPath)
   ? JSON.parse(readFileSync(manifestPath, 'utf8')).filter((m) => !made.has(`${m.scene}/${m.name}`))
   : []
-const order = ['open/home-listen', 'open/home-listen-tall', 'sunday/brief', 'sunday/brief-tall', 'sunday/keep-free-before', 'sunday/keep-free-voice']
+const order = ['open/home-listen', 'sunday/brief', 'sunday/keep-free-before', 'sunday/keep-free-voice']
 const place = (m) => order.indexOf(`${m.scene}/${m.name}`)
 writeJson(
   manifestPath,

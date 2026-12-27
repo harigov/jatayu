@@ -603,7 +603,7 @@ summary { cursor: pointer; }
   padding-block: 28px 32px;
   border-top: 1px solid var(--line);
 }
-.vows .read + .read { margin-top: 10px; }
+.vows .read + .read, .vows .read + .small { margin-top: 10px; }
 @media (max-width: 859px) {
   .vows > li { display: block; padding-block: 24px 26px; }
   .vows .read { margin-top: 10px; }
