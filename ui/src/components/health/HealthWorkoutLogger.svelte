@@ -765,7 +765,7 @@
           <Icon name="plus" size={13} /> Add set
         </button>
         {#if !log.sets.some((set) => set.kind !== 'warmup' && set.doneAt)}
-          <button class="btn btn-sm" onclick={() => addWarmup(place)}> Warm-up set </button>
+          <button class="btn btn-sm" onclick={() => addWarmup(place)}>Add warm-up set</button>
         {/if}
       </div>
     </section>

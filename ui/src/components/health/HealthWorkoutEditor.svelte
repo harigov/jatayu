@@ -2,7 +2,8 @@
   // A saved workout, edited: its name and each exercise's numbers, with how
   // long to rest between sets and what goes on after a day when every rep was
   // made. Left blank, those two are the usual rest and the usual jump. A timed
-  // exercise has its seconds instead of reps and weight, and one lifted for
+  // exercise has its seconds instead of reps and weight, and shows those only
+  // when it was given reps, which are then what is asked for. One lifted for
   // reps can have warm-up sets.
 
   import { health } from '../../lib/health/health.svelte'
@@ -87,6 +88,18 @@
     item.exercise = ''
   }
 
+  /** Held for `seconds`: reps it was given before would be asked for instead.
+   *  Emptied, one that is not always timed is counted again. */
+  function hold(item: RoutineItem, seconds: number | null) {
+    if (seconds !== null) {
+      item.seconds = seconds
+      item.reps = null
+    } else if (health.exerciseFor(item.exercise)?.measure !== 'time') {
+      item.seconds = null
+      item.reps ??= 5
+    }
+  }
+
   async function save() {
     if (busy || !ready) return
     busy = true
@@ -118,7 +131,8 @@
   {#each draft.items as item, i (i)}
     {@const info = health.exerciseFor(item.exercise)}
     {@const timed = item.seconds != null || info?.measure === 'time'}
-    {@const stretch = info ? isStretch(info) : timed && /stretch/i.test(item.name)}
+    {@const counted = item.reps != null || !timed}
+    {@const stretch = !counted && (info ? isStretch(info) : /stretch/i.test(item.name))}
     {@const auto = info?.equipment === 'barbell' && info.mechanic !== 'isolation'}
     <fieldset class="exercise">
       <div class="head">
@@ -154,10 +168,14 @@
               class="field"
               inputmode="numeric"
               value={item.seconds ?? ''}
-              onchange={(e) => (item.seconds = whole(e.currentTarget.value) ?? item.seconds)}
+              onchange={(e) => {
+                hold(item, whole(e.currentTarget.value))
+                e.currentTarget.value = String(item.seconds ?? '')
+              }}
             />
           </label>
-        {:else}
+        {/if}
+        {#if counted}
           <label>
             <span class="field-label">Reps</span>
             <input
@@ -213,7 +231,7 @@
             onchange={(e) => (item.restSeconds = whole(e.currentTarget.value))}
           />
         </label>
-        {#if !timed}
+        {#if counted}
           <label>
             <span class="field-label">Goes up by ({unit})</span>
             <input
@@ -226,7 +244,7 @@
           </label>
         {/if}
       </div>
-      {#if timed && info?.sides}
+      {#if stretch && info?.sides}
         <p class="sides">One set for each side</p>
       {/if}
     </fieldset>

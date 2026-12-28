@@ -477,16 +477,9 @@ impl Filing<'_> {
                 {
                     continue;
                 }
-                if row.name.trim().is_empty() {
-                    row.name = candidate.name;
-                }
-                if row.note.trim().is_empty() {
-                    row.note = candidate.note;
-                }
-                row.effort = row.effort.or(candidate.effort);
-                merge_exercises(&mut row.exercises, candidate.exercises);
-                row.updated_at = self.now;
                 moved.insert(candidate.id, row.id);
+                take_in(row, candidate);
+                row.updated_at = self.now;
             }
         }
         for id in moved.keys() {
@@ -716,7 +709,7 @@ pub(super) fn cleaning_routine(routine: &TrainingRoutine) -> Result<TrainingRout
 /// twice -- a window that has not yet seen the merge -- adds nothing twice.
 /// Sets are counted, not just matched: three equal sets of ten arriving
 /// where one is held add two, so repeated sets are never collapsed.
-pub(super) fn merge_exercises(into: &mut Vec<ExerciseLog>, from: Vec<ExerciseLog>) {
+fn merge_exercises(into: &mut Vec<ExerciseLog>, from: Vec<ExerciseLog>) {
     for log in from {
         // Planned twice in one workout, heavy and then light, it is two logs.
         let same_plan = |held: &ExerciseLog| match (&held.plan, &log.plan) {
@@ -745,10 +738,31 @@ pub(super) fn merge_exercises(into: &mut Vec<ExerciseLog>, from: Vec<ExerciseLog
     }
 }
 
+/// What is known only of `logged`, onto the source's record of the same
+/// workout, before `logged` goes. What the source measured stands.
+pub(super) fn take_in(source: &mut Workout, logged: Workout) {
+    if source.name.trim().is_empty() {
+        source.name = logged.name;
+    }
+    if source.note.trim().is_empty() {
+        source.note = logged.note;
+    }
+    source.active_energy_kcal = source.active_energy_kcal.or(logged.active_energy_kcal);
+    source.total_energy_kcal = source.total_energy_kcal.or(logged.total_energy_kcal);
+    source.distance_m = source.distance_m.or(logged.distance_m);
+    source.elevation_up_m = source.elevation_up_m.or(logged.elevation_up_m);
+    source.avg_hr = source.avg_hr.or(logged.avg_hr);
+    source.max_hr = source.max_hr.or(logged.max_hr);
+    source.effort = source.effort.or(logged.effort);
+    source.indoor = source.indoor.or(logged.indoor);
+    merge_exercises(&mut source.exercises, logged.exercises);
+}
+
 /// Whether a workout from a source and one logged here are the one workout:
-/// sets done while a watch counted strength training, or the same activity over
-/// mostly the same time. A stretch at the end of a watch's strength workout is
-/// part of that.
+/// sets done while a watch counted strength training, or the same activity
+/// covering at least half of the logged one. A stretch at the end of a watch's
+/// strength workout is part of that; five minutes a phone noticed of an hour's
+/// walk are not the walk.
 pub(super) fn same_workout(source: &Workout, logged: &Workout) -> bool {
     if !overlaps(source.start, source.end, logged.start, logged.end) {
         return false;
@@ -759,8 +773,8 @@ pub(super) fn same_workout(source: &Workout, logged: &Workout) -> bool {
     }
     let seconds = |from: Timestamp, to: Timestamp| (to.as_second() - from.as_second()).max(0);
     let shared = seconds(source.start.max(logged.start), source.end.min(logged.end));
-    let shorter = seconds(source.start, source.end).min(seconds(logged.start, logged.end));
-    (lifted || source.activity == logged.activity) && shared * 2 >= shorter
+    let whole = seconds(logged.start, logged.end);
+    (lifted || source.activity == logged.activity) && shared * 2 >= whole
 }
 
 /// Whether an activity is one a logged strength session merges into.

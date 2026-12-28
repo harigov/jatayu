@@ -498,8 +498,8 @@
         <SwitchRow
           label="Save workouts to Apple Health"
           hint={workouts.on && workouts.access === 'denied'
-            ? 'Apple Health isn’t letting Jatayu save workouts. In the Health app, tap your picture, then Apps, then Jatayu.'
-            : 'Sessions with exercise are recorded there while you do them.'}
+            ? 'Can’t save workouts. In the Health app, tap your picture, Apps, then Jatayu.'
+            : 'Sessions with exercise are saved there as workouts.'}
           info="iOS 26 records a workout as you go; earlier versions save it at the end. Heart rate comes from AirPods or a strap that measure it, not from the phone."
           checked={workouts.on}
           onchange={saveWorkouts}

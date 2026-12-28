@@ -159,6 +159,11 @@ fn a_heavy_lift_is_warmed_up_for_in_the_unit_they_lift_in() {
     assert_eq!(v.health_settings().unwrap().units.lifting_unit(), "kg");
     let bad = tools::dispatch(&ctx(&v), "change_session", &json!({ "unit": "stone" }));
     assert!(bad.is_err());
+
+    // During a break, it stays one.
+    call(&v, "session_step", json!({ "action": "pause" }));
+    call(&v, "change_session", json!({ "unit": "lb" }));
+    assert!(v.open_sittings().unwrap()[0].paused_at.is_some());
 }
 
 #[test]

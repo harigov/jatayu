@@ -489,6 +489,7 @@ mod tests {
                 "healthPaused": false,
                 "healthUnmatchedDoses": 0,
                 "healthWorkouts": [],
+                "healthSittings": [],
                 "healthWorkoutsOff": false,
                 "disconnected": false,
                 "keyboardOff": false,

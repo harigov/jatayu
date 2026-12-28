@@ -100,7 +100,7 @@ impl Vault {
                 .filter(|w| !linked.contains(&w.id) && !only_opened(w))
                 .filter(|w| w.start.to_zoned(zone.clone()).date() == due)
                 .filter(|w| match wanted_activity {
-                    Some(activity) => w.activity == activity,
+                    Some(activity) => w.activity.counts_as(activity),
                     None if w.activity == Activity::Flexibility => {
                         !w.exercises.is_empty() && self.is_stretching(&task)
                     }

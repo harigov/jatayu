@@ -2118,6 +2118,15 @@ for what one source rounds away between its export and its app (a
 hundred-thousandth of the value, for the same start and length), and for a
 Libre sensor's two routes giving one minute's glucose up to 1 mg/dL apart.
 
+**One workout, whoever recorded it.** What was logged here and what a watch
+recorded are put together when the watch's covers at least half of the logged
+one and is the same activity, or any overlap at all when both are lifting. The
+watch's row stays, with the sets, the words and whatever figure it lacks from
+the logged one. Exercise with no sets, such as a run on a clock, is a workout
+from a minute up to a day long: a clock forgotten over a weekend is not one.
+A session is called strength, functional or core training by what is lifted, and
+a goal that asks for strength training counts all three.
+
 **Workouts to Apple Health.** An iPhone also writes. A session that is
 exercise, in front on the phone, and a workout from the logger are recorded as
 a workout: live from iOS 26, saved when over before that. There is one for each,

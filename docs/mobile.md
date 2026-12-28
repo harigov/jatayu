@@ -1188,9 +1188,13 @@ iPhone:
   session has left the front and the vault cannot be asked, or has not heard yet
   of what was pressed with no connection, which it has a day to do. A workout in
   Health's logger is recorded from its first set. Another app's record wins only
-  when it covers at least half of ours. Not tried on a real iPhone: whether
-  HealthKit collects anything during a pause, and whether it takes an end earlier
-  than that pause; if it does not, the workout is saved without what was measured.
+  when it covers at least half of ours. The session needs no background mode of
+  its own: Apple's sample for an iPhone, *Building a workout app for iPhone and
+  iPad*, has `processing` and no other, and `workout-processing` is a watch
+  app's. Not tried on a real iPhone: whether it goes on behind a locked screen,
+  whether HealthKit collects anything during a pause, and whether it takes an end
+  earlier than that pause; if it does not, the workout is saved without what was
+  measured.
 - **Calendars**: iOS asks once, when somebody chooses to use the calendars on
   the iPhone. Refused, it never asks again: the page says so and opens the
   iPhone's Settings. From iOS 17 it is full access that is asked for, since

@@ -132,6 +132,27 @@ fn activity_must_match_and_a_session_with_none_takes_a_workout_with_exercises() 
     assert_eq!(done.completed_at, Some(strength.end));
 }
 
+/// Which kind of strength training a workout is called goes by what was lifted.
+#[test]
+fn a_strength_session_is_any_kind_of_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let days = [
+        (13, Activity::StrengthTraining, Activity::FunctionalTraining, 1),
+        (14, Activity::StrengthTraining, Activity::CoreTraining, 1),
+        (15, Activity::StrengthTraining, Activity::Hiit, 0),
+        (16, Activity::CoreTraining, Activity::StrengthTraining, 0),
+    ];
+    for (day, wanted, done, matched) in days {
+        let day = date(2026, 10, day);
+        let task = session_task(GoalId::new(), day, time(18, 0, 0, 0), Some(wanted));
+        let (from, to) = (at_local(&v, day, 18, 0), at_local(&v, day, 18, 40));
+        v.save_workout(&workout(done, from, to, true)).unwrap();
+        v.save_task(&task).unwrap();
+        assert_eq!(v.match_sessions(day, day).unwrap(), matched, "{wanted:?}, {done:?}");
+    }
+}
+
 #[test]
 fn stretching_is_not_the_lifting_due_the_same_day() {
     let dir = tempfile::tempdir().unwrap();

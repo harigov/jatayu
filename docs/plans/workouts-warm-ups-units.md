@@ -98,6 +98,18 @@ under Settings, Health, Sources.
 - **Never read back.** It carries `JatayuWorkout`, and the phone's reader and the export
   import both pass it over: it is in the vault already, with its sets.
 
+## What it is called, and what it counts for
+
+- A session is **strength training** when what is lifted is mostly a bar, dumbbells or
+  machines, **functional** when it is mostly the body, bands and kettlebells, and **core**
+  when every exercise is for the abdominals: Apple's own names. A goal or a planned session
+  that asks for strength training counts all three (`Activity::counts_as`), so press-ups
+  still count towards "three strength sessions a week".
+- A watch's workout and the logged one are the same one when the watch's **covers at least
+  half of ours**, or at all when both are lifting. Five minutes of walking that a phone noticed do not replace an hour's
+  walk. Figures typed in are kept where the watch has none.
+- Exercise with no sets counts from a minute to a day. Longer is a clock somebody forgot.
+
 ## Left out
 
 - No Watch app, so an Apple Watch is not put into its workout mode.

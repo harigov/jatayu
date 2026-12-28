@@ -30,8 +30,9 @@ use crate::tracker::Reading;
 /// seconds. Started and stopped again is not one.
 const LEAST_WORKOUT_SECONDS: i64 = 60;
 
-/// The most minutes a session is put on the calendar for. A clock forgotten
-/// over a weekend is not a weekend's work.
+/// The most minutes a session is put on the calendar for, and exercise with no
+/// sets is a workout for. A clock forgotten over a weekend is not a weekend's
+/// work, and nobody can say how long that run was.
 const MAX_LOGGED_MINUTES: i64 = 24 * 60;
 
 impl Vault {
@@ -51,8 +52,9 @@ impl Vault {
 
         let logs = self.exercise_logs(sitting);
         // A run or a yoga session has no sets, and was exercise all the same.
+        let lasted = ended.as_second() - sitting.started_at.as_second();
         let exercise = sitting.activity.is_some()
-            && ended.as_second() - sitting.started_at.as_second() >= LEAST_WORKOUT_SECONDS;
+            && (LEAST_WORKOUT_SECONDS..=MAX_LOGGED_MINUTES * 60).contains(&lasted);
         if !logs.is_empty() || exercise {
             let id = *sitting.workout_id.get_or_insert_with(WorkoutId::new);
             self.keep_ids(sitting)?;

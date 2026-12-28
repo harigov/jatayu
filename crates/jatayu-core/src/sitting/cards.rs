@@ -296,20 +296,22 @@ fn next_words(rest: &Step, next: &Step, pounds: bool) -> String {
         let what = lower_first(&next.what);
         return if next.of > 1 { format!("{what}, round {} of {}", next.n, next.of) } else { what };
     }
-    let mut words = if next.warmup {
+    // One that is the only set of its exercise goes by the name alone.
+    let which = if next.warmup {
         lower_first(&warm_up_words(next))
     } else if !next.how.is_empty() {
         lower_first(&next.how)
-    } else {
+    } else if next.of > 1 {
         format!("set {} of {}", next.n, next.of)
+    } else {
+        String::new()
     };
-    if next.exercise != rest.exercise {
-        words = format!("{}, {words}", next.what);
-    }
-    if let Some(amount) = next.amount {
-        words = format!("{words}, {}", amount_words(amount, pounds));
-    }
-    words
+    let named = next.exercise != rest.exercise || which.is_empty();
+    let what = if named { next.what.clone() } else { String::new() };
+    let amount = next.amount.map_or_else(String::new, |amount| amount_words(amount, pounds));
+    let parts: Vec<String> =
+        [what, which, amount].into_iter().filter(|part| !part.is_empty()).collect();
+    parts.join(", ")
 }
 
 /// "60 kg × 5", "8 reps", "45 s", "5 km".
@@ -443,6 +445,15 @@ mod tests {
         assert_eq!(holds[0].button, "Done");
         let alarm = holds[0].alarm.as_ref().unwrap();
         assert_eq!(alarm.title, "Time’s up: calf stretch");
+    }
+
+    #[test]
+    fn the_only_set_of_an_exercise_goes_by_its_name() {
+        let plan = vec![sets("Squat", 1, 80.0), warmed(sets("Deadlift", 1, 100.0), Some(1))];
+        let made = cards(&begun("Workout A", plan), t(0), false, false, true);
+        let rests: Vec<_> = made.cards.iter().filter(|c| c.kind == StepKind::Rest).collect();
+        assert_eq!(rests.len(), 1, "after the warm-up");
+        assert_eq!(rests[0].place, "Then Deadlift, 100 kg × 5");
     }
 
     fn begun(name: &str, plan: Vec<Planned>) -> Sitting {

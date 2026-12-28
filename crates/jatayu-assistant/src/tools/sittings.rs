@@ -444,7 +444,12 @@ fn step_words(step: &Step, units: &Units) -> String {
             None => asked,
         };
         let which = if step.warmup { "warm-up set" } else { "set" };
-        out.push_str(&format!(", {which} {} of {}", step.n, step.of));
+        // Of two sides, "left side" says which; the only set needs no number.
+        if step.of > 1 && (step.how.is_empty() || step.of > 2) {
+            out.push_str(&format!(", {which} {} of {}", step.n, step.of));
+        } else if step.warmup {
+            out.push_str(&format!(", {which}"));
+        }
         if !step.how.is_empty() {
             out.push_str(&format!(", {}", step.how.to_lowercase()));
         }
@@ -1020,7 +1025,11 @@ fn run_change_session(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         settings.units.lifting = Some(unit.to_string());
         ctx.vault.save_health_settings(&settings)?;
     }
-    let after = act(ctx, &sitting, Act::Change { change })?;
+    let mut after = act(ctx, &sitting, Act::Change { change })?;
+    // A change goes on from a pause, and the unit alone is not to.
+    if !args.has_key(wanted) && sitting.paused_at.is_some() && after.paused_at.is_none() {
+        after = act(ctx, &after, Act::Pause)?;
+    }
     let mut out = view(&after, &units);
     out.insert("ok".into(), json!(true));
     if let Some(unit) = unit {

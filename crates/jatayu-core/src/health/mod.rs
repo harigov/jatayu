@@ -1324,6 +1324,17 @@ pub enum Activity {
     Other,
 }
 
+impl Activity {
+    /// Whether a workout of this kind is one of `wanted`, for a goal that
+    /// counts them or a session that is due. Strength training is all three
+    /// kinds of it: which one a workout is called goes by what was lifted.
+    pub fn counts_as(self, wanted: Self) -> bool {
+        self == wanted
+            || (wanted == Self::StrengthTraining
+                && matches!(self, Self::FunctionalTraining | Self::CoreTraining))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]

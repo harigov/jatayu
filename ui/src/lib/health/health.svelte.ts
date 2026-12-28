@@ -442,6 +442,7 @@ class HealthState {
 
   /** Which load is the current one, per thing loaded. */
   #basicsGen = latest()
+  #settingsGen = latest()
   #paneGen = latest()
   #keysGen = latest()
   #workoutGen = latest()
@@ -734,6 +735,7 @@ class HealthState {
   reset(): void {
     for (const gen of [
       this.#basicsGen,
+      this.#settingsGen,
       this.#paneGen,
       this.#keysGen,
       this.#workoutGen,
@@ -2270,10 +2272,24 @@ class HealthState {
     void this.saveSettings({ ...$state.snapshot(current), ...patch })
   }
 
+  /** Read again what another window, or Jatayu, changed: weights are shown in
+   *  their unit wherever a session is. Nothing before they were read here. */
+  async reloadSettings(): Promise<void> {
+    if (!app.supportsHealth || !this.settings) return
+    const token = this.#settingsGen.next()
+    try {
+      const settings = await api.healthSettings()
+      if (this.#settingsGen.isCurrent(token)) this.settings = settings
+    } catch (e) {
+      await quietly(e)
+    }
+  }
+
   async saveSettings(settings: HealthSettings): Promise<void> {
     if (!app.supportsHealth) return
     const plain = $state.snapshot(settings)
     // On screen first: a unit chosen changes every number at once.
+    this.#settingsGen.next()
     this.settings = plain
     const done = await this.#drop(
       'Couldn’t save the settings',

@@ -920,6 +920,17 @@ fn a_run_is_a_workout_with_no_sets_in_it() {
     assert_eq!((run.activity, run.start, run.end), (Activity::Running, t(0, 10), t(0, 40)));
     assert!(run.exercises.is_empty());
     assert_eq!(v.task(task.id).unwrap().status, TaskStatus::Done);
+
+    // A clock forgotten over a weekend is not a run of sixty hours, and
+    // whether there was one is for them to say.
+    let mut next = Task::new("Easy run");
+    next.session = Some(Session { activity: Some(Activity::Running), ..Session::new(goal.id) });
+    v.save_task(&next).unwrap();
+    let s = v.start_sitting(&SittingFrom::Task { id: next.id }, None, t(1, 0)).unwrap();
+    let end = Act::Finish { effort: None, felt: String::new() };
+    let s = press(&v, &s, t(3, 12 * 60), end);
+    assert_eq!((s.workout_id, only_workout(&v).id), (None, run.id));
+    assert_eq!(v.task(next.id).unwrap().status, TaskStatus::Todo);
 }
 
 #[test]
