@@ -296,5 +296,7 @@
   :global([data-phone]) .unit-switch {
     min-width: 44px;
     min-height: 44px;
+    /* The taller button would push its box below the one beside it. */
+    margin-block: calc((var(--ctl-lg) - 44px) / 2);
   }
 </style>
