@@ -22,6 +22,7 @@ pub fn sittings_round_trip(store: &dyn JournalStore) {
             from: SittingFrom::Kit { id: "focus".into() },
             goal_id: None,
             task_id: None,
+            activity: None,
             plan: steps_of(&focus.steps, focus.rounds),
         }
         .sitting(at(seconds));

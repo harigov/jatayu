@@ -1,4 +1,4 @@
-import type { Code, RoutePoint } from './health'
+import type { Activity, Code, RoutePoint } from './health'
 
 // ── Health records read on the phone ─────────────────────────────────────
 
@@ -220,4 +220,30 @@ export interface PhoneStatus {
   /** Something the phone said about itself that is not about Health (a
    *  guard plan it could not keep), or why it could not be asked. */
   note?: string
+}
+
+/** Workouts written to Apple Health from this iPhone, as its shell says
+ *  (`phone_workout_status`, and the `phone-workout` event). */
+export interface PhoneRecording {
+  /** The setting: on unless turned off. */
+  on: boolean
+  /** `ask`: the person has not been asked whether workouts may be saved. */
+  access: 'ask' | 'allowed' | 'denied' | 'unavailable'
+  /** `live`: being recorded as it goes on; `later`: saved when it ends. */
+  state: 'live' | 'later' | null
+  /** What that is said of: `sitting:<id>` or `workout:<id>`. */
+  key: string | null
+}
+
+/** The workout open in Health's logger, as the page tells the shell of it. */
+export interface LoggedWorkout {
+  id: string
+  activity: Activity
+  name: string
+  start: string
+  end: string
+  /** It was finished. */
+  done: boolean
+  /** It came from a source, a watch say, which Apple Health has it from. */
+  imported: boolean
 }

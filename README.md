@@ -115,8 +115,9 @@ it by name is trained on that word.
   carries what is on screen: the open email, task or week.
 - **Sessions.** A workout, a wind-down, rounds of focus or any list, gone
   through one step at a time (Ctrl+Shift+L). Jatayu keeps the place, the clock
-  and the count, works out the next weight, and shows the current step on a
-  phone's lock screen. *Not yet tried on a real phone*
+  and the count, works out the next weight and the warm-up sets, times
+  stretches, shows how an exercise is done, and shows the current step on a
+  phone's lock screen. An iPhone saves the workout to Apple Health. *Not yet tried on a real phone*
 - **Background work.** Routines, the morning, evening and weekly briefs, and
   background jobs (research, watching something for changes, a longer
   project) run in the background service, not in a window, and only while the

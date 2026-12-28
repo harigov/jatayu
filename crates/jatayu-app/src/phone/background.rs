@@ -149,6 +149,8 @@ async fn on_event(app: &AppHandle, event: BackgroundEvent) {
             // What was pressed on the lock screen with no connection.
             let pressed = app.clone();
             tauri::async_runtime::spawn(async move { super::sitting::apply(&pressed).await });
+            // A workout that ended with the phone locked can be saved now.
+            super::workout_shell::nudge();
             reschedule(app).await;
         }
         BackgroundEvent::Background => {
@@ -194,8 +196,14 @@ async fn run_pass(app: &AppHandle, seconds: u64, mut cancel: watch::Receiver<boo
 }
 
 async fn run_pass_inner(app: &AppHandle, budget: Duration) -> bool {
-    // First, as it is small: what was pressed on the lock screen.
+    // First, as it is small: what was pressed on the lock screen, and the
+    // workouts still to be ended in Apple Health, which may have to wait for
+    // the vault.
     super::sitting::apply(app).await;
+    let looked = tokio::time::timeout(budget / 3, super::workout_shell::look(app)).await;
+    if looked.is_err() {
+        tracing::debug!("phone: the workouts being recorded were not looked up in time");
+    }
     let session = app.try_state::<AppState>().map(|state| state.session());
     let has_remote_session = matches!(session, Some(SessionHandle::Remote(_)));
     let has_local_vault = super::local::has_vault(app);
@@ -270,8 +278,8 @@ async fn run_pass_inner(app: &AppHandle, budget: Duration) -> bool {
 /// Ask the system for the next wake, or cancel it. The wanted wake is the
 /// earlier of a local vault's next turn and one hour from now when Health is
 /// on (and not paused), a calendar is chosen or contacts are sent, unless the computer they go to
-/// was disconnected. HealthKit background delivery
-/// is turned on/off alongside.
+/// was disconnected, or when a workout has still to be ended in Apple Health.
+/// HealthKit background delivery is turned on/off alongside.
 pub(crate) async fn reschedule(app: &AppHandle) {
     let local_active = super::local::has_vault(app);
     let local_at = if local_active {
@@ -308,10 +316,11 @@ pub(crate) async fn reschedule(app: &AppHandle) {
         && config.as_ref().is_some_and(|c| {
             c.contacts.on && (local_active || !c.disconnected) && !c.server.is_empty()
         });
+    let workouts_on = is_ios && config.as_ref().is_some_and(|c| !c.health_workouts.is_empty());
     let choice = super::plan::reschedule(
         local_active,
         local_at,
-        health_on || calendars_on || contacts_on,
+        health_on || calendars_on || contacts_on || workouts_on,
         Timestamp::now().as_second(),
     );
     if is_ios {

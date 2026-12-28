@@ -25,10 +25,14 @@
 // off pauses it there, turning it on resumes it, and a sync finds it paused
 // and sends nothing, as the shell does. With `?nohealth` the phone has no
 // health store to read, and says so in Health's own note.
+//
+// An iPhone records in Apple Health the session with exercise on its lock
+// screen, or else the workout in Health's logger, as it goes on.
 
 import { mockLimits } from './mock-screentime'
 import type {
   KeyboardStatus,
+  LoggedWorkout,
   PhoneFeature,
   PhoneFeatureName,
   PhoneCalendarChoice,
@@ -37,6 +41,8 @@ import type {
   PhoneContactsStatus,
   PhonePermission,
   PhoneStatus,
+  PhoneRecording,
+  Sitting,
   SiteLimit,
 } from '../types'
 import { VaultError } from '../types'
@@ -66,6 +72,10 @@ export const MOCK_PHONE_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'keyboard_clear',
   'keyboard_open_settings',
   'open_app_settings',
+  'phone_show_sitting',
+  'phone_workout_status',
+  'set_phone_workouts',
+  'phone_follow_workout',
 ])
 
 /** Now, by the page's clock -- which the phone check stops at one moment, so
@@ -333,6 +343,28 @@ function status(): PhoneStatus {
   }
 }
 
+// ── Workouts in Apple Health ───────────────────────────────────────────
+
+let workoutsOn = true
+let shown: Sitting | null = null
+let logged: LoggedWorkout | null = null
+let workoutHeard: (status: PhoneRecording) => void = () => {}
+
+/** The shell's `phone-workout`. */
+export function mockOnPhoneWorkout(handler: (status: PhoneRecording) => void): void {
+  workoutHeard = handler
+}
+
+function workoutNow(): PhoneRecording {
+  const access = !ios() || noHealth() ? 'unavailable' : denies() ? 'denied' : 'allowed'
+  let key: string | null = null
+  if (workoutsOn && access === 'allowed') {
+    if (shown?.activity && !shown.endedAt) key = `sitting:${shown.id}`
+    else if (logged && !logged.done && !logged.imported) key = `workout:${logged.id}`
+  }
+  return { on: workoutsOn, access, state: key ? 'live' : null, key }
+}
+
 function str(value: unknown): string {
   return typeof value === 'string' ? value : ''
 }
@@ -422,6 +454,19 @@ export function mockPhone(cmd: string, args: Record<string, unknown>): unknown {
       contactsOn = on
       return contactsNow()
     }
+    case 'phone_show_sitting':
+      shown = (args.sitting ?? null) as Sitting | null
+      workoutHeard(workoutNow())
+      return undefined
+    case 'phone_workout_status':
+      return workoutNow()
+    case 'set_phone_workouts':
+      workoutsOn = args.on === true
+      return workoutNow()
+    case 'phone_follow_workout':
+      logged = args.workout as LoggedWorkout
+      workoutHeard(workoutNow())
+      return undefined
     case 'phone_set_appearance':
       return {}
     case 'phone_microphone':

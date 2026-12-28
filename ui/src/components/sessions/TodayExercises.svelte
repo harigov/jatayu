@@ -4,6 +4,7 @@
 
   import { health } from '../../lib/health/health.svelte'
   import { amountWords } from '../../lib/sessions/sessions'
+  import { isWorkingSet, MAX_WARMUP_SETS, warmUps } from '../../lib/sessions/sitting'
   import type { Sitting, TodayExercise } from '../../lib/types'
   import { menu } from '../../lib/ui/menu.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -11,7 +12,7 @@
   import ExercisePick from './ExercisePick.svelte'
   import Stepper from './Stepper.svelte'
   import type { Intent, Picked } from './intent'
-  import { durationWords, weightStep, weightUnit } from './unit'
+  import { durationWords, switchUnit, weightStep, weightUnit } from './unit'
 
   let {
     sitting,
@@ -38,8 +39,32 @@
   const made = (id: number | undefined) =>
     id === undefined
       ? 0
-      : sitting.steps.filter((s) => s.exercise === id && s.kind === 'set' && s.state !== 'waiting')
+      : sitting.steps.filter((s) => s.exercise === id && isWorkingSet(s) && s.state !== 'waiting')
           .length
+
+  /** Lifted, so it can be warmed up for: one added today too. */
+  const ramped = (e: TodayExercise) =>
+    e.id === undefined
+      ? e.measure === 'weightReps'
+      : !!sitting.exercises?.find((x) => x.id === e.id)?.ramp
+
+  /** The warm-up sets using the list as it stands would give: what was asked
+   *  for, else as many as the weight typed here takes. Once one is gone
+   *  through, the ones there are. */
+  function warmUpsOf(e: TodayExercise): number {
+    if (e.warmupSets !== undefined && e.warmupSets !== null) return e.warmupSets
+    if (e.id === undefined) return 0
+    const warm = sitting.steps.filter((s) => s.exercise === e.id && s.kind === 'set' && s.warmup)
+    const ramp = sitting.exercises?.find((x) => x.id === e.id)?.ramp
+    if (!ramp || warm.some((s) => s.state !== 'waiting')) return warm.length
+    const amount = { weightKg: e.weightKg, reps: e.reps }
+    return warmUps({ ...ramp, pounds: unit === 'lb' }, amount).length
+  }
+
+  /** A stretch added today: held once, or once a side. */
+  const held = (to: Picked) => ({ sets: to.sides ? 2 : 1, seconds: 30 })
+
+  const isTimed = (to: Picked) => to.measure === 'time' || to.measure === 'distanceTime'
 
   function planned(id: number | undefined): string {
     const plan = sitting.exercises?.find((e) => e.id === id)?.planned
@@ -65,19 +90,23 @@
     const old = exercises[at]!
     // Sets already made stay the old exercise's; the new one gets the others.
     const sets = Math.max(old.sets - made(old.id), 1)
-    exercises[at] = { ...to, sets, reps: old.reps, seconds: old.seconds }
+    const amount = isTimed(to) ? { seconds: old.seconds ?? 60 } : { reps: old.reps ?? 8 }
+    exercises[at] = to.stretch ? { ...to, ...held(to) } : { ...to, sets, ...amount }
     swapping = -1
     onedit()
   }
 
+  const isStretched = (e: TodayExercise) =>
+    e.id === undefined ? !!e.stretch : !!sitting.exercises?.find((x) => x.id === e.id)?.stretch
+
   function add(to: Picked) {
-    const like = exercises.at(-1)
-    const timed = to.measure === 'time' || to.measure === 'distanceTime'
-    exercises.push({
-      ...to,
+    // A stretch's one or two holds say nothing about how much to lift.
+    const like = exercises.filter((e) => !isStretched(e)).at(-1)
+    const usual = {
       sets: like?.sets ?? 3,
-      ...(timed ? { seconds: like?.seconds ?? 60 } : { reps: like?.reps ?? 8 }),
-    })
+      ...(isTimed(to) ? { seconds: like?.seconds ?? 60 } : { reps: like?.reps ?? 8 }),
+    }
+    exercises.push({ ...to, ...(to.stretch ? held(to) : usual) })
     adding = false
     onedit()
   }
@@ -116,10 +145,9 @@
               name="weight"
               {unit}
               step={weightStep()}
-              value={exercise.weightKg === undefined
-                ? undefined
-                : health.toDisplay('weight', exercise.weightKg)}
+              value={exercise.weightKg === undefined ? undefined : health.lifted(exercise.weightKg)}
               onchange={(n: number) => set(at, { weightKg: health.weightKg(n) })}
+              onunit={switchUnit}
             />
           {:else if exercise.seconds !== undefined}
             <Stepper
@@ -148,6 +176,19 @@
             onchange={(n: number) => set(at, { sets: n })}
           />
         </div>
+        <!-- On a line of its own: three would crowd a phone. With a set made
+             there is nothing left to warm up for. -->
+        {#if ramped(exercise) && !made(exercise.id)}
+          <div class="figures warm">
+            <Stepper
+              name="warm-ups"
+              unit="warm-ups"
+              max={MAX_WARMUP_SETS}
+              value={warmUpsOf(exercise)}
+              onchange={(n: number) => set(at, { warmupSets: n })}
+            />
+          </div>
+        {/if}
       {/if}
     </li>
   {/each}
@@ -192,8 +233,12 @@
   .figures {
     --stepper-figure: var(--text-xl);
     display: flex;
-    gap: var(--sp-5);
+    flex-wrap: wrap;
+    gap: var(--sp-2) var(--sp-5);
     margin-top: var(--sp-2);
+  }
+  .warm {
+    --stepper-figure: var(--text-lg);
   }
   .add {
     display: inline-flex;

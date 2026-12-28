@@ -51,8 +51,8 @@ mod sources;
 mod workouts;
 use super::care;
 use filing::{
-    Filing, Intake, clean_exercises, cleaning_routine, file_samples, fill_profile, merge_exercises,
-    overlapping_source, remove_samples, rewrite_days, same_source_name, samples_in,
+    Filing, Intake, clean_exercises, cleaning_routine, file_samples, fill_profile,
+    overlapping_source, remove_samples, rewrite_days, same_source_name, samples_in, take_in,
 };
 pub(super) use filing::{file_scan_samples, mean_of, remove_scan_samples};
 pub(super) use reports::latest_before_from;
@@ -275,8 +275,8 @@ impl Vault {
     /// numbers, route and key -- so the next arrival of it still finds it,
     /// and takes only the name, note, activity and exercises. One typed in
     /// here may change any of its numbers; two of those cannot share an
-    /// activity, start and end. A logged session overlapping a source
-    /// strength-like workout is merged onto it and the logged row is
+    /// activity, start and end. One that is the same workout as a source's
+    /// (`filing::same_workout`) is merged onto it and the logged row is
     /// deleted.
     pub fn save_workout(&self, workout: &Workout) -> Result<Workout> {
         self.writable()?;
@@ -311,20 +311,14 @@ impl Vault {
             };
             let own_source =
                 held.as_ref().is_none_or(|h| h.source_id.is_none() && h.external_id.is_empty());
-            if own_source
-                && !exercises.is_empty()
-                && let Some(mut source) =
-                    overlapping_source(health, workout.start, workout.end, Some(workout.id))?
-            {
-                merge_exercises(&mut source.exercises, exercises.clone());
-                // The session's own name and note, where the watch gave none.
-                if source.name.trim().is_empty() {
-                    source.name = name.clone();
-                }
-                if source.note.trim().is_empty() {
-                    source.note = note.clone();
-                }
-                source.effort = source.effort.or(workout.effort);
+            if own_source && let Some(mut source) = overlapping_source(health, workout)? {
+                let logged = Workout {
+                    name: name.clone(),
+                    note: note.clone(),
+                    exercises: exercises.clone(),
+                    ..workout.clone()
+                };
+                take_in(&mut source, logged);
                 source.updated_at = now;
                 health.put_workouts(std::slice::from_ref(&source))?;
                 if let Some(old) = &held

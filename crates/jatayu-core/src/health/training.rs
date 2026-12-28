@@ -28,6 +28,9 @@ use std::sync::OnceLock;
 
 /// `scripts/exercises.py`'s output.
 const TABLE: &str = include_str!("../../data/exercises.json");
+/// Short cues for the common exercises and every stretch: `scripts/exercises.py`
+/// does not write these.
+const CUES: &str = include_str!("../../data/exercise-cues.json");
 
 /// The fewest of a query's words a [`best_exercise`] match must cover.
 const MIN_COVER: f64 = 0.6;
@@ -187,9 +190,29 @@ pub struct ExerciseInfo {
     pub own: bool,
     #[serde(default)]
     pub instructions: Vec<String>,
+    /// The three or four things worth remembering while doing it, short
+    /// enough to read between sets. Empty where nobody has written any.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cues: Vec<String>,
+    /// Done one side at a time.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sides: bool,
 }
 
 impl ExerciseInfo {
+    /// Whether it is a stretch, held for a time. One of the person's own is
+    /// when they called it one.
+    pub fn is_stretch(&self) -> bool {
+        self.measure == Measure::Time
+            && (self.category == "stretching"
+                || (self.own && self.name.to_lowercase().contains("stretch")))
+    }
+
+    /// Whether `name` is this one's own name, however it is written.
+    pub fn goes_by(&self, name: &str) -> bool {
+        compact(name) == compact(&self.name)
+    }
+
     /// One of the person's own exercises, in the shape the picker draws.
     pub fn from_own(exercise: &OwnExercise) -> ExerciseInfo {
         ExerciseInfo {
@@ -205,6 +228,8 @@ impl ExerciseInfo {
             common: false,
             own: true,
             instructions: Vec::new(),
+            cues: Vec::new(),
+            sides: false,
         }
     }
 }
@@ -233,6 +258,19 @@ struct RawExercise {
     common: bool,
 }
 
+/// What `data/exercise-cues.json` adds to a row: written for the app, where
+/// the table is somebody else's.
+#[derive(Default, Deserialize)]
+struct Cues {
+    #[serde(default)]
+    cues: Vec<String>,
+    #[serde(default)]
+    sides: bool,
+    /// Counted in reps, though the table files it with the stretches.
+    #[serde(default)]
+    reps: bool,
+}
+
 fn measure_for(category: &str, equipment: &str, name: &str) -> Measure {
     let lower = name.to_lowercase();
     if lower.contains("plank") || lower.contains("hold") || category == "stretching" {
@@ -249,12 +287,16 @@ fn measure_for(category: &str, equipment: &str, name: &str) -> Measure {
 fn parse_table() -> Vec<ExerciseInfo> {
     let raw: Vec<RawExercise> =
         serde_json::from_str(TABLE).expect("the exercise table is valid JSON");
+    let mut cues: BTreeMap<String, Cues> =
+        serde_json::from_str(CUES).expect("the exercise cues are valid JSON");
     raw.into_iter()
         .map(|r| {
             let muscles = |list: Vec<String>| -> Vec<Muscle> {
                 list.into_iter().filter_map(|m| Muscle::from_dataset(&m)).collect()
             };
-            let measure = measure_for(&r.category, &r.equipment, &r.name);
+            let Cues { cues, sides, reps } = cues.remove(&r.id).unwrap_or_default();
+            let measure =
+                if reps { Measure::Reps } else { measure_for(&r.category, &r.equipment, &r.name) };
             ExerciseInfo {
                 id: r.id,
                 name: r.name,
@@ -268,6 +310,8 @@ fn parse_table() -> Vec<ExerciseInfo> {
                 common: r.common,
                 own: false,
                 instructions: r.instructions,
+                cues,
+                sides,
             }
         })
         .collect()
@@ -430,6 +474,37 @@ pub fn best_exercise(name: &str) -> Option<ExerciseInfo> {
     plain_name(&compact(name)).and_then(exercise).or_else(|| nearest_exercise(name))
 }
 
+/// Whether words say which exercise, and not only to stretch: "Stretch" and "10
+/// minutes of stretching" name none.
+pub fn names_an_exercise(what: &str) -> bool {
+    const VAGUE: &[&str] = &[
+        "stretch",
+        "stretches",
+        "stretching",
+        "mobility",
+        "full",
+        "whole",
+        "body",
+        "min",
+        "mins",
+        "minute",
+        "minutes",
+        "of",
+        "and",
+        "a",
+        "the",
+        "some",
+        "light",
+        "easy",
+        "gentle",
+        "static",
+        "dynamic",
+    ];
+    what.to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .any(|w| w.chars().any(char::is_alphabetic) && !VAGUE.contains(&w))
+}
+
 /// What a bare name was filed under before it meant the barbell's lift, for a
 /// history with nothing in it under `id`: "bench press" was the machine's.
 /// `None` for any other name.
@@ -581,6 +656,13 @@ fn log_muscles(log: &super::ExerciseLog, own: &[OwnExercise]) -> (Vec<Muscle>, V
     (Vec::new(), Vec::new())
 }
 
+/// A stretch is good for a muscle and is no set of work for it.
+fn is_stretch(log: &super::ExerciseLog, own: &[OwnExercise]) -> bool {
+    exercise(&log.exercise)
+        .or_else(|| own.iter().find(|e| e.id == log.exercise).map(ExerciseInfo::from_own))
+        .is_some_and(|info| info.is_stretch())
+}
+
 fn set_at(workout: &Workout, set: &WorkSet) -> Timestamp {
     set.done_at.unwrap_or(workout.end)
 }
@@ -599,8 +681,8 @@ fn half_life_hours(muscle: Muscle) -> f64 {
 }
 
 /// Working-set volume per muscle over `from..=to`: a primary muscle counts
-/// one set and a secondary half, warm-ups do not count, and every muscle is
-/// listed, zero included.
+/// one set and a secondary half, warm-ups and stretches do not count, and every
+/// muscle is listed, zero included.
 pub fn muscle_volume(workouts: &[Workout], from: Timestamp, to: Timestamp) -> Vec<MuscleVolume> {
     muscle_volume_with_own(workouts, from, to, &[])
 }
@@ -616,7 +698,7 @@ pub fn muscle_volume_with_own(
     let mut sets: BTreeMap<Muscle, f64> = Muscle::ALL.iter().map(|&m| (m, 0.0)).collect();
     let mut last: BTreeMap<Muscle, Timestamp> = BTreeMap::new();
     for workout in workouts {
-        for log in &workout.exercises {
+        for log in workout.exercises.iter().filter(|log| !is_stretch(log, own)) {
             let (primary, secondary) = log_muscles(log, own);
             let secondary: Vec<Muscle> =
                 secondary.into_iter().filter(|m| !primary.contains(m)).collect();
@@ -667,7 +749,7 @@ pub fn muscle_freshness_with_own(
 ) -> Vec<MuscleState> {
     let mut sum: BTreeMap<Muscle, f64> = Muscle::ALL.iter().map(|&m| (m, 0.0)).collect();
     for workout in workouts {
-        for log in &workout.exercises {
+        for log in workout.exercises.iter().filter(|log| !is_stretch(log, own)) {
             let (primary, secondary) = log_muscles(log, own);
             let secondary: Vec<Muscle> =
                 secondary.into_iter().filter(|m| !primary.contains(m)).collect();

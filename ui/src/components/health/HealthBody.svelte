@@ -139,7 +139,12 @@
   const today = $derived(todayIso())
   const profile = $derived(health.settings?.profile ?? null)
   const range = $derived(
-    health.settings?.training ?? { weeklySetsLow: 10, weeklySetsHigh: 20, restSeconds: 90 },
+    health.settings?.training ?? {
+      weeklySetsLow: 10,
+      weeklySetsHigh: 20,
+      restSeconds: 90,
+      warmup: true,
+    },
   )
 
   let readings = $state<BodyReadings>({})

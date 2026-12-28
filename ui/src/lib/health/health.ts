@@ -162,7 +162,7 @@ export const DEFAULT_UNITS: HealthUnits = {
 
 /** Which of the person's unit choices a metric answers to. The rest have
  *  none: a heart rate is in beats per minute whoever is looking. */
-const UNIT_KIND: Partial<Record<Metric, keyof HealthUnits>> = {
+const UNIT_KIND: Partial<Record<Metric, Exclude<keyof HealthUnits, 'lifting'>>> = {
   blood_glucose: 'glucose',
   weight: 'weight',
   lean_body_mass: 'weight',
@@ -297,9 +297,25 @@ export function unitSystem(units: HealthUnits): UnitSystem {
   return 'own'
 }
 
-/** `units` set to all of `system`, keeping the glucose unit. */
+/** `units` set to all of `system`, keeping the glucose unit. What is lifted
+ *  goes along: choosing a system is choosing it for the plates too. */
 export function withSystem(units: HealthUnits, system: 'us' | 'metric'): HealthUnits {
-  return { ...units, ...UNIT_SYSTEMS[system] }
+  return { ...units, ...UNIT_SYSTEMS[system], lifting: null }
+}
+
+/** What weights lifted are said in: their own unit, else the body's. */
+export function liftingUnit(units: HealthUnits): 'kg' | 'lb' {
+  return (units.lifting ?? units.weight).startsWith('lb') ? 'lb' : 'kg'
+}
+
+/** Kilograms lifted, in the shown unit. Exact, as `toDisplay` is. */
+export function toLifted(kg: number, units: HealthUnits): number {
+  return liftingUnit(units) === 'lb' ? kg * LB_PER_KG : kg
+}
+
+/** A lifted weight typed in the shown unit, back to kilograms. */
+export function fromLifted(n: number, units: HealthUnits): number {
+  return liftingUnit(units) === 'lb' ? n / LB_PER_KG : n
 }
 
 /** A canonical value in the shown unit. Exact: `fromDisplay` undoes it, and
@@ -459,6 +475,7 @@ const ACTIVITY_NAMES: Record<Activity, string> = {
   golf: 'Golf',
   cooldown: 'Cooldown',
   mindfulness: 'Mindfulness',
+  flexibility: 'Flexibility',
   other: 'Workout',
 }
 
@@ -1210,6 +1227,17 @@ const MEASURE_NAMES: Record<ExerciseMeasure, string> = {
 /** "Weight × reps", "Reps", "Time", "Distance and time". */
 export function measureName(measure: ExerciseMeasure): string {
   return MEASURE_NAMES[measure] ?? measure
+}
+
+/** Whether an exercise is a stretch, held for a time, as
+ *  `ExerciseInfo::is_stretch` has it. One of the person's own says so by name. */
+export function isStretch(
+  info: Pick<ExerciseInfo, 'category' | 'measure' | 'own' | 'name'>,
+): boolean {
+  return (
+    info.measure === 'time' &&
+    (info.category === 'stretching' || (info.own && info.name.toLowerCase().includes('stretch')))
+  )
 }
 
 /** One of the person's own exercises, in the shape the library's rows are

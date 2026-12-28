@@ -919,7 +919,7 @@ private class Batch(
     ExerciseSessionRecord.EXERCISE_TYPE_SOCCER -> "soccer"
     ExerciseSessionRecord.EXERCISE_TYPE_BASKETBALL -> "basketball"
     ExerciseSessionRecord.EXERCISE_TYPE_GOLF -> "golf"
-    ExerciseSessionRecord.EXERCISE_TYPE_STRETCHING -> "cooldown"
+    ExerciseSessionRecord.EXERCISE_TYPE_STRETCHING -> "flexibility"
     ExerciseSessionRecord.EXERCISE_TYPE_GUIDED_BREATHING -> "mindfulness"
     else -> null
   }

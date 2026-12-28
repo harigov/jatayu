@@ -463,6 +463,18 @@ pub(crate) async fn linked_video(vault: &Arc<Vault>, address: &str) -> CommandRe
     Ok(card_of(video(vault, &at.id, None).await?, at.start, "", ""))
 }
 
+/// The card for a video a search found. As [`linked_video`], but one YouTube
+/// says nothing about is still there.
+pub(crate) async fn found_card(vault: &Arc<Vault>, found: VideoResult) -> CommandResult<LinkCard> {
+    let id = found.id.clone();
+    Ok(card_of(video(vault, &id, Some(found)).await?, None, "", ""))
+}
+
+/// The card for a video that is known already, with nobody asked.
+pub(crate) fn kept_card(known: KnownVideo) -> LinkCard {
+    card_of(known, None, "", "")
+}
+
 // ---- a page -------------------------------------------------------------------
 
 async fn page_card(vault: &Arc<Vault>, asked: &Asked) -> Result<LinkCard, String> {

@@ -618,6 +618,10 @@
                   "description": "Sets in all, those done among them.",
                   "type": "integer"
                 },
+                "warm_up_sets": {
+                  "description": "Light sets before those, 0 for none. Not counted in sets. Left out, they follow the weight; an exercise added today then has none.",
+                  "type": "integer"
+                },
                 "weight": {
                   "description": "In their own unit.",
                   "type": "number"
@@ -666,6 +670,14 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "unit": {
+            "description": "For a workout: the unit they lift in from now on, here and wherever lifting is shown. Can be sent alone; a weight sent with it is in it.",
+            "enum": [
+              "kg",
+              "lb"
+            ],
+            "type": "string"
           }
         },
         "required": [],
@@ -4853,7 +4865,7 @@
                         "type": "boolean"
                       },
                       "weight": {
-                        "description": "Weight lifted, in `unit` (or in their own weight unit).",
+                        "description": "Weight lifted, in `unit` (or in the unit they lift in, which can differ from the one for their own weight).",
                         "type": "number"
                       }
                     },
@@ -6768,6 +6780,7 @@
           "kind": {
             "description": "What sort it is. A new one is other.",
             "enum": [
+              "stretch",
               "wind_down",
               "focus",
               "review",
@@ -8207,6 +8220,18 @@
       "parameters": {
         "additionalProperties": false,
         "properties": {
+          "kind": {
+            "description": "With steps: what sort it is. Left out, a checklist.",
+            "enum": [
+              "stretch",
+              "wind_down",
+              "focus",
+              "review",
+              "checklist",
+              "other"
+            ],
+            "type": "string"
+          },
           "name": {
             "description": "With steps: what to call it.",
             "type": "string"

@@ -450,6 +450,74 @@ await sessions.refresh()
 assert.ok(sessions.open.length > 0)
 sessions.close()
 
+// ── warming up ──────────────────────────────────────────────────────
+
+await sessions.start({ type: 'workout', id: 'routine:workout-b' })
+const step = () => sessions.front.steps.find((s) => s.id === sessions.front.current)
+const warmUps = () =>
+  sessions.front.steps.filter((s) => s.kind === 'set' && s.warmup && s.exercise === 1)
+const had = warmUps().length
+assert.ok(had > 0, 'a heavy bar is worked up to')
+assert.ok(step().warmup)
+assert.ok(sessions.canAddWarmUp)
+
+sessions.skipWarmUp()
+assert.ok(!step().warmup)
+assert.equal(step().n, 1)
+assert.ok(warmUps().every((s) => s.state === 'skipped'))
+
+sessions.addWarmUp()
+await until('sent', () => sessions.waiting === 0)
+assert.equal(warmUps().length, had + 1)
+assert.ok(step().warmup, 'it comes before the set that was next')
+
+const pounds = (kg) => kg / 0.45359237
+const inFives = () =>
+  warmUps()
+    .filter((s) => s.state === 'waiting')
+    .every(
+      (s) =>
+        Math.abs(pounds(s.amount.weightKg) / 5 - Math.round(pounds(s.amount.weightKg) / 5)) < 1e-6,
+    )
+sessions.platesChanged(true)
+await until('sent', () => sessions.waiting === 0)
+assert.ok(sessions.front.exercises[0].ramp.pounds)
+assert.ok(inFives(), 'rounded to the plates')
+assert.equal(warmUps().length, had + 1)
+const unchanged = sessions.front.rev
+sessions.platesChanged(true)
+assert.equal(sessions.waiting, 0, 'nothing to say')
+assert.equal(sessions.front.rev, unchanged)
+
+sessions.togglePause()
+sessions.platesChanged(false)
+await until('sent', () => sessions.waiting === 0)
+assert.ok(!sessions.front.exercises[0].ramp.pounds)
+assert.ok(sessions.front.pausedAt, 'switching the unit does not go on from a pause')
+sessions.togglePause()
+
+sessions.skipWarmUp()
+sessions.done()
+assert.ok(!sessions.canAddWarmUp, 'not once a set that counts is done')
+await until('sent', () => sessions.waiting === 0)
+await sessions.drop()
+
+// ── a stretch, and how it is done ───────────────────────────────────
+
+const stretch = await sessions.start({ type: 'kit', id: 'stretch' })
+assert.equal(stretch.look, 'stretch')
+assert.equal(stretch.activity, 'flexibility')
+assert.ok(Date.parse(step().seconds && sessions.front.clock.startedAt) > Date.now())
+assert.ok(!sessions.canAddWarmUp)
+const [cat] = stretch.exercises
+assert.ok((await api.howTo(cat.name, cat.exercise)).exercise.cues.length >= 3)
+assert.equal((await api.howTo(cat.name, cat.exercise)).video, null)
+assert.equal((await api.howTo('Dim the lights')).exercise, null)
+const video = await api.howToVideo(cat.name, cat.exercise)
+assert.deepEqual((await api.howTo(cat.name, cat.exercise)).video, video)
+assert.notEqual((await api.howToVideo(cat.name, cat.exercise, true)).url, video.url)
+await sessions.drop()
+
 // ── the lock forgets what the vault held ────────────────────────────
 
 api.actOnSitting = unreachable

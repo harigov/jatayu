@@ -19,6 +19,7 @@ import {
   type Ring,
   type ShellNotification,
   type Sitting,
+  type PhoneRecording,
   type StreamState,
   type VoiceEvent,
 } from '../types'
@@ -158,6 +159,8 @@ export let onNotificationOpened: (handler: (address: string) => void) => void = 
 export let onPhoneCall: (handler: (event: PhoneCall) => void) => void = () => {}
 /** The phone shell applied what was pressed on the lock screen (`phone-sitting`). */
 export let onPhoneSitting: (handler: (sitting: Sitting) => void) => void = () => {}
+/** What the phone shell records in Apple Health changed (`phone-workout`). */
+export let onPhoneWorkout: (handler: (status: PhoneRecording) => void) => void = () => {}
 /** What the voice session of a call the phone shell answered says (`phone-call-voice`). */
 export let onPhoneCallVoice: (handler: (event: VoiceEvent) => void) => void = () => {}
 
@@ -484,6 +487,9 @@ if (SHELL) {
   onPhoneSitting = (handler) => {
     void listen<Sitting>('phone-sitting', (e) => handler(e.payload))
   }
+  onPhoneWorkout = (handler) => {
+    void listen<PhoneRecording>('phone-workout', (e) => handler(e.payload))
+  }
   onPhoneCallVoice = (handler) => {
     void listen<VoiceEvent>('phone-call-voice', (e) => handler(e.payload))
   }
@@ -791,6 +797,10 @@ const PHONE_SHELL_COMMANDS = new Set([
   'phone_take_call',
   // The session under way, on the lock screen.
   'phone_show_sitting',
+  // Workouts written to Apple Health.
+  'phone_workout_status',
+  'set_phone_workouts',
+  'phone_follow_workout',
   // The phone's own audio player. See docs/plans/native-player.md.
   'player_order',
   'player_snapshot',
@@ -1033,6 +1043,7 @@ if (MOCK) {
   const { mockFileUrl: f, mockUploadChunk: u } = await import('../mock/mock-files')
   mockFileUrl = f
   mockUploadChunk = u
+  onPhoneWorkout = (await import('../mock/mock-phone')).mockOnPhoneWorkout
 }
 
 export let mockPlayUrl: (id: string) => string = () => ''

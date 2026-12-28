@@ -10,8 +10,9 @@
   //
   // Each exercise's sets grid follows its measure from the library: weight
   // and reps, reps alone, time, or distance and time. Weight is kept in
-  // kilograms and shown in the person's chosen unit. The previous session's
-  // numbers are the placeholders. Marking a set done stamps `doneAt` and
+  // kilograms and shown in the unit for lifting, which the heading switches.
+  // Warm-up sets are drawn quieter, marked "W" and numbered apart. The previous
+  // session's numbers are the placeholders. Marking a set done stamps `doneAt` and
   // starts the rest timer; there is no cue sound to reuse, so at zero it
   // vibrates only.
 
@@ -26,11 +27,16 @@
     formatNumber,
     measureName,
     muscleName,
+    sessionWorkingSets,
     type LoggedExercise,
   } from '../../lib/health/health'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import { formatInstantTime, plural } from '../../lib/format'
   import type { ExerciseInfo, ExerciseMeasure, Muscle, WorkSet } from '../../lib/types'
+  import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
+  import { menu } from '../../lib/ui/menu.svelte'
+  import HowTo from '../sessions/HowTo.svelte'
+  import { switchUnit } from '../sessions/unit'
   import InfoTip from '../ui/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -42,7 +48,8 @@
 
   const session = $derived(health.logger)
   const exercises = $derived(session?.exercises ?? [])
-  const weightUnit = $derived(health.displayUnit('weight') || 'kg')
+  const weightUnit = $derived(health.liftingUnit)
+  const switchTo = $derived(weightUnit === 'kg' ? 'Switch to pounds' : 'Switch to kilograms')
 
   // Active injuries marked avoid-loading, so an exercise that works their
   // muscles can be flagged before a set is logged.
@@ -190,8 +197,51 @@
 
   function addSet(which: LoggedExercise, sets: WorkSet[]) {
     const last = sets[sets.length - 1]
-    void health.addSetToSession(which, last ? copySet(last) : blankSet())
+    // After warm-ups alone, the next one is the first that counts.
+    void health.addSetToSession(which, last && last.kind !== 'warmup' ? copySet(last) : blankSet())
   }
+
+  function addWarmup(which: LoggedExercise) {
+    // It goes before the sets that count, which moves them along.
+    extraOpen = {}
+    void health.addWarmupToSession(which)
+  }
+
+  /** Each set's place among its own sort: warm-ups are numbered apart. */
+  function places(sets: WorkSet[]): number[] {
+    let warm = 0
+    let work = 0
+    return sets.map((set) => (set.kind === 'warmup' ? warm++ : work++))
+  }
+
+  // ── how it’s done ────────────────────────────────────────────────────
+
+  let howOpen = $state<Record<string, boolean>>({})
+
+  function exerciseMenu(which: LoggedExercise): MenuItem[] {
+    const key = `${which.exercise}:${which.nth}`
+    return tidyMenu([
+      {
+        label: howOpen[key] ? 'Hide how it’s done' : 'How it’s done',
+        icon: 'help',
+        run: () => (howOpen = { ...howOpen, [key]: !howOpen[key] }),
+      },
+      SEP,
+      {
+        label: 'Remove exercise',
+        icon: 'trash',
+        danger: true,
+        run: () => {
+          extraOpen = {}
+          howOpen = {}
+          void health.removeExerciseFromSession(which)
+        },
+      },
+    ])
+  }
+
+  /** A weight as its field has it: to one decimal, as weights are read. */
+  const shownWeight = (kg: number) => String(Math.round(health.lifted(kg) * 10) / 10)
 
   /** One of the exercises. The same one can be there twice, heavy and light. */
   function which(at: number): LoggedExercise {
@@ -206,7 +256,7 @@
 
   function weightPlaceholder(previous: WorkSet[], index: number): string {
     const w = prevAt(previous, index)?.weightKg
-    return w != null ? String(health.toDisplay('weight', w)) : ''
+    return w != null ? shownWeight(w) : ''
   }
 
   function repPlaceholder(previous: WorkSet[], index: number): string {
@@ -226,10 +276,7 @@
 
   function setText(measure: ExerciseMeasure, set: WorkSet): string {
     if (measure === 'weightReps') {
-      const weight =
-        set.weightKg != null
-          ? `${formatNumber(health.toDisplay('weight', set.weightKg), 1)} ${weightUnit}`
-          : ''
+      const weight = set.weightKg != null ? health.showLifted(set.weightKg) : ''
       const reps = set.reps != null ? String(set.reps) : ''
       if (weight && reps) return `${weight} × ${reps}`
       return weight || reps
@@ -453,10 +500,7 @@
 >
   <p class="when">
     {#if session}
-      Started {formatInstantTime(session.start)} · {plural(
-        exercises.reduce((n, log) => n + log.sets.length, 0),
-        'set',
-      )}
+      Started {formatInstantTime(session.start)} · {plural(sessionWorkingSets(session), 'set')}
     {/if}
   </p>
 
@@ -484,6 +528,7 @@
     {@const info = health.exerciseFor(log.exercise)}
     {@const measure = info?.measure ?? 'weightReps'}
     {@const previous = health.previousSets(log.exercise)}
+    {@const nths = places(log.sets)}
     <section class="exercise" aria-labelledby={id}>
       <div class="ex-head">
         <div class="ex-title">
@@ -502,12 +547,17 @@
           {/if}
         </div>
         <IconButton
-          icon="close"
+          icon="more"
           size="small"
-          label="Remove {log.name}"
-          onclick={() => void health.removeExerciseFromSession(place)}
+          menu
+          label="More options for {log.name}"
+          onclick={(e: MouseEvent) => menu.show(e, exerciseMenu(place))}
         />
       </div>
+
+      {#if howOpen[`${place.exercise}:${place.nth}`]}
+        <HowTo what={log.name} exercise={log.exercise} />
+      {/if}
 
       {#if previous.length > 0}
         <p class="last-time">{lastTimeText(measure, previous)}</p>
@@ -517,7 +567,15 @@
         <div class="set-head">
           <span class="set-num">Set</span>
           {#if measure === 'weightReps'}
-            <span>Weight ({weightUnit})</span>
+            <span class="weight-head">
+              Weight
+              <button
+                type="button"
+                class="btn btn-sm unit-switch"
+                aria-label={switchTo}
+                onclick={switchUnit}>{weightUnit}</button
+              >
+            </span>
             <span>Reps</span>
           {:else if measure === 'reps'}
             <span>Reps</span>
@@ -532,6 +590,9 @@
 
         {#each log.sets as set, i (i)}
           {@const key = extraKey(place, i)}
+          {@const warm = set.kind === 'warmup'}
+          {@const nth = (nths[i] ?? i) + 1}
+          {@const named = warm ? `warm-up ${nth}` : `set ${nth}`}
           <SwipeRow
             toLeft={() => [
               {
@@ -546,13 +607,20 @@
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
               class="set-wrap"
+              class:warm
               oncontextmenu={(e) => {
                 e.preventDefault()
                 deleteSet(place, i)
               }}
             >
               <div class="set-row">
-                <span class="set-num">{i + 1}</span>
+                <span class="set-num">
+                  {#if warm}
+                    <span aria-hidden="true">W</span><span class="sr-only">Warm-up</span>
+                  {:else}
+                    {nth}
+                  {/if}
+                </span>
                 {#if measure === 'weightReps'}
                   <input
                     class="field cell"
@@ -560,11 +628,9 @@
                     inputmode="decimal"
                     min="0"
                     step="any"
-                    aria-label="Weight for {log.name}, set {i + 1}"
-                    value={set.weightKg != null
-                      ? String(health.toDisplay('weight', set.weightKg))
-                      : ''}
-                    placeholder={weightPlaceholder(previous, i)}
+                    aria-label="Weight for {log.name}, {named}"
+                    value={set.weightKg != null ? shownWeight(set.weightKg) : ''}
+                    placeholder={warm ? '' : weightPlaceholder(previous, nth - 1)}
                     onchange={(e) => setNumber(place, i, 'weightKg', e.currentTarget.value)}
                   />
                   <input
@@ -573,9 +639,9 @@
                     inputmode="numeric"
                     min="0"
                     step="1"
-                    aria-label="Reps for {log.name}, set {i + 1}"
+                    aria-label="Reps for {log.name}, {named}"
                     value={set.reps != null ? String(set.reps) : ''}
-                    placeholder={repPlaceholder(previous, i)}
+                    placeholder={warm ? '' : repPlaceholder(previous, nth - 1)}
                     onchange={(e) => setNumber(place, i, 'reps', e.currentTarget.value)}
                   />
                 {:else if measure === 'reps'}
@@ -585,9 +651,9 @@
                     inputmode="numeric"
                     min="0"
                     step="1"
-                    aria-label="Reps for {log.name}, set {i + 1}"
+                    aria-label="Reps for {log.name}, {named}"
                     value={set.reps != null ? String(set.reps) : ''}
-                    placeholder={repPlaceholder(previous, i)}
+                    placeholder={warm ? '' : repPlaceholder(previous, nth - 1)}
                     onchange={(e) => setNumber(place, i, 'reps', e.currentTarget.value)}
                   />
                 {:else if measure === 'time'}
@@ -597,9 +663,9 @@
                     inputmode="decimal"
                     min="0"
                     step="any"
-                    aria-label="Seconds for {log.name}, set {i + 1}"
+                    aria-label="Seconds for {log.name}, {named}"
                     value={set.seconds != null ? String(set.seconds) : ''}
-                    placeholder={secondsPlaceholder(previous, i)}
+                    placeholder={warm ? '' : secondsPlaceholder(previous, nth - 1)}
                     onchange={(e) => setNumber(place, i, 'seconds', e.currentTarget.value)}
                   />
                 {:else}
@@ -609,9 +675,9 @@
                     inputmode="decimal"
                     min="0"
                     step="any"
-                    aria-label="Meters for {log.name}, set {i + 1}"
+                    aria-label="Meters for {log.name}, {named}"
                     value={set.metres != null ? String(set.metres) : ''}
-                    placeholder={metresPlaceholder(previous, i)}
+                    placeholder={warm ? '' : metresPlaceholder(previous, nth - 1)}
                     onchange={(e) => setNumber(place, i, 'metres', e.currentTarget.value)}
                   />
                   <input
@@ -620,9 +686,9 @@
                     inputmode="decimal"
                     min="0"
                     step="any"
-                    aria-label="Seconds for {log.name}, set {i + 1}"
+                    aria-label="Seconds for {log.name}, {named}"
                     value={set.seconds != null ? String(set.seconds) : ''}
-                    placeholder={secondsPlaceholder(previous, i)}
+                    placeholder={warm ? '' : secondsPlaceholder(previous, nth - 1)}
                     onchange={(e) => setNumber(place, i, 'seconds', e.currentTarget.value)}
                   />
                 {/if}
@@ -633,24 +699,14 @@
                     class="tick"
                     on={!!set.doneAt}
                     label={set.doneAt
-                      ? `Mark ${log.name} set ${i + 1} not done`
-                      : `Mark ${log.name} set ${i + 1} done`}
+                      ? `Mark ${log.name} ${named} not done`
+                      : `Mark ${log.name} ${named} done`}
                     onclick={() => toggleDone(place, i, set)}
                   />
-                  <button
-                    class="set-btn warm"
-                    class:on={set.kind === 'warmup'}
-                    aria-label="Warm-up for {log.name}, set {i + 1}"
-                    aria-pressed={set.kind === 'warmup'}
-                    title="Warm-up"
-                    onclick={() => toggleWarmup(place, i, set)}
-                  >
-                    W
-                  </button>
                   <IconButton
                     icon="more"
                     size="small"
-                    label="More options for {log.name}, set {i + 1}"
+                    label="More options for {log.name}, {named}"
                     aria-expanded={!!extraOpen[key]}
                     onclick={() => toggleExtra(place, i)}
                   />
@@ -658,13 +714,23 @@
                     icon="trash"
                     size="small"
                     danger
-                    label="Delete {log.name}, set {i + 1}"
+                    label="Delete {log.name}, {named}"
                     onclick={() => deleteSet(place, i)}
                   />
                 </span>
               </div>
               {#if extraOpen[key]}
                 <div class="set-extra">
+                  <button
+                    type="button"
+                    class="chip"
+                    class:on={warm}
+                    aria-label="Warm-up set for {log.name}, {named}"
+                    aria-pressed={warm}
+                    onclick={() => toggleWarmup(place, i, set)}
+                  >
+                    Warm-up set
+                  </button>
                   <label class="rpe">
                     <span>Effort</span>
                     <input
@@ -675,7 +741,7 @@
                       max="10"
                       step="0.5"
                       placeholder="1–10"
-                      aria-label="Effort for {log.name}, set {i + 1}"
+                      aria-label="Effort for {log.name}, {named}"
                       value={set.rpe != null ? String(set.rpe) : ''}
                       onchange={(e) => setNumber(place, i, 'rpe', e.currentTarget.value)}
                     />
@@ -694,9 +760,14 @@
         {/each}
       </div>
 
-      <button class="btn btn-outline btn-sm add-set" onclick={() => addSet(place, log.sets)}>
-        <Icon name="plus" size={13} /> Set
-      </button>
+      <div class="add-sets">
+        <button class="btn btn-outline btn-sm" onclick={() => addSet(place, log.sets)}>
+          <Icon name="plus" size={13} /> Add set
+        </button>
+        {#if !log.sets.some((set) => set.kind !== 'warmup' && set.doneAt)}
+          <button class="btn btn-sm" onclick={() => addWarmup(place)}>Add warm-up set</button>
+        {/if}
+      </div>
     </section>
   {/each}
 
@@ -957,28 +1028,30 @@
     align-items: center;
     gap: 3px;
   }
-  .set-btn {
-    display: grid;
-    place-items: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background: var(--bg-hover);
-    color: var(--fg-muted);
-    font-size: var(--text-xs);
-    font-weight: 600;
-  }
-  .set-btn:hover {
-    background: var(--bg-hover);
-    color: var(--fg);
-  }
   /* Done is green, not the accent: it is finished, not selected. */
   .set-actions :global(.icon-button.tick.on) {
     color: var(--success);
   }
-  .set-btn.warm.on {
-    background: var(--bg-active);
-    color: var(--warning);
+  /* The heading over the buttons is as wide as they are, so the columns of
+     both rows fall in line. */
+  .set-actions,
+  .set-head > span:last-child {
+    width: 90px;
+  }
+  .weight-head {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--sp-2);
+  }
+  /* A warm-up is on the way to the sets that count, and quieter than them. */
+  .set-wrap.warm .set-num,
+  .set-wrap.warm .field.cell {
+    color: var(--fg-subtle);
+  }
+  .set-wrap.warm .field.cell {
+    height: 30px;
+    font-size: var(--text-xs);
   }
   .set-extra {
     display: flex;
@@ -1003,8 +1076,10 @@
     font-size: var(--text-xs);
     font-variant-numeric: tabular-nums;
   }
-  .add-set {
-    align-self: flex-start;
+  .add-sets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--sp-2);
   }
 
   .picker-toggle {
@@ -1118,16 +1193,22 @@
   :global([data-phone]) .field.cell {
     height: 40px;
   }
-  :global([data-phone]) .set-btn {
-    width: 40px;
+  :global([data-phone]) .set-wrap.warm .field.cell {
     height: 40px;
+  }
+  :global([data-phone]) .set-actions,
+  :global([data-phone]) .set-head > span:last-child {
+    width: 102px;
+  }
+  :global([data-phone]) .unit-switch,
+  :global([data-phone]) .add-sets .btn {
+    min-width: 44px;
+    min-height: 44px;
   }
   :global([data-phone]) .chip {
     min-height: 40px;
   }
-  :global([data-phone]) .set-head {
-    display: none;
-  }
+  :global([data-phone]) .set-head,
   :global([data-phone]) .set-row {
     gap: var(--sp-1);
   }

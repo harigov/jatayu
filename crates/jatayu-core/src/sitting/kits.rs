@@ -8,6 +8,8 @@ use crate::health::{RoutineItem, TrainingRoutine};
 
 /// The kit that is two workouts rather than a list.
 pub const FIVE_BY_FIVE: &str = "five-by-five";
+/// The kit that is a workout of stretches.
+pub const STRETCH: &str = "stretch";
 
 /// A ready-made session.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -18,9 +20,21 @@ pub struct Kit {
     pub name: String,
     pub look: SessionLook,
     pub rounds: u32,
-    /// Empty for [`FIVE_BY_FIVE`], whose workouts are
-    /// [`workout_kit_routines`].
+    /// Empty for one made of exercises, which is saved in Health: see
+    /// [`Kit::workouts`].
     pub steps: Vec<SavedStep>,
+}
+
+impl Kit {
+    /// The workouts this is, for one made of exercises. The first is the one
+    /// to start with.
+    pub fn workouts(&self, pounds: bool) -> Vec<TrainingRoutine> {
+        match self.id.as_str() {
+            FIVE_BY_FIVE => workout_kit_routines(pounds).into(),
+            STRETCH => vec![stretch_kit_routine()],
+            _ => Vec::new(),
+        }
+    }
 }
 
 fn step(what: &str, how: &str, minutes: u32) -> SavedStep {
@@ -46,6 +60,7 @@ pub fn kits() -> Vec<Kit> {
     };
     vec![
         kit(FIVE_BY_FIVE, "5×5 strength", SessionLook::Workout, 1, Vec::new()),
+        kit(STRETCH, "Stretch", SessionLook::Stretch, 1, Vec::new()),
         kit(
             "focus",
             "Focus",
@@ -129,6 +144,7 @@ pub fn workout_kit_routines(pounds: bool) -> [TrainingRoutine; 2] {
         seconds: None,
         rest_seconds: Some(180),
         step_kg: None,
+        warmup_sets: None,
     };
     let squat = || item("Barbell_Squat", "Squat", 5, weight(20.0, 45.0));
     let workout = |name: &str, items: Vec<RoutineItem>| TrainingRoutine {
@@ -154,4 +170,55 @@ pub fn workout_kit_routines(pounds: bool) -> [TrainingRoutine; 2] {
             ],
         ),
     ]
+}
+
+/// The workout of [`STRETCH`]: about seven minutes that need a floor, a wall
+/// and nobody to help, from the back down to the calves and up again.
+fn stretch_kit_routine() -> TrainingRoutine {
+    let hold = |exercise: &str, name: &str, sets: u32, seconds: u32| RoutineItem {
+        exercise: exercise.to_string(),
+        name: name.to_string(),
+        sets,
+        reps: None,
+        weight_kg: None,
+        seconds: Some(f64::from(seconds)),
+        rest_seconds: None,
+        step_kg: None,
+        warmup_sets: None,
+    };
+    TrainingRoutine {
+        id: String::new(),
+        name: "Stretch".to_string(),
+        items: vec![
+            hold("Cat_Stretch", "Cat stretch", 1, 30),
+            hold("Childs_Pose", "Child’s pose", 1, 40),
+            hold("Kneeling_Hip_Flexor", "Kneeling hip flexor", 2, 30),
+            hold("Ankle_On_The_Knee", "Figure four", 2, 30),
+            hold("Seated_Floor_Hamstring_Stretch", "Seated hamstring", 2, 30),
+            hold("On_Your_Side_Quad_Stretch", "Quad, lying on your side", 2, 30),
+            hold("Calf_Stretch_Hands_Against_Wall", "Calf stretch", 2, 30),
+            hold("Shoulder_Stretch", "Shoulder stretch", 2, 20),
+            hold("Elbows_Back", "Elbows back", 1, 20),
+        ],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::health::training;
+
+    #[test]
+    fn a_ready_made_workout_is_made_of_exercises_the_library_has() {
+        for kit in kits() {
+            let workouts = kit.workouts(false);
+            assert_eq!(workouts.is_empty(), !kit.steps.is_empty(), "{}", kit.id);
+            for item in workouts.iter().flat_map(|w| &w.items) {
+                let info = training::exercise(&item.exercise).expect(&item.exercise);
+                assert_eq!(info.is_stretch(), kit.id == STRETCH, "{}", item.exercise);
+                // A stretch done one side at a time is held once for each.
+                assert!(!info.is_stretch() || info.sides == (item.sets == 2), "{}", info.id);
+            }
+        }
+    }
 }

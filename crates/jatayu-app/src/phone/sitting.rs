@@ -6,22 +6,26 @@
 //! `act_on_sitting`, wherever the vault is: at once while the app runs, and
 //! otherwise at the next start, foreground or background pass. A press is
 //! taken off the queue only once it has been answered for, and the page hears
-//! what came of it (`phone-sitting`).
+//! what came of it (`phone-sitting`). On an iPhone the one in front is recorded
+//! in Apple Health too, when it is exercise: see `workout_shell`.
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use jatayu_core::SittingId;
+use jatayu_core::health::HealthUnits;
 use jatayu_core::sitting::{Act, Did, Sitting, StampedAct, cards};
 use jatayu_phone::{NotifyPermission, PhoneExt, SittingPress, SittingPressKind};
 use jatayu_service::error::{CommandResult, codes};
 use jatayu_service::push::Preview;
 use jiff::Timestamp;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use tauri::{AppHandle, Emitter, Manager};
 
 use super::native::{NATIVE_LIMIT, ask};
 use super::notify_shell::permission;
 use super::sync::{Holder, Shell, reach};
+use super::workout_shell;
 
 /// The event the page hears when presses from the lock screen were applied.
 const EVENT: &str = "phone-sitting";
@@ -30,7 +34,7 @@ const EVENT: &str = "phone-sitting";
 struct Kept {
     /// The sitting on the lock screen, as last heard of.
     front: Option<Sitting>,
-    /// Whether the person reads weights in pounds, once something has said.
+    /// Whether what is lifted is said in pounds, once something has said.
     pounds: Option<bool>,
     /// The person turned sessions' sounds off.
     silent: bool,
@@ -44,6 +48,11 @@ static APPLYING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 
 fn kept() -> MutexGuard<'static, Kept> {
     KEPT.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The session on the lock screen, as last heard of.
+pub(super) fn front() -> Option<Sitting> {
+    kept().front.clone()
 }
 
 /// Show `sitting` on the lock screen, or nothing.
@@ -81,6 +90,8 @@ pub async fn phone_show_sitting(
                 Err(e) => tracing::debug!(error = %e, "phone: the question was not shown"),
             }
         }
+        // After that question, as the first one to record asks another.
+        workout_shell::follow(&app).await;
         // The page is connected, so what waited for a connection can go now.
         apply(&app).await;
     });
@@ -185,6 +196,7 @@ pub(crate) async fn apply(app: &AppHandle) {
     }
     if changed {
         show(app).await;
+        workout_shell::follow(app).await;
     }
 }
 
@@ -199,8 +211,8 @@ async fn took(app: &AppHandle, holder: &Holder, answer: Value) {
     };
     let unknown = kept().pounds.is_none();
     if unknown && let Ok(settings) = holder.call("health_settings", json!({})).await {
-        let unit = settings.pointer("/units/weight").and_then(Value::as_str);
-        kept().pounds = unit.map(|u| u.starts_with("lb"));
+        let units = HealthUnits::deserialize(&settings["units"]);
+        kept().pounds = units.ok().map(|units| units.lifting_pounds());
     }
     if let Err(e) = app.emit(EVENT, &sitting) {
         tracing::debug!(error = %e, "phone: the page was not told of the presses");

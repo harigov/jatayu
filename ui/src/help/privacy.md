@@ -94,7 +94,8 @@ Unfollow the site, or leave the link out, and nothing more is asked for.
 | Read Hacker News lists                                 | A request for the list                                                  | Algolia’s Hacker News search                         |
 | Get a link or video shown in a chat                    | A request for the page and its picture. The title, if it has no picture | That site or YouTube. For a title, Bing or Wikimedia |
 | Link to a YouTube video in a note, task, event or goal | Its address, once, for the name and picture                             | YouTube                                              |
-| Play a video in a chat or a link                       | A request for the video. Jatayu’s website isn’t told which              | YouTube, through Jatayu’s website                    |
+| Play a video in a chat, a link or a session            | A request for the video. Jatayu’s website isn’t told which              | YouTube, through Jatayu’s website                    |
+| Press **Find a video** or **Another video** on a step  | The exercise’s name, or the step’s words                                | YouTube, or your search engine if it won’t answer    |
 
 ## Money, health and look-ups
 
@@ -193,6 +194,7 @@ Without the password or the code, nobody can open your vault, including us. If y
 - **This computer.** Opening apps, seeing the screen and using the mouse and keyboard are off until you turn them on, and screen time is recorded only after you say so.
 - **Choose whether your phone’s contacts come in**, in [Settings → Accounts](settings:accounts) on the phone, under **On this phone**. They go into your vault like any other card, and nothing is written back.
 - **Choose whether your phone’s calendars come in**, in the same place. They are only read.
+- **Choose whether workouts go to Apple Health**, on an iPhone, with **Save workouts to Apple Health** in [Settings → Health](settings:health). They stay in Apple Health on the phone, and in iCloud if you sync Health there.
 - **See what happened** in [Settings → Activity](settings:activity): what Jatayu read, changed and did on its own.
 
 Jatayu itself always asks before it sends. Another AI tool you connect asks too, unless you choose **Send without asking** for an account; then mail and invitations leave in your name without a question. After reading something of yours, Jatayu also asks before it clicks or types on a web page, and opens only a few links before asking. Money, once connected, can only be read: Jatayu can’t move any.

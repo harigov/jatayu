@@ -57,6 +57,8 @@ Jatayu uses one word for one thing. Here they are, with a link to read more.
 - **Time block**: time set aside for a task ([Calendar](help:calendar)).
 - **Session**: something you go through step by step, such as a workout or a checklist ([Sessions](help:sessions)).
 - **Saved session**: a list worth doing again ([Sessions](help:sessions)).
+- **Warm-up set**: a light set on the way to the ones that count ([Sessions](help:sessions)).
+- **Stretch**: a position you hold for a time ([Sessions](help:sessions)).
 - **Invitation**: an event somebody asks you to ([Calendar](help:calendar)).
 - **Area, goal, plan, task**: a part of life, what you want there, how, and the next step ([Goals and plans](help:goals)).
 - **Karma**: one number a day for how much of what you meant to do you did ([Karma](help:karma)).

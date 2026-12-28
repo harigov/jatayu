@@ -47,7 +47,12 @@
   const summary = $derived(health.training)
   const settings = $derived(health.settings)
   const range = $derived(
-    settings?.training ?? { weeklySetsLow: 10, weeklySetsHigh: 20, restSeconds: 90 },
+    settings?.training ?? {
+      weeklySetsLow: 10,
+      weeklySetsHigh: 20,
+      restSeconds: 90,
+      warmup: true,
+    },
   )
   const sessions = $derived(health.trainingSessions)
   /** The saved workout open in its editor. */
@@ -120,7 +125,7 @@
       const secs = Math.round(record.value)
       return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} /km`
     }
-    return health.display('weight', record.value)
+    return health.showLifted(record.value)
   }
 
   function loadBandText(load: TrainingLoad): string {
@@ -227,7 +232,7 @@
                       <span class="session-when">{sessionDay(workout.start)}</span>
                       <span class="session-figs">
                         {plural(sessionWorkingSets(workout), 'set')} ·
-                        {health.display('weight', sessionVolumeKg(workout))}
+                        {health.showLifted(sessionVolumeKg(workout))}
                       </span>
                     </span>
                     {#if workout.name}<span class="session-name">{workout.name}</span>{/if}

@@ -18,8 +18,8 @@ use super::{
     Args, Domain, Hears, Keeps, Tool, ToolContext, decimal, done, number, one_of, schema, text,
 };
 use jatayu_core::error::Result;
-use jatayu_core::health::training::{self, Measure};
-use jatayu_core::health::units::{display_unit, from_canonical, to_canonical};
+use jatayu_core::health::training::{self, ExerciseInfo, Measure};
+use jatayu_core::health::units::{from_canonical, to_canonical};
 use jatayu_core::health::{HealthSettings, Metric};
 use jatayu_core::id::TaskId;
 use jatayu_core::sitting::{
@@ -30,7 +30,8 @@ use jatayu_core::sitting::{
 use jatayu_core::task::TaskStarts;
 
 const ACTIONS: &[&str] = &["done", "skip", "undo", "pause", "resume", "finish"];
-const KINDS: &[&str] = &["wind_down", "focus", "review", "checklist", "other"];
+const KINDS: &[&str] = &["stretch", "wind_down", "focus", "review", "checklist", "other"];
+const LIFTING_UNITS: &[&str] = &["kg", "lb"];
 /// What a caller kept from Health is told a workout is called.
 const A_WORKOUT: &str = "a workout";
 const WHICH: &str = "Which one under way, by id or name. Left out, the latest begun.";
@@ -91,9 +92,9 @@ pub(super) static TOOLS: &[Tool] = &[
             Read,
             Tasks,
             schema(vec![("session", text(WHICH))], &[]),
-            "Where the session under way stands: the step they are on, what comes after it, the \
-             clock, what is done and what is still to come. For 'what's next?', 'how long is \
-             left?' and before change_session.",
+            "Where the session under way stands: the step they are on and how it is done, what \
+             comes after it, the clock, what is done and what is still to come. For 'what's \
+             next?', 'how do I do this one?', 'how long is left?' and before change_session.",
             run_current_session
         )
     },
@@ -115,15 +116,16 @@ pub(super) static TOOLS: &[Tool] = &[
                         steps_schema("Or a list written now, for this once: every step in order.")
                     ),
                     ("name", text("With steps: what to call it.")),
+                    ("kind", one_of("With steps: what sort it is. Left out, a checklist.", KINDS)),
                     ("rounds", number("With steps: how many times through. Defaults to 1.")),
                 ],
                 &[]
             ),
-            "Start going through something step by step: a workout set by set, a wind-down, \
-             rounds of focus, a checklist, or 'walk me through descaling the coffee machine' \
-             with steps you write. Give exactly one of task_id, session or steps. It answers \
-             with the first step. The Sessions pane shows it and they can tap through it there, \
-             so tell them that and do not recite every set or step.",
+            "Start going through something step by step: a workout set by set, stretches on a \
+             timer, a wind-down, rounds of focus, a checklist, or 'walk me through descaling the \
+             coffee machine' with steps you write. Give exactly one of task_id, session or \
+             steps. It answers with the first step. The Sessions pane shows it and they can tap \
+             through it there, so tell them that and do not recite every set or step.",
             run_start_session
         )
     },
@@ -185,6 +187,12 @@ pub(super) static TOOLS: &[Tool] = &[
                                         "description": "In their own unit.",
                                     },
                                     "seconds": { "type": "integer" },
+                                    "warm_up_sets": {
+                                        "type": "integer",
+                                        "description": "Light sets before those, 0 for none. Not \
+                                            counted in sets. Left out, they follow the weight; an \
+                                            exercise added today then has none.",
+                                    },
                                 },
                                 "required": ["name"],
                                 "additionalProperties": false,
@@ -198,6 +206,14 @@ pub(super) static TOOLS: &[Tool] = &[
                              order. One left out is not done today."
                         )
                     ),
+                    (
+                        "unit",
+                        one_of(
+                            "For a workout: the unit they lift in from now on, here and wherever \
+                             lifting is shown. Can be sent alone; a weight sent with it is in it.",
+                            LIFTING_UNITS
+                        )
+                    ),
                     ("session", text(WHICH)),
                 ],
                 &[]
@@ -205,7 +221,8 @@ pub(super) static TOOLS: &[Tool] = &[
             "Change what is left of a session under way, for this time only: a lighter weight, \
              fewer sets, another exercise, a shorter wind-down. Read current_session first and \
              send the whole of what is left, keeping the names of what stays; a number you leave \
-             out stays as it is. The saved one is unchanged.",
+             out stays as it is. The saved one is unchanged. Also switches a workout between kg \
+             and lb.",
             run_change_session
         )
     },
@@ -353,13 +370,13 @@ pub(super) fn starts_named(
 
 // ---- words --------------------------------------------------------------
 
-/// Their unit of weight, to say what is stored in kilograms.
+/// The unit they lift in, to say what is stored in kilograms.
 struct Units(String);
 
 impl Units {
     fn of(ctx: &ToolContext<'_>) -> Self {
         let settings: HealthSettings = ctx.vault.health_settings().unwrap_or_default();
-        Units(display_unit(Metric::Weight, &settings.units))
+        Units(settings.units.lifting_unit().to_string())
     }
 
     fn shown(&self, kg: f64) -> f64 {
@@ -376,6 +393,7 @@ impl Units {
 fn kind_word(look: SessionLook) -> &'static str {
     match look {
         SessionLook::Workout => "workout",
+        SessionLook::Stretch => "stretch",
         SessionLook::WindDown => "wind down",
         SessionLook::Focus => "focus",
         SessionLook::Review => "review",
@@ -425,7 +443,17 @@ fn step_words(step: &Step, units: &Units) -> String {
             },
             None => asked,
         };
-        out.push_str(&format!(", set {} of {}: {}", step.n, step.of, amount_words(amount, units)));
+        let which = if step.warmup { "warm-up set" } else { "set" };
+        // Of two sides, "left side" says which; the only set needs no number.
+        if step.of > 1 && (step.how.is_empty() || step.of > 2) {
+            out.push_str(&format!(", {which} {} of {}", step.n, step.of));
+        } else if step.warmup {
+            out.push_str(&format!(", {which}"));
+        }
+        if !step.how.is_empty() {
+            out.push_str(&format!(", {}", step.how.to_lowercase()));
+        }
+        out.push_str(&format!(": {}", amount_words(amount, units)));
     } else {
         if step.of > 1 && !step.is_rest() {
             out.push_str(&format!(", round {} of {}", step.n, step.of));
@@ -474,7 +502,8 @@ fn view(sitting: &Sitting, units: &Units) -> Map<String, Value> {
         out.insert("note".into(), json!("Nothing is left to do. Finishing it logs it."));
     }
     if let Some(clock) = sitting.clock {
-        let at = sitting.paused_at.unwrap_or(now);
+        // A stretch's clock starts a moment from now, once they are in it.
+        let at = sitting.paused_at.unwrap_or(now).max(clock.started_at);
         let left = (clock.ends_at.as_second() - at.as_second()).max(0);
         out.insert("clock_seconds_left".into(), json!(left));
     }
@@ -605,6 +634,9 @@ fn run_current_session(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> 
     let units = Units::of(ctx);
     let mut out = view(&sitting, &units);
     out.insert("count".into(), json!(1));
+    if let Some(cues) = how_it_is_done(ctx, &sitting)? {
+        out.insert("how_it_is_done".into(), json!(cues));
+    }
     let finished: Vec<String> =
         sitting.work().filter(|s| !s.waiting()).map(|s| step_words(s, &units)).collect();
     out.insert("done_so_far".into(), json!(finished));
@@ -623,12 +655,18 @@ fn run_current_session(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> 
             .map(|e| {
                 let sets: Vec<&Step> = sets_of(&sitting, e.id).collect();
                 let left = sets.iter().filter(|s| s.waiting()).count();
-                json!({
+                let warming = sitting.steps.iter().filter(|s| s.exercise == Some(e.id) && s.warmup);
+                let warm = warming.filter(|s| !s.is_rest() && s.waiting()).count();
+                let mut out = json!({
                     "name": e.name,
                     "sets": sets.len(),
                     "sets_left": left,
                     "each": amount_words(amount_of(&sets), &units),
-                })
+                });
+                if warm > 0 {
+                    out["warm_up_sets_left"] = json!(warm);
+                }
+                out
             })
             .collect();
         out.insert("exercises".into(), json!(exercises));
@@ -646,8 +684,26 @@ fn run_current_session(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> 
     Ok(Value::Object(out))
 }
 
+/// How the exercise they are at is done, in the library's words.
+fn how_it_is_done(ctx: &ToolContext<'_>, sitting: &Sitting) -> Result<Option<Vec<String>>> {
+    let at = match sitting.current_step() {
+        // Asked in the rest, it is about the set the rest is before.
+        Some(rest) if rest.is_rest() => {
+            sitting.steps.iter().skip_while(|s| s.id != rest.id).find(|s| !s.is_rest())
+        }
+        at => at,
+    };
+    let at = at.filter(|s| s.kind == StepKind::Set).and_then(|s| s.exercise);
+    let Some(exercise) = at.and_then(|id| sitting.exercise(id)) else { return Ok(None) };
+    let known = ctx.vault.exercise_known(&exercise.exercise, &exercise.name)?;
+    Ok(known
+        .map(|e| if e.cues.is_empty() { e.instructions } else { e.cues })
+        .filter(|lines| !lines.is_empty()))
+}
+
+/// The sets of an exercise that count, its warm-up left out.
 fn sets_of(sitting: &Sitting, exercise: u32) -> impl Iterator<Item = &Step> {
-    sitting.steps.iter().filter(move |s| s.exercise == Some(exercise) && s.kind == StepKind::Set)
+    sitting.steps.iter().filter(move |s| s.exercise == Some(exercise) && s.is_working_set())
 }
 
 /// What an exercise's sets ask: the next one's, or the last one's once all are
@@ -723,7 +779,7 @@ fn run_start_session(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         }
         (None, None, false) => SittingFrom::Steps {
             name: args.opt_str("name").unwrap_or_default().to_string(),
-            look: SessionLook::Checklist,
+            look: kind_from(args)?.unwrap_or(SessionLook::Checklist),
             rounds: args.opt_u32("rounds").unwrap_or(1),
             steps,
         },
@@ -859,6 +915,7 @@ fn today_exercises(
         let weight_kg = figure(row, "weight").map(|w| units.kg(args, w)).transpose()?;
         let (reps, seconds) = (whole(row, "reps"), whole(row, "seconds"));
         let sets = whole(row, "sets");
+        let warmup_sets = whole(row, "warm_up_sets");
         if let Some(place) = held.iter().position(|e| same(&e.name, &name)) {
             let exercise = held.remove(place);
             let have: Vec<&Step> = sets_of(sitting, exercise.id).collect();
@@ -873,6 +930,8 @@ fn today_exercises(
                 weight_kg: weight_kg.or(amount.weight_kg),
                 seconds: seconds.or(amount.seconds),
                 metres: amount.metres,
+                warmup_sets,
+                ..TodayExercise::default()
             });
             continue;
         }
@@ -880,17 +939,17 @@ fn today_exercises(
             return Err(args.bad(format!("{name:?} is new today: give its `sets`")));
         };
         let theirs = own.iter().find(|e| same(&e.name, &name));
-        let (exercise, measure) = match theirs {
-            Some(e) => (e.id.clone(), e.measure),
-            None => match training::best_exercise(&name) {
-                Some(info) => (info.id, info.measure),
-                None if weight_kg.is_some() => (String::new(), Measure::WeightReps),
-                None if seconds.is_some() && reps.is_none() => (String::new(), Measure::Time),
-                None => (String::new(), Measure::Reps),
-            },
+        let info = match theirs {
+            Some(own) => Some(ExerciseInfo::from_own(own)),
+            None => training::best_exercise(&name),
         };
-        out.push(TodayExercise {
-            id: None,
+        let (exercise, measure) = match &info {
+            Some(info) => (info.id.clone(), info.measure),
+            None if weight_kg.is_some() => (String::new(), Measure::WeightReps),
+            None if seconds.is_some() && reps.is_none() => (String::new(), Measure::Time),
+            None => (String::new(), Measure::Reps),
+        };
+        let added = TodayExercise {
             name,
             exercise,
             measure,
@@ -898,8 +957,10 @@ fn today_exercises(
             reps,
             weight_kg,
             seconds,
-            metres: None,
-        });
+            warmup_sets,
+            ..TodayExercise::default()
+        };
+        out.push(added.stretched(info.as_ref()));
     }
     Ok(out)
 }
@@ -942,31 +1003,56 @@ fn today_steps(
 
 fn run_change_session(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     let sitting = required_under_way(ctx, args)?;
-    let units = Units::of(ctx);
     let workout = !sitting.exercises.is_empty();
     let (wanted, other) = if workout { ("exercises", "steps") } else { ("steps", "exercises") };
-    if !args.has_key(wanted) || args.has_key(other) {
+    let unit = lifting_unit_from(args)?.filter(|_| workout);
+    if (!args.has_key(wanted) && unit.is_none()) || args.has_key(other) {
         return Err(args.bad(format!("this one is changed with `{wanted}`, not `{other}`")));
     }
+    let units = unit.map_or_else(|| Units::of(ctx), |unit| Units(unit.to_string()));
     let change = if workout {
-        TodayChange { exercises: today_exercises(ctx, args, &sitting, &units)?, steps: Vec::new() }
+        let exercises = if args.has_key(wanted) {
+            today_exercises(ctx, args, &sitting, &units)?
+        } else {
+            sitting.exercises_today()
+        };
+        TodayChange { exercises, pounds: unit.map(|u| u == "lb"), ..TodayChange::default() }
     } else {
-        TodayChange { exercises: Vec::new(), steps: today_steps(ctx, args, &sitting)? }
+        TodayChange { steps: today_steps(ctx, args, &sitting)?, ..TodayChange::default() }
     };
-    let after = act(ctx, &sitting, Act::Change { change })?;
+    if let Some(unit) = unit {
+        let mut settings = ctx.vault.health_settings()?;
+        settings.units.lifting = Some(unit.to_string());
+        ctx.vault.save_health_settings(&settings)?;
+    }
+    let mut after = act(ctx, &sitting, Act::Change { change })?;
+    // A change goes on from a pause, and the unit alone is not to.
+    if !args.has_key(wanted) && sitting.paused_at.is_some() && after.paused_at.is_none() {
+        after = act(ctx, &after, Act::Pause)?;
+    }
     let mut out = view(&after, &units);
     out.insert("ok".into(), json!(true));
+    if let Some(unit) = unit {
+        out.insert("unit".into(), json!(unit));
+    }
     let changed = after.rev != sitting.rev;
-    out.insert("changed".into(), json!(changed));
-    if changed {
+    out.insert("changed".into(), json!(changed || unit.is_some()));
+    if changed && args.has_key(wanted) {
         out.insert("note".into(), json!("Changed for this time only: the saved one is unchanged."));
     }
     Ok(Value::Object(out))
 }
 
+fn lifting_unit_from(args: &Args<'_>) -> Result<Option<&'static str>> {
+    let Some(said) = args.opt_str("unit") else { return Ok(None) };
+    let known = LIFTING_UNITS.iter().find(|u| u.eq_ignore_ascii_case(said.trim()));
+    known.copied().map(Some).ok_or_else(|| args.bad("`unit` must be kg or lb"))
+}
+
 fn kind_from(args: &Args<'_>) -> Result<Option<SessionLook>> {
     let Some(said) = args.opt_str("kind") else { return Ok(None) };
     Ok(Some(match said.trim().to_lowercase().replace(' ', "_").as_str() {
+        "stretch" => SessionLook::Stretch,
         "wind_down" => SessionLook::WindDown,
         "focus" => SessionLook::Focus,
         "review" => SessionLook::Review,

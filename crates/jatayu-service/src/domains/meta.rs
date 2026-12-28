@@ -29,7 +29,9 @@
 //! [`Scope::Any`]: crate::ctx::Scope::Any
 
 use crate::agent::ToolHost;
-use crate::agent::aftermath::{Door, carry_out, change_of_direct_call, follow_ups};
+use crate::agent::aftermath::{
+    Door, carry_out, change_of_direct_call, follow_ups, saves_settings_too,
+};
 use crate::command;
 use crate::ctx::{Caller, Ctx};
 use crate::error::{CommandError, CommandResult, codes};
@@ -470,6 +472,15 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
             if let Some(draft) = id.and_then(|id| vault.draft(id).ok()) {
                 crate::notices::sending::ask_about_send(&svc, &draft);
             }
+        }
+        if saves_settings_too(&args.name, &args.arguments) {
+            svc.events().changed(Change {
+                kind: Kind::Settings,
+                op: Op::Updated,
+                id: None,
+                ids: Vec::new(),
+                origin: origin.clone(),
+            });
         }
         // See `change_of_direct_call`'s own doc: this is `run_tool`'s
         // equivalent of the `change:` a row in `command::COMMANDS` declares

@@ -2,6 +2,7 @@ import { invoke } from './transport'
 import type {
   AppLockView,
   KeyboardStatus,
+  LoggedWorkout,
   PhoneCall,
   PhoneCalendars,
   PhoneContactsStatus,
@@ -9,6 +10,7 @@ import type {
   PhoneNotify,
   PhonePermission,
   PhoneStatus,
+  PhoneRecording,
   PushPreview,
   Sitting,
 } from '../types'
@@ -113,6 +115,15 @@ export const phoneApi = {
   // applies what is pressed on it, hearing `phone-sitting` for that.
   phoneShowSitting: (sitting: Sitting | null, pounds: boolean, sound = true) =>
     invoke<void>('phone_show_sitting', { sitting, pounds, sound }),
+
+  // ── Workouts in Apple Health ───────────────────────────────────────
+  //
+  // Only on the phone app (`mobileShell`), and only an iPhone has Apple
+  // Health. The shell records a session by itself; a workout in Health's
+  // logger it hears of from the page. `phone-workout` says when it changes.
+  phoneWorkoutStatus: () => invoke<PhoneRecording>('phone_workout_status'),
+  setPhoneWorkouts: (on: boolean) => invoke<PhoneRecording>('set_phone_workouts', { on }),
+  phoneFollowWorkout: (workout: LoggedWorkout) => invoke<void>('phone_follow_workout', { workout }),
 
   // ── The app lock ───────────────────────────────────────────────────
   //

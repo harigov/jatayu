@@ -21,7 +21,7 @@ pub struct Startable {
     /// About how long it takes, when enough of its steps say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<u32>,
-    /// The steps to be done, breaks left out, once through.
+    /// The steps to be done, breaks and warm-up sets left out, once through.
     pub steps: u32,
     pub rounds: u32,
     /// How long one step is, when every one is as long: "4 × 25 min".
@@ -65,14 +65,15 @@ const SET_SECONDS: u32 = 45;
 impl Startable {
     /// What a row says, read off the sitting it would be.
     pub fn of(sitting: &Sitting) -> Self {
-        let work: Vec<_> = sitting.work().collect();
+        let work: Vec<_> = sitting.work().filter(|s| !s.warmup).collect();
         let rounds = work.iter().map(|s| s.of).max().unwrap_or(1);
         let workout = !sitting.exercises.is_empty();
         let rounds = if workout { 1 } else { rounds };
         let each = work.first().and_then(|s| s.seconds);
         let each_seconds = each.filter(|_| !workout && work.iter().all(|s| s.seconds == each));
         let known: u32 = sitting.steps.iter().filter_map(|s| s.seconds).sum();
-        let sets = work.iter().filter(|s| s.kind == StepKind::Set && s.seconds.is_none()).count();
+        let sets =
+            sitting.work().filter(|s| s.kind == StepKind::Set && s.seconds.is_none()).count();
         let seconds = if workout { known + sets as u32 * SET_SECONDS } else { known };
         Self {
             from: sitting.from.clone(),

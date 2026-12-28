@@ -42,7 +42,8 @@ pub(super) fn sets_schema() -> Value {
                         "properties": {
                             "reps": number("Repetitions."),
                             "weight": number(
-                                "Weight lifted, in `unit` (or in their own weight unit)."
+                                "Weight lifted, in `unit` (or in the unit they lift in, which can \
+                                 differ from the one for their own weight)."
                             ),
                             "unit": {
                                 "type": "string",
@@ -541,11 +542,7 @@ fn describe_set(frame: &Frame, set: &WorkSet) -> String {
         bits.push(format!("{reps} reps"));
     }
     if let Some(kg) = set.weight_kg {
-        bits.push(format!(
-            "{} {}",
-            round(frame.convert(Metric::Weight, kg), 1),
-            frame.unit(Metric::Weight)
-        ));
+        bits.push(format!("{} {}", round(frame.lifted(kg), 1), frame.lifting_unit()));
     }
     if let Some(seconds) = set.seconds {
         bits.push(format!("{} s", round(seconds, 1)));
@@ -615,13 +612,12 @@ pub(super) fn run_log_sets(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Val
             };
             let reps = set_reps(args, set, n, m)?;
             let weight = set_number(args, set, "weight", n, m, 100_000.0)?;
-            let default_unit = frame.unit(Metric::Weight);
             let unit_raw =
                 set.get("unit").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty());
             let weight_kg = match weight {
                 None => None,
                 Some(w) => {
-                    let unit = unit_raw.unwrap_or(default_unit.as_str());
+                    let unit = unit_raw.unwrap_or(frame.lifting_unit());
                     if !matches!(unit.to_lowercase().as_str(), "kg" | "lb" | "lbs") {
                         return Err(args.bad(format!(
                             "exercise {n} set {m}: `unit` must be kg or lb, not {unit:?}"

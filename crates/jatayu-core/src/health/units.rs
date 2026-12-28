@@ -299,6 +299,7 @@ mod tests {
             energy: "kJ".into(),
             temperature: "F".into(),
             length: "in".into(),
+            lifting: None,
         }
     }
 

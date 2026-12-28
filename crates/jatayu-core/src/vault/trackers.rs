@@ -590,7 +590,7 @@ impl Vault {
             };
             let mut points = Vec::new();
             for w in &workouts {
-                if w.hidden || activity.is_some_and(|a| a != w.activity) {
+                if w.hidden || activity.is_some_and(|a| !w.activity.counts_as(a)) {
                     continue;
                 }
                 let day = w.start.to_zoned(tz.clone()).date();

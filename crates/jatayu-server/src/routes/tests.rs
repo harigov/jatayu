@@ -119,7 +119,10 @@ mod header_tests {
     fn the_protocol_is_read_and_a_different_one_is_told_which_side_to_update() {
         let protocol = PROTOCOL.to_string();
         assert!(check_protocol(&with("x-jatayu-protocol", &protocol)).is_ok());
-        for (theirs, update) in [(PROTOCOL - 1, "on this device"), (PROTOCOL + 7, "there")] {
+        // One no older than the oldest still served is not turned away.
+        let oldest = MIN_PROTOCOL.to_string();
+        assert!(check_protocol(&with("x-jatayu-protocol", &oldest)).is_ok());
+        for (theirs, update) in [(MIN_PROTOCOL - 1, "on this device"), (PROTOCOL + 7, "there")] {
             let theirs = theirs.to_string();
             let Err(Failure(refused)) = check_protocol(&with("x-jatayu-protocol", &theirs)) else {
                 panic!("a different protocol was accepted");

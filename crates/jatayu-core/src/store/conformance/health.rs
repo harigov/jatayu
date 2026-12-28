@@ -847,6 +847,7 @@ fn full_settings() -> HealthSettings {
             energy: "kJ".into(),
             temperature: "F".into(),
             length: "in".into(),
+            lifting: Some("lb".into()),
         },
         goals: ActivityGoals {
             move_kcal: 650.0,
@@ -892,12 +893,14 @@ fn full_settings() -> HealthSettings {
                 seconds: None,
                 rest_seconds: None,
                 step_kg: None,
+                warmup_sets: Some(2),
             }],
         }],
         training: crate::health::TrainingSettings {
             weekly_sets_low: 12,
             weekly_sets_high: 22,
             rest_seconds: 120,
+            warmup: false,
         },
         mind: MindSettings { checkins: true },
         body_checkin_weeks: 6,

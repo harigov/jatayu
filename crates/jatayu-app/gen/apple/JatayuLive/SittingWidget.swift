@@ -118,6 +118,7 @@ struct SittingLook {
     switch look {
     case "workout":
       (symbol, colour) = ("dumbbell.fill", Self.rose)
+    case "stretch": (symbol, colour) = ("figure.flexibility", Self.rose)
     case "windDown": (symbol, colour) = ("moon", Self.violet)
     case "focus": (symbol, colour) = ("target", LiveVoiceColours.teal)
     case "review": (symbol, colour) = ("location.north.circle", LiveVoiceColours.amber)

@@ -100,6 +100,84 @@ assert.equal(
 )
 assert.equal(words.pillWords({ ...focus, look: 'clock' }, now(10), 'kg').action, 'stop')
 
+// ── warming up ──────────────────────────────────────────────────────
+
+const warm = (id, n, of, state = 'waiting') => ({
+  ...set(id, n, state),
+  of,
+  warmup: true,
+  amount: { reps: 5, weightKg: 20 },
+})
+const warmRest = { ...rest, id: 11, warmup: true, seconds: 60 }
+const warming = {
+  ...workout,
+  steps: [warm(10, 1, 3, 'done'), warmRest, warm(12, 2, 3), set(13, 1), set(14, 2)],
+  current: 12,
+  clock: undefined,
+}
+assert.equal(words.stepPlace(warming, warming.steps[2]), 'Warm-up 2 of 3')
+assert.equal(words.stepPlace(warming, warm(12, 1, 1)), 'Warm-up')
+assert.equal(words.progressWords(warming), '0 of 2 sets done', 'those that count')
+assert.equal(words.pillWords(warming, now(0), 'kg').note, 'warm-up 2 of 3 · 20 kg × 5')
+assert.equal(words.workingAhead(warming).id, 13)
+assert.equal(words.workingAhead({ ...warming, current: 11 }).id, 13, 'resting from one too')
+assert.equal(words.workingAhead({ ...warming, current: 13 }), undefined)
+assert.deepEqual(words.todayExercises(warming), [
+  {
+    id: 1,
+    name: 'Squat',
+    exercise: undefined,
+    measure: 'weightReps',
+    sets: 2,
+    reps: 5,
+    weightKg: 60,
+  },
+])
+
+// ── stretching ──────────────────────────────────────────────────────
+
+const hold = (id, n, of, how) => ({
+  id,
+  kind: 'set',
+  what: 'Calf stretch',
+  how,
+  exercise: 1,
+  n,
+  of,
+  seconds: 30,
+  amount: { seconds: 30 },
+  state: 'waiting',
+})
+const sided = [hold(1, 1, 2, 'Left side'), hold(2, 2, 2, 'Right side')]
+const stretching = {
+  ...workout,
+  look: 'stretch',
+  steps: sided,
+  exercises: [{ ...exercise, measure: 'time', stretch: true, sides: true, eased: false }],
+  current: 1,
+  clock: { startedAt: at(5), endsAt: at(35), seconds: 30 },
+}
+assert.equal(words.lookOf('stretch').label, 'Stretch')
+assert.equal(words.stepPlace(stretching, sided[1]), 'Right side')
+assert.equal(words.stepPlace(stretching, hold(3, 3, 4, 'Left side')), 'Left side, set 3 of 4')
+const nine = Array.from({ length: 9 }, (_, i) => hold(i + 1, 1, 1))
+assert.equal(words.stepPlace({ ...stretching, steps: nine }, nine[2]), '3 of 9')
+assert.equal(words.stepPlace({ ...stretching, steps: [nine[0]] }, nine[0]), '')
+assert.equal(words.progressWords(stretching), '0 of 2 sets done')
+
+assert.equal(words.leadLeft(stretching, now(0)), 5)
+assert.equal(words.leadLeft(stretching, now(3)), 2)
+assert.equal(words.leadLeft(stretching, now(5)), null, 'the hold has begun')
+assert.equal(words.leadLeft(focus, now(10)), null)
+assert.equal(words.leadLeft(warming, now(0)), null)
+assert.equal(words.clockLeft(stretching, now(0)), 30, 'not more than the whole of it')
+assert.equal(words.clockLeft(stretching, now(15)), 20)
+assert.equal(
+  words.pillWords(stretching, now(2), 'kg').note,
+  'get into place 0:03 · left side · 30 s',
+)
+assert.equal(words.pillWords(stretching, now(15), 'kg').note, '0:20 · left side · 30 s')
+
 // ── rows ────────────────────────────────────────────────────────────
 
 const row = { from: { type: 'saved', id: 'x' }, name: 'x', look: 'other', steps: 1, rounds: 1 }

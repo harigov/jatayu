@@ -27,7 +27,8 @@
 
   /** Where it goes, in a line. */
   const logged = $derived.by(() => {
-    if (sitting.exercises?.length) return 'It goes to Health as a workout.'
+    // A list that is exercise, such as a saved one of stretches, has no sets.
+    if (sitting.exercises?.length || sitting.activity) return 'It goes to Health as a workout.'
     const written = sitting.steps.some((s) => s.ask?.to === 'journal' && s.did?.text)
     if (written) return 'What you wrote goes in your journal.'
     const timed = ['focus', 'review', 'clock', 'other'].includes(sitting.look)
