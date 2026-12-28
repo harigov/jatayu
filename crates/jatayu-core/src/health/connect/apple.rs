@@ -347,7 +347,11 @@ impl State {
     }
 
     fn finish_workout(&mut self, open: OpenWorkout) {
-        let OpenWorkout { mut pending, basal_kcal } = open;
+        let OpenWorkout { mut pending, basal_kcal, own } = open;
+        // It is here already, with its sets.
+        if own {
+            return;
+        }
         let w = &mut pending.workout;
         if let (Some(active), Some(basal)) = (w.active_energy_kcal, basal_kcal) {
             w.total_energy_kcal = Some(active + basal);
@@ -523,11 +527,13 @@ struct OpenWorkout {
     /// Basal energy over the workout, which with the active energy is the
     /// total.
     basal_kcal: Option<f64>,
+    /// A session done in Jatayu, which wrote it to Apple Health itself.
+    own: bool,
 }
 
 impl OpenWorkout {
     fn new(pending: PendingWorkout) -> OpenWorkout {
-        OpenWorkout { pending, basal_kcal: None }
+        OpenWorkout { pending, basal_kcal: None, own: false }
     }
 
     /// A `<WorkoutStatistics type sum average maximum unit>`.
@@ -566,6 +572,7 @@ impl OpenWorkout {
     fn metadata(&mut self, key: &str, value: &str) {
         let w = &mut self.pending.workout;
         match key {
+            super::phone::OWN_WORKOUT_KEY => self.own = true,
             "HKIndoorWorkout" => w.indoor = Some(value.trim() == "1"),
             "HKElevationAscended" => {
                 let value = value.trim();
@@ -667,6 +674,7 @@ fn activity_from_apple(identifier: &str) -> (Activity, String) {
         "HighIntensityIntervalTraining" => Activity::Hiit,
         "Yoga" => Activity::Yoga,
         "Pilates" => Activity::Pilates,
+        "Flexibility" => Activity::Flexibility,
         "Dance" | "SocialDance" | "CardioDance" => Activity::Dance,
         "MartialArts" => Activity::MartialArts,
         "Tennis" => Activity::Tennis,
@@ -1167,6 +1175,7 @@ mod tests {
             ("HKWorkoutActivityTypeHighIntensityIntervalTraining", Activity::Hiit),
             ("HKWorkoutActivityTypeSocialDance", Activity::Dance),
             ("HKWorkoutActivityTypeMindAndBody", Activity::Mindfulness),
+            ("HKWorkoutActivityTypeFlexibility", Activity::Flexibility),
             ("HKWorkoutActivityTypeStairClimbing", Activity::StairClimbing),
         ] {
             assert_eq!(activity_from_apple(identifier), (activity, String::new()), "{identifier}");

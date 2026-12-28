@@ -463,7 +463,7 @@ export interface SettingsEntry {
   /** Other words somebody would type for it. */
   words?: string
   /** Only there on a computer's window, or only on a phone. */
-  only?: 'desktop' | 'phone'
+  only?: 'desktop' | 'phone' | 'iphone'
 }
 
 const e = (
@@ -835,8 +835,17 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   ),
   e('files', 'storage', null, 'Storage used', 'trash space size'),
   e('health', 'sources', null, 'Health sources', 'apple health connect libre import'),
+  e(
+    'health',
+    'sources',
+    null,
+    'Save workouts to Apple Health',
+    'apple health workout record watch fitness activity ring',
+    'iphone',
+  ),
   e('health', 'you', null, 'Sex, height and 3D figure', 'skin tone build body look'),
   e('health', 'goals', null, 'Health goals', 'steps protein calories sleep sets'),
+  e('health', 'goals', 'Training targets', 'Warm-up sets', 'warmup barbell lifting light sets'),
   e('health', 'notices', null, 'Health reminders', 'dose glucose check-in'),
   e(
     'health',
@@ -844,6 +853,13 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     null,
     'Units',
     'us metric kg lb pounds miles km feet inches height mmol glucose fahrenheit celsius calories kilojoules energy food',
+  ),
+  e(
+    'health',
+    'display',
+    'Units',
+    'Weights you lift',
+    'kg lb pounds kilograms plates barbell lifting gym',
   ),
   e(
     'meetings',

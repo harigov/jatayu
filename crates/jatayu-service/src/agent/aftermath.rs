@@ -142,8 +142,17 @@ pub(super) fn written(ran: &[Ran]) -> Vec<(Kind, Vec<String>)> {
             },
         };
         add(kind, &entry.ids);
+        if saves_settings_too(&entry.call.name, &entry.call.arguments) {
+            add(Kind::Settings, &[]);
+        }
     }
     out
+}
+
+/// Whether this call saves Health's settings beside the record its tool
+/// writes: a session told to be in pounds puts every weight in them.
+pub(crate) fn saves_settings_too(name: &str, arguments: &serde_json::Value) -> bool {
+    name == "change_session" && arguments["unit"].is_string()
 }
 
 /// [`written`], and the settings if this turn changed them without a tool

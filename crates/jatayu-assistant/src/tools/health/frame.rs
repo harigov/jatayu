@@ -43,6 +43,17 @@ impl Frame {
         round(units::from_canonical(metric, canonical, &self.unit(metric)), 2)
     }
 
+    /// The unit what is lifted is shown in, which need not be the one they
+    /// weigh themselves in.
+    pub(super) fn lifting_unit(&self) -> &'static str {
+        self.settings.units.lifting_unit()
+    }
+
+    /// Kilograms lifted, in that unit, to two places.
+    pub(super) fn lifted(&self, kg: f64) -> f64 {
+        round(units::from_canonical(Metric::Weight, kg, self.lifting_unit()), 2)
+    }
+
     /// A canonical value with its unit beside it.
     pub(super) fn quantity(&self, metric: Metric, canonical: f64) -> Value {
         json!({ "value": self.convert(metric, canonical), "unit": self.unit(metric) })
@@ -260,8 +271,8 @@ impl Frame {
         let mut m = Map::new();
         put(&mut m, "reps", set.reps);
         if let Some(kg) = set.weight_kg {
-            m.insert("weight".into(), json!(self.convert(Metric::Weight, kg)));
-            m.insert("unit".into(), json!(self.unit(Metric::Weight)));
+            m.insert("weight".into(), json!(self.lifted(kg)));
+            m.insert("unit".into(), json!(self.lifting_unit()));
         }
         put(&mut m, "seconds", set.seconds.map(|v| round(v, 1)));
         put(&mut m, "metres", set.metres.map(|v| round(v, 1)));
@@ -312,8 +323,8 @@ impl Frame {
             }
             training::PersonalRecordKind::HeaviestWeight
             | training::PersonalRecordKind::BestE1rm => {
-                m.insert("value".into(), json!(self.convert(Metric::Weight, r.value)));
-                m.insert("unit".into(), json!(self.unit(Metric::Weight)));
+                m.insert("value".into(), json!(self.lifted(r.value)));
+                m.insert("unit".into(), json!(self.lifting_unit()));
             }
         }
         m.insert("at".into(), json!(self.at(r.at)));

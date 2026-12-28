@@ -108,6 +108,8 @@ Calm, plain, warm, exact: a thoughtful person explaining something once.
 | session | something gone through step by step, with Jatayu keeping the place; also a goal's planned task and a sitting of cards in Practice | sitting, run, kit, recorder, routine (that is Jatayu's schedule) |
 | saved session; ready-made | a list worth doing again; one that comes with Jatayu | template, preset, kit |
 | workout | one bout of exercise, followed as a session or added to Health | training session |
+| warm-up set; warm-up | a light set on the way to the ones that count; all of an exercise’s | ramp, feeder set |
+| stretch | a position held for a time; a workout of nothing else | mobility, stretching routine. Flexibility only as Apple’s sort of workout |
 | conversation | the messages on one subject, in Mail | thread, email chain |
 | mail; message | the app and the stuff; one of them | emails |
 | Priority | mail worth your attention first, the first category | Needs you (that is Jatayu's list) |

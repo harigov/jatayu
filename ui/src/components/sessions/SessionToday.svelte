@@ -3,10 +3,15 @@
   // once. What is saved stays as it is.
 
   import { act } from '../../lib/sessions/sitting'
-  import { easedWords, type TodayDraft, type TodayPreset } from '../../lib/sessions/sessions'
+  import {
+    easedWords,
+    todayExercises,
+    type TodayDraft,
+    type TodayPreset,
+  } from '../../lib/sessions/sessions'
   import { sessions } from '../../lib/sessions/sessions.svelte'
   import { health } from '../../lib/health/health.svelte'
-  import type { Sitting, TodayChange, TodayExercise } from '../../lib/types'
+  import type { Sitting, TodayChange } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
   import Segmented from '../ui/Segmented.svelte'
   import SessionHead from './SessionHead.svelte'
@@ -28,16 +33,6 @@
     oncancel: () => void
     onclose: () => void
   } = $props()
-
-  /** The exercises as they are now, with what their sets still to come ask. */
-  function exercisesOf(s: Sitting): TodayExercise[] {
-    return (s.exercises ?? []).map((e) => {
-      const sets = s.steps.filter((x) => x.kind === 'set' && x.exercise === e.id)
-      const amount = (sets.find((x) => x.state === 'waiting') ?? sets.at(-1))?.amount
-      const { id, name, exercise, measure } = e
-      return { id, name, exercise, measure, sets: sets.length, ...amount }
-    })
-  }
 
   function itemsOf(s: Sitting): TodayItem[] {
     const items: TodayItem[] = []
@@ -62,7 +57,7 @@
     return {
       sitting: s.id,
       preset: s.exercises?.some((e) => e.eased) ? null : 'planned',
-      exercises: exercisesOf(s),
+      exercises: todayExercises(s),
       items: itemsOf(s),
       adding: '',
       feel: '',
@@ -92,7 +87,7 @@
 
   /** Three quarters of a weight, as near as the plates come to it. */
   function lighter(kg: number): number {
-    const now = health.toDisplay('weight', kg)
+    const now = health.lifted(kg)
     // A small one has no plates that come near: by the half, and then as it is.
     const to = [weightStep(), 0.5].map((step) => Math.round((now * 0.75) / step) * step)
     const less = to.find((n) => n > 0 && n < now)
@@ -102,14 +97,19 @@
   function choose(to: TodayPreset) {
     draft.preset = to
     if (workout) {
-      draft.exercises = exercisesOf($state.snapshot(sitting)).map((now) => {
+      draft.exercises = todayExercises($state.snapshot(sitting)).map((now) => {
         const plan = sitting.exercises?.find((e) => e.id === now.id)?.planned
         if (!plan) return now
         const { sets, ...amount } = plan
         const planned = { ...now, ...amount, sets }
         if (to === 'lighter' && plan.weightKg !== undefined)
           return { ...planned, weightKg: lighter(plan.weightKg) }
-        if (to === 'fewer') return { ...planned, sets: Math.ceil(sets * 0.6) }
+        if (to === 'fewer') {
+          const fewer = Math.ceil(sets * 0.6)
+          // As many on the left as on the right.
+          const sides = sitting.exercises?.find((e) => e.id === now.id)?.sides
+          return { ...planned, sets: sides ? Math.min(sets, fewer + (fewer % 2)) : fewer }
+        }
         return planned
       })
       return
@@ -125,8 +125,9 @@
   if (started && intent?.type === 'short') choose(workout ? 'fewer' : 'short')
 
   const change = $derived<TodayChange>(
+    // With the plates at hand, for warming up for a lift added today.
     workout
-      ? { exercises: draft.exercises }
+      ? { exercises: draft.exercises, pounds: health.liftingUnit === 'lb' }
       : { steps: draft.items.flatMap((i) => (i.rest ? [i.step, i.rest] : [i.step])) },
   )
   const empty = $derived(workout ? !draft.exercises.length : !draft.items.length)

@@ -9,8 +9,8 @@ use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use super::{
-    Amount, Did, IDLE_HOURS, MAX_OPS, MAX_STEP_SECONDS, Outcome, Sitting, StepClock, StepKind,
-    StepState, TodayChange,
+    Amount, Did, IDLE_HOURS, MAX_OPS, MAX_STEP_SECONDS, Outcome, STRETCH_LEAD_SECONDS, Sitting,
+    Step, StepClock, StepKind, StepState, TodayChange,
 };
 use crate::id::SittingId;
 
@@ -255,9 +255,10 @@ impl Sitting {
         let mut done = clean(did.cloned().unwrap_or_default());
         if step.kind == StepKind::Set {
             let asked = step.amount.unwrap_or_default();
-            // Let go of early, a hold is as long as it was held.
+            // Let go of early, a hold is as long as it was held. Done before
+            // a stretch's clock counts, it is as good as done without one.
             let held = match self.clock {
-                Some(clock) if self.current == Some(id) => {
+                Some(clock) if self.current == Some(id) && clock.started_at < at => {
                     let held = (at.as_second() - clock.started_at.as_second()).max(0);
                     Some(u32::try_from(held).unwrap_or(0).min(clock.seconds))
                 }
@@ -284,9 +285,17 @@ impl Sitting {
         let did = (step.kind != StepKind::Do && done != Did::default()).then_some(done);
         self.end_step(id, StepState::Done, at, did);
         self.order.push(id);
-        // The bar has another weight on it now, so the sets to come do too.
+        // Past the warm-up, whatever of it was left out: these sets are under
+        // way, or the last of them was ticked off from the warm-up.
+        let warming = self.warming_up(step.exercise);
+        let over = warming && step.is_working_set() && !self.sets_left(step.exercise);
+        if step.is_working_set() && (!warming || over) {
+            self.skip_warm_ups(step.exercise, at);
+        }
+        // The bar has another weight on it now, so the sets to come do too. On
+        // the way up it says nothing about them.
         if here
-            && step.kind == StepKind::Set
+            && step.is_working_set()
             && let Some(weight) = weight
             && step.amount.and_then(|a| a.weight_kg) != Some(weight)
         {
@@ -295,7 +304,7 @@ impl Sitting {
             }
         }
         self.note_eased(step.exercise);
-        if here {
+        if here || over {
             self.advance(id, at);
         }
         true
@@ -344,7 +353,10 @@ impl Sitting {
             self.steps[i].did = None;
         }
         let step = self.steps[place].clone();
-        if step.kind == StepKind::Set {
+        if step.warmup {
+            self.bring_back_warm_ups(place);
+        }
+        if step.is_working_set() {
             // The sets that took their weight from this one have their own
             // again. One changed for today since keeps what it was changed to,
             // and this one is to come like the rest, so it is changed too.
@@ -358,7 +370,7 @@ impl Sitting {
             }
             let next = self.steps[place + 1..]
                 .iter()
-                .find(|s| s.exercise == step.exercise && s.kind == StepKind::Set && s.waiting())
+                .find(|s| s.exercise == step.exercise && s.is_working_set() && s.waiting())
                 .and_then(|s| s.amount);
             if let Some(amount) = next {
                 self.steps[place].amount = Some(amount);
@@ -420,6 +432,12 @@ impl Sitting {
             step.state = StepState::Waiting;
             step.at = None;
         }
+        // Undo comes back to the warm-up this leaves out.
+        let left_out = self.step(id).filter(|s| s.is_working_set()).and_then(|to| {
+            let warm = |s: &&Step| s.warmup && !s.is_rest() && s.waiting();
+            self.steps.iter().filter(warm).find(|s| s.exercise == to.exercise).map(|s| s.id)
+        });
+        self.order.extend(left_out);
         self.enter(id, at);
         true
     }
@@ -504,14 +522,21 @@ impl Sitting {
 
     /// Be on `id`. A rest's clock starts, and so does that of a step with a
     /// time; a set held for a time waits to be told, as getting into it takes
-    /// a moment.
+    /// a moment, and a stretch gives that moment itself. To be on a set that
+    /// counts is to be done warming up for it.
     pub(super) fn enter(&mut self, id: u32, at: Timestamp) {
         self.current = Some(id);
         self.clock = None;
-        let Some(step) = self.step(id) else { return };
-        if let Some(seconds) = step.seconds
-            && matches!(step.kind, StepKind::Rest | StepKind::Do)
+        if let Some(step) = self.step(id)
+            && step.is_working_set()
         {
+            self.skip_warm_ups(step.exercise, at);
+        }
+        let Some(step) = self.step(id) else { return };
+        let Some(seconds) = step.seconds else { return };
+        if self.is_stretch(step) {
+            self.start_clock(seconds, plus(at, i64::from(STRETCH_LEAD_SECONDS)));
+        } else if step.kind != StepKind::Set {
             self.start_clock(seconds, at);
         }
     }
@@ -523,11 +548,53 @@ impl Sitting {
 
     // ---- exercises ----------------------------------------------------------
 
-    /// What the sets of an exercise still to come ask for.
+    /// Whether the session is at a warm-up set of `exercise`, or the rest
+    /// after one.
+    fn warming_up(&self, exercise: Option<u32>) -> bool {
+        self.current_step().is_some_and(|s| s.warmup && s.exercise == exercise)
+    }
+
+    /// Whether a set of `exercise` that counts is still to come.
+    fn sets_left(&self, exercise: Option<u32>) -> bool {
+        self.steps.iter().any(|s| s.exercise == exercise && s.is_working_set() && s.waiting())
+    }
+
+    /// Leave out what is still to come of an exercise's warm-up.
+    fn skip_warm_ups(&mut self, exercise: Option<u32>, at: Timestamp) {
+        for step in self.steps.iter_mut() {
+            if step.warmup && step.waiting() && step.exercise == exercise {
+                step.state = StepState::Skipped;
+                step.at = Some(at);
+            }
+        }
+    }
+
+    /// The warm-up sets after the one at `place` that were left out with it are
+    /// to come again. One skipped by itself has an Undo of its own.
+    fn bring_back_warm_ups(&mut self, place: usize) {
+        let exercise = self.steps[place].exercise;
+        let mut back = false;
+        for step in &mut self.steps[place + 1..] {
+            if !step.warmup || step.exercise != exercise {
+                continue;
+            }
+            if !step.is_rest() {
+                back = step.state == StepState::Skipped && !self.order.contains(&step.id);
+            }
+            if back {
+                step.state = StepState::Waiting;
+                step.at = None;
+            }
+        }
+    }
+
+    /// What the sets of an exercise still to come ask for, its warm-up left
+    /// out.
     fn sets_to_come(&mut self, exercise: Option<u32>) -> impl Iterator<Item = &mut Amount> {
         self.steps
             .iter_mut()
-            .filter(move |s| exercise.is_some() && s.exercise == exercise && s.waiting())
+            .filter(move |s| exercise.is_some() && s.exercise == exercise && !s.warmup)
+            .filter(|s| s.waiting())
             .filter_map(|s| s.amount.as_mut())
     }
 
@@ -538,7 +605,7 @@ impl Sitting {
         let sets: Vec<_> = self
             .steps
             .iter()
-            .filter(|s| s.exercise == Some(id) && s.kind == StepKind::Set)
+            .filter(|s| s.exercise == Some(id) && s.is_working_set())
             .cloned()
             .collect();
         let Some(exercise) = self.exercises.iter_mut().find(|e| e.id == id) else { return };

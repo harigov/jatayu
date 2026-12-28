@@ -3,7 +3,7 @@
 // answered in the JSON shapes defined there. docs/plans/phone.md is the
 // contract in prose.
 //
-// Ten things only the iPhone can do:
+// Eleven things only the iPhone can do:
 //
 // - App usage, from Screen Time's activity data -- iOS 26.4's
 //   `DeviceActivityData.activityData(filteredBy:using:)`, for a person who
@@ -32,6 +32,8 @@
 // - A session done step by step: a Live Activity with the current step and
 //   buttons that work with the app asleep, and an alarm at the end of a rest
 //   (SittingActivity.swift, drawn by JatayuLive).
+// - Workouts written to Apple Health: recorded as they go on from iOS 26, and
+//   saved when they end before that (WorkoutRecorder.swift).
 //
 // The commands, by the name Rust calls them: `status`, `request`,
 // `usageSince`, `setGuard`, `pickApps`, `healthRead`, `healthCommit`,
@@ -46,6 +48,13 @@
 // `sittingPresses` (`{presses: [...]}`, the buttons pressed and not yet
 // taken), `sittingPressesDone` (`{ops}`) and `watchSitting`
 // (`{handler: Channel}`; `{}` is sent when a press is queued).
+//
+// A workout's are `workoutStatus` (`{access, live}`: whether the person lets
+// workouts be saved, and the key of the one being recorded), `workoutFollow`
+// (`{key, activity, name, startMs, pausedAtMs}`: be recording this one) and
+// `workoutEnd` (`{key, activity, name, startMs, endMs, keep}`: have it in
+// Apple Health, or not; `locked` while the phone is). The last two answer
+// `{state}`.
 //
 // The phone's own vault adds four more, each in a file of its own: pages
 // drawn and printed under the same locks headless Chrome has -- no page
@@ -214,6 +223,26 @@ struct SittingPressesOut: Encodable {
   let presses: [SittingPress]
 }
 
+/// `jatayu_phone::FollowWorkout`.
+struct WorkoutFollowArgs: Decodable {
+  let key: String
+  /// `HKWorkoutActivityType`'s number.
+  let activity: UInt
+  let name: String
+  let startMs: Int64
+  let pausedAtMs: Int64?
+}
+
+/// `jatayu_phone::EndWorkout`.
+struct WorkoutEndArgs: Decodable {
+  let key: String
+  let activity: UInt
+  let name: String
+  let startMs: Int64
+  let endMs: Int64
+  let keep: Bool
+}
+
 struct PlayerWatchArgs: Decodable {
   /// A Rust `Channel`: everything the player says is sent through it.
   let handler: Channel
@@ -331,6 +360,13 @@ struct NativeStatusOut: Encodable {
   var healthNote: String?
 }
 
+/// `jatayu_phone::WorkoutStatus`.
+struct WorkoutStatusOut: Encodable {
+  /// `ask`, `allowed`, `denied` or `unavailable`.
+  let access: String
+  var live: String?
+}
+
 // ---- the plugin --------------------------------------------------------------
 
 class PhonePlugin: Plugin {
@@ -345,6 +381,10 @@ class PhonePlugin: Plugin {
   /// The OAuth sign-in sheet (AuthSession.swift); its commands are in an
   /// extension there.
   let authSessions = AuthSessions()
+
+  /// Workouts written to Apple Health (WorkoutRecorder.swift), with the store
+  /// above.
+  let workouts: WorkoutRecorder
 
   /// Where the guard's plan is read, changed and handed to DeviceActivity,
   /// one change at a time: `setGuard` from a sync and `pickApps` from the
@@ -362,6 +402,7 @@ class PhonePlugin: Plugin {
   /// iOS wants them before the app has finished launching, and this is the
   /// first code of the plugin to run.
   override init() {
+    workouts = WorkoutRecorder(store: healthStore)
     super.init()
     Notifications.shared.install()
     Calls.shared.start()
@@ -929,6 +970,45 @@ class PhonePlugin: Plugin {
     let args = try invoke.parseArgs(SittingWatchArgs.self)
     SittingWatch.shared.watch(args.handler)
     invoke.resolve(Self.emptyAnswer)
+  }
+
+  // ---- workouts into Apple Health ----------------------------------------------
+
+  @objc public func workoutStatus(_ invoke: Invoke) throws {
+    Task { @MainActor in
+      invoke.resolve(self.workouts.status())
+      self.workouts.inTurn { await self.workouts.tidy() }
+    }
+  }
+
+  @objc public func workoutFollow(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(WorkoutFollowArgs.self)
+    Task { @MainActor in
+      self.workouts.inTurn {
+        let state = await self.workouts.follow(args)
+        invoke.resolve(["state": state])
+      }
+    }
+  }
+
+  @objc public func workoutEnd(_ invoke: Invoke) throws {
+    let args = try invoke.parseArgs(WorkoutEndArgs.self)
+    Task { @MainActor in
+      self.workouts.inTurn {
+        do {
+          let state = try await self.workouts.end(args)
+          invoke.resolve(["state": state])
+        } catch let error as HKError where error.code == .errorDatabaseInaccessible {
+          invoke.reject(
+            "The iPhone is locked; the workout is saved when it is unlocked", code: "locked")
+        } catch let error as HKError where error.code == .errorAuthorizationDenied {
+          invoke.resolve(["state": "denied"])
+        } catch {
+          invoke.reject(
+            "The workout could not be saved to Apple Health: \(error.localizedDescription)")
+        }
+      }
+    }
   }
 
   // ---- calls ------------------------------------------------------------------

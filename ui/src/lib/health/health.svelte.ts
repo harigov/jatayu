@@ -42,7 +42,6 @@ import {
   dayInstants,
   digitsFor,
   formatMetric,
-  fromDisplay,
   isGlucoseCondition,
   isPhoneApp,
   newId,
@@ -59,6 +58,10 @@ import {
   toDisplay as convert,
   unitFor,
   type LoggedExercise,
+  formatNumber,
+  fromLifted,
+  liftingUnit,
+  toLifted,
 } from './health'
 import { mealDay, mealMoment } from './meals'
 import { notify } from '../ui/notify.svelte'
@@ -439,6 +442,7 @@ class HealthState {
 
   /** Which load is the current one, per thing loaded. */
   #basicsGen = latest()
+  #settingsGen = latest()
   #paneGen = latest()
   #keysGen = latest()
   #workoutGen = latest()
@@ -731,6 +735,7 @@ class HealthState {
   reset(): void {
     for (const gen of [
       this.#basicsGen,
+      this.#settingsGen,
       this.#paneGen,
       this.#keysGen,
       this.#workoutGen,
@@ -1064,9 +1069,42 @@ class HealthState {
   // save continues from that one -- its id, times and exercises -- rather
   // than from the copy the interface started with.
 
-  /** A weight in the shown unit, back in kilograms for storage. */
+  /** What weights lifted are shown in; body weight has its own unit. */
+  get liftingUnit(): 'kg' | 'lb' {
+    return liftingUnit(this.#unitsNow())
+  }
+
+  /** Kilograms lifted in the shown unit, not rounded. */
+  lifted(kg: number): number {
+    return toLifted(kg, this.#unitsNow())
+  }
+
+  /** "80 kg": a lifted weight, rounded as weights are. */
+  showLifted(kg: number): string {
+    return `${formatNumber(this.lifted(kg), 1)} ${this.liftingUnit}`
+  }
+
+  /** A lifted weight in the shown unit, back in kilograms for storage. */
   weightKg(value: number): number {
-    return Math.round(fromDisplay('weight', value, this.#unitsNow()) * 1000) / 1000
+    return Math.round(fromLifted(value, this.#unitsNow()) * 1000) / 1000
+  }
+
+  setLiftingUnit(unit: 'kg' | 'lb'): void {
+    const units = this.settings?.units
+    if (units) this.patchSettings({ units: { ...units, lifting: unit } })
+  }
+
+  /** A warm-up set, after the ones there are and before those that count. */
+  addWarmupToSession(which: LoggedExercise): Promise<Workout | null> {
+    return this.#enqueueSession((workout) => {
+      const log = loggedExercise(workout, which)
+      if (!log) return
+      log.sets ??= []
+      const first = log.sets.findIndex((set) => set.kind !== 'warmup')
+      const at = first < 0 ? log.sets.length : first
+      const before = log.sets[at - 1]
+      log.sets.splice(at, 0, before ? copySet(before) : blankSet('warmup'))
+    })
   }
 
   /** Search the bundled exercise library, own exercises included. */
@@ -2234,10 +2272,24 @@ class HealthState {
     void this.saveSettings({ ...$state.snapshot(current), ...patch })
   }
 
+  /** Read again what another window, or Jatayu, changed: weights are shown in
+   *  their unit wherever a session is. Nothing before they were read here. */
+  async reloadSettings(): Promise<void> {
+    if (!app.supportsHealth || !this.settings) return
+    const token = this.#settingsGen.next()
+    try {
+      const settings = await api.healthSettings()
+      if (this.#settingsGen.isCurrent(token)) this.settings = settings
+    } catch (e) {
+      await quietly(e)
+    }
+  }
+
   async saveSettings(settings: HealthSettings): Promise<void> {
     if (!app.supportsHealth) return
     const plain = $state.snapshot(settings)
     // On screen first: a unit chosen changes every number at once.
+    this.#settingsGen.next()
     this.settings = plain
     const done = await this.#drop(
       'Couldn’t save the settings',

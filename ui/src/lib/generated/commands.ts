@@ -199,6 +199,7 @@ import type {
   HelperView,
   HouseRules,
   HouseholdRegistrations,
+  HowTo,
   IllustrationMarkup,
   ImageResult,
   ImageShape,
@@ -572,7 +573,7 @@ import type {
 } from '../types'
 
 /** The command surface this build of the interface was generated against. */
-export const PROTOCOL = 6
+export const PROTOCOL = 7
 
 /** What each command takes and gives back. */
 export interface Commands {
@@ -1072,6 +1073,11 @@ export interface Commands {
   holdCall: { args: { call: string }; result: void }
   holdPhoneReminders: { args: { endpoint: string; held: HeldReminder[] }; result: boolean }
   householdRegistrations: { args: Record<string, never>; result: HouseholdRegistrations }
+  howTo: { args: { what: string; exercise?: string | null }; result: HowTo }
+  howToVideo: {
+    args: { what: string; exercise?: string | null; another?: boolean }
+    result: LinkCard
+  }
   imageModels: { args: Record<string, never>; result: LocalModelInfo[] }
   imagePreview: { args: { url: string }; result: string }
   imageSearch: { args: { query: string; limit?: number | null }; result: ImageResult[] }
@@ -2250,6 +2256,8 @@ export const COMMAND_NAMES = {
   holdCall: 'hold_call',
   holdPhoneReminders: 'hold_phone_reminders',
   householdRegistrations: 'household_registrations',
+  howTo: 'how_to',
+  howToVideo: 'how_to_video',
   imageModels: 'image_models',
   imagePreview: 'image_preview',
   imageSearch: 'image_search',
@@ -3112,6 +3120,8 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'hold_call',
   'hold_phone_reminders',
   'household_registrations',
+  'how_to',
+  'how_to_video',
   'image_models',
   'image_preview',
   'image_search',
@@ -3869,6 +3879,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'forget_screen_item',
   'hold_call',
   'hold_phone_reminders',
+  'how_to_video',
   'import_apple_health',
   'import_apple_health_file',
   'import_calendar',

@@ -21,9 +21,9 @@ import type {
   TodayExercise,
   TodayStep,
 } from '../types'
-import { overAt, same, second } from './sitting'
+import { isWorkingSet, overAt, same, second } from './sitting'
 
-/** The unit weights are read in: `health.displayUnit('weight')`. */
+/** The unit weights are read in: `health.liftingUnit`. */
 export type WeightUnitWords = string
 
 export function lookOf(look: SessionLook): { icon: IconName; color: string; label: string } {
@@ -32,6 +32,7 @@ export function lookOf(look: SessionLook): { icon: IconName; color: string; labe
 
 const LOOKS: Record<SessionLook, { icon: IconName; color: string; label: string }> = {
   workout: { icon: 'dumbbell', color: 'var(--app-health)', label: 'Workout' },
+  stretch: { icon: 'heart-pulse', color: 'var(--app-health)', label: 'Stretch' },
   windDown: { icon: 'moon', color: 'var(--app-journal)', label: 'Wind down' },
   focus: { icon: 'target', color: 'var(--app-overview)', label: 'Focus' },
   review: { icon: 'compass', color: 'var(--app-assistant)', label: 'Review' },
@@ -48,10 +49,20 @@ export function elapsedSeconds(s: Sitting, nowMs: number): number {
   return Math.max(0, end - second(s.startedAt) - s.pausedSeconds)
 }
 
-/** Seconds left on the current step's clock, never below 0. */
+/** Seconds left on the current step's clock, never below 0, and never more
+ *  than the whole of it while it has yet to begin. */
 export function clockLeft(s: Sitting, nowMs: number): number | null {
   if (!s.clock) return null
-  return Math.max(0, second(s.clock.endsAt) - second(s.pausedAt ?? nowMs))
+  const left = second(s.clock.endsAt) - second(s.pausedAt ?? nowMs)
+  return Math.min(s.clock.seconds, Math.max(0, left))
+}
+
+/** Seconds until the clock of the step begins to count: the moment there is to
+ *  get into a stretch. Null once it has, or with no clock. */
+export function leadLeft(s: Sitting, nowMs: number): number | null {
+  if (!s.clock) return null
+  const lead = second(s.clock.startedAt) - second(s.pausedAt ?? nowMs)
+  return lead > 0 ? lead : null
 }
 
 /** Seconds past its end, for a step that waits to be ended. */
@@ -105,19 +116,39 @@ export function stepTitle(_s: Sitting, step: Step): string {
   return step.what
 }
 
-/** "Set 3 of 5", "Round 2 of 4", "4 of 6", or nothing for a lone step. */
+/** The first set that counts still to come, while warming up for it or resting
+ *  from doing so. */
+export function workingAhead(s: Sitting): Step | undefined {
+  const now = currentStep(s)
+  if (!now?.warmup) return undefined
+  return s.steps.find(
+    (step) => step.exercise === now.exercise && isWorkingSet(step) && step.state === 'waiting',
+  )
+}
+
+/** "Set 3 of 5", "Warm-up 2 of 3", "Left side", "Round 2 of 4", "4 of 6", or
+ *  nothing for a lone step. As `count_words` in the vault's `cards.rs`. */
 export function stepPlace(s: Sitting, step: Step): string {
-  if (step.kind === 'set') return `Set ${step.n} of ${step.of}`
-  if (step.of > 1) return `Round ${step.n} of ${step.of}`
-  if (step.kind === 'rest') return ''
-  const work = s.steps.filter((other) => other.kind !== 'rest')
+  if (step.warmup && step.kind === 'set') {
+    return step.of > 1 ? `Warm-up ${step.n} of ${step.of}` : 'Warm-up'
+  }
+  const work = s.steps.filter((other) => other.kind !== 'rest' && !other.warmup)
   const at = work.findIndex((other) => other.id === step.id)
-  return work.length > 1 && at >= 0 ? `${at + 1} of ${work.length}` : ''
+  const listed = work.length > 1 && at >= 0 ? `${at + 1} of ${work.length}` : ''
+  if (step.kind === 'rest') return step.of > 1 ? `Round ${step.n} of ${step.of}` : ''
+  // One with no other to be counted against is counted by its place.
+  if (step.of <= 1 && !listed) return ''
+  if (step.kind === 'set') {
+    // "Left side" says which of two it is.
+    if (step.how) return step.of === 2 ? step.how : `${step.how}, set ${step.n} of ${step.of}`
+    return step.of > 1 ? `Set ${step.n} of ${step.of}` : listed
+  }
+  return step.of > 1 ? `Round ${step.n} of ${step.of}` : listed
 }
 
 /** "2 of 15 sets done", "4 of 6 steps done". */
 export function progressWords(s: Sitting): string {
-  const work = s.steps.filter((step) => step.kind !== 'rest')
+  const work = s.steps.filter((step) => step.kind !== 'rest' && !step.warmup)
   const done = work.filter((step) => step.state === 'done').length
   const noun = work.every((step) => step.kind === 'set') ? 'set' : 'step'
   return `${done} of ${work.length} ${noun}${work.length === 1 ? '' : 's'} done`
@@ -143,7 +174,15 @@ export function pillWords(
     return { title: step.what, note: join(clockWords(left ?? 0), paused), action: 'skipRest' }
   }
   const over = overBy(s, nowMs)
-  const time = over !== null ? `+${clockWords(over)}` : left !== null ? clockWords(left) : ''
+  const lead = leadLeft(s, nowMs)
+  const time =
+    lead !== null
+      ? `get into place ${clockWords(lead)}`
+      : over !== null
+        ? `+${clockWords(over)}`
+        : left !== null
+          ? clockWords(left)
+          : ''
   const place = stepPlace(s, step).toLowerCase()
   const amount = step.kind === 'set' && step.amount ? amountWords(step.amount, unit) : ''
   return { title: step.what, note: join(time, place, amount, paused), action: 'done' }
@@ -266,6 +305,17 @@ export interface TodayDraft {
   /** How somebody says they feel, and what came back. */
   feel: string
   said: string
+}
+
+/** The exercises as they are, with what their sets still to come ask: what a
+ *  change for today starts from. Their warm-ups are left to follow. */
+export function todayExercises(s: Sitting): TodayExercise[] {
+  return (s.exercises ?? []).map((e) => {
+    const sets = s.steps.filter((step) => isWorkingSet(step) && step.exercise === e.id)
+    const amount = (sets.find((step) => step.state === 'waiting') ?? sets.at(-1))?.amount
+    const { id, name, exercise, measure } = e
+    return { id, name, exercise, measure, sets: sets.length, ...amount }
+  })
 }
 
 // ── What is started from where ──────────────────────────────────────────

@@ -444,6 +444,7 @@ const SKIPPED_COMMANDS: &[(&str, &str)] = &[
     ("remove_episode_download", "needs an episode already downloaded, which needs the network"),
     ("fetch_image", "fetches a remote image over HTTP"),
     ("video_card", "asks YouTube about a video over HTTP"),
+    ("how_to_video", "looks for a video on YouTube over HTTP"),
     ("finish_recording", "moves the recording into the transcription pipeline: background work"),
     (
         "import_apple_health",

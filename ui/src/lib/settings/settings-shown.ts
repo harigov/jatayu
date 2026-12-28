@@ -13,6 +13,7 @@ import { isWeb, mobileShell } from '../api'
 import { badge } from '../shell/badge.svelte'
 import { files } from '../files/files.svelte'
 import { meetings } from '../meetings/meetings.svelte'
+import { isIOS } from '../platform'
 import type { SettingsEntry, SettingsTab } from './settings-map'
 import { app } from '../state.svelte'
 
@@ -150,6 +151,7 @@ function sectionShown(tab: SettingsTab, title: string): boolean {
 export function settingsEntryShown(entry: SettingsEntry): boolean {
   if (entry.only === 'desktop' && (isWeb || mobileShell)) return false
   if (entry.only === 'phone' && !mobileShell) return false
+  if (entry.only === 'iphone' && !(mobileShell && isIOS())) return false
   if (!settingsTabShown(entry.tab)) return false
   if (entry.part && !settingsPartShown(entry.tab, entry.part)) return false
   return !entry.at || sectionShown(entry.tab, entry.at)

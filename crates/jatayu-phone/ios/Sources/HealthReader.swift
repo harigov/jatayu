@@ -19,7 +19,8 @@
 // What is sent is the samples as HealthKit has them, each in a unit the
 // computer reads (`units::to_canonical`): the vault's source priority sorts
 // out an iPhone and a Watch both counting the same steps. Deletions are not
-// sent: the vault keeps no per-sample ids to delete by.
+// sent: the vault keeps no per-sample ids to delete by. Nor are the workouts
+// this app wrote (WorkoutRecorder.swift), which came from the vault.
 //
 // HealthKit's store is encrypted while the phone is locked, and a query then
 // fails with `errorDatabaseInaccessible`; the read fails with it, commits
@@ -496,7 +497,7 @@ extension PhonePlugin {
         }
       case .workout:
         for sample in found.samples {
-          if let workout = sample as? HKWorkout {
+          if let workout = sample as? HKWorkout, !workout.isOurs {
             batch.workouts.append(Self.workout(workout))
           }
         }
@@ -574,7 +575,7 @@ extension PhonePlugin {
     var allProcessed = true
     for sample in found.samples {
       guard let route = sample as? HKWorkoutRoute else { continue }
-      guard let workout = try await owningWorkout(of: route) else { continue }
+      guard let workout = try await owningWorkout(of: route), !workout.isOurs else { continue }
       let rawPoints = try await routePoints(route)
       let points = Self.thin(rawPoints)
       guard !points.isEmpty else { continue }

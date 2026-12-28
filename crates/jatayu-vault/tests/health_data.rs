@@ -1679,6 +1679,7 @@ fn saving_the_whole_settings_keeps_the_stored_exercises_and_routines() {
                 seconds: None,
                 rest_seconds: None,
                 step_kg: None,
+                warmup_sets: None,
             }],
         })
         .unwrap();
@@ -1893,6 +1894,106 @@ fn a_pushed_workout_first_takes_a_logged_session_saved_over_it() {
         listed(&vault).iter().find(|w| w.activity == Activity::Running).unwrap().id
     );
     assert_eq!(listed(&vault).len(), 3, "run, source strength and the logged session");
+}
+
+/// Stretching, or a run, gone through here while a watch counted it: one
+/// workout, whichever came first. A few minutes of it at the end of another
+/// workout is a workout of its own, unless that one was strength training.
+#[test]
+fn exercise_with_no_weights_is_one_workout_with_the_watchs() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let phone = phone(&vault);
+    let mins = SignedDuration::from_mins;
+    let push = |activity, name: &str, start: Timestamp, end: Timestamp| {
+        let raw = RawWorkout { activity, external_id: name.into(), ..strength_raw(start, end) };
+        vault
+            .ingest_health(phone.id, HealthBatch { workouts: vec![raw], ..Default::default() })
+            .unwrap();
+    };
+    let here = |activity, start: Timestamp, end: Timestamp| Workout {
+        activity,
+        exercises: Vec::new(),
+        ..logged_session(start, end)
+    };
+
+    // Here first, then the watch's.
+    vault.save_workout(&here(Activity::Running, at(5, 7), at(5, 7) + mins(30))).unwrap();
+    push(Activity::Running, "run", at(5, 7) + mins(1), at(5, 7) + mins(31));
+    let held = listed(&vault);
+    assert_eq!((held.len(), held[0].source_id.is_some()), (1, true), "{held:?}");
+
+    // The watch's first.
+    push(Activity::Flexibility, "stretch", at(6, 7), at(6, 7) + mins(12));
+    let stretches = Workout {
+        activity: Activity::Flexibility,
+        ..logged_session(at(6, 7) + mins(1), at(6, 7) + mins(11))
+    };
+    let saved = vault.save_workout(&stretches).unwrap();
+    assert!(saved.source_id.is_some());
+    assert_eq!((listed(&vault).len(), saved.exercises.len()), (2, 1));
+
+    // Stretching begun as a run was ending is not the run.
+    push(Activity::Running, "another run", at(6, 17), at(6, 17) + mins(30));
+    let after = Workout {
+        activity: Activity::Flexibility,
+        ..logged_session(at(6, 17) + mins(29), at(6, 17) + mins(39))
+    };
+    assert!(vault.save_workout(&after).unwrap().source_id.is_none());
+    assert_eq!(listed(&vault).len(), 4);
+}
+
+/// A few minutes that a phone noticed of an hour's walk do not take its place,
+/// and what was typed in is not lost to a watch that did not measure it.
+#[test]
+fn a_logged_workout_gives_way_only_to_one_that_covers_it_and_keeps_its_numbers() {
+    let mins = SignedDuration::from_mins;
+    let noticed = |activity, name: &str, start: Timestamp, end: Timestamp| HealthBatch {
+        workouts: vec![RawWorkout {
+            activity,
+            external_id: name.into(),
+            ..strength_raw(start, end)
+        }],
+        ..Default::default()
+    };
+    let typed = |activity, start: Timestamp, end: Timestamp| Workout {
+        activity,
+        distance_m: Some(5_000.0),
+        active_energy_kcal: Some(400.0),
+        exercises: Vec::new(),
+        ..logged_session(start, end)
+    };
+    for source_first in [false, true] {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = vault(dir.path());
+        let phone = phone(&vault);
+        let walk = typed(Activity::Walking, at(5, 7), at(5, 8));
+        let run = typed(Activity::Running, at(6, 7), at(6, 7) + mins(30));
+        let part = noticed(Activity::Walking, "part", at(5, 7) + mins(20), at(5, 7) + mins(25));
+        let whole = noticed(Activity::Running, "whole", at(6, 7) + mins(1), at(6, 7) + mins(31));
+        let push = || {
+            for batch in [part.clone(), whole.clone()] {
+                vault.ingest_health(phone.id, batch).unwrap();
+            }
+        };
+        if source_first {
+            push();
+        }
+        for w in [&walk, &run] {
+            vault.save_workout(w).unwrap();
+        }
+        if !source_first {
+            push();
+        }
+        let held = listed(&vault);
+        assert_eq!(held.len(), 3, "{held:?}");
+        let kept = held.iter().find(|w| w.id == walk.id).unwrap();
+        assert_eq!((kept.end, kept.distance_m), (walk.end, Some(5_000.0)));
+        let ran = held.iter().find(|w| w.activity == Activity::Running).unwrap();
+        assert!(ran.source_id.is_some());
+        // The watch's own figure where it has one.
+        assert_eq!((ran.distance_m, ran.active_energy_kcal), (Some(5_000.0), Some(200.0)));
+    }
 }
 
 // ---- the dashboard and comparisons --------------------------------------------

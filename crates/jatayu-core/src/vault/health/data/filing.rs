@@ -389,7 +389,10 @@ impl Filing<'_> {
             // beside it.
             let held = match self.health.workout_by_key(&dedupe)? {
                 Some(held) => Some(held),
-                None => self.same_external(&raw)?,
+                None => match self.same_external(&raw)? {
+                    Some(held) => Some(held),
+                    None => self.before_it_was_told_apart(&raw)?,
+                },
             };
             match held {
                 // Deleted by a person: the row stays so that this key still
@@ -454,11 +457,11 @@ impl Filing<'_> {
                 }
             }
         }
-        // A session logged here that overlaps a strength-like workout from
-        // a source is moved onto it, and the logged row goes.
+        // A session logged here that is the same workout as one from a source
+        // is moved onto it, and the logged row goes.
         let mut moved: HashMap<WorkoutId, WorkoutId> = HashMap::new();
         for row in &mut rows {
-            if row.source_id.is_none() || !strength_like(row.activity) {
+            if row.source_id.is_none() {
                 continue;
             }
             let nearby = self.health.workouts(
@@ -468,23 +471,15 @@ impl Filing<'_> {
             for candidate in nearby {
                 if candidate.source_id.is_some()
                     || !candidate.external_id.is_empty()
-                    || candidate.exercises.is_empty()
                     || candidate.hidden
                     || moved.contains_key(&candidate.id)
-                    || !overlaps(row.start, row.end, candidate.start, candidate.end)
+                    || !same_workout(row, &candidate)
                 {
                     continue;
                 }
-                if row.name.trim().is_empty() {
-                    row.name = candidate.name;
-                }
-                if row.note.trim().is_empty() {
-                    row.note = candidate.note;
-                }
-                row.effort = row.effort.or(candidate.effort);
-                merge_exercises(&mut row.exercises, candidate.exercises);
-                row.updated_at = self.now;
                 moved.insert(candidate.id, row.id);
+                take_in(row, candidate);
+                row.updated_at = self.now;
             }
         }
         for id in moved.keys() {
@@ -517,6 +512,18 @@ impl Filing<'_> {
             .workouts(from, to)?
             .into_iter()
             .find(|w| w.source_id == Some(self.source) && w.external_id == external))
+    }
+
+    /// Stretching brought by an export before it was an [`Activity`] of its
+    /// own, filed as [`Activity::Other`] under Apple's name for it. Its key has
+    /// the activity in it, so it is looked for under the old one.
+    fn before_it_was_told_apart(&self, raw: &RawWorkout) -> Result<Option<Workout>> {
+        if raw.activity != Activity::Flexibility {
+            return Ok(None);
+        }
+        let old = workout_key(self.key, Activity::Other, raw.start, raw.end);
+        let held = self.health.workout_by_key(&old)?;
+        Ok(held.filter(|w| w.source_id == Some(self.source) && w.name == "Flexibility"))
     }
 
     /// [`Filing::route`], but only when `wanted`: a workout that already has
@@ -687,6 +694,7 @@ pub(super) fn cleaning_routine(routine: &TrainingRoutine) -> Result<TrainingRout
             seconds,
             rest_seconds: item.rest_seconds.map(|s| s.min(crate::sitting::MAX_STEP_SECONDS)),
             step_kg: item.step_kg.filter(|v| v.is_finite() && *v >= 0.0),
+            warmup_sets: item.warmup_sets.map(|n| n.min(crate::sitting::MAX_WARMUP_SETS)),
         });
     }
     Ok(TrainingRoutine {
@@ -701,7 +709,7 @@ pub(super) fn cleaning_routine(routine: &TrainingRoutine) -> Result<TrainingRout
 /// twice -- a window that has not yet seen the merge -- adds nothing twice.
 /// Sets are counted, not just matched: three equal sets of ten arriving
 /// where one is held add two, so repeated sets are never collapsed.
-pub(super) fn merge_exercises(into: &mut Vec<ExerciseLog>, from: Vec<ExerciseLog>) {
+fn merge_exercises(into: &mut Vec<ExerciseLog>, from: Vec<ExerciseLog>) {
     for log in from {
         // Planned twice in one workout, heavy and then light, it is two logs.
         let same_plan = |held: &ExerciseLog| match (&held.plan, &log.plan) {
@@ -730,6 +738,45 @@ pub(super) fn merge_exercises(into: &mut Vec<ExerciseLog>, from: Vec<ExerciseLog
     }
 }
 
+/// What is known only of `logged`, onto the source's record of the same
+/// workout, before `logged` goes. What the source measured stands.
+pub(super) fn take_in(source: &mut Workout, logged: Workout) {
+    if source.name.trim().is_empty() {
+        source.name = logged.name;
+    }
+    if source.note.trim().is_empty() {
+        source.note = logged.note;
+    }
+    source.active_energy_kcal = source.active_energy_kcal.or(logged.active_energy_kcal);
+    source.total_energy_kcal = source.total_energy_kcal.or(logged.total_energy_kcal);
+    source.distance_m = source.distance_m.or(logged.distance_m);
+    source.elevation_up_m = source.elevation_up_m.or(logged.elevation_up_m);
+    source.avg_hr = source.avg_hr.or(logged.avg_hr);
+    source.max_hr = source.max_hr.or(logged.max_hr);
+    source.effort = source.effort.or(logged.effort);
+    source.indoor = source.indoor.or(logged.indoor);
+    merge_exercises(&mut source.exercises, logged.exercises);
+}
+
+/// Whether a workout from a source and one logged here are the one workout:
+/// sets done while a watch counted strength training, or the same activity
+/// covering at least half of the logged one. A stretch at the end of a watch's
+/// strength workout is part of that; five minutes a phone noticed of an hour's
+/// walk are not the walk.
+pub(super) fn same_workout(source: &Workout, logged: &Workout) -> bool {
+    if !overlaps(source.start, source.end, logged.start, logged.end) {
+        return false;
+    }
+    let lifted = !logged.exercises.is_empty() && strength_like(source.activity);
+    if lifted && strength_like(logged.activity) {
+        return true;
+    }
+    let seconds = |from: Timestamp, to: Timestamp| (to.as_second() - from.as_second()).max(0);
+    let shared = seconds(source.start.max(logged.start), source.end.min(logged.end));
+    let whole = seconds(logged.start, logged.end);
+    (lifted || source.activity == logged.activity) && shared * 2 >= whole
+}
+
 /// Whether an activity is one a logged strength session merges into.
 fn strength_like(activity: Activity) -> bool {
     matches!(
@@ -752,25 +799,20 @@ fn overlaps(a_start: Timestamp, a_end: Timestamp, b_start: Timestamp, b_end: Tim
     }
 }
 
-/// The source-backed strength-like workout a logged session overlaps, if
-/// there is one; nearest start wins.
+/// The workout from a source that `logged` is the same one as, if there is
+/// one; nearest start wins.
 pub(super) fn overlapping_source(
     health: &dyn HealthStore,
-    start: Timestamp,
-    end: Timestamp,
-    ignore: Option<WorkoutId>,
+    logged: &Workout,
 ) -> Result<Option<Workout>> {
+    let (start, end) = (logged.start, logged.end);
     let from = start.checked_sub(SignedDuration::from_secs(1)).unwrap_or(start);
     let to = end.checked_add(SignedDuration::from_secs(1)).unwrap_or(end);
     let mut found: Vec<Workout> = health
         .workouts(from, to)?
         .into_iter()
         .filter(|w| {
-            w.source_id.is_some()
-                && !w.hidden
-                && strength_like(w.activity)
-                && Some(w.id) != ignore
-                && overlaps(w.start, w.end, start, end)
+            w.source_id.is_some() && !w.hidden && w.id != logged.id && same_workout(w, logged)
         })
         .collect();
     found.sort_by_key(|w| {

@@ -226,9 +226,14 @@ export const RELOAD = {
   // Settings that moved: the auto-lock, the assistant's configuration. What
   // draws them re-reads on open, so the useful thing is the status word.
   // Settings → Feed is one of them, read again only once it has been read
-  // since the vault opened: nothing else draws it.
+  // since the vault opened: nothing else draws it. Health's say which unit a
+  // weight is in, which a session under way draws whatever is on screen.
   status: () =>
-    Promise.all([app.refreshStatus(), upnext.settings ? upnext.loadSettings() : undefined]),
+    Promise.all([
+      app.refreshStatus(),
+      upnext.settings ? upnext.loadSettings() : undefined,
+      health.reloadSettings(),
+    ]),
   // A recording's stage moved, or a voiceprint was learned or forgotten --
   // another window's write, or this vault's own background pipeline
   // finishing or failing a call. One target for both kinds; see

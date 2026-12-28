@@ -91,6 +91,10 @@ const {
   showHeight,
   unitSystem,
   withSystem,
+  liftingUnit,
+  toLifted,
+  fromLifted,
+  isStretch,
 } = h
 
 /** Intl puts thin and narrow no-break spaces around a range's dash and before
@@ -231,6 +235,28 @@ for (const units of [DEFAULT_UNITS, IMPERIAL, { ...IMPERIAL, glucose: 'mg/dL', l
 near(fromDisplay('blood_glucose', 5.5, IMPERIAL), 99.0858, 'a typed 5.5 mmol/L is 99 mg/dL', 1e-4)
 near(fromDisplay('weight', 180, IMPERIAL), 81.6466, 'a typed 180 lb', 1e-3)
 near(fromDisplay('body_temperature', 98.6, IMPERIAL), 37, 'a typed 98.6 F', 1e-9)
+
+// ── what is lifted ───────────────────────────────────────────────────
+
+const LB_PLATES = { ...DEFAULT_UNITS, lifting: 'lb' }
+assert.equal(liftingUnit(DEFAULT_UNITS), 'kg')
+assert.equal(liftingUnit(IMPERIAL), 'lb', 'as body weight until it says')
+assert.equal(liftingUnit({ ...IMPERIAL, lifting: null }), 'lb')
+assert.equal(liftingUnit(LB_PLATES), 'lb', 'its own answer wins')
+assert.equal(liftingUnit({ ...IMPERIAL, lifting: 'kg' }), 'kg')
+near(toLifted(60, LB_PLATES), 132.2774, 'not rounded to a plate', 1e-3)
+near(fromLifted(toLifted(60, LB_PLATES), LB_PLATES), 60, 'there and back', 1e-9)
+near(toLifted(60, DEFAULT_UNITS), 60)
+near(toDisplay('weight', 80, LB_PLATES), 80, 'body weight keeps its own unit')
+assert.equal(unitSystem({ ...DEFAULT_UNITS, lifting: 'lb' }), 'metric', 'plates do not make a mix')
+assert.equal(withSystem(LB_PLATES, 'metric').lifting, null, 'a system takes the plates along')
+assert.equal(liftingUnit(withSystem(LB_PLATES, 'us')), 'lb')
+
+const hold = { category: 'stretching', measure: 'time', own: false, name: 'Cat Stretch' }
+assert.ok(isStretch(hold))
+assert.ok(!isStretch({ ...hold, category: 'strength', name: 'Plank' }))
+assert.ok(isStretch({ ...hold, category: 'custom', own: true, name: 'Neck stretch' }))
+assert.ok(!isStretch({ ...hold, measure: 'reps' }))
 
 // ── unitFor and formatMetric ─────────────────────────────────────────
 

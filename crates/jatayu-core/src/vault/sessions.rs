@@ -8,7 +8,7 @@ use jiff::civil::Date;
 
 use super::Vault;
 use crate::error::{Error, Result};
-use crate::health::Workout;
+use crate::health::{Activity, Workout};
 use crate::id::{TaskId, WorkoutId};
 use crate::record::RecordKind;
 use crate::sitting::Outcome;
@@ -100,7 +100,10 @@ impl Vault {
                 .filter(|w| !linked.contains(&w.id) && !only_opened(w))
                 .filter(|w| w.start.to_zoned(zone.clone()).date() == due)
                 .filter(|w| match wanted_activity {
-                    Some(activity) => w.activity == activity,
+                    Some(activity) => w.activity.counts_as(activity),
+                    None if w.activity == Activity::Flexibility => {
+                        !w.exercises.is_empty() && self.is_stretching(&task)
+                    }
                     None => !w.exercises.is_empty(),
                 })
                 .min_by_key(|w| {
@@ -133,6 +136,17 @@ impl Vault {
             self.wrote(RecordKind::Task, task.id);
         }
         Ok(count)
+    }
+
+    /// Whether a goal's session is stretching, or has some in it. Ten minutes
+    /// of it is not the lifting that was due the same day.
+    fn is_stretching(&self, task: &Task) -> bool {
+        let says = |words: &str| words.to_lowercase().contains("stretch");
+        says(&task.title)
+            || task.session.iter().flat_map(|s| &s.items).any(|item| {
+                let known = || self.exercise_known("", &item.what).ok().flatten();
+                says(&item.what) || known().is_some_and(|e| e.is_stretch())
+            })
     }
 
     /// A logged workout that went onto a watch's own record of the same hour

@@ -14,6 +14,7 @@
     min = 0,
     max = 10_000,
     onchange,
+    onunit,
   }: {
     value: number | undefined
     unit: string
@@ -23,14 +24,24 @@
     min?: number
     max?: number
     onchange: (value: number) => void
+    /** The unit is then a button that changes it: kilograms and pounds. */
+    onunit?: () => void
   } = $props()
+
+  const shown = $derived(value === undefined ? undefined : Math.round(value * 10) / 10)
 
   let timer: ReturnType<typeof setTimeout> | undefined
   /** The press now ending repeated, so its click is not one more. */
   let held = false
 
   function bump(by: number) {
-    const next = Math.min(max, Math.max(min, Math.round(((value ?? 0) + by) * 100) / 100))
+    // Between two steps, as a weight read in the other unit is, a press goes to
+    // the next one.
+    const now = shown ?? 0
+    const at = now / Math.abs(by)
+    const on = Math.abs(at - Math.round(at)) < 1e-6
+    const to = on ? now + by : (by > 0 ? Math.ceil(at) : Math.floor(at)) * Math.abs(by)
+    const next = Math.min(max, Math.max(min, Math.round(to * 100) / 100))
     if (next !== value) onchange(next)
   }
 
@@ -75,7 +86,19 @@
 
 <div class="stepper">
   {@render round(-step, `Less ${name}`)}
-  <span class="figure"><b>{value ?? '–'}</b> <i>{unit}</i></span>
+  <span class="figure">
+    <b>{shown ?? '–'}</b>
+    {#if onunit}
+      <button
+        type="button"
+        class="unit"
+        aria-label={unit === 'lb' ? 'Switch to kilograms' : 'Switch to pounds'}
+        onclick={onunit}>{unit}</button
+      >
+    {:else}
+      <i>{unit}</i>
+    {/if}
+  </span>
   {@render round(step, `More ${name}`)}
 </div>
 
@@ -108,5 +131,26 @@
     color: var(--fg-subtle);
     font-size: var(--text-sm);
     font-style: normal;
+  }
+  .unit {
+    position: relative;
+    min-width: 32px;
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    background: var(--bg-hover);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    font-weight: 500;
+    line-height: 20px;
+  }
+  .unit:hover {
+    background: var(--bg-active);
+    color: var(--fg);
+  }
+  /* 44px to press, with the row no taller. */
+  :global([data-phone]) .unit::after {
+    content: '';
+    position: absolute;
+    inset: -11px -6px;
   }
 </style>

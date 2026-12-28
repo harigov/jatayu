@@ -2080,7 +2080,10 @@ are metric with mmol/L; every other zone is metric with mg/dL. The first save
 of any health setting keeps them, and stored settings are never changed.
 Settings asks one question, US, Metric or My own mix, with glucose apart.
 Energy is kcal everywhere unless kilojoules are chosen, and reads "cal" for
-somebody who weighs in pounds.
+somebody who weighs in pounds. What is lifted has a unit of its own, kg or lb,
+which follows body weight's until chosen: a gym's plates and a bathroom scale
+often differ. A session changes it with a press on the unit, without rounding
+what was planned.
 
 **Getting data in.** An Apple Watch's data lives in Apple Health on the
 iPhone, which only an iPhone app can read, so it arrives two ways:
@@ -2114,6 +2117,24 @@ you delete stays deleted when the phone sends the week again. "The same" allows
 for what one source rounds away between its export and its app (a
 hundred-thousandth of the value, for the same start and length), and for a
 Libre sensor's two routes giving one minute's glucose up to 1 mg/dL apart.
+
+**One workout, whoever recorded it.** What was logged here and what a watch
+recorded are put together when the watch's covers at least half of the logged
+one and is the same activity, or any overlap at all when both are lifting. The
+watch's row stays, with the sets, the words and whatever figure it lacks from
+the logged one. Exercise with no sets, such as a run on a clock, is a workout
+from a minute up to a day long: a clock forgotten over a weekend is not one.
+A session is called strength, functional or core training by what is lifted, and
+a goal that asks for strength training counts all three.
+
+**Workouts to Apple Health.** An iPhone also writes. A session that is
+exercise, in front on the phone, and a workout from the logger are recorded as
+a workout: live from iOS 26, saved when over before that. There is one for each,
+however often it is tried, and none when another app, such as a watch, has a
+workout over at least half of it. What Jatayu wrote is marked `JatayuWorkout`,
+and neither the phone's reader nor the export import takes it back in. A switch
+under Sources turns it off. Health Connect is not written to, there is no Watch
+app, and a session done only on a computer does not get there.
 
 **Medications and conditions.** Medicines and supplements with their
 schedules, a dose log answered from Overview or a notification, supply left,
@@ -2161,7 +2182,9 @@ anything is saved.
 **Training.** A workout is sets, reps and weights. **Start workout** opens a
 logger that saves as you go. A *saved workout* is started as a
 [session](#sessions-step-by-step) instead, which takes you through it set by
-set and writes the workout when you finish.
+set and writes the workout when you finish. An exercise has three or four short
+cues of the app's own (`data/exercise-cues.json`, beside the library's table),
+its instructions and, once asked for, a video.
 
 **Not a medical device.** Targets and thresholds are yours, alerts are
 notices after the fact, a CGM's own alarms stay the alarm, and the assistant
@@ -2195,6 +2218,25 @@ done, it was over when the last step was, however much later Finish is pressed.
 Thrown away after such an end was logged, the workout, the time and the line go
 to Recently deleted. A plain clock is never ended this way, but only one runs at
 a time: starting another stops it, and Done with a clock is Stop.
+
+**Warm-ups.** A barbell exercise that moves more than one joint gets up to four
+light sets before it, worked out from the day's weight; how many can be set, up
+to six, for any exercise with a weight. They say nothing of the sets after them:
+they carry no weight forward, are no try and no miss, and are left out of every
+count of sets. Going on to a working set leaves out those still waiting, and
+Undo brings them back. They are logged as warm-up sets.
+
+**Stretches** are sets held for a time, inside any workout or making one of
+their own (a ready-made **Stretch** is one). The clock starts by itself five
+seconds after the stretch is come to, and Done still ends it. A step with a time
+in a list of stretches somebody wrote is given the same five seconds. One done a
+side at a time is held once for each, and no rest is put between them.
+
+**How it's done.** An exercise step shows its cues, the full instructions on a
+press, and a video. YouTube is searched for the exercise's name (for a step that
+is none, for its words) only when **Find a video** or **Another video** is
+pressed (the web search, if YouTube won't answer), and the video found is kept in
+the vault's video book.
 
 **Where one starts.** **Sessions** is a page in Tasks, like Goals: what is
 under way, today's, the saved ones and the ready-made ones, with *Walk me through…* at the top, **Start a clock** and +.
@@ -2456,7 +2498,7 @@ got. Old addresses (`settings=activity&part=…`, `notice=<id>`) still open it.
 Opening it marks seen what is drawn, only while somebody is looking, and never a
 notice that may still be on its way to a phone or a call.
 
-**The record** is one table, `activity` (schema 20). The time, the kind and
+**The record** is one table, `activity` (schema 21). The time, the kind and
 whether it failed are in the clear; the rest is sealed. A row keeps words, not
 references: the name a thing had, the device's name then. It keeps the names of
 what was deleted and none of the contents. It is written by whoever does the
@@ -2486,7 +2528,7 @@ nothing goes to Recently deleted. It is left out of an export. The whole app
 reads it, and Jatayu in a chat (`list_activity`); another AI tool never does,
 and it is refused to a turn kept from any part of the app.
 
-The commands came with protocol 6. A newer app against an older computer says to
+The commands came with protocol 7. A newer app against an older computer says to
 update it, and still shows Changes and Background work. See
 `docs/plans/activity.md`.
 

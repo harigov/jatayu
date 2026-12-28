@@ -518,7 +518,7 @@
                   <div class="set-head">
                     <span>Set</span>
                     {#if measure === 'weightReps'}
-                      <span>Weight ({health.displayUnit('weight') || 'kg'})</span>
+                      <span>Weight ({health.liftingUnit})</span>
                       <span>Reps</span>
                     {:else if measure === 'reps'}
                       <span>Reps</span>
@@ -542,7 +542,7 @@
                           step="any"
                           aria-label="Weight for {log.name}, set {setIndex + 1}"
                           value={set.weightKg != null
-                            ? String(health.toDisplay('weight', set.weightKg))
+                            ? String(Math.round(health.lifted(set.weightKg) * 10) / 10)
                             : ''}
                           onchange={(e) =>
                             setNumber(logIndex, setIndex, 'weightKg', e.currentTarget.value)}

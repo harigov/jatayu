@@ -2483,6 +2483,19 @@ fn every_writable_domain_reports_a_kind() {
     }
 }
 
+/// A session told to be in pounds saves that in Health's settings, which every
+/// open window shows its weights by.
+#[test]
+fn a_sessions_unit_is_the_settings_written_too() {
+    let mut change = ran("change_session");
+    let kinds = |change: &Ran| -> Vec<Kind> {
+        written(std::slice::from_ref(change)).into_iter().map(|(kind, _)| kind).collect()
+    };
+    assert_eq!(kinds(&change), [Kind::Sitting]);
+    change.call.arguments = serde_json::json!({ "unit": "lb" });
+    assert_eq!(kinds(&change), [Kind::Sitting, Kind::Settings]);
+}
+
 /// Accepting a proposal from chat reloads the proposals and whatever the
 /// proposal saved -- a task here -- rather than the memories its
 /// `Domain::Agent` would otherwise suggest.

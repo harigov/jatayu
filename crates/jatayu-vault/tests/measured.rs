@@ -378,6 +378,17 @@ fn workouts_are_points_that_add_up_to_their_days() {
         assert_eq!(days.len(), 2);
     }
 
+    // A goal's strength training is any kind of it.
+    v.save_workout(&workout(TUESDAY, 18, 40, None, Activity::FunctionalTraining)).unwrap();
+    let mut lifting = Tracker::new("Lifting", TrackerKind::Amount);
+    lifting.source = TrackerSource::Workouts {
+        activity: Some(Activity::StrengthTraining),
+        measure: WorkoutMeasure::Sessions,
+    };
+    v.save_tracker(&lifting).unwrap();
+    let read = v.measured(&all(), &PointQuery::of_tracker(lifting.id, MONDAY, SUNDAY)).unwrap();
+    assert_eq!(read.iter().map(|p| (p.date, p.value)).collect::<Vec<_>>(), [(TUESDAY, 1.0)]);
+
     // Followed without a tracker, and narrowed by what it was.
     let query = PointQuery {
         from: MONDAY,

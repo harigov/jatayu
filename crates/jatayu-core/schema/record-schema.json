@@ -7104,6 +7104,13 @@
             "description": "`cm` or `in`.",
             "type": "string"
           },
+          "lifting": {
+            "description": "`kg` or `lb` for what is lifted, where that is not what a body is\nweighed in: the plates of one gym are in pounds and those of the next\nin kilograms. None is as `weight`. Read it with\n[`HealthUnits::lifting_pounds`].",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "temperature": {
             "description": "`C` or `F`.",
             "type": "string"
@@ -7325,6 +7332,15 @@
               "null"
             ]
           },
+          "warmupSets": {
+            "description": "How many warm-up sets come first. None is what the weight asks for on a\nbarbell ([`TrainingSettings::warmup`]) and none for anything else.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
           "weightKg": {
             "format": "double",
             "type": [
@@ -7371,6 +7387,11 @@
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
+          },
+          "warmup": {
+            "default": true,
+            "description": "Whether a session puts warm-up sets before a heavy barbell exercise.",
+            "type": "boolean"
           },
           "weeklySetsHigh": {
             "default": 20,
@@ -7500,6 +7521,7 @@
         "$ref": "#/$defs/TrainingSettings",
         "default": {
           "restSeconds": 90,
+          "warmup": true,
           "weeklySetsHigh": 20,
           "weeklySetsLow": 10
         }
@@ -15425,32 +15447,41 @@
       },
       "Activity": {
         "description": "The kinds of workout told apart. Apple has some eighty; the rest are\n[`Activity::Other`] with the source's name kept on the workout.",
-        "enum": [
-          "walking",
-          "running",
-          "cycling",
-          "swimming",
-          "hiking",
-          "rowing",
-          "elliptical",
-          "stair_climbing",
-          "strength_training",
-          "functional_training",
-          "core_training",
-          "hiit",
-          "yoga",
-          "pilates",
-          "dance",
-          "martial_arts",
-          "tennis",
-          "soccer",
-          "basketball",
-          "golf",
-          "cooldown",
-          "mindfulness",
-          "other"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "walking",
+              "running",
+              "cycling",
+              "swimming",
+              "hiking",
+              "rowing",
+              "elliptical",
+              "stair_climbing",
+              "strength_training",
+              "functional_training",
+              "core_training",
+              "hiit",
+              "yoga",
+              "pilates",
+              "dance",
+              "martial_arts",
+              "tennis",
+              "soccer",
+              "basketball",
+              "golf",
+              "cooldown",
+              "mindfulness",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "flexibility",
+            "description": "Stretching.",
+            "type": "string"
+          }
+        ]
       },
       "Assignee": {
         "description": "Who a task is for.",
@@ -21782,6 +21813,11 @@
             "type": "string"
           },
           {
+            "const": "stretch",
+            "description": "Holding one stretch after another. Logged as a workout in Health too.",
+            "type": "string"
+          },
+          {
             "const": "clock",
             "description": "A clock on something, and nothing else.",
             "type": "string"
@@ -22154,6 +22190,44 @@
   },
   "SessionsOverview": {
     "$defs": {
+      "Activity": {
+        "description": "The kinds of workout told apart. Apple has some eighty; the rest are\n[`Activity::Other`] with the source's name kept on the workout.",
+        "oneOf": [
+          {
+            "enum": [
+              "walking",
+              "running",
+              "cycling",
+              "swimming",
+              "hiking",
+              "rowing",
+              "elliptical",
+              "stair_climbing",
+              "strength_training",
+              "functional_training",
+              "core_training",
+              "hiit",
+              "yoga",
+              "pilates",
+              "dance",
+              "martial_arts",
+              "tennis",
+              "soccer",
+              "basketball",
+              "golf",
+              "cooldown",
+              "mindfulness",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "flexibility",
+            "description": "Stretching.",
+            "type": "string"
+          }
+        ]
+      },
       "Amount": {
         "description": "What a set is, or was: whichever of these the exercise is counted in.",
         "properties": {
@@ -22317,11 +22391,30 @@
             "$ref": "#/$defs/PlannedSets",
             "description": "What it was to be when the workout was started, before any change today."
           },
+          "ramp": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Ramp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How it is warmed up to. None for one that is not lifted."
+          },
           "restSeconds": {
             "default": 0,
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
+          },
+          "sides": {
+            "description": "Done one side at a time: the odd sets are the left, the even the right.",
+            "type": "boolean"
+          },
+          "stretch": {
+            "description": "A stretch: the clock of each hold starts by itself, a moment after it\nis come to ([`STRETCH_LEAD_SECONDS`]).",
+            "type": "boolean"
           },
           "why": {
             "anyOf": [
@@ -22415,6 +22508,33 @@
         },
         "type": "object"
       },
+      "Ramp": {
+        "description": "How an exercise is worked up to its weight.",
+        "properties": {
+          "bar": {
+            "description": "On a bar, which is as light as it gets.",
+            "type": "boolean"
+          },
+          "floor": {
+            "description": "Lifted from the floor, where a bar with nothing on it lies too low.",
+            "type": "boolean"
+          },
+          "pounds": {
+            "description": "Rounded to plates in pounds, not kilograms.",
+            "type": "boolean"
+          },
+          "sets": {
+            "description": "How many sets, when somebody said. None is as many as the weight asks\nfor.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "SavedStep": {
         "description": "One step of a [`SavedSession`].",
         "properties": {
@@ -22473,6 +22593,11 @@
             "type": "string"
           },
           {
+            "const": "stretch",
+            "description": "Holding one stretch after another. Logged as a workout in Health too.",
+            "type": "string"
+          },
+          {
             "const": "clock",
             "description": "A clock on something, and nothing else.",
             "type": "string"
@@ -22482,6 +22607,17 @@
       "Sitting": {
         "description": "One doing of a session. See the module docs.",
         "properties": {
+          "activity": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Activity"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What sort of exercise it is, for one that is any: what it is logged as\nin Health, and what an iPhone tells Apple Health is going on."
+          },
           "answered": {
             "description": "The steps whose answers are written down.",
             "items": {
@@ -22869,7 +23005,7 @@
             ]
           },
           "steps": {
-            "description": "The steps to be done, breaks left out, once through.",
+            "description": "The steps to be done, breaks and warm-up sets left out, once through.",
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
@@ -22997,6 +23133,10 @@
               "string",
               "null"
             ]
+          },
+          "warmup": {
+            "description": "A light set on the way to the ones that count, or the rest after one.\nNumbered apart from them: \"Warm-up 2 of 3\".",
+            "type": "boolean"
           },
           "what": {
             "type": "string"
@@ -23190,6 +23330,44 @@
   },
   "Sitting": {
     "$defs": {
+      "Activity": {
+        "description": "The kinds of workout told apart. Apple has some eighty; the rest are\n[`Activity::Other`] with the source's name kept on the workout.",
+        "oneOf": [
+          {
+            "enum": [
+              "walking",
+              "running",
+              "cycling",
+              "swimming",
+              "hiking",
+              "rowing",
+              "elliptical",
+              "stair_climbing",
+              "strength_training",
+              "functional_training",
+              "core_training",
+              "hiit",
+              "yoga",
+              "pilates",
+              "dance",
+              "martial_arts",
+              "tennis",
+              "soccer",
+              "basketball",
+              "golf",
+              "cooldown",
+              "mindfulness",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "flexibility",
+            "description": "Stretching.",
+            "type": "string"
+          }
+        ]
+      },
       "Amount": {
         "description": "What a set is, or was: whichever of these the exercise is counted in.",
         "properties": {
@@ -23353,11 +23531,30 @@
             "$ref": "#/$defs/PlannedSets",
             "description": "What it was to be when the workout was started, before any change today."
           },
+          "ramp": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Ramp"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How it is warmed up to. None for one that is not lifted."
+          },
           "restSeconds": {
             "default": 0,
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
+          },
+          "sides": {
+            "description": "Done one side at a time: the odd sets are the left, the even the right.",
+            "type": "boolean"
+          },
+          "stretch": {
+            "description": "A stretch: the clock of each hold starts by itself, a moment after it\nis come to ([`STRETCH_LEAD_SECONDS`]).",
+            "type": "boolean"
           },
           "why": {
             "anyOf": [
@@ -23451,6 +23648,33 @@
         },
         "type": "object"
       },
+      "Ramp": {
+        "description": "How an exercise is worked up to its weight.",
+        "properties": {
+          "bar": {
+            "description": "On a bar, which is as light as it gets.",
+            "type": "boolean"
+          },
+          "floor": {
+            "description": "Lifted from the floor, where a bar with nothing on it lies too low.",
+            "type": "boolean"
+          },
+          "pounds": {
+            "description": "Rounded to plates in pounds, not kilograms.",
+            "type": "boolean"
+          },
+          "sets": {
+            "description": "How many sets, when somebody said. None is as many as the weight asks\nfor.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "SavedStep": {
         "description": "One step of a [`SavedSession`].",
         "properties": {
@@ -23506,6 +23730,11 @@
           {
             "const": "workout",
             "description": "Sets and rests. Logged as a workout in Health.",
+            "type": "string"
+          },
+          {
+            "const": "stretch",
+            "description": "Holding one stretch after another. Logged as a workout in Health too.",
             "type": "string"
           },
           {
@@ -23750,6 +23979,10 @@
               "null"
             ]
           },
+          "warmup": {
+            "description": "A light set on the way to the ones that count, or the rest after one.\nNumbered apart from them: \"Warm-up 2 of 3\".",
+            "type": "boolean"
+          },
           "what": {
             "type": "string"
           }
@@ -23903,6 +24136,17 @@
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "description": "One doing of a session. See the module docs.",
     "properties": {
+      "activity": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/Activity"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "What sort of exercise it is, for one that is any: what it is logged as\nin Health, and what an iPhone tells Apple Health is going on."
+      },
       "answered": {
         "description": "The steps whose answers are written down.",
         "items": {
@@ -24481,6 +24725,13 @@
             },
             "type": "array"
           },
+          "pounds": {
+            "description": "Whether the plates at hand are in pounds, when that is what changed:\nthe warm-up sets to come are rounded to them. Goes with the whole list\nof exercises, like any other change.",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "steps": {
             "items": {
               "$ref": "#/$defs/TodayStep"
@@ -24539,10 +24790,26 @@
           },
           "sets": {
             "default": 0,
-            "description": "How many sets in all, those done already among them.",
+            "description": "How many sets in all, those done already among them and its warm-up\nleft out.",
             "format": "uint32",
             "minimum": 0,
             "type": "integer"
+          },
+          "sides": {
+            "type": "boolean"
+          },
+          "stretch": {
+            "description": "Whether one added today is a stretch, and one done a side at a time.",
+            "type": "boolean"
+          },
+          "warmupSets": {
+            "description": "How many warm-up sets in all. None leaves them to follow the weight,\nand one added today without any: by then the person is warm.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
           },
           "weightKg": {
             "format": "double",
@@ -25261,32 +25528,41 @@
     "$defs": {
       "Activity": {
         "description": "The kinds of workout told apart. Apple has some eighty; the rest are\n[`Activity::Other`] with the source's name kept on the workout.",
-        "enum": [
-          "walking",
-          "running",
-          "cycling",
-          "swimming",
-          "hiking",
-          "rowing",
-          "elliptical",
-          "stair_climbing",
-          "strength_training",
-          "functional_training",
-          "core_training",
-          "hiit",
-          "yoga",
-          "pilates",
-          "dance",
-          "martial_arts",
-          "tennis",
-          "soccer",
-          "basketball",
-          "golf",
-          "cooldown",
-          "mindfulness",
-          "other"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "walking",
+              "running",
+              "cycling",
+              "swimming",
+              "hiking",
+              "rowing",
+              "elliptical",
+              "stair_climbing",
+              "strength_training",
+              "functional_training",
+              "core_training",
+              "hiit",
+              "yoga",
+              "pilates",
+              "dance",
+              "martial_arts",
+              "tennis",
+              "soccer",
+              "basketball",
+              "golf",
+              "cooldown",
+              "mindfulness",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "flexibility",
+            "description": "Stretching.",
+            "type": "string"
+          }
+        ]
       },
       "Assignee": {
         "description": "Who a task is for.",
@@ -27007,32 +27283,41 @@
     "$defs": {
       "Activity": {
         "description": "The kinds of workout told apart. Apple has some eighty; the rest are\n[`Activity::Other`] with the source's name kept on the workout.",
-        "enum": [
-          "walking",
-          "running",
-          "cycling",
-          "swimming",
-          "hiking",
-          "rowing",
-          "elliptical",
-          "stair_climbing",
-          "strength_training",
-          "functional_training",
-          "core_training",
-          "hiit",
-          "yoga",
-          "pilates",
-          "dance",
-          "martial_arts",
-          "tennis",
-          "soccer",
-          "basketball",
-          "golf",
-          "cooldown",
-          "mindfulness",
-          "other"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "walking",
+              "running",
+              "cycling",
+              "swimming",
+              "hiking",
+              "rowing",
+              "elliptical",
+              "stair_climbing",
+              "strength_training",
+              "functional_training",
+              "core_training",
+              "hiit",
+              "yoga",
+              "pilates",
+              "dance",
+              "martial_arts",
+              "tennis",
+              "soccer",
+              "basketball",
+              "golf",
+              "cooldown",
+              "mindfulness",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "flexibility",
+            "description": "Stretching.",
+            "type": "string"
+          }
+        ]
       },
       "Circumstance": {
         "description": "Something that was true at the time and changes how a number is read.",
@@ -28543,32 +28828,41 @@
     "$defs": {
       "Activity": {
         "description": "The kinds of workout told apart. Apple has some eighty; the rest are\n[`Activity::Other`] with the source's name kept on the workout.",
-        "enum": [
-          "walking",
-          "running",
-          "cycling",
-          "swimming",
-          "hiking",
-          "rowing",
-          "elliptical",
-          "stair_climbing",
-          "strength_training",
-          "functional_training",
-          "core_training",
-          "hiit",
-          "yoga",
-          "pilates",
-          "dance",
-          "martial_arts",
-          "tennis",
-          "soccer",
-          "basketball",
-          "golf",
-          "cooldown",
-          "mindfulness",
-          "other"
-        ],
-        "type": "string"
+        "oneOf": [
+          {
+            "enum": [
+              "walking",
+              "running",
+              "cycling",
+              "swimming",
+              "hiking",
+              "rowing",
+              "elliptical",
+              "stair_climbing",
+              "strength_training",
+              "functional_training",
+              "core_training",
+              "hiit",
+              "yoga",
+              "pilates",
+              "dance",
+              "martial_arts",
+              "tennis",
+              "soccer",
+              "basketball",
+              "golf",
+              "cooldown",
+              "mindfulness",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "flexibility",
+            "description": "Stretching.",
+            "type": "string"
+          }
+        ]
       },
       "BlobId": {
         "description": "Content address of an attachment payload.\n\nBlobs are content-addressed with BLAKE3 so that the same photo dropped into\ntwo entries is stored once, and so that a corrupted blob is detectable.\n\nIn an encrypted vault the address is BLAKE3 *keyed* by a subkey of the\nvault's own key -- see [`BlobId::keyed`] and `blobstore::address` -- not\nthe bare hash. The address is the one thing about a blob that is never\nsealed: it is a file's name on disk and a column on a Postgres server.\nA bare hash of the plaintext would let anybody holding a copy check it\nagainst files they already have -- a site's favicon, a book's cover, a\nnewsletter's picture -- and so learn which sites are followed, which books\nare on a shelf and which stories were opened, which is exactly what the\nencryption is there to keep. Keyed, the same bytes still get the same\naddress within one vault, and a different one in every other.",

@@ -40,7 +40,8 @@
 //! The parts, one file each: `config` is the settings file, `beats` cuts
 //! usage into heartbeats, `health` cuts a health read into calls, `calendars`
 //! is which of the phone's calendars were chosen, `contacts`
-//! whether its contacts are sent, `status`
+//! whether its contacts are sent, `workout` when a workout an iPhone records in
+//! Apple Health is over, `status`
 //! is what the settings page shows, `notify` is the rules for the phone's
 //! notifications, and on the phone alone `sync` is the
 //! sync, `commands` the settings page's way in, `calendars_shell` the
@@ -48,7 +49,8 @@
 //! the contacts, `badge` the icon's number,
 //! `notify_shell` the notifications' commands and their registration with the
 //! computer, `calls` answering and ending the calls that ring the phone
-//! natively, `sitting` a session under way on the lock screen, `keyboard` the
+//! natively, `sitting` a session under way on the lock screen, `workout_shell`
+//! the same session told to Apple Health, `keyboard` the
 //! phone's keyboard kept connected to the computer,
 //! `native` the one way every call reaches the plugin, and
 //! `platform` what this phone is called and says on each system
@@ -68,6 +70,7 @@ pub(crate) mod notify;
 pub(crate) mod plan;
 pub(crate) mod player;
 pub(crate) mod status;
+pub(crate) mod workout;
 
 #[cfg(mobile)]
 pub(crate) mod background;
@@ -103,6 +106,8 @@ pub(crate) mod reader;
 pub(crate) mod sitting;
 #[cfg(mobile)]
 pub(crate) mod sync;
+#[cfg(mobile)]
+pub(crate) mod workout_shell;
 
 #[cfg(mobile)]
 pub(crate) use sync::start;

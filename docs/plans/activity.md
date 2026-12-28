@@ -128,7 +128,7 @@ Today
 
 ## 4. The record
 
-One table, `activity(id, at_us, kind, failed, data)`, schema 20. `kind` and
+One table, `activity(id, at_us, kind, failed, data)`, schema 21. `kind` and
 `failed` are in the clear beside the time, so a view reads only its own rows;
 everything else is sealed under a pinned label.
 
@@ -242,9 +242,8 @@ record kept after being cleared would not have been cleared.
 
 Slices, each compiled and tested before the next, each with its docs and help:
 notifications and the tap; the record, its writers and the page; use, security and
-settings. An unmerged branch also claims schema 20: whichever lands second
-takes 21 with a step of its own, as a vault already at 20 is never stepped again,
-and the next protocol number. `PROTOCOL` rises by one, `MIN_PROTOCOL` stays: an older
+settings. Warm-ups and stretches took schema 20 and protocol 6 first, so
+this is a step of its own, 21, and protocol 7. `PROTOCOL` rises by one, `MIN_PROTOCOL` stays: an older
 computer has no `list_activity`, and the page then says to update it and still
 shows the other views.
 

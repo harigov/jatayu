@@ -6,13 +6,14 @@
 use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
 
-use super::{Act, Amount, SessionLook, Sitting, StampedAct, Step, StepKind};
+use super::{Act, Amount, STRETCH_LEAD_SECONDS, SessionLook, Sitting, StampedAct, Step, StepKind};
 use crate::health::Metric;
 use crate::health::units::from_canonical;
 use crate::id::SittingId;
 
-/// The most cards handed to a phone at once.
-const MAX_CARDS: usize = 60;
+/// The most cards handed to a phone at once: a long workout with every lift
+/// warmed up for, since a phone with no signal gets no more.
+const MAX_CARDS: usize = 160;
 /// All that is said when the phone is to show no words.
 const HIDDEN: &str = "Session in progress";
 
@@ -102,7 +103,7 @@ pub fn cards(
         {
             card.seconds = Some(clock.seconds);
             if clock.ends_at <= now && walk.paused_at.is_none() {
-                time_is_up(&mut card, &walk, step, done.current_step());
+                time_is_up(&mut card, &walk, step, done.current_step(), pounds);
             }
         }
         if hide {
@@ -144,12 +145,15 @@ fn pressed(sitting: &Sitting, act: Act, now: Timestamp) -> Sitting {
 fn card(sitting: &Sitting, step: &Step, then: Option<&Step>, pounds: bool) -> SittingCard {
     let amount = step.amount.filter(|_| step.kind == StepKind::Set);
     let (big, unit) = amount.map_or_else(Default::default, |a| figure(a, pounds));
+    // A stretch starts its own clock, as any step with a time does, so to a
+    // phone it is one.
+    let stretch = sitting.is_stretch(step);
     let timed = step.kind == StepKind::Do && step.seconds.is_some();
     // A rest is counted as the step it is the rest before.
     let counted = if step.is_rest() { then } else { Some(step) };
     SittingCard {
         step: step.id,
-        kind: step.kind,
+        kind: if stretch { StepKind::Do } else { step.kind },
         title: step.what.clone(),
         place: if step.is_rest() {
             match then {
@@ -172,8 +176,13 @@ fn card(sitting: &Sitting, step: &Step, then: Option<&Step>, pounds: bool) -> Si
             .and_then(|s| count(sitting, s))
             .map_or_else(String::new, |(n, of)| format!("{n} of {of}")),
         reps: amount.and_then(|a| a.reps),
-        // A set held for a time waits to be told to start its clock.
-        seconds: step.seconds.filter(|_| matches!(step.kind, StepKind::Rest | StepKind::Do)),
+        // A set held for a time waits to be told to start its clock. A stretch
+        // has the moment to get into it first.
+        seconds: if stretch {
+            step.seconds.map(|s| s + STRETCH_LEAD_SECONDS)
+        } else {
+            step.seconds.filter(|_| matches!(step.kind, StepKind::Rest | StepKind::Do))
+        },
         moves_on: step.is_rest(),
         button: if step.is_rest() {
             "Skip rest"
@@ -216,12 +225,24 @@ fn alarm(
 }
 
 /// A step that waits to be ended, past the end of its clock.
-fn time_is_up(card: &mut SittingCard, sitting: &Sitting, step: &Step, then: Option<&Step>) {
+fn time_is_up(
+    card: &mut SittingCard,
+    sitting: &Sitting,
+    step: &Step,
+    then: Option<&Step>,
+    pounds: bool,
+) {
     card.title = format!("Time’s up: {}", lower_first(&step.what));
-    let count = count_words(sitting, step);
-    if let Some(next) = then {
-        card.place = joined(&format!("Then {}", lower_first(&next.what)), &count);
-    }
+    card.place = match then {
+        // The other side has the same name.
+        Some(next) if next.kind == StepKind::Set => {
+            format!("Then {}", next_words(step, next, pounds))
+        }
+        Some(next) => {
+            joined(&format!("Then {}", lower_first(&next.what)), &count_words(sitting, step))
+        }
+        None => return,
+    };
 }
 
 fn hide_words(card: &mut SittingCard, sitting: &Sitting, id: u32) {
@@ -242,19 +263,31 @@ fn count(sitting: &Sitting, step: &Step) -> Option<(usize, usize)> {
     if step.of > 1 {
         return Some((step.n as usize, step.of as usize));
     }
-    let total = sitting.work().count();
-    let place = sitting.work().position(|s| s.id == step.id)?;
+    let counted = || sitting.work().filter(|s| !s.warmup);
+    let total = counted().count();
+    let place = counted().position(|s| s.id == step.id)?;
     (total > 1).then_some((place + 1, total))
 }
 
 /// "Set 3 of 5", "Round 2 of 4", "4 of 6", or nothing.
 fn count_words(sitting: &Sitting, step: &Step) -> String {
+    if step.warmup && step.kind == StepKind::Set {
+        return warm_up_words(step);
+    }
     let Some((n, of)) = count(sitting, step) else { return String::new() };
     match step.kind {
-        StepKind::Set => format!("Set {n} of {of}"),
+        // "Left side" says which of two it is.
+        StepKind::Set if !step.how.is_empty() && step.of == 2 => step.how.clone(),
+        StepKind::Set if !step.how.is_empty() => format!("{}, set {n} of {of}", step.how),
+        StepKind::Set if step.of > 1 => format!("Set {n} of {of}"),
         _ if step.of > 1 => format!("Round {n} of {of}"),
         _ => format!("{n} of {of}"),
     }
+}
+
+/// "Warm-up 2 of 3", or "Warm-up" when there is the one.
+fn warm_up_words(step: &Step) -> String {
+    if step.of > 1 { format!("Warm-up {} of {}", step.n, step.of) } else { "Warm-up".to_string() }
 }
 
 /// What comes after `rest`: "set 4 of 5, 60 kg × 5".
@@ -263,14 +296,22 @@ fn next_words(rest: &Step, next: &Step, pounds: bool) -> String {
         let what = lower_first(&next.what);
         return if next.of > 1 { format!("{what}, round {} of {}", next.n, next.of) } else { what };
     }
-    let mut words = format!("set {} of {}", next.n, next.of);
-    if next.exercise != rest.exercise {
-        words = format!("{}, {words}", next.what);
-    }
-    if let Some(amount) = next.amount {
-        words = format!("{words}, {}", amount_words(amount, pounds));
-    }
-    words
+    // One that is the only set of its exercise goes by the name alone.
+    let which = if next.warmup {
+        lower_first(&warm_up_words(next))
+    } else if !next.how.is_empty() {
+        lower_first(&next.how)
+    } else if next.of > 1 {
+        format!("set {} of {}", next.n, next.of)
+    } else {
+        String::new()
+    };
+    let named = next.exercise != rest.exercise || which.is_empty();
+    let what = if named { next.what.clone() } else { String::new() };
+    let amount = next.amount.map_or_else(String::new, |amount| amount_words(amount, pounds));
+    let parts: Vec<String> =
+        [what, which, amount].into_iter().filter(|part| !part.is_empty()).collect();
+    parts.join(", ")
 }
 
 /// "60 kg × 5", "8 reps", "45 s", "5 km".
@@ -322,7 +363,7 @@ fn lower_first(words: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::super::{
-        Blueprint, Planned, PlannedSets, SavedStep, SittingFrom, StepAsk, steps_of,
+        Blueprint, Planned, PlannedSets, Ramp, SavedStep, SittingFrom, StepAsk, steps_of,
     };
     use super::*;
     use crate::health::training::Measure;
@@ -343,8 +384,76 @@ mod tests {
                 ..PlannedSets::default()
             },
             rest_seconds: 180,
+            ramp: None,
+            stretch: false,
+            sides: false,
             why: None,
         }
+    }
+
+    /// The same, warmed up to on a bar.
+    fn warmed(mut plan: Planned, count: Option<u32>) -> Planned {
+        if let Planned::Sets { ramp, .. } = &mut plan {
+            *ramp = Some(Ramp { sets: count, bar: true, ..Ramp::default() });
+        }
+        plan
+    }
+
+    fn calf() -> Planned {
+        Planned::Sets {
+            name: "Calf stretch".into(),
+            exercise: String::new(),
+            measure: Measure::Time,
+            planned: PlannedSets { sets: 2, seconds: Some(30), ..PlannedSets::default() },
+            rest_seconds: 0,
+            ramp: None,
+            stretch: true,
+            sides: true,
+            why: None,
+        }
+    }
+
+    /// Two sets warmed up to on a bar, and a stretch held on each side.
+    fn warm_and_stretch() -> Sitting {
+        begun("Workout A", vec![warmed(sets("Squat", 2, 60.0), Some(2)), calf()])
+    }
+
+    #[test]
+    fn a_warm_up_and_the_sides_of_a_stretch_are_said_on_the_card() {
+        let made = cards(&warm_and_stretch(), t(0), false, false, true);
+        let of = |kind: StepKind| made.cards.iter().filter(move |c| c.kind == kind);
+        let places: Vec<_> = of(StepKind::Set).map(|c| c.place.as_str()).collect();
+        assert_eq!(
+            places,
+            [
+                "Warm-up 1 of 2 · Workout A",
+                "Warm-up 2 of 2 · Workout A",
+                "Set 1 of 2 · Workout A",
+                "Set 2 of 2 · Workout A"
+            ]
+        );
+        let rests: Vec<_> = of(StepKind::Rest).map(|c| c.place.as_str()).collect();
+        assert_eq!(rests[0], "Then warm-up 2 of 2, 47.5 kg × 2");
+        assert_eq!(rests[1], "Then set 1 of 2, 60 kg × 5");
+        // A stretch runs its own clock, with the moment to get into it.
+        let holds: Vec<_> = of(StepKind::Do).collect();
+        assert_eq!(holds.len(), 2);
+        assert_eq!(holds[0].place, "Left side · Workout A");
+        assert_eq!(holds[1].place, "Right side · Workout A");
+        assert_eq!((holds[0].seconds, holds[0].moves_on), (Some(35), false));
+        assert_eq!((holds[0].big.as_str(), holds[0].unit.as_str()), ("30", "s"));
+        assert_eq!(holds[0].button, "Done");
+        let alarm = holds[0].alarm.as_ref().unwrap();
+        assert_eq!(alarm.title, "Time’s up: calf stretch");
+    }
+
+    #[test]
+    fn the_only_set_of_an_exercise_goes_by_its_name() {
+        let plan = vec![sets("Squat", 1, 80.0), warmed(sets("Deadlift", 1, 100.0), Some(1))];
+        let made = cards(&begun("Workout A", plan), t(0), false, false, true);
+        let rests: Vec<_> = made.cards.iter().filter(|c| c.kind == StepKind::Rest).collect();
+        assert_eq!(rests.len(), 1, "after the warm-up");
+        assert_eq!(rests[0].place, "Then Deadlift, 100 kg × 5");
     }
 
     fn begun(name: &str, plan: Vec<Planned>) -> Sitting {
@@ -354,6 +463,7 @@ mod tests {
             from: SittingFrom::Workout { id: "a".into() },
             goal_id: None,
             task_id: None,
+            activity: None,
             plan,
         }
         .sitting(t(0));
@@ -480,5 +590,21 @@ mod tests {
         let made = cards(&begun("Workout A", plan), t(0), false, false, true);
         assert_eq!(made.cards.len(), 45);
         assert!(serde_json::to_vec(&made).unwrap().len() < 16 * 1024);
+    }
+
+    #[test]
+    fn a_heavy_workout_is_handed_over_to_its_last_set() {
+        let lift = |n: u32| warmed(sets(&format!("Exercise {n}"), 5, 80.0), None);
+        let sitting = begun("Workout A", (1..=6).map(lift).collect());
+        let made = cards(&sitting, t(0), false, false, true);
+        assert_eq!(made.cards.len(), sitting.steps.len());
+        assert!(serde_json::to_vec(&made).unwrap().len() < 48 * 1024);
+    }
+
+    #[test]
+    fn when_a_side_is_up_the_other_one_is_next() {
+        let made = cards(&begun("Stretch", vec![calf()]), t(60), false, false, true);
+        assert_eq!(made.cards[0].title, "Time’s up: calf stretch");
+        assert_eq!(made.cards[0].place, "Then right side, 30 s");
     }
 }

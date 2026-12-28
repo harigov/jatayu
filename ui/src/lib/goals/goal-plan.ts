@@ -168,6 +168,7 @@ export const WORKOUT_ACTIVITIES: Activity[] = [
   'strength_training',
   'yoga',
   'pilates',
+  'flexibility',
   'hiit',
   'dance',
   'martial_arts',

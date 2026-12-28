@@ -4,7 +4,7 @@ about: Do something step by step: a workout, a wind-down, focus rounds or a chec
 group: Apps
 order: 16
 related: health, tasks, calendar, goals, assistant
-words: workout, gym, sets, reps, rest timer, stopwatch, focus, pomodoro, wind down, weekly review, checklist, packing list, routine, walk me through, step by step, lock screen, live activity
+words: workout, gym, sets, reps, warm up, stretch, stretching, kg, lb, pounds, how to do an exercise, video, apple health, rest timer, stopwatch, focus, pomodoro, wind down, weekly review, checklist, packing list, routine, walk me through, step by step, lock screen, live activity
 ---
 
 A session is something you go through step by step. You do it, and Jatayu keeps what’s next, the clock, the count and what you did. **Sessions** is a page in [Tasks](help:tasks): choose it in the sidebar, or press **Ctrl+Shift+L** (**⌘⇧L** on a Mac). With something under way, the keys open that instead.
@@ -13,7 +13,7 @@ With Tasks turned off there’s no page. Press the keys, or choose **Open Sessio
 
 ## Starting one
 
-The page lists what’s under way, **Today**’s sessions, your **Saved** ones and **Ready-made** ones: **5×5 strength**, **Focus** (4 × 25 minutes, with breaks), **Wind down**, **Weekly review** and **Leave for a trip**. Press a name, then **Start**. A ready-made one is saved as you start it, so you can change it.
+The page lists what’s under way, **Today**’s sessions, your **Saved** ones and **Ready-made** ones: **5×5 strength**, **Stretch** (about seven minutes), **Focus** (4 × 25 minutes, with breaks), **Wind down**, **Weekly review** and **Leave for a trip**. Press a name, then **Start**. A ready-made one is saved as you start it, so you can change it.
 
 In Tasks a session opens in the column on the right, from this page or from **Start** on a task. In other apps it opens in a pane at the right edge, and on a phone on a page of its own. Press a task and the column is the task’s; the session stays in the top bar.
 
@@ -32,6 +32,20 @@ Every step ends when you say so: press **Done**, or **Ctrl+Shift+D** (**⌘⇧D*
 In a workout, change the weight or reps before **Done**. During the rest you can **Change** the set before it, add **+30 s** or **Skip rest**. **Undo** and **Skip** are under the step.
 
 While you’re elsewhere in Jatayu, the session stays in the top bar, or in a strip above the bottom bar on a phone. Press it to go back. The session’s **⋯** menu has **Pause**, **Finish early**, **Throw away** and **Sound at the end**.
+
+## Warm-ups and weights
+
+A heavy barbell lift starts with a few lighter warm-up sets, worked out from today’s weight. They’re drawn smaller and don’t count toward your sets or the next weight. **Skip warm-up** goes to the first set that counts, and **Undo** brings them back. Add one with **Add a warm-up set** in the **⋯** menu, or choose how many under **Change today…**. To have none, turn off **Warm-up sets** under **Goals** in [Settings → Health](settings:health).
+
+Press the unit beside a weight, or tell Jatayu “I’ll use pounds”, to switch between kg and lb, here and everywhere lifting is shown. Body weight keeps its own unit.
+
+## Stretches
+
+A stretch counts five seconds for you to get into place, then times the hold, and a sound tells you it’s up. Press **Done**, and the next one’s clock starts by itself. One done a side at a time says which side.
+
+## How it’s done
+
+An exercise shows a few short points to remember, which you can hide, and **All the steps** has the full instructions. **Find a video** searches YouTube for the exercise’s name. For any other step, **Find a video of this** in the ⋯ searches for the step’s words. The video stays for next time, and plays on through the rest; **Another video** looks for a different one.
 
 ## Changing today
 
@@ -63,7 +77,7 @@ To show no words there, set **What notifications show** to **Only “Something n
 
 ## Finishing and what’s logged
 
-At the end, say how hard it was if you like, then press **Finish**. Nothing is logged until then.
+At the end, say how hard it was if you like, then press **Finish**. Nothing is logged until then. Warm-up sets are logged as warm-ups.
 
 | You did                    | It goes to                              |
 | -------------------------- | --------------------------------------- |
@@ -73,6 +87,8 @@ At the end, say how hard it was if you like, then press **Finish**. Nothing is l
 | A task’s session           | The task is marked done                 |
 
 Subtasks are the exception: each is checked as you do it. **Throw away** logs nothing. If you press **Finish** long after the last step, the time logged still ends with that step. A session left alone for four hours ends at the last thing you pressed, and what you did is kept. Its task is marked done only if every step was.
+
+On an iPhone, a workout or stretches you have open are also saved to Apple Health, if you allow it. See [Workouts and your body](help:health#workouts-and-your-body).
 
 ## Saving your own
 

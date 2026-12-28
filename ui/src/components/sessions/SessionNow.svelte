@@ -10,6 +10,7 @@
     elapsedSeconds,
     overBy,
     progressWords,
+    stepPlace,
     stepTitle,
   } from '../../lib/sessions/sessions'
   import { openSessionsPage } from '../../lib/sessions/go'
@@ -20,6 +21,7 @@
   import { SEP, tidyMenu } from '../../lib/ui/menu'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import AppleHealthLine from './AppleHealthLine.svelte'
   import SessionHead from './SessionHead.svelte'
   import SessionStep from './SessionStep.svelte'
   import SessionSteps from './SessionSteps.svelte'
@@ -58,9 +60,11 @@
     const found = next.find((s) => s.state === 'waiting')
     if (!found) return ''
     if (found.kind === 'rest') return `rest ${durationWords(found.seconds ?? 0)}`
-    return found.kind === 'set' && found.amount
-      ? amountWords(found.amount, weightUnit())
-      : stepTitle(sitting, found)
+    // Which one it is, where that is news: another exercise, the other side
+    // or a warm-up. How much, only for a further set of the same.
+    if (found.kind !== 'set' || found.exercise !== step.exercise) return stepTitle(sitting, found)
+    if (found.warmup || found.how) return stepPlace(sitting, found)
+    return found.amount ? amountWords(found.amount, weightUnit()) : stepTitle(sitting, found)
   })
 
   /** A clock's figure: what is left of it, how far over, or how long so far. */
@@ -73,6 +77,8 @@
 
   let all = $state(false)
   let dropping = $state(false)
+  /** The step a video was asked for. */
+  let asked = $state<number | null>(null)
 
   function more(e: MouseEvent) {
     const workout = !!sitting.exercises?.length
@@ -94,6 +100,22 @@
           icon: 'plus',
           run: () => onchange({ type: 'add' }),
         },
+        sessions.canAddWarmUp && {
+          label: 'Add a warm-up set',
+          icon: 'plus',
+          run: () => sessions.addWarmUp(),
+        },
+        !clock &&
+          step &&
+          step.kind !== 'rest' &&
+          step.exercise === undefined && {
+            label: 'Find a video of this',
+            icon: 'play',
+            run: () => {
+              all = false
+              asked = step.id
+            },
+          },
         sessions.canKeep(sitting.from) && {
           label: 'Save to do again',
           icon: 'star',
@@ -122,6 +144,7 @@
 <SessionHead title={sitting.name} {sub} {onback} away {onclose}>
   <IconButton icon="more" label="More" menu data-menu-trigger onclick={more} />
 </SessionHead>
+<AppleHealthLine {sitting} />
 
 <div class="body scroll">
   {#if clock}
@@ -133,6 +156,7 @@
     <SessionStep
       {sitting}
       {step}
+      asked={asked === step.id}
       onchange={() => onchange(null)}
       onswap={(exercise: number) => onchange({ type: 'swap', exercise })}
       onshort={() => onchange({ type: 'short' })}

@@ -1,5 +1,7 @@
 import type {
   DraftedSession,
+  HowTo,
+  LinkCard,
   SavedSession,
   SavedSessionId,
   SessionLook,
@@ -40,4 +42,11 @@ export const sittingsApi = {
     from: SittingFrom | null = null,
     id: SittingId | null = null,
   ): Promise<SuggestedChange> => call('suggestToday', { text, from, id }),
+  /** How a step is done, from what is kept: nobody is asked. `exercise` is its
+   *  id, '' for one with none, and null for a step that is no exercise. */
+  howTo: (what: string, exercise: string | null = null): Promise<HowTo> =>
+    call('howTo', { what, exercise }),
+  /** A video of it, looked for on YouTube: only on a press. */
+  howToVideo: (what: string, exercise: string | null = null, another = false): Promise<LinkCard> =>
+    call('howToVideo', { what, exercise, another }),
 }

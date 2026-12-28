@@ -1678,6 +1678,7 @@
       "staleHours": 12,
       "training": {
         "restSeconds": 90,
+        "warmup": true,
         "weeklySetsHigh": 20,
         "weeklySetsLow": 10
       },

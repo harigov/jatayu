@@ -5,9 +5,10 @@ use serde::{Deserialize, Serialize};
 
 use super::change::{MAX_SETS, resize};
 use super::{
-    Amount, Exercise, MAX_STEP_SECONDS, MAX_WHAT_CHARS, SavedStep, SessionLook, Sitting,
+    Amount, Exercise, MAX_STEP_SECONDS, MAX_WHAT_CHARS, Ramp, SavedStep, SessionLook, Sitting,
     SittingFrom, Step, StepKind, Why, cut,
 };
+use crate::health::Activity;
 use crate::health::training::{self, Measure};
 use crate::id::{GoalId, SittingId, TaskId};
 
@@ -60,6 +61,9 @@ pub enum Planned {
         measure: Measure,
         planned: PlannedSets,
         rest_seconds: u32,
+        ramp: Option<Ramp>,
+        stretch: bool,
+        sides: bool,
         why: Option<Why>,
     },
 }
@@ -69,6 +73,7 @@ pub enum Planned {
 pub struct Blueprint {
     pub name: String,
     pub look: SessionLook,
+    pub activity: Option<Activity>,
     pub from: SittingFrom,
     pub goal_id: Option<GoalId>,
     pub task_id: Option<TaskId>,
@@ -89,8 +94,28 @@ impl Blueprint {
                     next_id += 1;
                     steps.push(step);
                 }
-                Planned::Sets { name, exercise, measure, mut planned, rest_seconds, why } => {
+                Planned::Sets {
+                    name,
+                    exercise,
+                    measure,
+                    mut planned,
+                    rest_seconds,
+                    mut ramp,
+                    stretch,
+                    sides,
+                    why,
+                } => {
                     planned.sets = planned.sets.clamp(1, MAX_SETS);
+                    // Five heavy and then three light: warm by then.
+                    let again = |e: &Exercise| {
+                        (e.exercise == exercise && !exercise.is_empty())
+                            || e.name.trim().eq_ignore_ascii_case(name.trim())
+                    };
+                    if let Some(ramp) = ramp.as_mut().filter(|r| r.sets.is_none())
+                        && exercises.iter().any(again)
+                    {
+                        ramp.sets = Some(0);
+                    }
                     let exercise = Exercise {
                         id: exercises.len() as u32 + 1,
                         name: cut(&name, MAX_WHAT_CHARS),
@@ -98,6 +123,9 @@ impl Blueprint {
                         measure,
                         planned,
                         rest_seconds: rest_seconds.min(MAX_STEP_SECONDS),
+                        ramp,
+                        stretch,
+                        sides,
                         eased: false,
                         why,
                     };
@@ -121,6 +149,7 @@ impl Blueprint {
             // A task's title can be longer than a workout's name may be.
             name: cut(&self.name, MAX_WHAT_CHARS),
             look: self.look,
+            activity: self.activity,
             from: self.from,
             goal_id: self.goal_id,
             task_id: self.task_id,
@@ -217,7 +246,10 @@ pub fn default_step_kg(exercise: &str, equipment: &str, pounds: bool) -> Option<
 /// The exercise a name means and how it is counted, from what was planned when
 /// the library has nothing to say.
 pub fn measure_of(info: Option<&training::ExerciseInfo>, planned: &PlannedSets) -> Measure {
-    if let Some(info) = info {
+    // One the library times is counted when it was written in reps.
+    if let Some(info) = info
+        && (info.measure != Measure::Time || planned.reps.is_none())
+    {
         return info.measure;
     }
     if planned.weight_kg.is_some() {

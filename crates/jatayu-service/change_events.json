@@ -5302,6 +5302,10 @@
       "reason": "needs a connection whose server said it runs helpers, which only a check of a live server learns; see tests/notices_commands.rs"
     },
     {
+      "name": "how_to_video",
+      "reason": "looks for a video on YouTube over HTTP"
+    },
+    {
       "name": "import_apple_health",
       "reason": "reads the export on a thread of its own, which raises its own changes"
     },

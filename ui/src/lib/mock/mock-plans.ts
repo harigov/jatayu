@@ -13,6 +13,7 @@ import { mockHealth } from './mock-health'
 import { MOCK_LAPTOP_MIC, mockTrackerPoints } from './mock-measures'
 import { addDays } from '../time'
 import type {
+  Activity,
   Adherence,
   EventComparison,
   EventSample,
@@ -608,6 +609,12 @@ function workoutsOf(): Workout[] {
   return Array.isArray(list) ? (list as Workout[]) : []
 }
 
+/** `Activity::counts_as`: strength training is all three kinds of it. */
+function countsAs(activity: Activity, wanted: Activity): boolean {
+  const kinds: Activity[] = ['strength_training', 'functional_training', 'core_training']
+  return activity === wanted || (wanted === 'strength_training' && kinds.includes(activity))
+}
+
 /** What a `workouts` or `tasksDone` tracker counts on each day. */
 export function mockMeasureDays(tracker: Tracker): Map<string, number> {
   const out = new Map<string, number>()
@@ -623,7 +630,7 @@ export function mockMeasureDays(tracker: Tracker): Map<string, number> {
   } else if (source?.type === 'workouts') {
     const measure = source.measure ?? 'sessions'
     for (const w of workoutsOf()) {
-      if (w.hidden || (source.activity && w.activity !== source.activity)) continue
+      if (w.hidden || (source.activity && !countsAs(w.activity, source.activity))) continue
       const minutes = Math.round((Date.parse(w.end) - Date.parse(w.start)) / 60_000)
       add(
         localDay(new Date(w.start)),
