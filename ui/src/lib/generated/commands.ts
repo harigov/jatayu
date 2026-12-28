@@ -568,7 +568,7 @@ import type {
 } from '../types'
 
 /** The command surface this build of the interface was generated against. */
-export const PROTOCOL = 5
+export const PROTOCOL = 6
 
 /** What each command takes and gives back. */
 export interface Commands {
