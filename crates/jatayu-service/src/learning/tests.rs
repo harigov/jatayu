@@ -384,7 +384,7 @@ async fn a_brief_says_what_changed_and_puts_it_in_force_once() {
     let mut morning = brief(BriefKind::Morning);
     let tellings = tell::into_brief(&e.vault, &mut morning).await;
     assert_eq!(morning.parts.len(), 1);
-    assert_eq!(morning.parts[0].title, "What I changed");
+    assert_eq!(morning.parts[0].title, "What Jatayu learned");
     assert!(morning.parts[0].body.contains("Writing now goes in the morning."));
     assert!(morning.spoken.contains("I also changed one thing about how I work: "));
     assert!(e.learned().lines.is_empty(), "not before the brief is saved");
@@ -404,7 +404,7 @@ async fn with_no_brief_one_notification_says_it_after_a_day_and_not_at_night() {
     e.waiting("2026-12-25T08:00:00Z");
     let said = || {
         let notices = e.svc.notices_now();
-        notices.into_iter().filter(|n| n.title == "What I changed").collect::<Vec<_>>()
+        notices.into_iter().filter(|n| n.title == "What Jatayu learned").collect::<Vec<_>>()
     };
     e.tick().await;
     assert!(said().is_empty(), "not a day yet");

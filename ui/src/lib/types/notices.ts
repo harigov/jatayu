@@ -1,5 +1,13 @@
 import type { AttendeeResponse } from './calendar'
-import type { AccountId, ConversationId, JobId, NoteId, ProposalId, RecordingId } from './ids'
+import type {
+  AccountId,
+  ConversationId,
+  JobId,
+  NoteId,
+  ProposalId,
+  RecordingId,
+  RoutineRunId,
+} from './ids'
 import type { MailMessageId, ThreadId } from './mail'
 import type { Voice } from './meetings'
 
@@ -38,6 +46,10 @@ export interface ShellNotification {
    *  the screen to draw as a card it can be answered on. The window posts
    *  the title and body as it always did and leaves this alone. */
   card?: NoticeCard
+  /** The background work it is about, if any. */
+  job?: JobId
+  /** The routine's run it is about, if any. */
+  run?: RoutineRunId
 }
 
 /**
@@ -306,6 +318,10 @@ export interface Notice {
   deliveries?: NoticeDelivery[]
   answer?: NoticeAnswered | null
   job?: JobId | null
+  /** It says something went wrong. */
+  failed?: boolean
+  /** The routine's run it is about. */
+  run?: RoutineRunId | null
   conversation?: ConversationId | null
   /** Where a tap on it goes, when its source says: an address of the page's
    *  own (`open-address.ts`). */

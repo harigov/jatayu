@@ -334,6 +334,7 @@ impl Vault {
         self.writable()?;
         self.with_routines(|r| r.put_run(run))?;
         self.wrote(RecordKind::RoutineRun, run.id);
+        self.record_run(run);
         Ok(())
     }
 

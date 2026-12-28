@@ -9,6 +9,7 @@
 //! sort of list the fifth app forgets to update.
 
 pub mod accounts;
+pub mod activity;
 pub mod assistant;
 pub mod backup;
 pub mod boards;
@@ -186,6 +187,7 @@ pub fn catalog() -> &'static [&'static Command] {
             web::COMMANDS,
             weather::COMMANDS,
             assistant::COMMANDS,
+            activity::COMMANDS,
             learning::COMMANDS,
             proactive::COMMANDS,
             growth::COMMANDS,

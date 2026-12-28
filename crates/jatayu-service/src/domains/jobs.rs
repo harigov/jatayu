@@ -235,6 +235,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "start_research", scope: Agent, effect: Write,
         change: Job / Created,
+        records: Says("Started research"),
         // No `id:` here, for `run_routine`'s reason: the job's id is minted
         // by the body, after the arguments were read, and the arguments name
         // a *conversation*. Putting that on a `Job` change would send a
@@ -251,6 +252,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "cancel_job", scope: Agent, effect: Write,
         change: Job / Updated,
         id: |a: &JobRef| Some(a.id.to_string()),
+        records: Says("Stopped background work"),
         args: JobRef, returns: "Job",
         signature: &[("id", "JobId", true)],
         run: cancel_job,
@@ -261,6 +263,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_job", scope: Agent, effect: Destructive,
         change: Job / Deleted,
         id: |a: &JobRef| Some(a.id.to_string()),
+        records: Deletes("a piece of background work", "pieces of background work", Job),
         args: JobRef, returns: "void",
         signature: &[("id", "JobId", true)],
         run: delete_job,

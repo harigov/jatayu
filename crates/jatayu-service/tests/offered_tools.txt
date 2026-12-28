@@ -293,6 +293,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 summarize_thread
@@ -593,6 +594,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 summarize_thread
@@ -904,6 +906,7 @@ end_away
 end_voice_mode
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 summarize_thread
@@ -1221,6 +1224,7 @@ end_away
 end_voice_mode
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 summarize_thread
@@ -1803,6 +1807,7 @@ offer_choices
 ask_owner
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 summarize_thread
@@ -4630,6 +4635,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -4697,6 +4703,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -5009,6 +5016,7 @@ answer_notice
 end_voice_mode
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 read_brief
@@ -5413,6 +5421,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -5509,6 +5518,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -5610,6 +5620,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -5693,6 +5704,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -5774,6 +5786,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -5857,6 +5870,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -5936,6 +5950,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6013,6 +6028,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6099,6 +6115,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6174,6 +6191,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6247,6 +6265,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6319,6 +6338,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6391,6 +6411,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6460,6 +6481,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6531,6 +6553,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6607,6 +6630,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6676,6 +6700,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6773,6 +6798,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6845,6 +6871,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6916,6 +6943,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -6988,6 +7016,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -7060,6 +7089,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 open
@@ -7359,6 +7389,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 summarize_thread
@@ -7662,6 +7693,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 summarize_thread
@@ -7974,6 +8006,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 summarize_thread
@@ -8274,6 +8307,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 summarize_thread
@@ -8584,6 +8618,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 summarize_thread
@@ -8885,6 +8920,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 summarize_thread
@@ -9433,6 +9469,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 meeting_brief
@@ -9701,6 +9738,7 @@ update_plan
 offer_choices
 remember_pronunciation
 list_changes
+list_activity
 undo_change
 save_my_line
 meeting_brief
@@ -9813,10 +9851,11 @@ keep_me_informed f4e29571080de5cb
 lab_trend 409d199e7448b23c
 label_thread ab717aee54645130 d6f649a570486355
 list_accounts 4ef5949d58bfcbcb
+list_activity 3e2776c1b9743469
 list_areas 1bbee5cc93a33781
 list_bank_accounts f757e0f68d1042c7
 list_calendars 6bb2556eeeff4150
-list_changes 5aea6d99c98e7cb5
+list_changes dbc720ed8f3ec46f
 list_conditions c7ba7fe32ceed360
 list_deleted 2ec5082e1c5fbf1e
 list_entries 32acf98c54edd167

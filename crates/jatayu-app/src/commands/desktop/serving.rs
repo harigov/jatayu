@@ -1,6 +1,7 @@
 //! Serving this vault to other machines and programs: pairing computers, MCP
 //! clients, and web access over the tailnet.
 
+use jatayu_core::activity::SecurityEvent;
 use jatayu_service::error::{CommandError, CommandResult};
 use tauri::State;
 
@@ -36,7 +37,28 @@ pub async fn set_remote_unlock(
     if allow {
         crate::guard::ask(&app, crate::guard::desktop::remote_unlock_prompt()).await?;
     }
-    state.sharing().set_remote_unlock(&registry, allow)
+    let was = crate::sharing::Sharing::config().allow_remote_unlock;
+    let status = state.sharing().set_remote_unlock(&registry, allow)?;
+    if was != allow {
+        note(&state, remote_unlock_event(allow), "");
+    }
+    Ok(status)
+}
+
+/// Write down on this computer's vault that somebody at it changed who can get
+/// in.
+fn note(state: &AppState, event: SecurityEvent, detail: &str) {
+    jatayu_service::activity::note_security(
+        &state.service(),
+        &jatayu_service::Ctx::local(),
+        event,
+        detail,
+        true,
+    );
+}
+
+fn remote_unlock_event(allow: bool) -> SecurityEvent {
+    if allow { SecurityEvent::RemoteUnlockOn } else { SecurityEvent::RemoteUnlockOff }
 }
 
 /// Start answering other machines.
@@ -84,8 +106,19 @@ pub async fn share_start(
     if let Some(prompt) = crate::guard::desktop::listening_prompt(served, config.listen) {
         crate::guard::ask(&app, prompt).await?;
     }
+    // What was so before, for Activity: asking again for what is on already
+    // changes nothing.
+    let (was_on, could_unlock) =
+        (state.sharing().is_running(), crate::sharing::Sharing::config().allow_remote_unlock);
+    let may_unlock = config.allow_remote_unlock;
     let status = state.sharing().start(state.service(), config, state.registry()?).await?;
     state.recompose_events();
+    if !was_on {
+        note(&state, SecurityEvent::SharingOn, "");
+    }
+    if may_unlock != could_unlock {
+        note(&state, remote_unlock_event(may_unlock), "");
+    }
     Ok(status)
 }
 
@@ -93,8 +126,12 @@ pub async fn share_start(
 #[tauri::command]
 pub async fn share_stop(state: State<'_, AppState>) -> CommandResult<crate::sharing::ShareStatus> {
     let registry = state.registry()?;
+    let was_on = state.sharing().is_running();
     let status = state.sharing().stop_and_remember(&registry)?;
     state.recompose_events();
+    if was_on {
+        note(&state, SecurityEvent::SharingOff, "");
+    }
     Ok(status)
 }
 
@@ -150,7 +187,13 @@ pub async fn revoke_device(
     id: String,
 ) -> CommandResult<crate::sharing::ShareStatus> {
     let registry = state.registry()?;
-    state.sharing().revoke(&registry, &id)
+    let name = registry.device(&id).map(|d| d.name);
+    let status = state.sharing().revoke(&registry, &id)?;
+    // None: there was no such device, so nothing was removed.
+    if let Some(name) = name {
+        note(&state, SecurityEvent::DeviceRemoved, &name);
+    }
+    Ok(status)
 }
 
 // ---- letting an MCP client use this vault --------------------------------
@@ -202,16 +245,24 @@ pub async fn mcp_start(
     {
         crate::guard::ask(&app, prompt).await?;
     }
+    let was_on = state.mcp().is_running();
     let status = state.mcp().start(state.service(), config, state.registry()?).await?;
     state.recompose_events();
+    if !was_on {
+        note(&state, SecurityEvent::ToolAccessOn, "");
+    }
     Ok(status)
 }
 
 /// Stop answering, and remember not to start next time.
 #[tauri::command]
 pub async fn mcp_stop(state: State<'_, AppState>) -> CommandResult<crate::mcp::McpStatus> {
+    let was_on = state.mcp().is_running();
     let status = state.mcp().stop_and_remember()?;
     state.recompose_events();
+    if was_on {
+        note(&state, SecurityEvent::ToolAccessOff, "");
+    }
     Ok(status)
 }
 
@@ -254,18 +305,26 @@ pub async fn web_start(
     // `share_start` is. See `guard`.
     crate::guard::ask(&app, crate::guard::desktop::web_access_prompt(config.port)).await?;
     let registry = state.registry()?;
+    let was_on = state.web().sink().is_some();
     let status = state
         .web()
         .start(state.service(), registry, crate::web::assets(&app), config, true)
         .await?;
     state.recompose_events();
+    if !was_on {
+        note(&state, SecurityEvent::WebAccessOn, "");
+    }
     Ok(status)
 }
 
 #[tauri::command]
 pub async fn web_stop(state: State<'_, AppState>) -> CommandResult<jatayu_server::web::WebStatus> {
+    let was_on = state.web().sink().is_some();
     let status = state.web().stop_and_remember().await?;
     state.recompose_events();
+    if was_on {
+        note(&state, SecurityEvent::WebAccessOff, "");
+    }
     Ok(status)
 }
 
@@ -283,8 +342,12 @@ pub async fn mcp_set_destructive(
     if allow {
         crate::guard::ask(&app, crate::guard::desktop::destructive_tools_prompt()).await?;
     }
+    let could = crate::mcp::Mcp::config().allow_destructive;
     let status = state.mcp().set_destructive(state.service(), allow, state.registry()?).await?;
     state.recompose_events();
+    if could != allow {
+        note(&state, SecurityEvent::ToolMayDelete, if allow { "Allowed" } else { "Not allowed" });
+    }
     Ok(status)
 }
 
@@ -311,5 +374,7 @@ pub async fn mcp_issue_token(
     let scopes = scopes.unwrap_or_else(|| vec![jatayu_service::Scope::All]);
     crate::guard::ask(&app, crate::guard::desktop::token_prompt(&scopes)).await?;
     let registry = state.registry()?;
-    state.mcp().issue_token(&registry, scopes)
+    let token = state.mcp().issue_token(&registry, scopes)?;
+    note(&state, SecurityEvent::ToolKeyMade, "");
+    Ok(token)
 }

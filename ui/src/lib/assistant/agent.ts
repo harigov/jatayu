@@ -771,6 +771,15 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
             : 'Look at what Jatayu changed',
         detail: null,
       }
+    case 'list_activity':
+      return {
+        text: running
+          ? 'Looking at what happened'
+          : done
+            ? 'Looked at what happened'
+            : 'Look at what happened',
+        detail: null,
+      }
     case 'undo_change':
       return { text: running ? 'Undoing' : done ? 'Undid a change' : 'Undo a change', detail: null }
     case 'save_my_line':

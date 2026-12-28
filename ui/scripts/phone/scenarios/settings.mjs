@@ -61,7 +61,6 @@ async function openSub(ctx, label) {
 
 /** [name, row label, sub-tabs worth a screen of their own] */
 const PAGES = [
-  ['activity', 'Activity', ['What Jatayu did', 'Changes', 'Mail', 'Recent notifications']],
   ['general', 'General'],
   ['appearance', 'Appearance'],
   ['notices', 'Notifications', ['Sources', 'Quiet times', 'Devices']],
@@ -94,10 +93,33 @@ const PAGES = [
   ['trash', 'Recently deleted'],
 ]
 
+/** Activity, which is a page of its own: the bell, or More on a phone. */
+async function openActivity({ page, settle }) {
+  if (desktop()) {
+    await press(page.locator('button[data-shortcut="app:activity"]'))
+  } else {
+    await press(page.getByRole('button', { name: 'More', exact: true }))
+    await settle()
+    await press(page.getByRole('button', { name: /^Activity/ }))
+  }
+  await settle()
+}
+
 const scenarios = [
   // Not a scenario on a desktop, where the list and a page are one screen.
   { name: 'list', section: 'overview', run: openSettings },
+  { name: 'activity', section: 'overview', run: openActivity },
 ]
+for (const sub of ['Notifications', 'Changes', 'Background work', 'Security']) {
+  scenarios.push({
+    name: `activity-${sub.toLowerCase().replace(/[^a-z]+/g, '-')}`,
+    section: 'overview',
+    run: async (ctx) => {
+      await openActivity(ctx)
+      await openSub(ctx, sub)
+    },
+  })
+}
 for (const [name, label, subs = []] of PAGES) {
   scenarios.push({
     name,

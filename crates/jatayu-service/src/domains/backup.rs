@@ -10,6 +10,7 @@
 use std::sync::Arc;
 
 use jatayu_core::Vault;
+use jatayu_core::activity::SecurityEvent;
 use jatayu_core::backup::{
     BackupSettings, BackupStatus, Destination, S3Credentials, S3Keys, SnapshotInfo,
 };
@@ -145,6 +146,10 @@ async fn save_backup_settings(
     // the stored bucket keys with it -- so moving it is the owner's alone.
     let owner = ctx.require_owner_for_destination(svc.now());
     let vault = svc.require()?;
+    let to = match &args.settings.destination {
+        Some(destination) => destination.label(),
+        None => "Nowhere".into(),
+    };
     let (view, moved) = blocking(move || {
         let moved = vault.backup_settings()?.destination != args.settings.destination;
         if moved {
@@ -163,6 +168,7 @@ async fn save_backup_settings(
     .await?;
     if moved {
         crate::security::say_destination_changed(&svc, &ctx);
+        crate::activity::note_security(&svc, &ctx, SecurityEvent::BackupChanged, &to, true);
     }
     // Turning backups on, or changing how often, can make one due now.
     backup::task::wake(&svc);
@@ -187,21 +193,40 @@ async fn set_backup_keys(
         })
         .await?;
     crate::security::say_destination_changed(&svc, &ctx);
+    crate::activity::note_security(
+        &svc,
+        &ctx,
+        SecurityEvent::BackupChanged,
+        "The bucket’s keys",
+        true,
+    );
     Ok(view)
 }
 
 async fn clear_backup_keys(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<BackupView> {
     not_managed(&svc.state.backup)?;
     let slot = svc.state.backup.clone();
-    svc.on_vault(move |vault| {
-        vault.set_backup_s3_keys(None)?;
-        view(&slot, vault)
-    })
-    .await
+    let (view, had) = svc
+        .on_vault(move |vault| {
+            let had = vault.has_backup_s3_keys()?;
+            vault.set_backup_s3_keys(None)?;
+            Ok((view(&slot, vault)?, had))
+        })
+        .await?;
+    if had {
+        crate::activity::note_security(
+            &svc,
+            &ctx,
+            SecurityEvent::BackupChanged,
+            "Removed the bucket’s keys",
+            true,
+        );
+    }
+    Ok(view)
 }
 
 /// Start a backup now, whether or not they are switched on, and answer at
@@ -363,6 +388,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "save_backup_settings", scope: All, effect: Write,
         change: Settings / Updated,
+        unrecorded: "it is a security row",
         args: SaveBackupSettings, returns: "BackupView",
         signature: &[("settings", "BackupSettings", true)],
         run: save_backup_settings,
@@ -370,6 +396,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "set_backup_keys", scope: All, effect: Write,
         change: Settings / Updated,
+        unrecorded: "it is a security row",
         args: SetBackupKeys, returns: "BackupView",
         signature: &[("accessKeyId", "string", true), ("secretAccessKey", "string", true)],
         run: set_backup_keys,
@@ -377,6 +404,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "clear_backup_keys", scope: All, effect: Write,
         change: Settings / Updated,
+        unrecorded: "it is a security row",
         args: Nothing, returns: "BackupView", signature: &[],
         run: clear_backup_keys,
     },
@@ -407,6 +435,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "take_over_backups", scope: All, effect: Write,
         change: Settings / Updated,
+        records: Says("Took over backups from another computer"),
         args: Nothing, returns: "BackupView", signature: &[],
         run: take_over_backups,
     },

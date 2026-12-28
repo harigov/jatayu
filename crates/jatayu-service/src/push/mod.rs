@@ -94,6 +94,10 @@ const MAX_PAYLOAD_BYTES: usize = 3_000;
 /// The longest a notification's body may be, in characters.
 const MAX_BODY_CHARS: usize = 500;
 
+/// What a title is cut to before a push that is still too long gives up its
+/// body.
+const SHORT_TITLE_CHARS: usize = 60;
+
 /// Push services a phone's push address may be on. Apple's for Safari on an
 /// iPhone, an iPad or a Mac; Google's for Chrome, Android's browsers and
 /// Edge on Android; Mozilla's for Firefox; Microsoft's for Edge on Windows.
@@ -180,7 +184,7 @@ pub enum Preview {
     /// What it says, whatever it is about.
     Full,
     /// What it says, except where that is private (mail, health, money...):
-    /// there the title alone, as on this computer's own screen.
+    /// there the title and a phrase of ours that says nothing of it.
     #[default]
     Careful,
     /// Only that there is something.
@@ -460,7 +464,7 @@ fn hidden_words(kind: PayloadKind) -> &'static str {
 }
 
 /// What a notification whose words are hidden says.
-pub const HIDDEN_WORDS: &str = "You have a new notification.";
+pub const HIDDEN_WORDS: &str = "Something new in Jatayu.";
 
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -706,7 +710,7 @@ pub(crate) fn clip(text: &str, max: usize) -> String {
 }
 
 /// The push's text, kept under what a push service takes: the body is cut
-/// shorter until it fits.
+/// shorter until it fits, then the title.
 fn encode(payload: &Payload) -> Result<Vec<u8>, String> {
     fit(payload, MAX_PAYLOAD_BYTES, |p| serde_json::to_vec(p).map_err(|e| e.to_string()))
 }
@@ -730,6 +734,10 @@ fn fit(
             Some(body) if body.chars().count() > 20 => {
                 let shorter = body.chars().count() / 2;
                 payload.body = Some(clip(body, shorter));
+            }
+            // A short line is worth more than the end of a long title.
+            _ if payload.title.chars().count() > SHORT_TITLE_CHARS => {
+                payload.title = clip(&payload.title, SHORT_TITLE_CHARS);
             }
             _ => {
                 payload.body = None;
@@ -1868,6 +1876,30 @@ mod tests {
         assert!(back["body"].as_str().unwrap().ends_with('…'));
         assert_eq!(back["title"].as_str().unwrap().chars().count(), 120);
         assert_eq!(back["kind"], "notice");
+    }
+
+    #[test]
+    fn a_long_title_is_cut_before_a_short_body_is_given_up() {
+        let payload = Payload {
+            kind: PayloadKind::Notice,
+            title: "é".repeat(120),
+            body: Some("Reminder.".into()),
+            tag: "k".into(),
+            url: "/".into(),
+            call: None,
+            token: None,
+            conversation: None,
+            notice: None,
+            full: None,
+            stands_for: Vec::new(),
+        };
+        let shortest = Payload { title: clip(&payload.title, 60), ..payload.clone() };
+        let limit = serde_json::to_vec(&shortest).unwrap().len();
+        let bytes =
+            fit(&payload, limit, |p| serde_json::to_vec(p).map_err(|e| e.to_string())).unwrap();
+        let back: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(back["body"], "Reminder.");
+        assert_eq!(back["title"].as_str().unwrap().chars().count(), 60);
     }
 
     #[test]

@@ -335,6 +335,9 @@ record_kinds! {
     /// prompt, keyed by the prompt, and so has no kind here.
     LearningCase => "learning_case", "thing learned from", None, None,
         Export::LeftOut("evidence a prompt learns from, kept for a year; a backup carries it and what was learned");
+    /// One line of what happened -- see [`crate::activity::Activity`].
+    Activity => "activity", "activity", None, None,
+        Export::LeftOut("the record of what Jatayu did and when the app was used, about this copy of it; a backup carries it");
 }
 
 /// The identity of one record type: its kind, its id type, and how an id
@@ -435,6 +438,7 @@ record_descriptors! {
     crate::sitting::Sitting, Sitting, crate::id::SittingId, aad::sittings::sitting_aad;
     crate::sitting::SavedSession, SavedSession, crate::id::SavedSessionId, aad::sittings::saved_session_aad;
     crate::learning::LearningCase, LearningCase, crate::id::LearningCaseId, aad::learning::learning_case_aad;
+    crate::activity::Activity, Activity, crate::id::ActivityId, aad::activity::activity_aad;
 }
 
 #[cfg(test)]
@@ -531,6 +535,7 @@ mod tests {
         check::<crate::sitting::Sitting>(id());
         check::<crate::sitting::SavedSession>(id());
         check::<crate::learning::LearningCase>(id());
+        check::<crate::activity::Activity>(id());
     }
 
     #[test]

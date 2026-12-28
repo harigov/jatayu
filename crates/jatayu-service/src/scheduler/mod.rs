@@ -77,6 +77,10 @@ const WHOLE_LOOK_EVERY: Duration = Duration::from_secs(30 * 60);
 /// How often old changes are let go of. See [`SchedulerMarks::change_purge_due`].
 const CHANGE_PURGE_EVERY: Duration = Duration::from_secs(20 * 60 * 60);
 
+/// How often activity past its time is let go of. See
+/// [`SchedulerMarks::activity_purge_due`].
+const ACTIVITY_PURGE_EVERY: Duration = Duration::from_secs(20 * 60 * 60);
+
 /// Have the scheduler take up what somebody has just queued by hand, now
 /// rather than at the next tick. Only the queued runs: the clock's passes
 /// keep their minute. A wake while a tick is going on is kept, and taken up
@@ -200,6 +204,9 @@ pub async fn tick(service: &Arc<Service>) {
     // its freshly started tasks stopped under a live key.
     {
         let _gate = service.lock_gate().await;
+        if vault.seconds_until_forget_key() == Some(0) {
+            crate::activity::keep_before_lock(service, &vault).await;
+        }
         if vault.forget_key_if_idle() {
             service.state.sched.forget_whole_look();
             service.locked().await;
@@ -307,6 +314,11 @@ pub struct SchedulerMarks {
     /// When the assistant's old changes were last let go: once a night is
     /// enough for something kept thirty days.
     last_change_purge: std::sync::Mutex<Option<std::time::Instant>>,
+    /// Whether what happened before Activity was kept is known to be written
+    /// down, so that it is not asked every tick.
+    pub(crate) activity_begun: std::sync::atomic::AtomicBool,
+    /// When old activity was last let go of, as `last_change_purge`.
+    last_activity_purge: std::sync::Mutex<Option<std::time::Instant>>,
     /// The owner day the daily pass last ran for. Rolls at 04:00 with the
     /// rest of the assistant's day, so a pass at 03:00 and one at 04:05 are
     /// two days and one at 04:05 and 15:00 the same.
@@ -393,6 +405,8 @@ impl SchedulerMarks {
         self.wide_look_seeded.store(false, Ordering::Relaxed);
         *self.last_expire_sweep.lock().unwrap() = None;
         *self.last_change_purge.lock().unwrap() = None;
+        self.activity_begun.store(false, Ordering::Relaxed);
+        *self.last_activity_purge.lock().unwrap() = None;
         *self.last_daily_pass.lock().unwrap() = None;
         self.told.store(false, Ordering::Relaxed);
         self.learning.reset();
@@ -415,6 +429,18 @@ impl SchedulerMarks {
     fn change_purge_due(&self) -> bool {
         let mut last = self.last_change_purge.lock().unwrap();
         if last.is_some_and(|at| at.elapsed() < CHANGE_PURGE_EVERY) {
+            return false;
+        }
+        *last = Some(std::time::Instant::now());
+        true
+    }
+
+    /// Whether this tick should let go of activity past how long it is kept:
+    /// the first tick after the vault opened, then once in
+    /// [`ACTIVITY_PURGE_EVERY`]. Taking it marks it done.
+    pub(crate) fn activity_purge_due(&self) -> bool {
+        let mut last = self.last_activity_purge.lock().unwrap();
+        if last.is_some_and(|at| at.elapsed() < ACTIVITY_PURGE_EVERY) {
             return false;
         }
         *last = Some(std::time::Instant::now());

@@ -15,9 +15,10 @@
 //   hold the call itself (`hold_call`), then shows the card.
 //
 // A tapped notification can also be about anything else it names: a chat, a
-// notice (Settings → Activity, at that notice), a page of Settings, or an app
+// notice (Activity, at that notice), a page of Settings, or an app
 // and the record in it (`open-record.ts`). Every one opens something: an
-// address that says nothing known shows the recent notifications.
+// address that says nothing known shows the recent notifications. One that
+// also carries `from` says why it opened, once it has (`arrived.svelte.ts`).
 //
 // Answering is always a tap on the card, never automatic: a browser only lets
 // a page start sound from somebody's tap, and voice mode is sound. The tap
@@ -40,6 +41,7 @@ import { APP_ORDER } from '../apps'
 import { hasOpening, openedBy, RECENT, withoutOpening, type Opened } from '../shell/open-address'
 import { openRecord } from '../shell/open-record'
 import { openSessions } from '../sessions/go'
+import { arrived } from '../notices/arrived.svelte'
 import { noticePart } from '../notices/notices'
 import { panels } from '../ui/panels.svelte'
 import { details } from './phone.svelte'
@@ -208,7 +210,13 @@ class Calls {
     void this.#showAnsweredOnPhone()
     const target = this.#target
     this.#target = null
-    if (target) void openTarget(target)
+    // Held here until the vault is open, `from` with it: the explanation is
+    // made of what is in the vault, and follows what it explains.
+    if (target) {
+      void openTarget(target).then(() =>
+        target.from ? arrived.explain(target.from, target) : undefined,
+      )
+    }
     const asked = ++this.#asked
     try {
       if (this.#opened && !this.#opened.token) await this.#hold(this.#opened.call)

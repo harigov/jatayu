@@ -79,7 +79,10 @@ pub use jatayu_service_base::blocking;
 ///
 /// 5: `voice_learning`, `save_voice_learning` and `learn_from_replies` are gone:
 /// what writing help learned is one of the prompts `learned` lists.
-pub const PROTOCOL: u32 = 5;
+///
+/// 6: the record of what happened -- `list_activity`, `get_activity` and how
+/// long it is kept -- and `touch` says which app is on screen.
+pub const PROTOCOL: u32 = 6;
 
 /// The oldest [`PROTOCOL`] this build still speaks with, as a server and as a
 /// client. It rises only when a command, an argument or a result is removed
@@ -1113,6 +1116,8 @@ impl Service {
         self.supervisor().restart_registered();
         self.start_refreshers();
         if vault.is_writable() {
+            // Who tried to get in while there was no key to write it with.
+            vault.take_held_events();
             // Old vaults kept a goal's drive and a tracker's targets in
             // places plans and goals no longer use; the migration folds them
             // onto the goals once. A failure is logged rather than keeping
@@ -1369,6 +1374,7 @@ impl Service {
         }
         let previous = self.vault.write().unwrap().take();
         if let Some(vault) = &previous {
+            crate::activity::keep_before_lock(self, vault).await;
             // Drop the key and the decrypted index now rather than whenever the
             // last `Arc` happens to go. This also deletes the decrypted copies
             // of sealed files that other programs were given, and the staged

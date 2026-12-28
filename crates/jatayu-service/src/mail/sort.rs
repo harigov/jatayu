@@ -57,7 +57,8 @@ use jatayu_core::account::Account;
 use jatayu_core::id::{AccountId, MailMessageId, MailboxId, ThreadId};
 use jatayu_core::llm::DecisionAccess;
 use jatayu_core::mail::{
-    Category, CategorySource, ContactBook, MailAiFeature, MailSorting, SortMark, SortedBy, Thread,
+    Address, Category, CategorySource, ContactBook, MailAiFeature, MailSorting, SortMark, SortedBy,
+    Thread,
 };
 use jatayu_core::store::mail::ThreadFilter;
 use jiff::{SignedDuration, Timestamp};
@@ -66,6 +67,7 @@ use serde_json::{Map, Value};
 
 use crate::decision::{self, ChoiceOption, Content};
 use crate::error::{CommandError, CommandResult, codes};
+use crate::mail::activity::{Batch, Did};
 use crate::mail::address::{display_address, is_own, own_mailboxes};
 use crate::mail::ai::{Filed, one_line};
 use crate::mail::followup::{addressed_words, newest};
@@ -157,6 +159,9 @@ pub struct OlderSort {
     pub asked: u32,
     /// When it was asked for.
     pub started: Timestamp,
+    /// What "Skip the Inbox" has archived of it: one row of what happened for
+    /// the whole sort, not one a tick.
+    pub(crate) moved: Batch,
 }
 
 /// What Settings → Mail draws of a running [`OlderSort`].
@@ -404,6 +409,7 @@ async fn sort_account(
         older_next = OlderNext::From(page.clone());
     }
     picked.truncate(granted);
+    let of_older: HashSet<ThreadId> = picked.iter().skip(recent_count).map(|(t, _)| t.id).collect();
 
     let own = Arc::new(own_mailboxes(account));
     let decision = Arc::new(decision.clone());
@@ -433,9 +439,18 @@ async fn sort_account(
     let mut filed = Vec::new();
     let mut asked = 0u32;
     let mut first_error: Option<CommandError> = None;
+    let mut recent_moved = Batch::new(crate::mail::tidy::SKIP_INBOX_RULE);
+    let mut older_moved = older.as_ref().map(|sort| sort.moved.clone());
     for (id, result) in results {
         match result {
             Ok(answer) => {
+                if let Some(from) = &answer.skipped {
+                    let into = match &mut older_moved {
+                        Some(moved) if of_older.contains(&id) => moved,
+                        _ => &mut recent_moved,
+                    };
+                    into.add(Did::Archived, id, &from.email, &from.name);
+                }
                 filed.extend(answer.filed);
                 asked += 1;
                 let mark = SortMark { message_count: answer.message_count, at: service.now() };
@@ -448,6 +463,18 @@ async fn sort_account(
         }
     }
 
+    let older_moved = {
+        let (vault, now) = (vault.clone(), service.now());
+        blocking(move || {
+            recent_moved.write(&vault, now);
+            if let Some(moved) = &mut older_moved {
+                moved.write(&vault, now);
+            }
+            Ok(older_moved)
+        })
+        .await?
+    };
+
     if let Some(sort) = &older {
         // Only a failure of the model holds the sort where it was, to read
         // the same pages again once it answers: what was asked is skipped
@@ -457,6 +484,9 @@ async fn sort_account(
         let next = older_next.clone();
         service.update_mail_older_sort(account_id, sort.run, |s| {
             s.asked += asked;
+            if let Some(moved) = older_moved {
+                s.moved = moved;
+            }
             match next {
                 OlderNext::Untouched => true,
                 _ if hold => true,
@@ -555,7 +585,9 @@ pub(crate) async fn sort_new_mail(
     let own = Arc::new(own_mailboxes(account));
     let decision = Arc::new(decision.clone());
     let account = Arc::new(account.clone());
-    type Pending = std::pin::Pin<Box<dyn std::future::Future<Output = CommandResult<()>> + Send>>;
+    type Skipped = Option<(ThreadId, Address)>;
+    type Pending =
+        std::pin::Pin<Box<dyn std::future::Future<Output = CommandResult<Skipped>> + Send>>;
     let pending: Vec<Pending> = unsorted
         .into_iter()
         .map(|id| {
@@ -569,15 +601,32 @@ pub(crate) async fn sort_new_mail(
                 let _ = blocking(move || Ok(writer.set_thread_ai_sorted(id, mark)?)).await;
                 let filed: Vec<Filed> = answer.filed.into_iter().collect();
                 crate::mail::ai::announce_filed(&service, &vault, &account, &filed).await;
-                Ok(())
+                Ok(answer.skipped.map(|from| (id, from)))
             }) as Pending
         })
         .collect();
     let in_flight = if decision.config.is_local() { 1 } else { IN_FLIGHT };
-    let results: Vec<CommandResult<()>> =
+    let results: Vec<CommandResult<Skipped>> =
         futures::stream::iter(pending).buffer_unordered(in_flight).collect().await;
     drop(claimed);
-    results.into_iter().find_map(Result::err).map_or(Ok(()), Err)
+    let mut moved = Batch::new(crate::mail::tidy::SKIP_INBOX_RULE);
+    let mut first_error = None;
+    for result in results {
+        match result {
+            Ok(Some((id, from))) => moved.add(Did::Archived, id, &from.email, &from.name),
+            Ok(None) => {}
+            Err(e) => {
+                first_error.get_or_insert(e);
+            }
+        }
+    }
+    let (vault, now) = (vault.clone(), service.now());
+    blocking(move || {
+        moved.write(&vault, now);
+        Ok(())
+    })
+    .await?;
+    first_error.map_or(Ok(()), Err)
 }
 
 /// What came of asking about one thread.
@@ -587,6 +636,8 @@ struct Asked {
     message_count: u32,
     /// What was written, if a category was.
     filed: Option<Filed>,
+    /// Who it is from, when its category archived it.
+    skipped: Option<Address>,
 }
 
 /// Ask about one thread's newest message, and file it.
@@ -612,7 +663,7 @@ async fn ask(
         blocking(move || Ok(vault.thread(id)?)).await?
     };
     let account_id = thread.account_id;
-    let nothing = Asked { message_count: thread.message_count, filed: None };
+    let nothing = Asked { message_count: thread.message_count, filed: None, skipped: None };
     let Some(last) = newest(&messages).map(|i| &messages[i]) else { return Ok(nothing) };
     if is_own(&last.from.email, own) || last.category_source == CategorySource::Person {
         return Ok(nothing);
@@ -672,16 +723,18 @@ async fn ask(
         .await?
     };
     let skip_category = category.settings.skip_inbox.then(|| category.clone());
+    let mut skipped = None;
     if wrote && let Some(category) = skip_category {
         let (vault, cat) = (vault.clone(), category);
-        let _ = blocking(move || {
+        skipped = blocking(move || {
             Ok(crate::mail::tidy::skip_inbox_if_set(&vault, account_id, id, &cat)?)
         })
-        .await;
+        .await
+        .unwrap_or_default();
     }
     let moved = last.category != Some(treat_as);
     let filed = wrote.then_some(Filed { message: mid, sorted_as: Some(sorted_as), moved });
-    Ok(Asked { message_count: thread.message_count, filed })
+    Ok(Asked { message_count: thread.message_count, filed, skipped })
 }
 
 /// Ask the decision model which of the person's categories `message` belongs
@@ -857,6 +910,7 @@ pub fn start_older_sort(
             cursor: None,
             asked: 0,
             started: service.now(),
+            moved: Batch::new(crate::mail::tidy::SKIP_INBOX_RULE),
         }),
     );
 }

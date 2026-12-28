@@ -128,8 +128,8 @@ box says what is going along, and a click leaves it out of one message. See
 [What it can see](#what-it-can-see).
 
 Its standing work — routines, what they did, what it remembers, what it left
-for you to decide — is in Settings, under Assistant and Activity. Those are
-things set up once and looked over now and then, which is what Settings is for; they were
+for you to decide — is in Settings, under Assistant, and in [Activity](#activity).
+Those are things set up once and looked over now and then; they were
 the Assistant app's four panes, and the one thing nobody could do in an app
 called Assistant was talk to it. See [An assistant that keeps its own
 appointments](#an-assistant-that-keeps-its-own-appointments).
@@ -2383,13 +2383,33 @@ Times in these follow a 12- or 24-hour clock kept in the vault.
 **Every notification opens what it is about.** A tap goes to the first of these
 that there is: the question it asks, ready to answer; the place it names itself
 (`Notice::opens`); its chat, read again; the record its key names, such as the
-task or the event; or else itself in Settings → Activity, with all its words.
+task or the event; or else itself in [Activity](#activity), with all its words.
 One table decides (`jatayu_core::notice::address_for_key`), the page has a twin
 for what it posts itself, and one fixture tests both. No notification opens `/`,
-which shows nothing, and one with no address at all opens Settings → Activity →
+which shows nothing, and one with no address at all opens Activity →
 Recent. A row there has **Open** for the same reason. The titles say what a
 notification is — "Delete this?", "Message from Jatayu", "Rescheduled for you" —
 and never only "Jatayu". See `docs/plans/notifications-that-open.md`.
+
+**A tap says why.** A push and a desktop notification end their address with
+`&from=<notice id>`, unless it opens Activity or the notice already or would
+pass 500 characters. An older build ignores it. The thing opens as before, and a
+toast gives the notice's title, its words and what is expected: "Needs your
+answer." or "Nothing for you to do.", the latter not said of what failed or is
+urgent. **Show in Activity** opens it there. It stays eight seconds, or twenty
+when an answer is wanted. Mail and events that open their own message or
+event get none, since they explain themselves; a notice no longer kept gets
+none; macOS cannot say which of its notifications was clicked. The words wait
+for the vault to be open.
+
+**No notification has an empty body.** Where a lock screen may not show a
+notice's words, or there are none, it says a phrase of Jatayu's own, never the
+content's: "Needs your answer." when it asks, "New message." for mail,
+"Reminder." for a reminder, else "Open Jatayu to read this." A phone set to hide
+words says "Something new in Jatayu.", and one that cannot open a push says
+"Open Jatayu to see what this is." Each sentence has one cause, listed in
+`docs/relay.md`. An empty body could be left showing the relay's own "You have a
+new notification.", which says nothing and cannot be diagnosed.
 
 Permission is asked for **lazily**, the first time something genuinely needs to
 reach a person who is not looking — never at startup, where a system prompt
@@ -2408,6 +2428,67 @@ decision, a read-only vault — so it takes space in the layout. A **toast** is
 an *event* that has happened, so it floats over the layout and leaves. Putting
 an event in the banner would make the window jump under someone's cursor;
 putting a condition in a toast would let it expire while still being true.
+
+## Activity
+
+One record of what happened and what is expected of you, behind a bell beside
+**?** at the top right, with a dot when something needs an answer or is new. On
+a phone it is the first row of **More**, with the count, and More carries the
+dot. `G` then `V`. It is a full view like Settings, not an app: nothing to
+create, pin or switch off. It replaces the Activity page of Settings, the
+Assistant's dot, and **Needs you** and **What Jatayu did** in its sidebar.
+
+| View | Is |
+|---|---|
+| Recent | Needs you, answered in place; what is being worked on; the record by day |
+| Notifications | every notification, one a row |
+| Changes | what Jatayu changed, with Undo, and what was done with mail |
+| Background work | the next check, watches, research and routines, with Stop and Delete |
+| Security | when Jatayu was used, and what decides who can get in |
+
+In Recent, three or more neighbours from one chat, tool or source are drawn as
+one row that opens in place, never one that failed, asks, is urgent, deletes or
+sends. Folding is drawing only. An opened row, beside the list or over it on a
+phone, shows what happened, what is for you to do, each part with **Open** and,
+while the change is kept, **Undo**, and where you were told. Search and the
+filters (app, Failed) look through 2,000 rows at a time and say how far they
+got. Old addresses (`settings=activity&part=…`, `notice=<id>`) still open it.
+Opening it marks seen what is drawn, only while somebody is looking, and never a
+notice that may still be on its way to a phone or a call.
+
+**The record** is one table, `activity` (schema 20). The time, the kind and
+whether it failed are in the clear; the rest is sealed. A row keeps words, not
+references: the name a thing had, the device's name then. It keeps the names of
+what was deleted and none of the contents. It is written by whoever does the
+thing, never fails or delays it, and is not announced as a change. Kinds: a
+notification; finished background work, a routine's run or a change Jatayu made;
+a chat turn that wrote or sent; another AI tool's call that wrote or sent; a
+batch a mail rule moved (senders and counts, never subjects); a stretch of use;
+a security event. A notice, run or job lends its row its own id, so saving one
+again changes the row. On the first unlock after updating, what the vault still
+keeps of notices, runs, jobs and changes becomes rows.
+
+**When it was used** is one row a device for each stretch, ended by ten quiet
+minutes. Opened, it lists by the minute which apps were on screen, any quiet of
+two minutes or more, and what was added, edited, deleted, sent or exported. A
+command says what it did on its own row (`records:`), and every destructive one
+must, or say why not. A security event (unlock, wrong password, device, sharing,
+access for other AI tools, export, backup destination, account, connection, AI
+key, Activity cleared or shortened) is written where it is decided, worked or
+not. While the vault is locked it waits in `held-events.json` beside
+`vault.json`: time, kind and device, at most 64, owner-readable only, never in a
+backup. The page says what this cannot show: who was at the keyboard, what was
+only read, or a change made to the files by somebody who knows how.
+
+**Keeping it.** Forever by default; **Settings → Security → Activity** shortens
+it to a year, 90 or 30 days, or clears it. Clearing keeps the security rows, and
+nothing goes to Recently deleted. It is left out of an export. The whole app
+reads it, and Jatayu in a chat (`list_activity`); another AI tool never does,
+and it is refused to a turn kept from any part of the app.
+
+The commands came with protocol 6. A newer app against an older computer says to
+update it, and still shows Changes and Background work. See
+`docs/plans/activity.md`.
 
 ## Tracking
 
@@ -3144,12 +3225,11 @@ and nothing built here has to be undone for it.
 
 ### How you find out
 
-A number on the app bar, and nothing else. Work done at seven in the morning
-is a queue rather than an interruption. *Reading* clears it: opening Settings →
-Activity marks what is on screen as seen, because a button you had to press
-would leave a number nobody could get rid of by doing the thing the number was
-asking for. Pressing Assistant because of the number finds a row at the top of
-its sidebar that leads there, for as long as there is something to read.
+A dot on the bell, and nothing else. Work done at seven in the morning is a
+queue rather than an interruption. *Reading* clears it: opening
+[Activity](#activity) marks what is on screen as seen, because a button you had
+to press would leave a dot nobody could get rid of by doing the thing the dot
+was asking for.
 
 One notification per run reaches the operating system, and its title names the
 routine and never what it found — "Morning brief is ready". This is the one
@@ -3712,7 +3792,7 @@ worse than having to move one, so a dream or a daytime run sets time aside,
 moves what will not happen, and makes or moves a one-off event with nobody else
 in it, all by itself: at most twelve changes a run, never something pinned,
 time-sensitive or repeating, never what a task says, and never on a goal set to
-Quiet. Each is kept in **What Jatayu did** with why, and with **Undo**; an event
+Quiet. Each is kept in **Activity** with why, and with **Undo**; an event
 is put back on its own calendar's server, and left alone if it has been changed or
 somebody invited since. Once the run is over one notification says what is
 scheduled now and when, and opens it; what a night did is said in the morning.
@@ -3792,7 +3872,7 @@ feature uses.
 ### Told, then in force
 
 Nothing a pass changes counts until you have been told: in the next brief, under
-**What I changed**, one short line for each change, what is dropped as well as
+**What Jatayu learned**, one short line for each change, what is dropped as well as
 what is new. A rewrite is one heading, with the section before and after. With no
 brief within a day, one notification says it instead, never at night, and it is
 told once on every device. Only one version waits at a time, and the prompt is not
@@ -3909,7 +3989,7 @@ Where to find it:
   be, when you are ill or away.
 - **Settings → Memory** shows the picture, as *What’s going on in your life*,
   to read or open as a note.
-- **What Jatayu did**, in Settings → Activity, shows today's contacts and what
+- **Background work**, in Activity, shows today's contacts and what
   came of each, when it means to look next, and **Think now**.
 
 Until you turn **Message me first** on, it is in *practice mode*: it thinks,
@@ -5166,6 +5246,7 @@ with what the platform or the webview has already taken.
 | | |
 |---|---|
 | `G` then `O` / `J` / `N` / `T` / `C` / `L` / `M` / `F` / `B` / `H` / `E` / `P` / `Q` / `A` | home, journal, notes, tasks, calendar, library, mail, feed, money, screen time, files, health, practice, assistant |
+| `G` then `V` | [Activity](#activity) |
 | `Ctrl/Cmd 1`–`9` | the first nine apps, in the order of the bar |
 | `Ctrl/Cmd [` and `]` | back and forward through the apps you were in |
 | `Ctrl/Cmd J` | cycle through the apps |
@@ -5449,8 +5530,7 @@ or taskbar. Choose what it adds up:
   every open one (beside All tasks).
 - **Unread mail**: unread messages in every account's inbox, leaving out
   snoozed threads, as the Inbox rows in Mail do.
-- **Waiting in Assistant**: results and suggestions you haven't seen, the
-  number on its button in the app bar.
+- **Waiting in Assistant**: results and suggestions you haven't seen.
 
 Everything chosen is added into one number, because an icon has room for
 one. The setting is off by default and is remembered on this machine, like

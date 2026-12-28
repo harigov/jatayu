@@ -38,6 +38,11 @@ self.addEventListener('activate', (event) => {
  *  nothing. */
 const RECENT = '/?settings=activity&part=recent'
 
+/** Said for a push that cannot be read, and for one with nothing under its
+ *  title. Two sentences, so that a vague notification says which it was. */
+const UNREADABLE = 'Open Jatayu to see what this is.'
+const NO_BODY = 'Open Jatayu to read this.'
+
 /** What a push says (`jatayu_service::push::Payload`). */
 function readPush(event) {
   try {
@@ -50,13 +55,14 @@ function readPush(event) {
 self.addEventListener('push', (event) => {
   const push = readPush(event) || {
     kind: 'notice',
-    title: 'Something from Jatayu',
+    title: 'Jatayu',
+    body: UNREADABLE,
     tag: 'jatayu',
     url: RECENT,
   }
   const call = push.kind === 'call'
   const options = {
-    body: push.body || undefined,
+    body: push.body?.trim() ? push.body : NO_BODY,
     tag: push.tag || undefined,
     // A call keeps ringing on screen until it is answered, declined or
     // replaced by the missed call; anything else may go on its own.
@@ -80,9 +86,7 @@ self.addEventListener('push', (event) => {
         ]
       : [],
   }
-  event.waitUntil(
-    self.registration.showNotification(push.title || 'Something from Jatayu', options),
-  )
+  event.waitUntil(self.registration.showNotification(push.title || 'Jatayu', options))
 })
 
 /** Tell the server about a call, proved by its token. */

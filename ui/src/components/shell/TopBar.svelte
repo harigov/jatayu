@@ -36,6 +36,7 @@
   import { searchNow } from '../../lib/shell/screen.svelte'
   import { settleSearch, type TopBarSpec } from '../../lib/ui/topbar'
   import { topbar } from '../../lib/ui/topbar.svelte'
+  import ActivityBell from '../activity/ActivityBell.svelte'
   import CommandBar from './CommandBar.svelte'
   import GlanceStrip from './GlanceStrip.svelte'
   import HelpButton from '../help/HelpButton.svelte'
@@ -51,7 +52,7 @@
 
   const mac = appleKeyboard
 
-  /** Some apps have no sidebar, and Settings draws its own list of tabs. */
+  /** Some apps have no sidebar, and Settings and Activity stand in its place. */
   const foldable = $derived(hasSidebar(app.section) && panels.settings === null)
   const folded = $derived(foldable && sidebar.folded(app.section))
 
@@ -65,7 +66,12 @@
   const here = $derived.by((): TopBarSpec | null => {
     if (!phone.on) return null
     const said = topbar.spec ?? {
-      title: panels.settings !== null ? 'Settings' : APPS[app.section].label,
+      title:
+        panels.settings === 'activity'
+          ? 'Activity'
+          : panels.settings !== null
+            ? 'Settings'
+            : APPS[app.section].label,
     }
     return settleSearch(said, searchNow() !== null)
   })
@@ -162,7 +168,10 @@
          beside the window's own buttons. -->
     <GlanceStrip />
     <UpdatePill />
-    {#if !phone.on}<HelpButton />{/if}
+    {#if !phone.on}
+      <ActivityBell />
+      <HelpButton />
+    {/if}
     <WindowControls />
   </div>
 </header>

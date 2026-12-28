@@ -884,6 +884,9 @@ fn leave_out_of_config(path: &str) -> bool {
         "vault.json",
         "vault.json.bak",
         "vault.lock",
+        // What happened while it was locked, in the clear until the next unlock:
+        // of this copy, and nobody else's to read.
+        jatayu_core::vault::HELD_EVENTS_FILE,
         // Which copy of the vault this folder is: a restored one is another.
         super::task::WRITER_FILE,
         // When this vault's store was last checked clean: true of this copy

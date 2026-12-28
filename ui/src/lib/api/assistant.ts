@@ -204,7 +204,7 @@ export const assistantApi = {
   /**
    * What one kind of agent has done with mail -- newest first, resolved
    * into an address and a subject rather than the bare ids `Op` itself
-   * carries. What Settings → Activity draws for each connected MCP client,
+   * carries. What Activity draws for each connected MCP client,
    * and the assistant's own settings draw for itself. `cursor` is the
    * previous page's own last `opId`; omit it for the first page.
    */

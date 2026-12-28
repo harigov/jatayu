@@ -1,6 +1,7 @@
 //! This computer's own vault: opening it, creating it, and what a window on it
 //! needs before the person has done either.
 
+use jatayu_core::activity::SecurityEvent;
 use jatayu_server::client::RemoteClient;
 use jatayu_service::error::{CommandError, CommandResult};
 use jatayu_service::service::blocking;
@@ -45,7 +46,8 @@ pub async fn set_opens_itself(
         // nothing to flip the cached flag on, and forgetting the keychain
         // entry must still succeed regardless.
         let vault = state.service().get();
-        return blocking(move || {
+        let was_on = blocking(move || {
+            let was_on = jatayu_vault::autounlock::enabled(&at);
             jatayu_vault::autounlock::forget(&at)?;
             // Brings the stored `autoLockSeconds`/`forgetKeySeconds` straight
             // back into effect -- see `Vault::seconds_until_forget_key`. The
@@ -53,21 +55,41 @@ pub async fn set_opens_itself(
             if let Some(vault) = &vault {
                 vault.set_key_in_keychain(false);
             }
-            Ok(false)
+            Ok(was_on)
         })
-        .await;
+        .await?;
+        if was_on {
+            note(&state, SecurityEvent::OpensByItselfOff);
+        }
+        return Ok(false);
     }
     let vault = state.service().require()?;
-    blocking(move || {
+    let was_on = blocking(move || {
+        let was_on = jatayu_vault::autounlock::enabled(&path);
         let key = vault.export_data_key(password.as_deref())?;
         jatayu_vault::autounlock::remember(&path, &key)?;
         // From this moment, signing in to this computer is what unlocks this
         // vault, so its own idle timer stops forgetting the key -- see
         // `Vault::seconds_until_forget_key`.
         vault.set_key_in_keychain(true);
-        Ok(true)
+        Ok(was_on)
     })
-    .await
+    .await?;
+    if !was_on {
+        note(&state, SecurityEvent::OpensByItselfOn);
+    }
+    Ok(true)
+}
+
+/// Write down on this computer's vault what was done to the way it opens.
+fn note(state: &AppState, event: SecurityEvent) {
+    jatayu_service::activity::note_security(
+        &state.service(),
+        &jatayu_service::Ctx::local(),
+        event,
+        "",
+        true,
+    );
 }
 
 /// For a window on a vault on another computer: say whether signing in to
@@ -301,6 +323,15 @@ pub(in crate::commands) async fn bootstrap_local(
                         .await;
                         if let Err(e) = started {
                             tracing::warn!(error = %e, "could not start the vault's tasks");
+                        }
+                        if found && was_locked {
+                            jatayu_service::activity::note_security(
+                                &service,
+                                &jatayu_service::Ctx::local(),
+                                SecurityEvent::UnlockedByItself,
+                                "",
+                                true,
+                            );
                         }
                     }
                     Err(e) => {

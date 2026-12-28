@@ -233,6 +233,8 @@ const EXPECTED_GO_TO = [
   go('go:practice', 'g q', 'Practice'),
   go('go:journal', 'g j', 'Journal'),
   go('go:assistant', 'g a', 'Assistant'),
+  // Not an app: the page behind the bell.
+  go('app:activity', 'g v', 'Activity'),
   go('go:back', 'mod+[', 'Previous app'),
   go('go:forward', 'mod+]', 'Next app in history'),
   go(null, 'mod+j', 'Cycle through apps'),
@@ -276,7 +278,7 @@ const EXPECTED_QUICK_ROWS = [
   quick_('files:add', 'Add files', 'Files'),
   quick_('health:today', 'Today’s health', 'Health'),
   quick_('practice:start', 'Start a practice session', 'Practice'),
-  quick_('assistant:runs', 'What Jatayu did', 'Assistant'),
+  quick_('assistant:runs', 'Background work', 'Assistant'),
   quick_('assistant:new-routine', 'New routine', 'Assistant'),
 ]
 assert.deepEqual(ACTIONS.filter((a) => a.quick === true).map(actionShape), EXPECTED_QUICK_ROWS)
@@ -320,7 +322,7 @@ const EXPECTED_APP_MENUS = {
   // above it already does.
   Home: [{ id: 'overview:log', label: 'Log a habit' }],
   Assistant: [
-    { id: 'assistant:runs', label: 'What Jatayu did' },
+    { id: 'assistant:runs', label: 'Background work' },
     { id: 'assistant:new-routine', label: 'New routine' },
   ],
   // One lock: the key, which is what the app bar's Lock drops too. Locking

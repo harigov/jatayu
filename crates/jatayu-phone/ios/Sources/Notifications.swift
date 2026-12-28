@@ -310,7 +310,7 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
       guard wait > 0 else { continue }
       let content = UNMutableNotificationContent()
       content.title = item.title
-      content.body = item.body ?? ""
+      content.body = Sealed.shownBody(item.body)
       if item.quiet == true {
         content.interruptionLevel = .passive
       } else {
@@ -340,9 +340,9 @@ final class Notifications: NSObject, UNUserNotificationCenterDelegate {
       else { continue }
       if let hidden = args.hidden {
         content.title = hidden.title
-        content.body = hidden.body
+        content.body = Sealed.hiddenWords
       } else if args.careful, ours["private"] as? Bool == true {
-        content.body = ""
+        content.body = Sealed.openWords
       } else {
         continue
       }

@@ -36,7 +36,7 @@ words below: those are for whoever writes the change, and whoever reviews it.
 
 | Group           | What it holds                                                                                        |
 | --------------- | ---------------------------------------------------------------------------------------------------- |
-| _(no heading)_  | The app itself: Activity, General, Appearance, Notifications, Keyboard & voice                       |
+| _(no heading)_  | The app itself: General, Appearance, Notifications, Keyboard & voice                                 |
 | You             | Who you are and what you sign in to                                                                  |
 | AI              | What several apps lean on: Models, Web search, AI features, the Assistant and its pages, Connections |
 | Apps            | What one app does, in that app's page                                                                |
@@ -45,8 +45,11 @@ words below: those are for whoever writes the change, and whoever reviews it.
 - **By what it is about, not by who reads it.** The search engine is Web
   search's, though the assistant uses it most.
 - **Something several apps rely on is not any one app's.**
-- **Activity is for answering and looking back; the other pages are for
-  choosing.** No history on a settings page, no settings on Activity.
+- **Activity is for answering and looking back; Settings is for choosing.** No
+  history on a settings page, no settings on Activity. Activity is a page of its
+  own behind the bell, not in the rail, though the map still knows it (`elsewhere`)
+  so that old links and search reach it. How long it is kept, and clearing it,
+  are Settings → Security, section **Activity**.
 - One home each. Another page that needs it gets a `LinkRow`, never a copy.
 - A page with one tab to offer draws no strip. At most five tabs.
 - A page is hidden only when nothing on it could be set here. Otherwise hide

@@ -106,7 +106,8 @@ pub struct Later {
     pub key: String,
     /// Seconds since 1970.
     pub at: i64,
-    /// Its body goes when the person asks for care (`show_words`).
+    /// When the person asks for care (`show_words`), its body gives way to
+    /// "Open Jatayu to read this."
     pub private: bool,
 }
 
@@ -154,8 +155,9 @@ impl<R: Runtime> Phone<R> {
     }
 
     /// How much this phone shows from now on in what is already scheduled,
-    /// and on an iPhone in a sealed push too. `hidden`: that title and line in
-    /// place of every one; `careful`: no body where the words are private.
+    /// and on an iPhone in a sealed push too. `hidden`: that title, over
+    /// "Something new in Jatayu.", in place of every one; `careful`: "Open
+    /// Jatayu to read this." for the body where the words are private.
     /// What was left out of a scheduled one comes back when it is scheduled
     /// again.
     pub async fn show_words(&self, hidden: Option<(&str, &str)>, careful: bool) -> Result<()> {

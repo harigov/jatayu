@@ -11,6 +11,7 @@
 // underneath is not on screen at all -- even though `app.section` still
 // names it, so that closing Settings goes back there.
 
+import { activity } from '../activity/activity.svelte'
 import { APPS, type AppDeps, type AppSearch } from '../apps'
 import { calendar } from '../calendar/calendar.svelte'
 import { feed } from '../feed/feed.svelte'
@@ -53,7 +54,7 @@ export const deps: AppDeps = {
  *  which page it is. */
 const SETTINGS_PAGES: Record<SettingsTab, string> = {
   activity:
-    'the Activity page, what waits for their answer (questions and suggestions), what the assistant did on its own, what it changed, and what they were told lately',
+    'the Activity page, what waits for their answer (questions and suggestions), what the assistant is working on and did, every notification, what it changed, and when Jatayu was used',
   general: 'the General page, which apps are on, the tray, their time zone, setup and updates',
   appearance: 'the Appearance page, the theme and the bird',
   notices:
@@ -143,9 +144,10 @@ export function onScreenNow(): { app: OnScreenApp; showing: Showing } {
   return { app: app.section, showing: { ...withReader(APPS[app.section].onScreen(deps)), playing } }
 }
 
-/** What the bar searches: the open app's own search, or `null` -- Settings
- *  included, which has nothing to search. */
+/** What the bar searches: the open app's own search, or Activity's, or
+ *  `null` -- Settings included, which has nothing to search. */
 export function searchNow(): AppSearch | null {
+  if (panels.settings === 'activity') return activity.search
   if (panels.settings !== null) return null
   return APPS[app.section].search(deps)
 }

@@ -219,7 +219,7 @@ const OPEN: Partial<Record<Section, (kind: string, id: string) => Promise<void>>
   async assistant(kind, id) {
     if (kind === 'job') {
       if (!(await jobs.load(id))) return missing('assistant', 'That background work')
-      return showPane('runs')
+      return panels.openSettings('activity', 'work')
     }
     if (kind === 'routine') {
       await assistant.start()
@@ -238,6 +238,5 @@ async function showPane(pane: Pane) {
   if (!(await app.goTo('assistant'))) return
   // Before the pane: on a phone, the list of chats closes any pane left open.
   details.open('assistant')
-  assistant.didView = 'runs'
   assistant.setPane(pane)
 }

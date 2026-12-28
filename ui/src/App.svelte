@@ -281,8 +281,12 @@
       )
     })
   })
+  // Activity stands where Settings does and is opened the same way, with
+  // `panels.settings` naming it; it is a view of its own.
+  const panelKey = $derived<ViewKey>(panels.settings === 'activity' ? 'activity' : 'settings')
+  const panelName = $derived(panels.settings === 'activity' ? 'Activity' : 'Settings')
   $effect(() => {
-    if (panels.settings !== null) void views.ensure('settings')
+    if (panels.settings !== null) void views.ensure(panelKey)
   })
   $effect(() => {
     if (panels.shortcuts) void views.ensure('shortcuts')
@@ -299,7 +303,7 @@
   const View = $derived(
     views.view(viewKey) ?? (viewKey === 'reader' ? views.view(stage) : undefined),
   )
-  const Settings = $derived(panels.settings !== null ? views.view('settings') : undefined)
+  const Panel = $derived(panels.settings !== null ? views.view(panelKey) : undefined)
   const Shortcuts = $derived(panels.shortcuts ? views.view('shortcuts') : undefined)
   const Help = $derived(help.open ? views.view('help') : undefined)
   const Video = $derived(video.id ? views.view('video') : undefined)
@@ -309,7 +313,7 @@
   // is in front of somebody -- not for an app fetched ahead (`views.warm`).
   const unloaded = $derived(
     (!View && views.failed(viewKey)) ||
-      (panels.settings !== null && views.failed('settings')) ||
+      (panels.settings !== null && views.failed(panelKey)) ||
       (panels.shortcuts && views.failed('shortcuts')) ||
       (help.open && views.failed('help')) ||
       (video.id !== null && views.failed('video')),
@@ -453,7 +457,7 @@
   // What the window is called, for the task switcher and for telling the
   // windows of one app apart from the main one and from each other.
   $effect(() => {
-    const open = panels.settings !== null ? 'Settings' : APPS[app.section].label
+    const open = panels.settings !== null ? panelName : APPS[app.section].label
     document.title = app.screen === 'main' ? `${open} · Jatayu` : 'Jatayu'
   })
 
@@ -749,18 +753,18 @@
         {#if !pinned && !phone.on}
           <AppBar />
         {/if}
-        <!-- Settings stands in the place the current app's own sidebar and
+        <!-- Settings, or Activity, stands in the place the current app's own sidebar and
              view would fill, not over them -- see `SettingsView.svelte`'s
              header comment for why it moved here. It draws its own
              sidebar-shaped nav of tabs, so none of the apps' is shown
              underneath, and `app.section` is left exactly as it was: closing
              Settings (the X, Escape, or choosing a different app) returns to
              whatever was open before. -->
-        {#if Settings}
-          <Settings />
-        {:else if panels.settings !== null && views.failed('settings')}
+        {#if Panel}
+          <Panel />
+        {:else if panels.settings !== null && views.failed(panelKey)}
           <div class="shell-stage">
-            {@render unloadedView('Settings', 'settings')}
+            {@render unloadedView(panelName, panelKey)}
           </div>
         {:else}
           <!-- The Overview and Practice are one page each and have no

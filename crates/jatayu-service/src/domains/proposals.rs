@@ -357,6 +357,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "accept_proposal", scope: Agent, effect: Write,
         change: Proposal / Updated,
         id: |a: &Accept| Some(a.id.to_string()),
+        records: Says("Accepted a suggestion"),
         args: Accept, returns: "Proposal",
         signature: &[
             ("id", "ProposalId", true),

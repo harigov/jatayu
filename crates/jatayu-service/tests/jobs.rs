@@ -280,7 +280,8 @@ async fn a_queued_research_job_runs_to_done_with_a_note_and_a_transcript() {
 
     // And so does the person, once, keyed on the job so a repeat replaces it.
     let notices = events.notices.lock().unwrap();
-    let ready: Vec<_> = notices.iter().filter(|n| n.title == "Research is ready").collect();
+    let title = "Research is ready: Which e-bike for hills?";
+    let ready: Vec<_> = notices.iter().filter(|n| n.title == title).collect();
     assert_eq!(ready.len(), 1, "once: {notices:?}");
     // The question says which one, when two are in flight.
     assert_eq!(ready[0].body.as_deref(), Some("Which e-bike for hills?"));
@@ -390,7 +391,10 @@ async fn a_job_interrupted_too_often_is_failed_and_says_why() {
     assert!(vault.conversations(&ConversationQuery::default()).unwrap().is_empty());
 
     let notices = events.notices.lock().unwrap();
-    let notice = notices.iter().find(|n| n.title == "Research could not finish").expect("a notice");
+    let notice = notices
+        .iter()
+        .find(|n| n.title.starts_with("Research could not finish: "))
+        .expect("a notice");
     assert_eq!(notice.body.as_deref(), Some(job.reason.as_str()));
 }
 
@@ -524,7 +528,10 @@ async fn a_model_that_cannot_be_reached_fails_the_job_rather_than_the_worker() {
     assert!(job.note_id().is_some(), "the note exists, so a failure still leaves a place to look");
     assert_eq!(svc.running_job(), None);
     let notices = events.notices.lock().unwrap();
-    assert!(notices.iter().any(|n| n.title == "Research could not finish"), "{notices:?}");
+    assert!(
+        notices.iter().any(|n| n.title.starts_with("Research could not finish: ")),
+        "{notices:?}"
+    );
 }
 
 #[tokio::test]
@@ -654,7 +661,8 @@ async fn a_queued_project_runs_to_done_in_a_note_of_its_own_and_is_announced() {
 
     // Announced as research is, with the kind in the title and the goal under it.
     let notices = events.notices.lock().unwrap();
-    let ready: Vec<_> = notices.iter().filter(|n| n.title == "Project is ready").collect();
+    let ready: Vec<_> =
+        notices.iter().filter(|n| n.title.starts_with("Project is ready: ")).collect();
     assert_eq!(ready.len(), 1, "once: {notices:?}");
     assert_eq!(ready[0].body.as_deref(), Some(GOAL));
     assert_eq!(ready[0].key.as_deref(), Some(format!("job:{}", job.id).as_str()));

@@ -224,6 +224,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "switch_learning", scope: Agent, effect: Write,
         change: Learned / Updated,
+        records: Says("Turned learning on or off"),
         args: SwitchLearning, returns: "LearnedView",
         signature: &[("prompt", "Learnable", true), ("on", "boolean", true)],
         run: switch_learning,
@@ -242,6 +243,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "remove_own_line", scope: Agent, effect: Write,
         change: Learned / Updated,
+        records: Says("Removed a line you wrote for Jatayu to follow"),
         args: LineRef, returns: "LearnedView",
         signature: &[("prompt", "Learnable", true), ("id", "LessonId", true)],
         run: remove_own_line,
@@ -274,6 +276,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "undo_lesson", scope: Agent, effect: Write,
         change: Learned / Updated,
+        records: Says("Undid something Jatayu learned"),
         args: UndoLesson, returns: "LearnedView",
         signature: &[
             ("prompt", "Learnable", true),
@@ -285,6 +288,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "forget_learned", scope: Agent, effect: Write,
         change: Learned / Updated,
+        records: Says("Cleared what Jatayu had learned"),
         args: PromptRef, returns: "LearnedView",
         signature: &[("prompt", "Learnable", true)],
         run: forget_learned,

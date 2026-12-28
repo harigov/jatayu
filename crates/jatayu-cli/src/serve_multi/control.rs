@@ -1,6 +1,7 @@
 //! The administrator's socket.
 
 use super::*;
+use jatayu_core::activity::SecurityEvent;
 
 // ---- the administrator's socket -------------------------------------------
 
@@ -28,6 +29,27 @@ async fn dispatch(inner: &Arc<Inner>, op: Value) -> std::result::Result<Value, S
                 if verb == "remove" {
                     inner.forget_use(&record.id);
                 }
+            }
+            Ok(answer)
+        }
+        Some("removeDevice") => {
+            let handle = op.get("handle").and_then(Value::as_str);
+            let person = handle.and_then(|h| inner.directory.by_handle(h).ok().flatten());
+            let id = op.get("id").and_then(Value::as_str);
+            let name = id.and_then(|id| inner.registry.device(id)).map(|d| d.name);
+            let answer = apply(&inner.directory, &inner.registry, &inner.layout, &op)?;
+            // In that person's own Activity: somebody else took it off.
+            if let Some(record) = person
+                && let Some(host) = inner.host.get().and_then(Weak::upgrade)
+                && let Ok(rt) = host.runtime_for(&record.id).await
+            {
+                jatayu_service::activity::note_security_on(
+                    &rt.service,
+                    "The server’s command line",
+                    SecurityEvent::DeviceRemoved,
+                    &name.unwrap_or_default(),
+                    true,
+                );
             }
             Ok(answer)
         }

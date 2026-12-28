@@ -1,17 +1,15 @@
 <script lang="ts">
   // The app bar, on a phone: along the bottom, where a thumb reaches, with
   // the four apps the person chose (`phonebar.svelte.ts`) and "More" for the
-  // rest. "More" opens every app as a grid, with the vault's own two --
-  // Settings and Lock -- under it, and is where the bar is chosen: "Edit bar",
+  // rest. "More" opens Activity and every app as a grid, with the vault's own
+  // two -- Settings and Lock -- under it, and is where the bar is chosen: "Edit bar",
   // then tap apps on and off it. The desktop's `AppBar` is the same list
   // standing up the window's left edge; this is drawn instead of it.
 
   import { app, type Section } from '../../lib/state.svelte'
   import { APPS, APP_ORDER } from '../../lib/apps'
   import { agent } from '../../lib/assistant/agent.svelte'
-  import { assistant } from '../../lib/assistant/assistant.svelte'
-  import { jobs } from '../../lib/assistant/jobs.svelte'
-  import { proposals } from '../../lib/assistant/proposals.svelte'
+  import { activity } from '../../lib/activity/activity.svelte'
   import { help } from '../../lib/help/help.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
   import { phoneBar, BAR_SIZE } from '../../lib/phone/phonebar.svelte'
@@ -29,11 +27,8 @@
 
   const bar = $derived(phoneBar.apps.filter((s) => app.canShow(s)))
   const all = $derived(APP_ORDER.filter((s) => app.canShow(s)))
-  /** The assistant's badge, as on the desktop's bar: runs, jobs and
-   *  proposals nobody has looked at yet. */
-  const unseen = $derived(assistant.unseen + jobs.unseen + proposals.unseen)
   /** Where you are is under "More" when it is not one of the four, or is
-   *  Settings. */
+   *  Settings or Activity. */
   const elsewhere = $derived(panels.settings !== null || !bar.includes(app.section))
 
   function close() {
@@ -83,9 +78,6 @@
     >
       <span class="glyph">
         <Symbol name={APPS[id].symbol} size={24} />
-        {#if id === 'assistant' && unseen > 0}
-          <span class="badge">{unseen > 9 ? '9+' : unseen}</span>
-        {/if}
       </span>
       <span class="label">{APPS[id].label}</span>
     </button>
@@ -98,7 +90,12 @@
     title="More apps"
     onclick={() => (more ? close() : (more = true))}
   >
-    <span class="glyph"><Icon name="grid" size={22} weight={1.7} /></span>
+    <span class="glyph">
+      <Icon name="grid" size={22} weight={1.7} />
+      {#if activity.fresh}
+        <span class="dot" role="img" aria-label="Something new in Activity"></span>
+      {/if}
+    </span>
     <span class="label">More</span>
   </button>
 </nav>
@@ -113,6 +110,24 @@
         {editing ? 'Done' : 'Edit bar'}
       </button>
     </div>
+    {#if !editing}
+      <button
+        class="row activity"
+        aria-current={panels.settings === 'activity' ? 'page' : undefined}
+        onclick={() => {
+          close()
+          panels.openSettings('activity')
+        }}
+      >
+        <Icon name="bell" size={20} />
+        <span>Activity</span>
+        {#if activity.waiting > 0}
+          <span class="badge" aria-label="{activity.waiting} waiting for you">
+            {activity.waiting > 9 ? '9+' : activity.waiting}
+          </span>
+        {/if}
+      </button>
+    {/if}
     <div class="grid">
       {#each all as id (id)}
         {@const on = !editing && app.section === id && panels.settings === null}
@@ -219,10 +234,16 @@
     text-overflow: ellipsis;
   }
 
-  .badge {
+  .dot {
     position: absolute;
-    top: -4px;
-    right: -9px;
+    top: -2px;
+    right: -5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+  }
+  .badge {
     display: grid;
     place-items: center;
     min-width: 16px;
@@ -314,6 +335,15 @@
     margin-top: var(--sp-3);
     padding-top: var(--sp-3);
     border-top: 1px solid var(--border);
+  }
+  .row.activity {
+    width: 100%;
+    justify-content: flex-start;
+    padding: 0 var(--sp-3);
+    margin-bottom: var(--sp-3);
+  }
+  .row.activity .badge {
+    margin-left: auto;
   }
   .row {
     flex: 1;

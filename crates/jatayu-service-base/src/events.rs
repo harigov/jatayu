@@ -47,7 +47,7 @@
 //! shell just shows the banner.
 
 use crate::ctx::Scope;
-use jatayu_core::id::{CalendarId, EventId};
+use jatayu_core::id::{CalendarId, EventId, JobId, RoutineRunId};
 use jatayu_core::record::RecordKind;
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
@@ -132,6 +132,13 @@ pub struct Notification {
     /// with the action items found in them. Absent for a plain notice.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub card: Option<NoticeCard>,
+    /// The background work it is about, if any: Activity draws it on that
+    /// work's row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<JobId>,
+    /// The routine's run it is about, if any, as `job` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<RoutineRunId>,
 }
 
 /// A call ringing the person's phone, as an open app draws it: see
@@ -255,6 +262,8 @@ impl Notification {
             opens: None,
             private: false,
             card: None,
+            job: None,
+            run: None,
         }
     }
 
@@ -267,6 +276,18 @@ impl Notification {
     /// Say what the notice is about, structured. See [`Notification::card`].
     pub fn card(mut self, card: NoticeCard) -> Self {
         self.card = Some(card);
+        self
+    }
+
+    /// Say which background work it is about. See [`Notification::job`].
+    pub fn job(mut self, job: JobId) -> Self {
+        self.job = Some(job);
+        self
+    }
+
+    /// Say which run it is about. See [`Notification::run`].
+    pub fn run(mut self, run: RoutineRunId) -> Self {
+        self.run = Some(run);
         self
     }
 
@@ -410,6 +431,9 @@ macro_rules! kinds {
             // Kept as things happen, and shown nowhere but as a count: what was
             // learned from them says so itself, as `Learned`.
             RecordKind::LearningCase => Err(()),
+            // Written as other things happen, so a write must not be seen to
+            // touch it; the page of it reads again on what those announce.
+            RecordKind::Activity => Err(()),
                 }
             }
         }

@@ -1087,9 +1087,12 @@ contract.
   same Apple push key as other notifications.
 - **What notifications show**, chosen on the phone: the message; the message,
   with only the title for private ones (mail, health, money, accounts; the
-  default); or only "You have a new notification." Over Apple with a key of
-  one's own, private words are never sent, whatever is chosen. An Android phone
-  has the same three, for what it posts itself as for what is pushed to it.
+  default), over a phrase of Jatayu's own ("New message.", "Needs your
+  answer.", "Reminder." or "Open Jatayu to read this."); or only "Something
+  new in Jatayu." Over Apple with a key of one's own, private words are never
+  sent, whatever is chosen. An Android phone has the same three, for what it
+  posts itself as for what is pushed to it. No notification is left with an
+  empty body; docs/relay.md says what each of the general sentences means.
 - **Reminders and events with the computer off.** Both apps schedule the next
   three days of event reminders, deadlines, medication doses and task reminders
   that go to the phone with the system itself. An iPhone tells the computer

@@ -1442,6 +1442,7 @@ async fn every_write() {
         request_id: None,
         window: None,
         user: None,
+        device_name: None,
     };
     let own = run_as(
         &svc,

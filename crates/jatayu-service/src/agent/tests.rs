@@ -2383,6 +2383,7 @@ fn ran_with_id(name: &str, id: Option<&str>) -> Ran {
         mail_link: None,
         files: Vec::new(),
         links: Vec::new(),
+        did: None,
     }
 }
 

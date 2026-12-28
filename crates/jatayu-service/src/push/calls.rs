@@ -51,6 +51,13 @@ use crate::reach::FromRun;
 use crate::service::Service;
 use crate::voice::VoiceInput;
 
+/// What a call's notification says under who is calling: what it is about,
+/// else a phrase of ours, never nothing.
+fn call_words(title: &str, kind: PayloadKind) -> String {
+    let words = if title.is_empty() { super::hidden_words(kind) } else { title };
+    words.to_string()
+}
+
 /// How a call to the owner ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CallDelivered {
@@ -233,7 +240,7 @@ impl Service {
         let ring = Payload {
             kind: PayloadKind::Call,
             title: format!("{} is calling", jatayu_core::agent::ASSISTANT_NAME),
-            body: (!title.is_empty()).then(|| title.clone()),
+            body: Some(call_words(&title, PayloadKind::Call)),
             tag: format!("call-{id}"),
             url: format!("/?call={id}&token={token}"),
             call: Some(id.clone()),
@@ -277,7 +284,7 @@ impl Service {
             let missed = Payload {
                 kind: PayloadKind::MissedCall,
                 title: format!("Missed call from {}", jatayu_core::agent::ASSISTANT_NAME),
-                body: (!title.is_empty()).then(|| title.clone()),
+                body: Some(call_words(&title, PayloadKind::MissedCall)),
                 tag: format!("call-{id}"),
                 url: from.conversation.map_or_else(
                     || jatayu_core::notice::RECENT.to_string(),

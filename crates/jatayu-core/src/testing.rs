@@ -45,6 +45,8 @@ pub struct MemStore {
     video_book: Mutex<crate::websearch::video_book::VideoBook>,
     learned: Mutex<BTreeMap<crate::learning::Learnable, crate::learning::Learned>>,
     learning_cases: Mutex<BTreeMap<crate::id::LearningCaseId, crate::learning::LearningCase>>,
+    activity: Mutex<BTreeMap<crate::id::ActivityId, crate::activity::Activity>>,
+    activity_book: Mutex<crate::activity::ActivityBook>,
 }
 
 impl MemStore {
@@ -238,6 +240,51 @@ impl JournalStore for MemStore {
         cases.retain(|_, c| c.at >= before);
         Ok((had - cases.len()) as u64)
     }
+    fn activities(
+        &self,
+        kinds: &[crate::activity::ActivityKind],
+        failed: bool,
+        after: Option<crate::activity::ActivityCursor>,
+        limit: u32,
+    ) -> Result<Vec<crate::activity::Activity>> {
+        let mut all: Vec<_> = self
+            .activity
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|a| kinds.is_empty() || kinds.contains(&a.kind))
+            .filter(|a| !failed || a.failed())
+            .filter(|a| after.is_none_or(|c| (a.at, a.id.to_string()) < (c.at, c.id.to_string())))
+            .cloned()
+            .collect();
+        all.sort_by_key(|a| std::cmp::Reverse((a.at, a.id.to_string())));
+        all.truncate(limit as usize);
+        Ok(all)
+    }
+    fn activity(&self, id: crate::id::ActivityId) -> Result<Option<crate::activity::Activity>> {
+        Ok(self.activity.lock().unwrap().get(&id).cloned())
+    }
+    fn put_activity(&self, row: &crate::activity::Activity) -> Result<()> {
+        self.activity.lock().unwrap().insert(row.id, row.clone());
+        Ok(())
+    }
+    fn purge_activity(
+        &self,
+        before: Option<jiff::Timestamp>,
+        spare: Option<crate::activity::ActivityKind>,
+    ) -> Result<u64> {
+        let mut rows = self.activity.lock().unwrap();
+        let had = rows.len();
+        rows.retain(|_, a| before.is_some_and(|b| a.at >= b) || spare == Some(a.kind));
+        Ok((had - rows.len()) as u64)
+    }
+    fn activity_book(&self) -> Result<crate::activity::ActivityBook> {
+        Ok(self.activity_book.lock().unwrap().clone())
+    }
+    fn put_activity_book(&self, book: &crate::activity::ActivityBook) -> Result<()> {
+        *self.activity_book.lock().unwrap() = book.clone();
+        Ok(())
+    }
     fn video_book(&self) -> Result<crate::websearch::video_book::VideoBook> {
         Ok(self.video_book.lock().unwrap().clone())
     }
@@ -429,6 +476,34 @@ impl JournalStore for Handle {
     fn purge_learning_cases(&self, before: jiff::Timestamp) -> Result<u64> {
         self.0.purge_learning_cases(before)
     }
+    fn activities(
+        &self,
+        kinds: &[crate::activity::ActivityKind],
+        failed: bool,
+        after: Option<crate::activity::ActivityCursor>,
+        limit: u32,
+    ) -> Result<Vec<crate::activity::Activity>> {
+        self.0.activities(kinds, failed, after, limit)
+    }
+    fn activity(&self, id: crate::id::ActivityId) -> Result<Option<crate::activity::Activity>> {
+        self.0.activity(id)
+    }
+    fn put_activity(&self, row: &crate::activity::Activity) -> Result<()> {
+        self.0.put_activity(row)
+    }
+    fn purge_activity(
+        &self,
+        before: Option<jiff::Timestamp>,
+        spare: Option<crate::activity::ActivityKind>,
+    ) -> Result<u64> {
+        self.0.purge_activity(before, spare)
+    }
+    fn activity_book(&self) -> Result<crate::activity::ActivityBook> {
+        self.0.activity_book()
+    }
+    fn put_activity_book(&self, book: &crate::activity::ActivityBook) -> Result<()> {
+        self.0.put_activity_book(book)
+    }
     fn video_book(&self) -> Result<crate::websearch::video_book::VideoBook> {
         self.0.video_book()
     }
@@ -471,6 +546,8 @@ impl StoreFactory for Arc<MemFactory> {
             video_book: Mutex::new(store.video_book.lock().unwrap().clone()),
             learned: Mutex::new(store.learned.lock().unwrap().clone()),
             learning_cases: Mutex::new(store.learning_cases.lock().unwrap().clone()),
+            activity: Mutex::new(store.activity.lock().unwrap().clone()),
+            activity_book: Mutex::new(store.activity_book.lock().unwrap().clone()),
         });
         g.insert(ctx.root, rebound.clone());
         Ok(Box::new(Handle(rebound, self.probe.clone())))

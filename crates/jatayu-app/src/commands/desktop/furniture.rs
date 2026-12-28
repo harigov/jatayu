@@ -40,6 +40,7 @@ pub async fn ready_to_close(
         return window.destroy().map_err(|e| CommandError::new("close_failed", e.to_string()));
     }
     if let Some(vault) = state.service().get() {
+        jatayu_service::activity::keep_before_lock(&state.service(), &vault).await;
         blocking(move || {
             // Best-effort: a checkpoint failing is not a reason to refuse to
             // quit, and the data is committed either way.

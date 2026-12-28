@@ -6,7 +6,7 @@ use jiff::Timestamp;
 use super::{Change, Learnable, Learned, LessonChange, Waiting};
 
 /// The title of the part of a brief that says it.
-pub const TITLE: &str = "What I changed";
+pub const TITLE: &str = "What Jatayu learned";
 
 /// What one prompt has to tell, and what telling it puts in force.
 #[derive(Debug, Clone, PartialEq, Eq)]

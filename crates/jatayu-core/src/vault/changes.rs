@@ -65,6 +65,7 @@ impl Vault {
         };
         self.with_agent(|a| a.put_change(&change))?;
         self.wrote(RecordKind::Change, change.id);
+        self.record_own_change(&change);
         Ok(change)
     }
 

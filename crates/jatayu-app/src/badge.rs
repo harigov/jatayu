@@ -30,8 +30,8 @@
 //! - **Unread mail**: unread messages in each mail account's inbox, leaving
 //!   out threads snoozed away from it -- the mail sidebar's Inbox rows. See
 //!   `Service::unread_inbox_count`, which the top bar's counts share.
-//! - **The assistant**: unseen runs plus unseen proposals, the number on the
-//!   assistant's button in the app bar.
+//! - **The assistant**: unseen runs plus unseen proposals, which light the dot
+//!   on the bell that opens Activity.
 //!
 //! # Three platforms, three mechanisms
 //!

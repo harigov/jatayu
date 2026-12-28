@@ -44,7 +44,15 @@ impl Collector {
 
 /// A caller of `caller`, holding `scopes`.
 fn as_caller(caller: Caller, scopes: Vec<Scope>) -> Ctx {
-    Ctx { caller, scopes, proved_at: None, request_id: None, window: None, user: None }
+    Ctx {
+        caller,
+        scopes,
+        proved_at: None,
+        request_id: None,
+        device_name: None,
+        window: None,
+        user: None,
+    }
 }
 
 /// A paired phone, as pairing makes one: its own device id and every scope

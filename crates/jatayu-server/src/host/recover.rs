@@ -39,7 +39,7 @@ impl Host {
     ) -> CommandResult<Enrolled> {
         // The code is used up before the device is paired, and its answer
         // carries the only copy of the next one.
-        let (entry, _, recovery_code) =
+        let (entry, rt, recovery_code) =
             self.reset_named(request, source, true, || self.registry.can_pair()).await?;
         let (token, device_id) = self.registry.issue_for(
             &entry.id,
@@ -48,16 +48,22 @@ impl Host {
             request.desktop,
         )?;
         self.prove(&device_id, request.desktop);
+        self.note_connected(&rt, &device_id);
         if let Some(old) = request.replaces.as_deref().filter(|old| *old != device_id)
             && let Err(e) = self.registry.revoke_replaced(&entry.id, old)
         {
             tracing::warn!(error = %e.message, "could not revoke the device this one replaced");
         }
-        if request.sign_out_others
-            && let Err(e) =
-                self.registry.sign_out_others(Some(&entry.id), Some(&device_id), &entry.id)
-        {
-            tracing::warn!(error = %e.message, "could not sign the other devices out");
+        if request.sign_out_others {
+            match self.registry.sign_out_others(Some(&entry.id), Some(&device_id), &entry.id) {
+                Ok(count) => {
+                    let by = said_name(&request.device_name, "Another device");
+                    note_signed_out(&rt, &by, count);
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e.message, "could not sign the other devices out");
+                }
+            }
         }
         Ok(Enrolled {
             paired: Paired {
@@ -138,6 +144,7 @@ impl Host {
             proved_at: None,
             request_id: None,
             window: None,
+            device_name: Some(said_name(&request.device_name, "Another device")),
             user: Some(entry.id),
         };
         let outcome = reset(&rt, ctx.clone(), request).await;
@@ -232,6 +239,7 @@ impl Host {
             proved_at: None,
             request_id: None,
             window: None,
+            device_name: Some(said_name(&request.device_name, "Another device")),
             user: None,
         };
         let outcome = reset(&rt, ctx.clone(), request).await;
@@ -262,6 +270,22 @@ async fn reset(rt: &UserRuntime, ctx: Ctx, request: &RecoverRequest) -> CommandR
         .and_then(serde_json::Value::as_str)
         .map(str::to_string)
         .ok_or_else(|| CommandError::new(codes::INTERNAL, "no recovery code came back"))
+}
+
+/// Say that `by` signed `count` other devices and browsers out, if any.
+pub(crate) fn note_signed_out(rt: &UserRuntime, by: &str, count: usize) {
+    let detail = match count {
+        0 => return,
+        1 => "1 other device".to_string(),
+        n => format!("{n} other devices"),
+    };
+    jatayu_service::activity::note_security_on(
+        &rt.service,
+        by,
+        SecurityEvent::DeviceRemoved,
+        &detail,
+        true,
+    );
 }
 
 /// Does a failure to reset say the code, or the vault's having one, was not

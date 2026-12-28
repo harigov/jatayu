@@ -55,6 +55,7 @@ async fn a_phone_with_its_own_vault_connects_its_own_health() {
         request_id: None,
         window: None,
         user: None,
+        device_name: None,
     };
     let refused = svc.call(socket, "connect_phone_health", args).await.unwrap_err();
     assert_eq!(refused.code, "forbidden");

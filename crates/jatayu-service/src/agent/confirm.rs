@@ -705,6 +705,9 @@ pub(super) struct Ran {
     /// The links the call showed, if it showed any -- see
     /// [`crate::links::cards_of`]. Carried through as `files` is.
     pub(super) links: Vec<LinkCard>,
+    /// What it wrote or sent, said for the record of what happened while its
+    /// result was here to be read. `None` for a read and for a failure.
+    pub(super) did: Option<activity::Did>,
 }
 
 /// One call in a question asked about several at once, and what the person

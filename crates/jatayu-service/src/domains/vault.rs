@@ -10,6 +10,7 @@ use crate::ctx::Ctx;
 use crate::error::{CommandError, CommandResult};
 use crate::service::{Service, blocking};
 use jatayu_core::VaultStatus;
+use jatayu_core::activity::SecurityEvent;
 use jatayu_core::profile::Profile;
 use jatayu_core::store::StoreStats;
 use serde::Deserialize;
@@ -19,6 +20,14 @@ use std::sync::Arc;
 #[serde(rename_all = "camelCase")]
 pub struct Unlock {
     pub password: String,
+}
+
+/// Somebody is here, and which app they are looking at. Absent from an older
+/// client, and from what keeps the key for a voice with nobody at the screen.
+#[derive(Deserialize, Default)]
+pub struct Touch {
+    #[serde(default)]
+    pub app: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -83,13 +92,26 @@ async fn status(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<V
     blocking(move || Ok(vault.status())).await
 }
 
-async fn unlock(svc: Arc<Service>, _ctx: Ctx, args: Unlock) -> CommandResult<VaultStatus> {
+/// A password or recovery code that did not fit, in the record of who got in.
+/// Only a verdict on the secret: a vault that is busy or missing is not
+/// somebody guessing.
+fn note_refused<T>(svc: &Service, ctx: &Ctx, outcome: &CommandResult<T>, event: SecurityEvent) {
+    if let Err(e) = outcome
+        && e.code == crate::error::codes::BAD_PASSWORD
+    {
+        crate::activity::note_security(svc, ctx, event, "", false);
+    }
+}
+
+async fn unlock(svc: Arc<Service>, ctx: Ctx, args: Unlock) -> CommandResult<VaultStatus> {
     let vault = svc.require()?;
     // One step with `svc.unlocked()` below, and never beside a lock: see
     // `Service::lock_gate`.
     let _gate = svc.lock_gate().await;
     let v = vault.clone();
-    blocking(move || {
+    // One already open is only proved again, which lets nobody new in.
+    let was_locked = !vault.is_unlocked();
+    let opened = blocking(move || {
         v.unlock(Some(&args.password))?;
         // Typing the password is itself evidence the switch's own shortcut
         // -- the auto-unlock on startup -- did not already run, or ran and
@@ -102,11 +124,16 @@ async fn unlock(svc: Arc<Service>, _ctx: Ctx, args: Unlock) -> CommandResult<Vau
         v.set_key_in_keychain(jatayu_vault::autounlock::enabled(v.path()));
         Ok::<_, CommandError>(())
     })
-    .await?;
+    .await;
+    note_refused(&svc, &ctx, &opened, SecurityEvent::WrongPassword);
+    opened?;
     // Inline, as before: what it does is quick now that mail's index opens
     // in the background, and the tasks it starts announce themselves in an
     // order a reply that waited on another thread would no longer pin.
     svc.unlocked();
+    if was_locked {
+        crate::activity::note_security(&svc, &ctx, SecurityEvent::Unlocked, "", true);
+    }
     // Answered here rather than from the blocking pool: it is two counts
     // now, and a reply that waited on another thread would let the tasks
     // `unlocked` just started announce themselves before it, in no fixed
@@ -123,9 +150,13 @@ async fn unlock(svc: Arc<Service>, _ctx: Ctx, args: Unlock) -> CommandResult<Vau
 ///
 /// It costs the same Argon2 derivation an unlock costs, deliberately, and
 /// the server runs it behind the same rate limit for the same reason.
-async fn verify_password(svc: Arc<Service>, _ctx: Ctx, args: Unlock) -> CommandResult<()> {
+async fn verify_password(svc: Arc<Service>, ctx: Ctx, args: Unlock) -> CommandResult<()> {
     let vault = svc.require()?;
-    blocking(move || vault.verify_password(Some(&args.password)).map_err(CommandError::from)).await
+    let outcome =
+        blocking(move || vault.verify_password(Some(&args.password)).map_err(CommandError::from))
+            .await;
+    note_refused(&svc, &ctx, &outcome, SecurityEvent::WrongPassword);
+    outcome
 }
 
 async fn lock(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<VaultStatus> {
@@ -133,6 +164,7 @@ async fn lock(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<Vau
     // The key going and the session's tasks stopping are one step: an unlock
     // in between would leave a live key with nothing running.
     let _gate = svc.lock_gate().await;
+    crate::activity::keep_before_lock(&svc, &vault).await;
     let status = blocking(move || {
         vault.lock();
         Ok(vault.status())
@@ -142,13 +174,17 @@ async fn lock(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<Vau
     Ok(status)
 }
 
-async fn change_password(svc: Arc<Service>, _ctx: Ctx, args: ChangePassword) -> CommandResult<()> {
+async fn change_password(svc: Arc<Service>, ctx: Ctx, args: ChangePassword) -> CommandResult<()> {
     jatayu_vault::validate_password(&args.next)?;
     let vault = svc.require()?;
-    blocking(move || {
+    let outcome = blocking(move || {
         vault.change_password(Some(&args.current), Some(&args.next)).map_err(CommandError::from)
     })
-    .await
+    .await;
+    note_refused(&svc, &ctx, &outcome, SecurityEvent::WrongPassword);
+    outcome?;
+    crate::activity::note_security(&svc, &ctx, SecurityEvent::PasswordChanged, "", true);
+    Ok(())
 }
 
 /// Recovery codes are the person's own: the assistant, running by itself,
@@ -171,18 +207,32 @@ async fn set_recovery_code(
 ) -> CommandResult<RecoveryIssued> {
     refuse_assistant(&ctx)?;
     let vault = svc.require()?;
-    blocking(move || {
+    let outcome = blocking(move || {
         let code = vault.set_recovery(&args.password).map_err(CommandError::from)?;
         Ok(RecoveryIssued { code: code.display() })
     })
-    .await
+    .await;
+    note_refused(&svc, &ctx, &outcome, SecurityEvent::WrongPassword);
+    let issued = outcome?;
+    crate::activity::note_security(&svc, &ctx, SecurityEvent::RecoveryCodeMade, "", true);
+    Ok(issued)
 }
 
 /// Take the recovery code away, proving the password.
 async fn clear_recovery_code(svc: Arc<Service>, ctx: Ctx, args: Unlock) -> CommandResult<()> {
     refuse_assistant(&ctx)?;
     let vault = svc.require()?;
-    blocking(move || vault.clear_recovery(&args.password).map_err(CommandError::from)).await
+    let outcome = blocking(move || {
+        let had_one = vault.has_recovery();
+        vault.clear_recovery(&args.password).map_err(CommandError::from)?;
+        Ok(had_one)
+    })
+    .await;
+    note_refused(&svc, &ctx, &outcome, SecurityEvent::WrongPassword);
+    if outcome? {
+        crate::activity::note_security(&svc, &ctx, SecurityEvent::RecoveryCodeRemoved, "", true);
+    }
+    Ok(())
 }
 
 /// The forgotten-password path: the code opens the key, `next` becomes the
@@ -199,21 +249,57 @@ async fn reset_password_with_recovery(
     refuse_assistant(&ctx)?;
     jatayu_vault::validate_password(&args.next)?;
     let vault = svc.require()?;
-    blocking(move || {
+    let outcome = blocking(move || {
         let code = vault
             .reset_password_with_recovery(&args.code, &args.next)
             .map_err(CommandError::from)?;
         Ok(RecoveryIssued { code: code.display() })
     })
-    .await
+    .await;
+    note_refused(&svc, &ctx, &outcome, SecurityEvent::WrongRecoveryCode);
+    let issued = outcome?;
+    crate::activity::note_security(&svc, &ctx, SecurityEvent::PasswordReset, "", true);
+    Ok(issued)
 }
 
-async fn set_auto_lock(svc: Arc<Service>, _ctx: Ctx, args: AutoLock) -> CommandResult<()> {
-    svc.on_vault(move |vault| vault.set_auto_lock(args.seconds)).await
+async fn set_auto_lock(svc: Arc<Service>, ctx: Ctx, args: AutoLock) -> CommandResult<()> {
+    let changed = svc
+        .on_vault(move |vault| {
+            let before = vault.status().auto_lock_seconds;
+            vault.set_auto_lock(args.seconds)?;
+            Ok(before != args.seconds)
+        })
+        .await?;
+    if changed {
+        crate::activity::note_security(
+            &svc,
+            &ctx,
+            SecurityEvent::AutoLockChanged,
+            "The screen",
+            true,
+        );
+    }
+    Ok(())
 }
 
-async fn set_forget_key(svc: Arc<Service>, _ctx: Ctx, args: AutoLock) -> CommandResult<()> {
-    svc.on_vault(move |vault| vault.set_forget_key(args.seconds)).await
+async fn set_forget_key(svc: Arc<Service>, ctx: Ctx, args: AutoLock) -> CommandResult<()> {
+    let changed = svc
+        .on_vault(move |vault| {
+            let before = vault.status().forget_key_seconds;
+            vault.set_forget_key(args.seconds)?;
+            Ok(before != args.seconds)
+        })
+        .await?;
+    if changed {
+        crate::activity::note_security(
+            &svc,
+            &ctx,
+            SecurityEvent::AutoLockChanged,
+            "The vault",
+            true,
+        );
+    }
+    Ok(())
 }
 
 /// Defer the moment the key is dropped. Called on real interaction, so it
@@ -224,9 +310,12 @@ async fn set_forget_key(svc: Arc<Service>, _ctx: Ctx, args: AutoLock) -> Command
 /// holding it has an idle keyboard would be a strange thing to do. Not
 /// counted for the assistant, which is why [`crate::command::Command::invoke`]
 /// calls this rather than the vault's own read and write paths.
-async fn touch(svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandResult<()> {
+async fn touch(svc: Arc<Service>, ctx: Ctx, args: Touch) -> CommandResult<()> {
     if let Some(v) = svc.get() {
         v.touch();
+    }
+    if let Some(app) = &args.app {
+        crate::activity::on_screen(&svc, &ctx, app);
     }
     // A window's activity ping is the surest sign the owner is at the
     // application, which the assistant folds into the day's first and last sign
@@ -267,6 +356,9 @@ async fn touch(svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandResult<()>
 /// honours the timeout.
 async fn poll_auto_lock(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<bool> {
     let _gate = svc.lock_gate().await;
+    if let Some(vault) = svc.get().filter(|v| v.seconds_until_forget_key() == Some(0)) {
+        crate::activity::keep_before_lock(&svc, &vault).await;
+    }
     let locked = svc.get().is_some_and(|v| v.forget_key_if_idle());
     if locked {
         svc.locked().await;
@@ -351,6 +443,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "clear_recovery_code", scope: Journals, effect: Write,
         change: Settings / Updated,
         secret: OnlyBadPassword,
+        unrecorded: "it is a security row",
         args: Unlock, returns: "void",
         signature: &[("password", "string", true)],
         run: clear_recovery_code,
@@ -373,6 +466,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "set_forget_key", scope: Journals, effect: Write,
         change: Settings / Updated,
+        unrecorded: "it is a security row",
         args: AutoLock, returns: "void",
         signature: &[("seconds", "number", true)],
         run: set_forget_key,
@@ -383,7 +477,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
         // Not `idle`: its entire job is to say somebody is here, and the interface
         // sends it on real interaction.
         unannounced: true,
-        args: Nothing, returns: "void", signature: &[],
+        args: Touch, returns: "void",
+        signature: &[("app", "string", false)],
         run: touch,
     },
     command! {
@@ -414,6 +509,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "collect_garbage", scope: Journals, effect: Destructive,
+        unrecorded: "housekeeping: only clears files nothing points to",
         // Housekeeping over storage, not over records.
         unannounced: true,
         args: Nothing, returns: "number", signature: &[],

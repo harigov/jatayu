@@ -1085,7 +1085,7 @@ export async function mockSendMessage(
           ok: false,
           summary: 'saved as a proposal for later',
         })
-        reply = 'Left it as a proposal -- decide from Settings → Activity whenever you like.'
+        reply = 'Left it as a proposal -- decide in Activity whenever you like.'
       } else {
         reply = 'Left it alone. What would you like to do instead?'
       }

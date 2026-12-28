@@ -55,6 +55,7 @@ Plain words search your mail. You can also narrow it:
 | **/**                | Search this app                                                                               |
 | **C**                | Make something new                                                                            |
 | **G**, then a letter | Go to an app: **M** Mail, **T** Tasks, **C** Calendar, **N** Notes, **J** Journal, **O** Home |
+| **G** then **V**     | Open [Activity](help:activity)                                                                |
 | **J** and **K**      | Next and previous in a list                                                                   |
 | **E**                | Archive in Mail, complete in Tasks                                                            |
 | **#**                | Delete                                                                                        |

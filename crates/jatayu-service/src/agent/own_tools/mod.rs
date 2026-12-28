@@ -2,6 +2,7 @@
 
 use super::*;
 
+mod activity;
 mod ask;
 mod briefs;
 mod desk;
@@ -10,6 +11,7 @@ mod proactive;
 mod voice;
 mod web;
 
+pub(in crate::agent) use activity::*;
 pub(in crate::agent) use ask::*;
 pub(in crate::agent) use briefs::*;
 pub(in crate::agent) use desk::*;

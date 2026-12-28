@@ -528,6 +528,7 @@ async fn stand_down(host: &Host, user: &UserId) {
     if let Some(rt) = runtime
         && let Some(vault) = rt.service.get()
     {
+        jatayu_service::activity::keep_before_lock(&rt.service, &vault).await;
         vault.lock();
         rt.service.locked().await;
     }
@@ -793,6 +794,7 @@ async fn restore_user(
         if let Some(rt) = host.retire(&id)
             && let Some(vault) = rt.service.get()
         {
+            jatayu_service::activity::keep_before_lock(&rt.service, &vault).await;
             vault.lock();
             // As a disable does: sessions and in-memory secrets go with the key.
             rt.service.locked().await;

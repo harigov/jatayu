@@ -26,7 +26,7 @@ The same page lists your briefs and, if it is on, the nightly review.
 
 ## When it’s done
 
-Every run is saved under **What Jatayu did**. Under **When it’s done** you can also have it:
+Every run is saved under **Background work** in Activity. Under **When it’s done** you can also have it:
 
 - send a notification with the routine’s name only, with **Your phone**
 - email the result from your mail account to itself, with **Email it to me**
@@ -57,7 +57,7 @@ Ask in a chat, and Jatayu works on it while you do other things:
 - A longer piece of work, such as planning a trip.
 - A **watch**: “Tell me when this page changes.” It looks at a page every 15 minutes, and at a connected service every five. It stops after eight hours unless you say otherwise, and a week is the longest.
 
-Research needs web access. Follow progress under **What Jatayu did**, where you can choose **Cancel**, **Stop watching** or **Open note**. You can keep chatting meanwhile. Background work doesn’t send mail or delete anything without your yes.
+Research needs web access. Follow progress under **Background work** in Activity, where you can choose **Cancel**, **Stop watching** or **Open note**. You can keep chatting meanwhile. Background work doesn’t send mail or delete anything without your yes.
 
 ## When runs happen
 
@@ -68,7 +68,7 @@ A run that is late by more than its allowance, 60 minutes unless you change **Ru
 ## Questions
 
 **Why didn’t my routine run?**
-Look at its **History** or **What Jatayu did**. Usually the computer was asleep or closed past the time allowed.
+Look at its **History** or **Background work** in Activity. Usually the computer was asleep or closed past the time allowed.
 
 **What does a routine cost?**
 Each run is billed by your AI provider like a chat. A routine that runs often, or takes many steps, costs more. **Most steps per run** limits it.

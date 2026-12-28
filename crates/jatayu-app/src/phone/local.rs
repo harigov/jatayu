@@ -267,6 +267,8 @@ async fn unlock_held(app: &AppHandle, service: &Arc<Service>) {
     if let Err(e) = ran {
         tracing::warn!(error = %e, "phone: could not start the vault's tasks");
     }
+    // Not a row of Activity: a phone opens its vault each time the system
+    // starts the app, mostly with nobody holding it.
 }
 
 /// Keep the key of `vault`, just made or unlocked with `password`, so it

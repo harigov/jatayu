@@ -42,9 +42,9 @@ fn notices(news: &[SubscriptionNews]) -> Vec<Notification> {
     let rest = news.len().saturating_sub(MOST);
     if rest > 0 {
         let title = if rest == 1 {
-            "1 more thing about your subscriptions".to_string()
+            "1 more change to your subscriptions".to_string()
         } else {
-            format!("{rest} more things about your subscriptions")
+            format!("{rest} more changes to your subscriptions")
         };
         notices.push(
             Notification::new(Level::Info, title)

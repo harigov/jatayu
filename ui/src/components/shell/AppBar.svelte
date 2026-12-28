@@ -18,10 +18,7 @@
   import { api } from '../../lib/api'
   import { canOpenWindows } from '../../lib/shell/appwindow'
   import { APPS as APP_REGISTRY, BAR_ORDER, DAILY_APPS } from '../../lib/apps'
-  import { assistant } from '../../lib/assistant/assistant.svelte'
-  import { jobs } from '../../lib/assistant/jobs.svelte'
   import { mail } from '../../lib/mail/mail.svelte'
-  import { proposals } from '../../lib/assistant/proposals.svelte'
   import { meetings } from '../../lib/meetings/meetings.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
@@ -79,14 +76,6 @@
    * apart at the foot of the bar, above the vault's own controls.
    */
   const ASSISTANT: AppEntry = entryOf('assistant')
-
-  /**
-   * What has not been looked at: runs, background jobs, and proposals waiting
-   * for an answer. Three counts because three stores keep them, one badge
-   * because nobody arriving at this button needs to know which kind it is
-   * before opening it.
-   */
-  const unseen = $derived(assistant.unseen + jobs.unseen + proposals.unseen)
 
   /** Mail waiting to go that the server would not take: the one thing in
    *  Mail worth a mark on the bar, so it is seen without opening the app. */
@@ -222,7 +211,6 @@
         style:--app="var(--app-{ASSISTANT.id})"
         aria-current={on ? 'page' : undefined}
         data-shortcut="go:{ASSISTANT.id}"
-        title={unseen > 0 ? `${unseen} new from Jatayu` : undefined}
         onclick={() => app.setSection(ASSISTANT.id)}
         onpointerenter={() => warm(ASSISTANT.id)}
         onfocus={() => warm(ASSISTANT.id)}
@@ -230,20 +218,13 @@
       >
         <span class="glyph app">
           <Symbol name={ASSISTANT.symbol} size={22} />
-          <!-- How anybody finds out the assistant did something while they
-               were away. A dot, with the number in its tooltip: work done
-               overnight is a queue, not an alarm, and a count in the accent
-               was the loudest thing in every window. -->
-          {#if unseen > 0}
-            <span class="new-dot" role="img" aria-label="{unseen} new"></span>
-          {/if}
         </span>
         <span class="barlabel">{ASSISTANT.label}</span>
       </button>
     {/if}
     <button
       class="barbtn"
-      class:on={panels.settings !== null}
+      class:on={panels.settings !== null && panels.settings !== 'activity'}
       onclick={() => panels.openSettings()}
       onpointerenter={() => warm('settings')}
       onfocus={() => warm('settings')}
@@ -285,18 +266,6 @@
     position: relative;
     display: grid;
     place-items: center;
-  }
-
-  /* The eagle's own gold, on the eagle. */
-  .new-dot {
-    position: absolute;
-    top: -2px;
-    right: -5px;
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: var(--wing-gold);
-    box-shadow: 0 0 0 2px var(--chrome);
   }
 
   .warn-dot {

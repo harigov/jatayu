@@ -914,6 +914,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_recording", scope: Meetings, effect: Destructive,
         change: Recording / Deleted,
         id: |a: &RecordingRef| Some(a.id.to_string()),
+        records: Deletes("a recording", "recordings", Recording),
         args: RecordingRef, returns: "void",
         signature: &[("id", "RecordingId", true)],
         run: delete_recording,
@@ -926,6 +927,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         // name. `subscribe_calendar` and the rest of this table's own
         // `Created` commands are the same shape.
         change: Recording / Created,
+        records: Says("Started recording a meeting"),
         args: BeginRecording, returns: "Recording",
         signature: &[
             ("eventId", "EventId | null", false),
@@ -986,6 +988,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "discard_recording", scope: Meetings, effect: Destructive,
         change: Recording / Deleted,
         id: |a: &RecordingRef| Some(a.id.to_string()),
+        records: Deletes("a recording", "recordings", Recording),
         args: RecordingRef, returns: "void",
         signature: &[("id", "RecordingId", true)],
         run: discard_recording,
@@ -1078,6 +1081,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_voiceprint", scope: Meetings, effect: Destructive,
         change: Voiceprint / Deleted,
         id: |a: &VoiceprintRef| Some(a.id.to_string()),
+        records: Deletes("a saved voice", "saved voices", Voiceprint),
         args: VoiceprintRef, returns: "void",
         signature: &[("id", "VoiceprintId", true)],
         run: delete_voiceprint,
@@ -1085,6 +1089,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "delete_all_voiceprints", scope: Meetings, effect: Destructive,
         change: Voiceprint / Deleted,
+        records: Says("Forgot every saved voice"),
         args: Nothing, returns: "void", signature: &[],
         run: delete_all_voiceprints,
     },

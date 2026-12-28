@@ -1,6 +1,7 @@
-//! Undoing by asking, and saying how a prompt that learns should go:
-//! `list_changes`, `undo_change` and `save_my_line`. See
-//! `docs/plans/learned-prompts.md`.
+//! Undoing by asking, saying how a prompt that learns should go, and looking
+//! back over what happened: `list_changes`, `undo_change`, `save_my_line` and
+//! `list_activity`. See `docs/plans/learned-prompts.md` and
+//! `docs/plans/activity.md`.
 //!
 //! Declared here because undoing an event is a change on its calendar's server
 //! and a mail lesson lets go of the replies written ahead, neither of which the
@@ -44,6 +45,7 @@ fn saved_line(_: &str, result: &Value) -> String {
 /// Jatayu changed it.
 pub(in crate::agent) const LEARNING_SPECS: &[ServiceTool] = &[
     ServiceTool::new(LIST_CHANGES, Effect::Read, Gate::Runs, plain),
+    ServiceTool::new(LIST_ACTIVITY, Effect::Read, Gate::Runs, plain),
     ServiceTool::new(UNDO_CHANGE, Effect::Write, Gate::Runs, undone_line),
     ServiceTool::new(SAVE_MY_LINE, Effect::Write, Gate::Keep, saved_line),
 ];
@@ -92,7 +94,7 @@ fn may_be_told(withheld: &[tools::Domain], records: &[RecordRef]) -> bool {
     })
 }
 
-/// What the three tools work with: one turn's.
+/// What these tools work with: one turn's.
 #[derive(Clone)]
 pub(in crate::agent) struct LearningHere {
     pub(in crate::agent) service: Arc<Service>,
@@ -102,7 +104,15 @@ pub(in crate::agent) struct LearningHere {
 }
 
 pub(in crate::agent) fn learning_tools(here: LearningHere) -> Vec<PortableDynamicTool> {
-    vec![list_changes_tool(here.clone()), undo_change_tool(here.clone()), save_my_line_tool(here)]
+    let mut tools = vec![list_changes_tool(here.clone())];
+    // The record holds lines from every app, so a turn kept from any of them
+    // is not offered it.
+    if here.withheld.is_empty() {
+        tools.push(list_activity_tool(here.service.clone(), here.vault.clone()));
+    }
+    tools.push(undo_change_tool(here.clone()));
+    tools.push(save_my_line_tool(here));
+    tools
 }
 
 fn failed(e: CommandError) -> ToolExecutionError {
@@ -121,8 +131,8 @@ fn list_changes_tool(here: LearningHere) -> PortableDynamicTool {
          plans and suggestions, and `changes`, what its runs did to their tasks, calendar, goals \
          and memory. Each has an id that undo_change takes. Call it when they say \"undo that\" \
          or \"stop doing that\", or ask what changed or why you started doing something -- and \
-         for \"undo that\" about a brief's \"What I changed\", where the ids are. If more than \
-         one could be meant, list them and ask which.",
+         for \"undo that\" about a brief's \"What Jatayu learned\", where the ids are. If more \
+         than one could be meant, list them and ask which.",
         serde_json::json!({
             "type": "object",
             "properties": {

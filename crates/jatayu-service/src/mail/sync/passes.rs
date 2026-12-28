@@ -37,7 +37,7 @@ use jatayu_core::id::{AccountId, BlobId, MailMessageId, MailboxId, ThreadId};
 use jatayu_core::mail::categorize::{self, CategorizeInput};
 use jatayu_core::mail::{
     Body, Category, CategorySource, MailSorting, MailboxRole, Message, MessageFlags, OpKind,
-    Origin, PartRef, SortedBy,
+    OpTarget, Origin, PartRef, SortedBy,
 };
 use jatayu_core::packstore::{PackRef, PackStore};
 use jatayu_core::store::mail::IngestMessage;
@@ -47,6 +47,7 @@ use jatayu_mail::session::{
     MailError, MailSession, Result as SessionResult, SyncCursor, Uid, UidSet,
 };
 
+use crate::mail::activity::{Batch, Did};
 use crate::mail::address::display_address;
 use crate::mail::sync::discovery::{self, LabelMailboxes, SyncedMailbox};
 use crate::mail::sync::ingest::{self, ThreadIndex};
@@ -979,6 +980,7 @@ struct Ingested {
 fn apply_screened(
     ctx: &SyncContext<'_>,
     screened: &[(ThreadId, crate::mail::screener::ScreenAction, String, String)],
+    said: &mut Batch,
 ) {
     use crate::mail::screener::ScreenAction;
     let now = jiff::Timestamp::now();
@@ -997,8 +999,8 @@ fn apply_screened(
         match action {
             ScreenAction::Pass => {}
             ScreenAction::Hold => {
-                if let Some(inbox) = inbox
-                    && let Err(e) = crate::mail::screener::hold_thread(
+                if let Some(inbox) = inbox {
+                    match crate::mail::screener::hold_thread(
                         ctx.vault,
                         ctx.account_id,
                         inbox,
@@ -1006,9 +1008,12 @@ fn apply_screened(
                         email,
                         Some(name.as_str()),
                         now,
-                    )
-                {
-                    tracing::warn!(error = %e, %thread, "could not hold a thread in the Screener");
+                    ) {
+                        Ok(()) => said.add(Did::Held, *thread, email, name),
+                        Err(e) => {
+                            tracing::warn!(error = %e, %thread, "could not hold a thread in the Screener");
+                        }
+                    }
                 }
             }
             ScreenAction::Trash => {
@@ -1030,10 +1035,27 @@ fn apply_screened(
         threads.sort_unstable();
         threads.dedup();
         let origin = Origin::Rule { rule: crate::mail::screener::SCREENER_RULE.into() };
-        if let Err(e) = ctx.vault.apply_thread_ops(&threads, kind, origin) {
-            tracing::warn!(error = %e, "could not move a blocked sender's mail out of the Inbox");
+        let did = match kind {
+            OpKind::Archive => Did::Archived,
+            OpKind::Trash => Did::Trashed,
+            // The only other move a blocked sender's mail is given.
+            _ => Did::Spammed,
+        };
+        match ctx.vault.apply_thread_ops(&threads, kind, origin) {
+            Ok(ops) => {
+                for op in &ops {
+                    let OpTarget::Thread(thread) = op.target else { continue };
+                    if let Some((_, _, email, name)) = screened.iter().find(|s| s.0 == thread) {
+                        said.add(did, thread, email, name);
+                    }
+                }
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "could not move a blocked sender's mail out of the Inbox");
+            }
         }
     }
+    said.write(ctx.vault, now);
 }
 
 /// Fetch and store the headers of `new_uids` in `mailbox`, which the session
@@ -1077,6 +1099,9 @@ async fn ingest_new<S: MailSession>(
         crate::mail::screener::ScreenerFacts::build(ctx.vault, &screener).unwrap_or_default();
     const MAX_SKIP_ARCHIVE: u32 = 500;
     let mut skip_archived = 0u32;
+    // One row of what happened for each rule, however many batches this takes.
+    let mut screener_did = Batch::new(crate::mail::screener::SCREENER_RULE);
+    let mut skip_did = Batch::new(crate::mail::tidy::SKIP_INBOX_RULE);
 
     for batch in discovery::newest_first_chunks(new_uids, HEADER_BATCH_SIZE) {
         let uid_set: UidSet = batch.iter().copied().collect();
@@ -1297,7 +1322,7 @@ async fn ingest_new<S: MailSession>(
                     marked_new = true;
                 }
                 if !screened.is_empty() {
-                    apply_screened(ctx, &screened);
+                    apply_screened(ctx, &screened, &mut screener_did);
                 }
                 for plan in planned_sorts {
                     match ctx.vault.sort_mail_message_by(
@@ -1310,15 +1335,15 @@ async fn ingest_new<S: MailSession>(
                         Ok(true) => {
                             if skip_archived < MAX_SKIP_ARCHIVE
                                 && let Some(category) = sorting.by_id(&plan.id)
-                                && crate::mail::tidy::skip_inbox_if_set(
+                                && let Ok(Some(from)) = crate::mail::tidy::skip_inbox_if_set(
                                     ctx.vault,
                                     ctx.account_id,
                                     plan.thread,
                                     category,
                                 )
-                                .unwrap_or(false)
                             {
                                 skip_archived += 1;
+                                skip_did.add(Did::Archived, plan.thread, &from.email, &from.name);
                                 ctx.statuses.mark_changed(ctx.account_id);
                                 if let Some(cache) = &ctx.unread_cache {
                                     cache.invalidate(ctx.account_id);
@@ -1331,6 +1356,7 @@ async fn ingest_new<S: MailSession>(
                         }
                     }
                 }
+                skip_did.write(ctx.vault, jiff::Timestamp::now());
                 ctx.statuses.mark_arrived(ctx.account_id, arrivals.iter().map(|a| a.message));
                 stored.extend(filed_here);
                 news += arrivals.len();
@@ -1983,6 +2009,7 @@ async fn store_bodies<S: MailSession>(
     // threads out of the Inbox in one pass.
     const MAX_SKIP_ARCHIVE: u32 = 500;
     let skip_archived = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let skip_did = Arc::new(Mutex::new(Batch::new(crate::mail::tidy::SKIP_INBOX_RULE)));
 
     for batch in body_batches(&pending, |(message, _)| message.size) {
         let uid_set: UidSet = batch.iter().map(|(_, uid)| *uid).collect();
@@ -2000,6 +2027,7 @@ async fn store_bodies<S: MailSession>(
         let account_id = ctx.account_id;
         let mailbox_id = mailbox.row.id;
         let skip_archived = skip_archived.clone();
+        let skip_did = skip_did.clone();
         let attachment_cap = ctx.attachment_cap_bytes;
         let identities = ctx.identities.clone();
         let index = ctx.index.clone();
@@ -2113,17 +2141,26 @@ async fn store_bodies<S: MailSession>(
                         .unwrap_or(false)
                         && skip_archived.load(std::sync::atomic::Ordering::Relaxed)
                             < MAX_SKIP_ARCHIVE
-                        && crate::mail::tidy::skip_inbox_if_set(
+                        && let Ok(Some(from)) = crate::mail::tidy::skip_inbox_if_set(
                             vault.as_ref(),
                             account_id,
                             thread,
                             category,
                         )
-                        .unwrap_or(false)
                     {
                         skip_archived.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        skip_did.lock().unwrap_or_else(std::sync::PoisonError::into_inner).add(
+                            Did::Archived,
+                            thread,
+                            &from.email,
+                            &from.name,
+                        );
                     }
                 }
+                skip_did
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .write(&vault, jiff::Timestamp::now());
             }
             let bodies: Vec<Body> = processed.iter().map(|(_, _, body)| body.clone()).collect();
             let _ = vault.save_bodies(&bodies);

@@ -284,6 +284,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_tracker", scope: Trackers, effect: Write,
         change: Tracker / Updated,
         id: |a: &SaveTracker| Some(a.tracker.id.to_string()),
+        records: Saves("a tracker", "trackers", Tracker),
         args: SaveTracker, returns: "void",
         signature: &[("tracker", "Tracker", true)],
         run: save_tracker,
@@ -291,6 +292,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "merge_trackers", scope: Trackers, effect: Destructive,
         change: Tracker / Deleted,
+        records: Says("Joined two trackers"),
         args: MergeTrackers, returns: "number",
         signature: &[("from", "TrackerId", true), ("into", "TrackerId", true)],
         run: merge_trackers,
@@ -316,6 +318,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "log_reading", scope: Trackers, effect: Write,
         change: Reading / Created,
+        records: Says("Logged a reading"),
         args: LogReading, returns: "Reading",
         signature: &[
             ("trackerId", "TrackerId", true),
@@ -331,6 +334,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_reading", scope: Trackers, effect: Write,
         change: Reading / Updated,
         id: |a: &SaveReading| Some(a.reading.id.to_string()),
+        records: Saves("a reading", "readings", Reading),
         args: SaveReading, returns: "void",
         signature: &[("reading", "Reading", true)],
         run: save_reading,
@@ -339,6 +343,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_reading", scope: Trackers, effect: Destructive,
         change: Reading / Deleted,
         id: |a: &ReadingRef| Some(a.id.to_string()),
+        records: Deletes("a reading", "readings", Reading),
         args: ReadingRef, returns: "void",
         signature: &[("id", "ReadingId", true)],
         run: delete_reading,
@@ -347,6 +352,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_tracker", scope: Trackers, effect: Destructive,
         change: Tracker / Deleted,
         id: |a: &TrackerRef| Some(a.id.to_string()),
+        records: Deletes("a tracker", "trackers", Tracker),
         args: TrackerRef, returns: "number",
         signature: &[("id", "TrackerId", true)],
         run: delete_tracker,
@@ -366,6 +372,7 @@ mod tests {
             proved_at: None,
             request_id: None,
             window: None,
+            device_name: None,
             user: None,
         }
     }

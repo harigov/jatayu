@@ -267,6 +267,7 @@ pub(crate) fn serve(
         running.stop();
         // Give the vault its checkpoint before the process goes.
         if let Some(v) = service.get() {
+            jatayu_service::activity::keep_before_lock(&service, &v).await;
             let _ = v.flush();
             v.lock();
         }

@@ -47,6 +47,7 @@ import { phoneApi } from './api/phone'
 import { filesApi } from './api/files'
 import { healthApi } from './api/health'
 import { accountsApi } from './api/accounts'
+import { activityApi } from './api/activity'
 
 export {
   onSaveAndClose,
@@ -144,4 +145,5 @@ export const api = {
   ...filesApi,
   ...healthApi,
   ...accountsApi,
+  ...activityApi,
 }

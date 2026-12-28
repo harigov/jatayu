@@ -83,6 +83,7 @@
 //! journal — see [`Journal::shown_trackers`](model::Journal::shown_trackers).
 
 pub mod account;
+pub mod activity;
 pub mod agent;
 pub mod air_quality;
 pub mod authoring;
@@ -192,7 +193,7 @@ pub use files::{
 };
 pub use host::is_private_network_host;
 pub use id::{
-    AccountId, AlbumId, AllergyId, AreaId, BankAccountId, BankLinkId, BlobId, BlockId,
+    AccountId, ActivityId, AlbumId, AllergyId, AreaId, BankAccountId, BankLinkId, BlobId, BlockId,
     BodyCheckinId, CalendarId, ChangeId, ConditionId, ConnectionId, ConsumptionId, ConversationId,
     CustomCardId, DoseId, DraftId, EntryId, EventId, FileId, FoodId, GoalId, HealthDocumentId,
     HealthEntryId, HealthSourceId, ItemId, JobId, JournalId, KindId, LabResultId, LearningCaseId,

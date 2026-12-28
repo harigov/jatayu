@@ -134,6 +134,18 @@ Once a day the desktop app asks GitHub whether there’s a new version. Turn tha
 
 A notification for the phone app is encrypted so only your phone can read it, and Jatayu’s relay passes it to Apple or Google. The relay runs on Google Cloud, which may keep request logs with network addresses for up to 30 days. The relay itself writes none and cannot read a message. Notifications in a browser go through the browser maker’s own service, encrypted too. If you give an iPhone your own Apple key instead, Apple can read a notification’s text. The Android app uses Google’s code scanner and messaging, which may report their own use to Google.
 
+A lock screen shows a notification’s title, which says who or what it is about. Where the words underneath are private, it shows a phrase of Jatayu’s own, such as “New message.” or “Needs your answer.” A phone set to hide the words shows only “Something new in Jatayu.”
+
+## Activity
+
+[Activity](help:activity) is a record of what Jatayu did and told you, what other AI tools did, when Jatayu was used and by which device, and changes to who can get in. It is encrypted in your vault. When each thing happened, what kind it was and whether it failed can be read without the password.
+
+It keeps the names of things you deleted, not what was in them, until you clear it or it is older than the time you chose under **Activity** in [Settings → Security](settings:vault).
+
+Jatayu doesn’t send it anywhere by itself. When you ask about it in a chat, what Jatayu reads goes to your AI provider. Other AI tools can’t read it. It is left out of exports.
+
+What happens while the vault is locked, such as a wrong password, waits in a small file beside the vault until you next unlock it. The file says when, what kind of thing and on which device. It isn’t encrypted, and it is never backed up.
+
 ## What Jatayu keeps to learn from
 
 When you keep, change, move, put back or dismiss something Jatayu made, it keeps a note of it: what it made, what you did, and when. For example, a task it took from a meeting that you changed, a reply you edited before sending, a day it planned that you moved by hand, or a suggestion you turned down. That is what Jatayu learns from. The notes are kept for up to a year, encrypted in your vault. They are deleted with the meeting, the plan or the mail account they came from.
@@ -193,6 +205,6 @@ Without the password or the code, nobody can open your vault, including us. If y
 - **This computer.** Opening apps, seeing the screen and using the mouse and keyboard are off until you turn them on, and screen time is recorded only after you say so.
 - **Choose whether your phone’s contacts come in**, in [Settings → Accounts](settings:accounts) on the phone, under **On this phone**. They go into your vault like any other card, and nothing is written back.
 - **Choose whether your phone’s calendars come in**, in the same place. They are only read.
-- **See what happened** in [Settings → Activity](settings:activity): what Jatayu read, changed and did on its own.
+- **See what happened** in [Activity](settings:activity): what Jatayu changed, did and told you, and when Jatayu was used and by which device. The record is in your vault and keeps the names of things you deleted, not what was in them. Clear it under **Activity** in [Settings → Security](settings:vault).
 
 Jatayu itself always asks before it sends. Another AI tool you connect asks too, unless you choose **Send without asking** for an account; then mail and invitations leave in your name without a question. After reading something of yours, Jatayu also asks before it clicks or types on a web page, and opens only a few links before asking. Money, once connected, can only be read: Jatayu can’t move any.

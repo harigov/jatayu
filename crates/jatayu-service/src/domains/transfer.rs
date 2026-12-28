@@ -41,6 +41,7 @@ use crate::events::{Change, Kind, Op};
 use crate::service::{Service, blocking};
 use crate::transfers::MAX_IMPORT;
 use base64::Engine;
+use jatayu_core::activity::SecurityEvent;
 use jatayu_transfer::{Manifest, Mode, Options, PartInfo, Report};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -160,13 +161,15 @@ async fn list_parts(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResu
 }
 
 /// Build the archive. Answers with a handle to read it from.
-async fn start_export(svc: Arc<Service>, _ctx: Ctx, args: Choose) -> CommandResult<ExportHandle> {
+async fn start_export(svc: Arc<Service>, ctx: Ctx, args: Choose) -> CommandResult<ExportHandle> {
     let vault = svc.require_unlocked()?;
     let opts = Options { parts: args.parts, media: args.media };
     let (bytes, manifest) =
         blocking(move || Ok(jatayu_transfer::export(&vault, &opts, Vec::new())?)).await?;
     let size = bytes.len() as u64;
     let handle = svc.transfers().put(bytes, size)?;
+    // Said once it is built and can be fetched.
+    crate::activity::note_security(&svc, &ctx, SecurityEvent::Exported, "", true);
     Ok(ExportHandle { handle, bytes: size, name: manifest.filename(), chunk: CHUNK, manifest })
 }
 
@@ -254,6 +257,9 @@ async fn run_import(svc: Arc<Service>, ctx: Ctx, args: RunImport) -> CommandResu
     })
     .await?;
     svc.transfers().drop_one(&args.handle);
+    if reports.iter().any(|r| r.touched() > 0) {
+        crate::activity::note_security(&svc, &ctx, SecurityEvent::Imported, "", true);
+    }
 
     let origin = ctx.origin();
     for report in reports.iter().filter(|r| r.touched() > 0) {
@@ -382,6 +388,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "run_import", scope: All, effect: Destructive,
+        unrecorded: "it is a security row",
         // The one write that touches many kinds at once. A single `change:` would
         // name one of them and leave every other list stale, so it emits one event
         // per kind an imported app could have moved. See `kinds_of` here.

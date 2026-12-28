@@ -276,8 +276,8 @@
                     <span class="why">
                       Jatayu tells you when one of its agents finishes, fails or needs you. Stop it
                       under
-                      <button class="link" onclick={() => panels.openSettings('runs')}>
-                        What Jatayu did</button
+                      <button class="link" onclick={() => panels.openSettings('activity', 'work')}>
+                        Background work</button
                       >.
                     </span>
                   {:else}

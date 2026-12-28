@@ -28,6 +28,7 @@
 //! meaningful rather than cosmetic.
 
 mod accounts;
+mod activity;
 mod agent;
 mod backup;
 mod boards;
@@ -96,6 +97,7 @@ mod videos;
 mod websearch;
 mod writing;
 
+pub use activity::HELD_EVENTS_FILE;
 pub use backup::{AtRestStaged, BACKUP_STAGING_DIRNAME};
 pub use device_key::{DEVICE_UNLOCK_LABEL, DeviceWrap, device_unlock_aad};
 pub use files::UploadState;
@@ -338,6 +340,8 @@ struct EditLocks {
     set_brief: Mutex<()>,
     /// What briefs are steered by -- see `Vault::update_brief_book`.
     brief_book: Mutex<()>,
+    /// What happened -- see `Vault::record_activity`.
+    activity: Mutex<()>,
     /// The keep-in-touch record -- see `Vault::update_keep_in_touch`.
     keep_in_touch: Mutex<()>,
     /// Which card each of a phone's contacts went to -- see

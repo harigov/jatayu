@@ -385,6 +385,43 @@ impl JournalStore for SqlStore {
         self.remove_learning_cases_before(before)
     }
 
+    fn activities(
+        &self,
+        kinds: &[jatayu_core::activity::ActivityKind],
+        failed: bool,
+        after: Option<jatayu_core::activity::ActivityCursor>,
+        limit: u32,
+    ) -> Result<Vec<jatayu_core::activity::Activity>> {
+        self.read_activities(kinds, failed, after, limit)
+    }
+
+    fn activity(
+        &self,
+        id: jatayu_core::id::ActivityId,
+    ) -> Result<Option<jatayu_core::activity::Activity>> {
+        self.read_activity(id)
+    }
+
+    fn put_activity(&self, row: &jatayu_core::activity::Activity) -> Result<()> {
+        self.write_activity(row)
+    }
+
+    fn purge_activity(
+        &self,
+        before: Option<jiff::Timestamp>,
+        spare: Option<jatayu_core::activity::ActivityKind>,
+    ) -> Result<u64> {
+        self.remove_activity(before, spare)
+    }
+
+    fn activity_book(&self) -> Result<jatayu_core::activity::ActivityBook> {
+        self.read_activity_book()
+    }
+
+    fn put_activity_book(&self, book: &jatayu_core::activity::ActivityBook) -> Result<()> {
+        self.write_activity_book(book)
+    }
+
     // ---- journals -------------------------------------------------------
 
     fn list_journals(&self) -> Result<Vec<Journal>> {

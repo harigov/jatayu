@@ -51,6 +51,7 @@ const FILES: &[(&str, &str)] = pages![
     "voice",
     "search-and-shortcuts",
     "notifications",
+    "activity",
     "ai-models",
     "connections",
     "privacy",

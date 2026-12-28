@@ -63,7 +63,9 @@ use std::collections::HashSet;
 use jatayu_core::account::MailNotify;
 use jatayu_core::calendar::{AccountCalendarSource, Calendar, CalendarOrigin, Event, EventStatus};
 use jatayu_core::id::{CalendarId, MailMessageId};
-use jatayu_core::mail::{Body, Category, Invite, InviteMethod, MailboxRole, Message};
+use jatayu_core::mail::{
+    AttendeeResponse, Body, Category, Invite, InviteMethod, MailboxRole, Message,
+};
 use jatayu_core::store::calendars::EventQuery;
 use jatayu_core::{Result as CoreResult, Vault};
 use jiff::Timestamp;
@@ -540,6 +542,8 @@ pub struct FreshEvent {
     /// Not news to the person who made it, and the one a write from this
     /// app brings back by its own resync.
     pub own: bool,
+    /// An invitation the account has not answered yet.
+    pub invitation: bool,
 }
 
 /// The part of an event's uid that survives it being moved.
@@ -630,9 +634,11 @@ fn one_fresh(
     zone: &TimeZone,
 ) -> Notification {
     let when = when_label(event, zone);
+    // The title is the event's own, so the body says what about it is news.
+    let what = if event.invitation { "Invitation" } else { "New event" };
     let body = match calendar_name.trim() {
-        "" => when,
-        name => format!("{when} · {name}"),
+        "" => format!("{what} · {when}"),
+        name => format!("{what} · {when} · {name}"),
     };
     Notification::new(Level::Info, event_title(event))
         .body(body)
@@ -691,7 +697,15 @@ pub fn announce_fresh_events(
     else {
         return;
     };
-    let events = events.iter().map(|event| fresh_from(calendar, event)).collect::<Vec<_>>();
+    // The account the calendar is of, to find its own answer on a guest list.
+    let me = match &calendar.origin {
+        CalendarOrigin::Account { account_id, .. } => {
+            vault.account(*account_id).ok().map(|account| account.address)
+        }
+        _ => None,
+    };
+    let events =
+        events.iter().map(|event| fresh_from(calendar, event, me.as_deref())).collect::<Vec<_>>();
     let fresh = select_fresh(before, &events, now);
     for notice in fresh_notices(&calendar.id.to_string(), &calendar.name, &fresh, &zone) {
         svc.events().notify(notice);
@@ -711,7 +725,16 @@ fn window_query(id: CalendarId, now: Timestamp, ahead: i64, zone: &TimeZone) -> 
     }
 }
 
-fn fresh_from(calendar: &Calendar, event: &Event) -> FreshEvent {
+/// Whether the guest at `me` has still to answer `event`.
+fn awaits_answer(event: &Event, me: &str) -> bool {
+    let me = me.trim();
+    event.guests.iter().any(|guest| {
+        guest.key().eq_ignore_ascii_case(me)
+            && guest.response == Some(AttendeeResponse::NeedsAction)
+    })
+}
+
+fn fresh_from(calendar: &Calendar, event: &Event, me: Option<&str>) -> FreshEvent {
     FreshEvent {
         uid: event.uid.clone(),
         identity: event_identity(&calendar.origin, &event.uid).to_string(),
@@ -722,6 +745,7 @@ fn fresh_from(calendar: &Calendar, event: &Event) -> FreshEvent {
         all_day: event.all_day,
         cancelled: event.status == EventStatus::Cancelled,
         own: event.own == Some(true),
+        invitation: me.is_some_and(|me| awaits_answer(event, me)),
     }
 }
 
@@ -1496,6 +1520,7 @@ mod tests {
             all_day: false,
             cancelled: false,
             own: false,
+            invitation: false,
         }
     }
 
@@ -1580,6 +1605,11 @@ mod tests {
         assert_eq!(one[0].title, "Event e0");
         assert_eq!(one[0].key.as_deref(), Some("event-new:cal:e0"));
         assert!(one[0].body.as_deref().unwrap().contains("Work"));
+        assert!(one[0].body.as_deref().unwrap().starts_with("New event · "));
+        let mut asked = events[0].clone();
+        asked.invitation = true;
+        let one = fresh_notices("cal", "Work", &[asked], &TimeZone::system());
+        assert!(one[0].body.as_deref().unwrap().starts_with("Invitation · "));
     }
 
     fn reminding(uid: &str, start: Timestamp, at: &[i32]) -> ReminderEvent {

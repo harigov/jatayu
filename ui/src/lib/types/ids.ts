@@ -2,6 +2,8 @@
 export type JournalId = string
 export type EntryId = string
 export type NoteId = string
+/** One line of what happened; see `Activity`. */
+export type ActivityId = string
 export type RoutineId = string
 export type RoutineRunId = string
 export type JobId = string

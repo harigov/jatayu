@@ -705,7 +705,7 @@
           {#if !editingIsDream}
             <SettingsSection
               title="When it’s done"
-              note="Every run is saved under What Jatayu did. It can also come to you."
+              note="Every run is saved in Activity, under Background work. It can also come to you."
             >
               {#if phones.offer}
                 <SwitchRow

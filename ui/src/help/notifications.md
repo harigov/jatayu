@@ -18,9 +18,20 @@ Under **Reminders**, choose where your task reminders go: **This computer**, **Y
 
 ## Tapping a notification
 
-A tap opens what the notification is about. A question opens ready to answer, something said in a chat opens that chat at its newest message, and a reminder, mail or event opens the task, message or event itself. Anything else opens in [Settings → Activity](settings:activity) with its words. If what it was about has gone, Jatayu says so. In Activity, **Open** beside a notification takes you to the same place.
+A tap opens what the notification is about. A question opens ready to answer, something said in a chat opens that chat at its newest message, and a reminder, mail or event opens the task, message or event itself. Anything else opens in [Activity](settings:activity) with its words. When a tap needs explaining, Jatayu says why it opened, with **Show in Activity**. If what it was about has gone, Jatayu says so. In Activity, **Open** beside a notification takes you to the same place.
 
 On Linux and Windows, clicking a notification opens its subject while Jatayu is running. On a Mac it brings Jatayu forward. On a phone or in a browser, a mail notification opens the message, where you can archive, mark read and reply. The notification itself has no buttons for mail; on a computer, the mini window shows new mail with **Archive**, **Mark read** and a box to reply in.
+
+## When a notification says little
+
+| It reads                                                                         | What it means                                                                             |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| “New message.”, “Reminder.”, “Needs your answer.” or “Open Jatayu to read this.” | The words are private and this phone keeps them off the screen, or there were none to add |
+| “Something new in Jatayu.”                                                       | The phone is set to hide the words                                                        |
+| “Open Jatayu to see what this is.”                                               | It couldn’t be opened. On an iPhone, unlock it once after a restart                       |
+| “You have a new notification.”                                                   | The iPhone didn’t run Jatayu’s part, or the app is out of date. Update it                 |
+
+To find out what one was, tap it, or open [Activity](settings:activity) and choose **Notifications**. See [Activity](help:activity#if-you-tapped-a-notification-and-dont-know-what-it-was).
 
 ## Choosing what notifies you
 
@@ -78,12 +89,12 @@ Choose an account under **Email me from** and Jatayu emails the notification fro
 
 ## What Jatayu does here
 
-It picks where to reach you by where you are: aloud if you’re talking to it, on your computer if you’re there, otherwise your phone. It doesn’t tell you about your own actions anywhere else. See what it sent and where under **Recent notifications** in [Settings → Activity](settings:activity).
+It picks where to reach you by where you are: aloud if you’re talking to it, on your computer if you’re there, otherwise your phone. It doesn’t tell you about your own actions anywhere else. See what it sent and where under **Notifications** in [Activity](settings:activity).
 
 ## Questions
 
 **Why didn’t a notification arrive?**
-Check **Recent notifications** first, then whether the source is muted, **I’m away** is on, or you were over the hourly limit. See [troubleshooting](help:troubleshooting).
+Check **Notifications** in Activity first, then whether the source is muted, **I’m away** is on, or you were over the hourly limit. See [troubleshooting](help:troubleshooting).
 
 **Can somebody else read them on the way to my phone?**
 Notifications through Jatayu’s relay are encrypted so only your phone can read them. If you use your own Apple push key, Apple can read their text.

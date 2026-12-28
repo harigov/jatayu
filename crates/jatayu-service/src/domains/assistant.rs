@@ -969,6 +969,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "trust_site", scope: Agent, effect: Write,
         change: Settings / Updated,
+        records: Says("Trusted a website"),
         args: SiteArg, returns: "AgentSettings",
         signature: &[("site", "string", true)],
         run: trust_site,
@@ -976,6 +977,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "untrust_site", scope: Agent, effect: Write,
         change: Settings / Updated,
+        records: Says("Stopped trusting a website"),
         args: SiteArg, returns: "AgentSettings",
         signature: &[("site", "string", true)],
         run: untrust_site,
@@ -983,6 +985,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "allow_own_browser_site", scope: Agent, effect: Write,
         change: Settings / Updated,
+        records: Says("Let Jatayu use your own browser for a website"),
         args: SiteArg, returns: "AgentSettings",
         signature: &[("site", "string", true)],
         run: allow_own_browser_site,
@@ -990,6 +993,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "forget_own_browser_site", scope: Agent, effect: Write,
         change: Settings / Updated,
+        records: Says("Stopped Jatayu using your own browser for a website"),
         args: SiteArg, returns: "AgentSettings",
         signature: &[("site", "string", true)],
         run: forget_own_browser_site,
@@ -1004,6 +1008,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "remove_pronunciation", scope: Agent, effect: Write,
         change: Settings / Updated,
+        records: Says("Removed a pronunciation"),
         args: WordArg, returns: "AgentSettings",
         signature: &[("word", "string", true)],
         run: remove_pronunciation,
@@ -1061,6 +1066,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_conversation", scope: Agent, effect: Destructive,
         change: Conversation / Deleted,
         id: |a: &ConversationRef| Some(a.id.to_string()),
+        records: Deletes("a chat", "chats", Conversation),
         args: ConversationRef, returns: "void",
         signature: &[("id", "ConversationId", true)],
         run: delete_conversation,
@@ -1070,6 +1076,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         // No `ids:`, which would name what was asked for: one in use is still
         // there, and one deleted elsewhere was gone already.
         change: Conversation / Deleted,
+        records: Says("Deleted chats"),
         args: ConversationRefs, returns: "ConversationId[]",
         signature: &[("ids", "ConversationId[]", true)],
         run: delete_conversations,
@@ -1078,6 +1085,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "send_message", scope: Agent, effect: Write,
         change: Conversation / Updated,
         streams: true,
+        unrecorded: "what a chat does is written down when its turn ends",
         args: SendMessage, returns: "void",
         signature: &[
             ("conversationId", "ConversationId", true),
@@ -1138,6 +1146,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_memory", scope: Agent, effect: Write,
         change: Memory / Updated,
         id: |a: &SaveMemory| Some(a.memory.id.to_string()),
+        records: Saves("a memory", "memories", Memory),
         args: SaveMemory, returns: "Memory[]",
         signature: &[("memory", "Memory", true)],
         run: save_memory,
@@ -1154,6 +1163,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_memory", scope: Agent, effect: Destructive,
         change: Memory / Deleted,
         id: |a: &MemoryRef| Some(a.id.to_string()),
+        records: Deletes("a memory", "memories", Memory),
         args: MemoryRef, returns: "void",
         signature: &[("id", "MemoryId", true)],
         run: delete_memory,
@@ -1180,6 +1190,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_memory_topic", scope: Agent, effect: Destructive,
         change: MemoryTopic / Deleted,
         id: |a: &DeleteMemoryTopic| Some(a.id.to_string()),
+        records: Deletes("a memory topic", "memory topics", MemoryTopic),
         args: DeleteMemoryTopic, returns: "void",
         signature: &[("id", "MemoryTopicId", true), ("into", "MemoryTopicId | null", false)],
         run: delete_memory_topic,
@@ -1202,6 +1213,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "undo_change", scope: Agent, effect: Write,
         change: Change / Updated,
         id: |a: &ChangeRef| Some(a.id.to_string()),
+        records: Says("Undid a change Jatayu made"),
         args: ChangeRef, returns: "AssistantChange",
         signature: &[("id", "ChangeId", true)],
         run: undo_change,
@@ -1220,6 +1232,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_skill", scope: Agent, effect: Write,
         change: Skill / Updated,
         id: |a: &SaveSkill| Some(a.skill.id.to_string()),
+        records: Saves("a skill", "skills", Skill),
         args: SaveSkill, returns: "Skill",
         signature: &[("skill", "Skill", true)],
         run: save_skill,
@@ -1228,6 +1241,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_skill", scope: Agent, effect: Destructive,
         change: Skill / Deleted,
         id: |a: &SkillRef| Some(a.id.to_string()),
+        records: Deletes("a skill", "skills", Skill),
         args: SkillRef, returns: "void",
         signature: &[("id", "SkillId", true)],
         run: delete_skill,
@@ -1240,6 +1254,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "add_library_skill", scope: Agent, effect: Write,
         change: Skill / Updated,
+        records: Says("Added a skill from the library"),
         args: LibrarySkillRef, returns: "Skill",
         signature: &[("slug", "string", true)],
         run: add_library_skill,

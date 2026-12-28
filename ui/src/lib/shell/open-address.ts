@@ -25,6 +25,9 @@ export interface Opened {
   app?: string
   /** A record to show in that app, in the words `address_for_key` lists. */
   item?: string
+  /** The notice whose notification was tapped, to say why this opened. Only
+   *  ever beside one of the others. */
+  from?: string
 }
 
 /** The list of recent notifications: where a tap goes when there is nothing
@@ -36,6 +39,9 @@ export const CHANGES = '/?settings=activity&part=changes'
 
 /** The shape every id has: letters, digits, dashes and underscores. */
 const ID = /^[\w-]{1,100}$/
+
+/** A part of a page: an id, or one notice or one row of Activity by its id. */
+const PART = /^(?:(?:notice|row):)?[\w-]{1,100}$/
 
 /** The `call` and `token` parameters of an address are not ids but secrets of the same alphabet, longer. */
 const TOKEN = /^[\w-]{1,300}$/
@@ -59,7 +65,14 @@ export function openedBy(address: string, base: string): Opened | null {
     return null
   }
   if (url.origin !== new URL(base).origin) return null
-  const params = url.searchParams
+  const opened = named(url.searchParams)
+  if (!opened) return null
+  const from = url.searchParams.get('from')
+  return from && ID.test(from) ? { ...opened, from } : opened
+}
+
+/** What an address's parameters name to be opened. */
+function named(params: URLSearchParams): Opened | null {
   const call = params.get('call')
   const token = params.get('token')
   if (call && ID.test(call)) {
@@ -74,7 +87,7 @@ export function openedBy(address: string, base: string): Opened | null {
   const tab = SETTINGS_TABS.find((t) => t === params.get('settings'))
   if (tab) {
     const part = params.get('part')
-    return { settings: { tab, part: part && ID.test(part) ? part : null } }
+    return { settings: { tab, part: part && PART.test(part) ? part : null } }
   }
   const app = params.get('app')
   if (app && ID.test(app)) {
@@ -157,7 +170,7 @@ const UUID = /^\{?[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{1
 /**
  * The address of what the notification under `key`, about `domain`, is about,
  * or null when neither says. The twin of the computer's `address_for_key`,
- * for what this page posts itself and for the rows of Settings → Activity.
+ * for what this page posts itself and for the rows of Activity.
  */
 export function addressForKey(
   key: string | null | undefined,
@@ -248,6 +261,7 @@ const PARAMETERS = [
   'part',
   'app',
   'item',
+  'from',
 ] as const
 
 /** `search` without what has been acted on, for the page's own address afterwards. */

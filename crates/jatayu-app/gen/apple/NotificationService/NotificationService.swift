@@ -19,15 +19,16 @@ final class NotificationService: UNNotificationServiceExtension {
   }
 
   static func opened(_ arrived: UNNotificationContent) -> UNNotificationContent {
+    // Not one of ours: as it came.
     guard let ours = arrived.userInfo["jatayu"] as? [String: Any],
-      let sealed = ours["sealed"] as? String,
       let content = arrived.mutableCopy() as? UNMutableNotificationContent
     else { return arrived }
-    guard let keys = try? Sealed.load(),
+    guard let sealed = ours["sealed"] as? String,
+      let keys = try? Sealed.load(),
       let words = try? Sealed.words(in: sealed, with: keys)
     else {
-      content.title = "Jatayu"
-      content.body = "Open Jatayu to see what this is."
+      content.title = Sealed.plainTitle
+      content.body = Sealed.unreadableWords
       return content
     }
     // Where a tap goes, which `Notifications.address(in:)` reads.
@@ -37,9 +38,14 @@ final class NotificationService: UNNotificationServiceExtension {
     if let thread = words.thread {
       content.threadIdentifier = thread
     }
-    if !Sealed.hidesWords {
+    // Set either way: what is left alone is the relay's sentence, which is
+    // meant to be seen only when none of this ran.
+    if Sealed.hidesWords {
+      content.title = Sealed.plainTitle
+      content.body = Sealed.hiddenWords
+    } else {
       content.title = words.title
-      content.body = words.body ?? ""
+      content.body = Sealed.shownBody(words.body)
     }
     return content
   }

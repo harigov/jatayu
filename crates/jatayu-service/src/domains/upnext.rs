@@ -225,6 +225,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "remove_from_queue", scope: News, effect: Write,
         change: Queue / Deleted,
         ids: |a: &RemoveFromQueue| a.ids.iter().map(|i| i.to_string()).collect(),
+        unrecorded: "only takes it off the queue; nothing is deleted",
         args: RemoveFromQueue, returns: "void",
         signature: &[("ids", "QueueEntryId[]", true)],
         run: remove_from_queue,
@@ -260,6 +261,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "forget_consumption", scope: News, effect: Destructive,
         change: Consumption / Deleted,
         id: |a: &ConsumptionRef| Some(a.id.to_string()),
+        unrecorded: "only forgets how far you got",
         args: ConsumptionRef, returns: "void",
         signature: &[("id", "ConsumptionId", true)],
         run: forget_consumption,
@@ -359,6 +361,7 @@ mod tests {
             proved_at: None,
             request_id: None,
             window: None,
+            device_name: None,
             user: None,
         };
         let query = || Consumed { query: ConsumedQuery::default() };

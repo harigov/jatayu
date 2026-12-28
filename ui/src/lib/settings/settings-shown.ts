@@ -25,7 +25,6 @@ export const servesNothing = () => isWeb || !!app.remote || !app.can('serveOther
 
 export function settingsTabShown(tab: SettingsTab): boolean {
   switch (tab) {
-    case 'activity':
     case 'models':
     case 'ai':
     case 'assistant':
@@ -70,12 +69,14 @@ export function settingsTabShown(tab: SettingsTab): boolean {
  */
 export function settingsPartShown(tab: SettingsTab, part: string): boolean {
   switch (`${tab}/${part}`) {
-    case 'activity/did':
-    case 'activity/changes':
+    case 'activity/work':
       return app.supportsRoutines || app.supportsJobs
-    case 'activity/mail':
+    case 'activity/changes':
+      // Mail's own actions are listed under the changes.
+      return app.supportsRoutines || app.supportsJobs || app.canShow('mail')
     case 'ai/mail':
       return app.canShow('mail')
+    case 'activity/notifications':
     case 'notices/reminders':
     case 'notices/sources':
     case 'notices/quiet':

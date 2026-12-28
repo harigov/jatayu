@@ -112,6 +112,8 @@
 //! | sitting `started_us`, `open` | when a session was begun and whether one is under way -- never of what |
 //! | `learned_sections` (`prompt`) | which of the prompts that learn has something kept -- never a line of it |
 //! | `learning_cases` (`prompt`, `at_us`) | that somebody kept, changed or turned down something at eight, and for which prompt -- never what, what they made of it or why |
+//! | `activity` (`at_us`, `kind`, `failed`) | that something happened at eight, and whether it was a notification, Jatayu's work, another tool's, a stretch of using the app or something about security, and whether it failed -- never what, by whom, on which device or about what |
+//! | `activity_book` (singleton) | that how long activity is kept has been set, or older work written down -- not how long |
 //!
 //! Titles, bodies, tags, locations, attachments and file names are all
 //! sealed. Someone with the database learns *that* you journalled on 14 July
@@ -183,6 +185,7 @@ pub mod dialect;
 pub mod keyset;
 pub mod schema;
 
+mod activity;
 mod agent;
 mod assistant_book;
 mod backup;

@@ -110,9 +110,9 @@ pub(crate) async fn may_post(app: &AppHandle) -> bool {
     app.state::<Shell>().snapshot().notify.on && permission(app).await == NotifyPermission::Granted
 }
 
-/// `title` and `body` as this phone shows them: themselves, the title alone
-/// where the words are `private` and its person asked for care, or only that
-/// there is something, when that is what they chose.
+/// `title` and `body` as this phone shows them: themselves, the title and a
+/// phrase of ours where the words are `private` and its person asked for care,
+/// or only that there is something, when that is what they chose.
 pub(crate) fn shown(app: &AppHandle, title: &str, body: &str, private: bool) -> (String, String) {
     words(app.state::<Shell>().snapshot().notify.preview, title, body, private)
 }

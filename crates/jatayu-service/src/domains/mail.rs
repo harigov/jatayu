@@ -2904,6 +2904,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "archive", scope: Mail, effect: Write,
         change: Thread/Updated,
         ids: |a: &LeaveInbox| a.threads.iter().map(|t| t.to_string()).collect(),
+        records: Says("Archived mail"),
         args: LeaveInbox, returns: "Op[]",
         signature: &[("threads", "ThreadId[]", true), ("undoSeconds", "number | null", false)],
         run: archive,
@@ -2912,6 +2913,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "trash", scope: Mail, effect: Write,
         change: Thread/Updated,
         ids: |a: &LeaveInbox| a.threads.iter().map(|t| t.to_string()).collect(),
+        records: Says("Moved mail to Trash"),
         args: LeaveInbox, returns: "Op[]",
         signature: &[("threads", "ThreadId[]", true), ("undoSeconds", "number | null", false)],
         run: trash,
@@ -2920,6 +2922,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "mark_spam", scope: Mail, effect: Write,
         change: Thread/Updated,
         ids: |a: &LeaveInbox| a.threads.iter().map(|t| t.to_string()).collect(),
+        records: Says("Marked mail as spam"),
         args: LeaveInbox, returns: "Op[]",
         signature: &[("threads", "ThreadId[]", true), ("undoSeconds", "number | null", false)],
         run: mark_spam,
@@ -2937,6 +2940,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "undo_moves", scope: Mail, effect: Write,
         change: Thread/Updated,
+        records: Says("Undid a move of mail"),
         args: UndoMoves, returns: "UndoneMoves",
         signature: &[("ops", "OpId[]", true)],
         run: undo_moves,
@@ -2945,6 +2949,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_forever", scope: Mail, effect: Write,
         change: Thread/Updated,
         ids: |a: &DeleteForever| a.threads.iter().map(|t| t.to_string()).collect(),
+        records: Says("Deleted mail for good"),
         args: DeleteForever, returns: "Op[]",
         signature: &[("threads", "ThreadId[]", true), ("from", "MailboxId[]", true)],
         run: delete_forever,
@@ -2954,6 +2959,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "empty_mailbox", scope: Mail, effect: Write,
         change: Thread/Updated,
+        records: Says("Emptied Trash or Spam in Mail"),
         args: EmptyMailbox, returns: "number",
         signature: &[("mailbox", "MailboxId", true)],
         run: empty_mailbox,
@@ -2962,6 +2968,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "move_to_mailbox", scope: Mail, effect: Write,
         change: Thread/Updated,
         ids: |a: &MoveThreads| a.threads.iter().map(|t| t.to_string()).collect(),
+        records: Says("Moved mail"),
         args: MoveThreads, returns: "Op[]",
         signature: &[("threads", "ThreadId[]", true), ("to", "MailboxId", true)],
         run: move_to_mailbox,
@@ -3032,6 +3039,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "discard_draft", scope: Mail, effect: Write,
         change: Draft/Updated,
         id: |a: &DraftRef| Some(a.id.to_string()),
+        records: Says("Discarded a draft"),
         args: DraftRef, returns: "void",
         signature: &[("id", "DraftId", true)],
         run: discard_draft,
@@ -3055,6 +3063,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_thread_draft", scope: Mail, effect: Write,
         change: Draft/Updated,
         id: |a: &DeleteThreadDraft| a.draft.map(|d| d.to_string()),
+        records: Says("Deleted a draft"),
         args: DeleteThreadDraft, returns: "void",
         signature: &[("draft", "DraftId", false), ("copies", "MailMessageId[]", true)],
         run: delete_thread_draft,
@@ -3071,6 +3080,8 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "send_draft", scope: Mail, effect: Write,
         change: Draft/Updated,
         id: |a: &SendDraft| Some(a.id.to_string()),
+        // One may be set to go later.
+        records: Says("Sent or scheduled mail"),
         args: SendDraft, returns: "Draft",
         signature: &[
             ("id", "DraftId", true),
@@ -3083,6 +3094,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "stop_send", scope: Mail, effect: Write,
         change: Draft/Updated,
         id: |a: &UndoSend| Some(a.draft_id.to_string()),
+        records: Says("Stopped mail from sending"),
         args: UndoSend, returns: "Draft",
         signature: &[("draftId", "DraftId", true)],
         run: stop_send,
@@ -3091,6 +3103,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "undo_send", scope: Mail, effect: Write,
         change: Draft/Updated,
         id: |a: &UndoSend| Some(a.draft_id.to_string()),
+        records: Says("Undid a send"),
         args: UndoSend, returns: "Draft",
         signature: &[("draftId", "DraftId", true)],
         run: undo_send,
@@ -3116,6 +3129,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     // ---- calendar invitations ---------------------------------------------
     command! {
         name: "respond_to_invite", scope: Mail, effect: Write,
+        records: Says("Answered an invitation"),
         // Answers a calendar invitation. `id`/`ids` can only ever read
         // `RespondToInvite`'s own arguments, which name a message, not the thread a
         // list actually redraws for -- the thread id is only known once the handler

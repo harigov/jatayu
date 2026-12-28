@@ -204,6 +204,7 @@ impl SqlStore {
         walk.records::<Change>();
         walk.records::<CustomCard>();
         walk.records::<LearningCase>();
+        walk.records::<jatayu_core::activity::Activity>();
         walk.records::<Recording>();
         walk.records::<Transcript>();
         walk.records::<Voiceprint>();
@@ -411,6 +412,10 @@ impl SqlStore {
         walk.single::<jatayu_core::setup::SetupProgress>(
             "setup_progress",
             jatayu_core::setup::setup_aad(),
+        );
+        walk.single::<jatayu_core::activity::ActivityBook>(
+            "activity_book",
+            jatayu_core::activity::activity_book_aad(),
         );
         walk.single::<jatayu_core::websearch::video_book::VideoBook>(
             "video_book",

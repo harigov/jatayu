@@ -8,7 +8,6 @@
 import type { Component } from 'svelte'
 import type { SettingsTab } from './settings-map'
 import AccountsPanel from '../../components/settings/pages/AccountsPanel.svelte'
-import ActivityPanel from '../../components/settings/pages/ActivityPanel.svelte'
 import AgentPanel from '../../components/settings/pages/AgentPanel.svelte'
 import AiFeaturesPanel from '../../components/settings/pages/AiFeaturesPanel.svelte'
 import AppearancePanel from '../../components/settings/pages/AppearancePanel.svelte'
@@ -40,8 +39,11 @@ import SkillsPanel from '../../components/settings/pages/SkillsPanel.svelte'
 import TemplatesPanel from '../../components/settings/pages/TemplatesPanel.svelte'
 import WebSearchPanel from '../../components/settings/pages/WebSearchPanel.svelte'
 
-export const SETTINGS_COMPONENTS: Record<SettingsTab, Component> = {
-  activity: ActivityPanel,
+/** The pages Settings draws itself: all but Activity, which is a view of its
+ *  own (`views.svelte.ts`). */
+export type SettingsPageTab = Exclude<SettingsTab, 'activity'>
+
+export const SETTINGS_COMPONENTS: Record<SettingsPageTab, Component> = {
   general: GeneralPanel,
   appearance: AppearancePanel,
   notices: NoticesPanel,

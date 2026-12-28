@@ -21,14 +21,9 @@
 
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { admin } from '../../lib/admin/admin.svelte'
-  import { agent } from '../../lib/assistant/agent.svelte'
   import { isWeb, mobileShell } from '../../lib/api'
-  import { assistant } from '../../lib/assistant/assistant.svelte'
-  import { jobs } from '../../lib/assistant/jobs.svelte'
-  import { notices } from '../../lib/notices/notices.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
-  import { proposals } from '../../lib/assistant/proposals.svelte'
   import {
     SETTINGS_GROUPS,
     SETTINGS_PAGES,
@@ -38,7 +33,7 @@
     type SettingsEntry,
     type SettingsTab,
   } from '../../lib/settings/settings-map'
-  import { SETTINGS_COMPONENTS } from '../../lib/settings/settings-pages'
+  import { SETTINGS_COMPONENTS, type SettingsPageTab } from '../../lib/settings/settings-pages'
   import {
     servesNothing,
     settingsEntryShown,
@@ -51,7 +46,8 @@
   import ListBar from '../ui/ListBar.svelte'
   import Symbol from '../ui/Symbol.svelte'
 
-  const shown = $derived(SETTINGS_PAGES.filter((p) => settingsTabShown(p.id)))
+  // Activity is found by the search here and is not a page of the rail.
+  const shown = $derived(SETTINGS_PAGES.filter((p) => !p.elsewhere && settingsTabShown(p.id)))
   // A link can ask for a page whose app is switched off; `shown` leaves it out
   // of the list, so General is what opens rather than a page nobody can reach.
   const tab = $derived.by<SettingsTab>(() => {
@@ -59,7 +55,7 @@
     return shown.some((p) => p.id === asked) ? asked : 'general'
   })
   const here = $derived(settingsPageInfo(tab))
-  const Page = $derived(SETTINGS_COMPONENTS[tab])
+  const Page = $derived(SETTINGS_COMPONENTS[tab as SettingsPageTab])
 
   // A phone has room for the list of pages or for one page, not both side by
   // side: it shows the list, a tap on a row shows that page over the whole
@@ -118,18 +114,6 @@
       : { title: 'Settings', actions: [close] }
   })
 
-  // Activity's count is what needs an answer now, and an answer can come due
-  // while Settings is open on any page -- so the store is kept current for as
-  // long as the rail is on screen, not only while its page is. Polled, not
-  // pushed: see `notices.svelte.ts`.
-  $effect(() => {
-    if (!agent.supported) return
-    // Untracked: what `use` reads to start polling is not what this
-    // depends on, and a dependency on it would start it twice. It answers
-    // its own release, which is this effect's teardown.
-    return untrack(() => notices.use())
-  })
-
   // Whether this window can administer its server, and whether the token is
   // held, is asked of the shell when Settings opens and when the connection
   // changes: cheap, and no network.
@@ -137,15 +121,6 @@
     void app.remote?.id
     if (!isWeb && !mobileShell) void admin.refresh()
   })
-
-  /** What Activity's row counts: what needs an answer, and what was done since
-   *  it was last looked at. */
-  const waiting = $derived(
-    notices.needsYouCount +
-      (app.supportsProposals ? proposals.unseen : 0) +
-      (app.supportsRoutines ? assistant.unseen : 0) +
-      (app.supportsJobs ? jobs.unseen : 0),
-  )
 
   /** `shown`, under its group headings. A group with nothing left in it here
    *  is not drawn, heading and all. */
@@ -326,9 +301,6 @@
               >
                 <span class="side-icon"><Symbol name={p.icon} size={17} /></span>
                 <span class="side-text">{p.label}</span>
-                {#if p.id === 'activity' && waiting > 0}
-                  <span class="side-count strong">{waiting}</span>
-                {/if}
                 <span class="phone-only go"><Icon name="chevron" size={14} /></span>
               </button>
             {/each}

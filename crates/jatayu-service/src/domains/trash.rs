@@ -132,6 +132,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "restore_trash", scope: All, effect: Write,
         change: Trash / Deleted,
         id: |a: &TrashRef| Some(a.id.to_string()),
+        records: Says("Restored something from Recently deleted"),
         args: TrashRef, returns: "TrashSummary",
         signature: &[("id", "TrashId", true)],
         run: restore_trash,
@@ -140,6 +141,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_trash", scope: All, effect: Destructive,
         change: Trash / Deleted,
         id: |a: &TrashRef| Some(a.id.to_string()),
+        records: Says("Deleted something for good"),
         args: TrashRef, returns: "void",
         signature: &[("id", "TrashId", true)],
         run: delete_trash,
@@ -147,6 +149,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "empty_trash", scope: All, effect: Destructive,
         change: Trash / Deleted,
+        records: Says("Emptied Recently deleted"),
         args: Nothing, returns: "number", signature: &[],
         run: empty_trash,
     },

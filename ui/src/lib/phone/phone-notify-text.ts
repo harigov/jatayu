@@ -71,7 +71,7 @@ export function previewChoices(): { value: PushPreview; label: string }[] {
   return [
     { value: 'full', label: 'The message' },
     { value: 'careful', label: 'Only the title for private ones' },
-    { value: 'hidden', label: 'Only “You have a new notification”' },
+    { value: 'hidden', label: 'Only “Something new in Jatayu”' },
   ]
 }
 

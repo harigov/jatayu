@@ -146,9 +146,9 @@ forget()
   forget()
 }
 
-// ── on screen: Settings → Activity ────────────────────────────────
+// ── on screen: Activity ───────────────────────────────────────────
 
-panels.settings = 'runs'
+panels.settings = 'activity'
 const row = () => assistant.runs.find((r) => r.id === 'run-1')
 assert.equal(row().seen, false)
 await api.markRunsSeen(['run-1'])

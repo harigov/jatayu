@@ -27,6 +27,7 @@ use jatayu_core::account::{
     Account, AccountSecret, AccountStatus, AgentCaller, AgentMailAccess, AuthMethod, Preset,
     Provider,
 };
+use jatayu_core::activity::SecurityEvent;
 use jatayu_core::id::AccountId;
 use jatayu_core::llm::acknowledgement_in_words;
 use serde::{Deserialize, Serialize};
@@ -173,7 +174,8 @@ async fn save_account(svc: Arc<Service>, ctx: Ctx, args: SaveAccount) -> Command
     let mail_on = account.services.mail;
     let now = svc.now();
     let may_retarget = may_retarget(&ctx, now);
-    let (signatures_changed, reconnect, retargeted) = blocking({
+    let address = account.address.clone();
+    let (signatures_changed, reconnect, retargeted, noted) = blocking({
         let vault = vault.clone();
         move || {
             check_acknowledgement(&vault, &account)?;
@@ -209,10 +211,35 @@ async fn save_account(svc: Arc<Service>, ctx: Ctx, args: SaveAccount) -> Command
                 account.updated_at = now;
             }
             vault.save_account(&account)?;
-            Ok((changed, reconnect, retargeted))
+            // What a sync writes on the record is not somebody changing the
+            // account, and a form sends back what it was opened with.
+            let noted = match &stored {
+                None => vec![SecurityEvent::AccountAdded],
+                Some(old) => {
+                    let mut same = account.clone();
+                    same.status = old.status.clone();
+                    same.last_synced_at = old.last_synced_at;
+                    same.updated_at = old.updated_at;
+                    let access = same.assistant_access != old.assistant_access
+                        || same.mcp_access != old.mcp_access;
+                    same.assistant_access = old.assistant_access;
+                    same.mcp_access = old.mcp_access;
+                    [
+                        (access, SecurityEvent::MailAccessChanged),
+                        (same != *old, SecurityEvent::AccountChanged),
+                    ]
+                    .into_iter()
+                    .filter_map(|(yes, event)| yes.then_some(event))
+                    .collect()
+                }
+            };
+            Ok((changed, reconnect, retargeted, noted))
         }
     })
     .await?;
+    for event in noted {
+        crate::activity::note_security(&svc, &ctx, event, &address, true);
+    }
     if retargeted {
         crate::security::say_destination_changed(&svc, &ctx);
     }
@@ -396,7 +423,10 @@ fn check_acknowledgement(
 /// through `Vault::delete_account`'s own cascade partway through it is
 /// exactly the ordering `Service::close`'s own docs rule out), delete its
 /// local pack files and search index documents, then the vault's own rows.
-async fn delete_account(svc: Arc<Service>, _ctx: Ctx, args: AccountRef) -> CommandResult<()> {
+async fn delete_account(svc: Arc<Service>, ctx: Ctx, args: AccountRef) -> CommandResult<()> {
+    // Its address, while there is still an account to have one.
+    let address =
+        svc.on_vault(move |vault| Ok(vault.account(args.id).ok().map(|a| a.address))).await?;
     crate::mail::sync::wiring::stop_account_task(&svc, args.id).await;
     let (packs, index) = (svc.packs(), svc.mail_index());
     let account = args.id.to_string();
@@ -420,7 +450,11 @@ async fn delete_account(svc: Arc<Service>, _ctx: Ctx, args: AccountRef) -> Comma
         Ok(())
     })
     .await;
-    svc.on_vault(move |vault| vault.delete_account(args.id)).await
+    svc.on_vault(move |vault| vault.delete_account(args.id)).await?;
+    if let Some(address) = address {
+        crate::activity::note_security(&svc, &ctx, SecurityEvent::AccountRemoved, &address, true);
+    }
+    Ok(())
 }
 
 /// Every well-known provider's preset, for the add-account sheet to draw
@@ -451,16 +485,19 @@ async fn account_presets(
 /// refresh token or client secret saved alongside it is not clobbered.
 async fn save_account_password(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: SaveAccountPassword,
 ) -> CommandResult<()> {
     let vault = svc.require()?;
     let now = svc.now();
-    let account = blocking({
+    let (account, replaced) = blocking({
         let vault = vault.clone();
         move || {
             let mut account = vault.account(args.id)?;
             let mut secret = vault.account_secret(args.id)?.unwrap_or_default();
+            // The first one is part of adding the account, which has its own
+            // row.
+            let replaced = secret.password.is_some();
             secret.password = Some(args.password);
             vault.save_account_secret(args.id, &secret)?;
             // A credential is now stored, which is what `Ok` means for a
@@ -470,10 +507,19 @@ async fn save_account_password(
             account.status = AccountStatus::Ok;
             account.updated_at = now;
             vault.save_account(&account)?;
-            Ok(account)
+            Ok((account, replaced))
         }
     })
     .await?;
+    if replaced {
+        crate::activity::note_security(
+            &svc,
+            &ctx,
+            SecurityEvent::AccountChanged,
+            &account.address,
+            true,
+        );
+    }
     // A working credential just landed -- start syncing now rather than
     // waiting for the next unlock, the same immediacy `save_account` gives
     // switching `services.mail` on. Idempotent either way: a task already
@@ -494,7 +540,7 @@ async fn save_account_password(
 /// with providers that only issue a refresh token on first consent.
 async fn attach_oauth_sign_in(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: AttachOAuthSignIn,
 ) -> CommandResult<()> {
     let vault = svc.require()?;
@@ -507,11 +553,14 @@ async fn attach_oauth_sign_in(
     let household = svc.sign_ins().claim_household(&args.sign_in_id);
     let now = svc.now();
     let fresh_refresh_token = tokens.refresh_token.is_some();
-    let account = blocking({
+    let (account, again) = blocking({
         let vault = vault.clone();
         move || {
             let mut account = vault.account(args.id)?;
             let mut secret = vault.account_secret(args.id)?.unwrap_or_default();
+            // A first sign-in is part of adding the account, which has its own
+            // row.
+            let again = secret.refresh_token.is_some() || secret.access_token.is_some();
             if tokens.refresh_token.is_some() {
                 secret.refresh_token = tokens.refresh_token.clone();
             }
@@ -535,10 +584,19 @@ async fn attach_oauth_sign_in(
             account.status = AccountStatus::Ok;
             account.updated_at = now;
             vault.save_account(&account)?;
-            Ok(account)
+            Ok((account, again))
         }
     })
     .await?;
+    if again {
+        crate::activity::note_security(
+            &svc,
+            &ctx,
+            SecurityEvent::AccountChanged,
+            &account.address,
+            true,
+        );
+    }
     // A fresh consent that brought its own refresh token supersedes any
     // rotation an earlier refresh could not save: the vault now holds the
     // new one, and a pending one would otherwise be presented in its place.
@@ -557,19 +615,32 @@ async fn attach_oauth_sign_in(
 }
 
 /// Flip one caller's switches on one account.
-async fn set_agent_access(svc: Arc<Service>, _ctx: Ctx, args: SetAgentAccess) -> CommandResult<()> {
+async fn set_agent_access(svc: Arc<Service>, ctx: Ctx, args: SetAgentAccess) -> CommandResult<()> {
     let vault = svc.require()?;
     let now = svc.now();
-    blocking(move || {
+    let changed = blocking(move || {
         let mut account = vault.account(args.id)?;
+        let before = account.clone();
         match args.caller {
             AgentCaller::Assistant => account.assistant_access = args.access,
             AgentCaller::Mcp => account.mcp_access = args.access,
         }
+        let changed = account != before;
         account.updated_at = now;
-        Ok(vault.save_account(&account)?)
+        vault.save_account(&account)?;
+        Ok(changed.then_some(account.address))
     })
-    .await
+    .await?;
+    if let Some(address) = changed {
+        crate::activity::note_security(
+            &svc,
+            &ctx,
+            SecurityEvent::MailAccessChanged,
+            &address,
+            true,
+        );
+    }
+    Ok(())
 }
 
 pub static COMMANDS: &[crate::command::Command] = &[
@@ -588,6 +659,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_account", scope: Accounts, effect: Write,
         change: Account / Updated,
         id: |a: &SaveAccount| Some(a.account.id.to_string()),
+        unrecorded: "it is a security row",
         args: SaveAccount, returns: "void",
         signature: &[("account", "Account", true)],
         run: save_account,
@@ -596,6 +668,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_account", scope: Accounts, effect: Destructive,
         change: Account / Deleted,
         id: |a: &AccountRef| Some(a.id.to_string()),
+        unrecorded: "it is a security row",
         args: AccountRef, returns: "void",
         signature: &[("id", "AccountId", true)],
         run: delete_account,
@@ -626,6 +699,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_account_password", scope: Accounts, effect: Write,
         change: Account / Updated,
         id: |a: &SaveAccountPassword| Some(a.id.to_string()),
+        unrecorded: "it is a security row",
         args: SaveAccountPassword, returns: "void",
         signature: &[("id", "AccountId", true), ("password", "string", true)],
         run: save_account_password,
@@ -634,6 +708,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "attach_oauth_sign_in", scope: Accounts, effect: Write,
         change: Account / Updated,
         id: |a: &AttachOAuthSignIn| Some(a.id.to_string()),
+        unrecorded: "it is a security row",
         args: AttachOAuthSignIn, returns: "void",
         signature: &[
             ("id", "AccountId", true),
@@ -647,6 +722,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "set_agent_access", scope: Accounts, effect: Write,
         change: Account / Updated,
         id: |a: &SetAgentAccess| Some(a.id.to_string()),
+        unrecorded: "it is a security row",
         args: SetAgentAccess, returns: "void",
         signature: &[
             ("id", "AccountId", true),
@@ -743,6 +819,7 @@ mod tests {
             proved_at: None,
             request_id: None,
             window: None,
+            device_name: None,
             user: None,
         }
     }
@@ -786,6 +863,7 @@ mod tests {
             proved_at: None,
             request_id: None,
             window: None,
+            device_name: None,
             user: None,
         };
         type Edit = fn(&mut Account);
@@ -818,6 +896,7 @@ mod tests {
             proved_at: None,
             request_id: None,
             window: None,
+            device_name: None,
             user: None,
         };
         let mut moved_by_desktop = tidied.clone();

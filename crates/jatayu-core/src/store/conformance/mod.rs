@@ -26,6 +26,7 @@
 //! while the rest of it is still unwritten.
 
 mod accounts;
+mod activity;
 mod agent;
 mod boards;
 mod calendars;
@@ -54,6 +55,7 @@ mod trash;
 mod writing;
 
 pub use accounts::run_account_suite;
+pub use activity::activity_round_trips;
 pub use agent::run_agent_suite;
 pub use boards::{boards_round_trip, custom_cards_round_trip, video_book_round_trips};
 pub use calendars::run_calendar_suite;
@@ -131,6 +133,7 @@ pub fn run_all(store: &dyn JournalStore) {
     boards::video_book_round_trips(store);
     sittings::sittings_round_trip(store);
     learning::learning_round_trips(store);
+    activity::activity_round_trips(store);
 
     // The task domain is optional. A backend that has one must implement all
     // of it, so this is run whenever `tasks()` answers, and skipped -- with a

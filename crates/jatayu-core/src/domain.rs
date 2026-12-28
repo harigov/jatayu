@@ -329,6 +329,9 @@ impl TryFrom<RecordKind> for Domain {
             // No tools read what was learned: it is in the prompts, and on
             // its own page.
             RecordKind::LearningCase => Err(()),
+            // About every domain at once: `list_activity` asks for the whole
+            // assistant's scope of its own accord.
+            RecordKind::Activity => Err(()),
         }
     }
 }

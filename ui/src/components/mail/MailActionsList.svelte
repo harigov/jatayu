@@ -2,7 +2,7 @@
   // What one kind of non-person caller has done with mail: the assistant, or
   // an MCP client.
   //
-  // Both kinds are drawn on Settings → Activity, from the one component --
+  // Both kinds are drawn on Activity, from the one component --
   // `docs/plans/mail.md`'s risk table asks for what each did through
   // `origin`, and a person reading either should see the same shape: newest
   // first, an account, a subject, a link into Mail. MCP is grouped by client,

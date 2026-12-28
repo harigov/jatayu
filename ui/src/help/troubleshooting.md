@@ -39,7 +39,7 @@ A chat says “Your OpenRouter account has no credit”. Open [Settings → Mode
 
 1. In [Settings → Briefs](settings:briefs), check that the brief is on, and its time and days.
 2. A morning brief is skipped if it can’t start within four hours of its time, for example because the computer slept.
-3. Look in [Settings → Activity](settings:activity) under **What Jatayu did**. A skipped or failed run says why.
+3. Look in [Activity](settings:activity) under **Background work**. A skipped or failed run says why.
 4. Press **Make one now** in [Settings → Briefs](settings:briefs). If that fails too, see the steps for Jatayu not answering.
 
 ## No sound or microphone
@@ -54,7 +54,7 @@ A chat says “Your OpenRouter account has no credit”. Open [Settings → Mode
 1. Allow them for Jatayu in your system or phone settings.
 2. In [Settings → Notifications](settings:notices), check **Mute** for that source on the **Sources** tab, then **Quiet hours**, **I’m away** and **Interruptions an hour** on **Quiet times**.
 3. For a phone, open the **Devices** tab and press **Send a test**.
-4. [Settings → Activity](settings:activity) lists **Recent notifications** and where each went.
+4. **Notifications** in [Activity](settings:activity) lists each one. Open it to see where it went.
 
 ## The phone can’t reach the computer
 

@@ -206,7 +206,7 @@
 {#if pendingEmpty}
   <ConfirmDialog
     title={`Delete ${plural(store.items.length, 'item')} forever?`}
-    detail="This empties Recently deleted. You can’t undo it."
+    detail="This empties Recently deleted. You can’t undo it. Their names stay in Activity."
     confirmLabel="Delete all"
     onconfirm={() => void emptyAll()}
     oncancel={() => (pendingEmpty = false)}

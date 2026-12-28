@@ -2,6 +2,7 @@
 //! stream, and the gate in front of those that derive a key.
 
 use super::*;
+use jatayu_core::activity::SecurityEvent;
 
 // ---- commands ------------------------------------------------------------
 
@@ -201,6 +202,15 @@ async fn device_unlock(
                 Err(_) => {}
             }
             drop(gate);
+            if outcome.as_ref().is_err_and(|e| e.code == codes::BAD_PASSWORD) {
+                jatayu_service::activity::note_security(
+                    &rt.service,
+                    &ctx,
+                    SecurityEvent::WrongPassword,
+                    "",
+                    false,
+                );
+            }
             let wrap = outcome?;
             let device = ctx.caller.device_id().unwrap_or_default();
             if !server.registry.set_unlock(device, wrap)? {
@@ -209,6 +219,13 @@ async fn device_unlock(
             // The right password, just typed on this device: the proof a
             // later change of who is trusted asks for.
             server.registry.record_proof(&ctx.caller);
+            jatayu_service::activity::note_security(
+                &rt.service,
+                &ctx,
+                SecurityEvent::DeviceUnlockOn,
+                "",
+                true,
+            );
             Ok(Value::Null)
         }
         "unlock_device" => {
@@ -240,11 +257,29 @@ async fn device_unlock(
                 Err(_) => {}
             }
             drop(gate);
+            if outcome.is_ok() {
+                jatayu_service::activity::note_security(
+                    &rt.service,
+                    &ctx,
+                    SecurityEvent::UnlockedByDevice,
+                    "",
+                    true,
+                );
+            }
             serde_json::to_value(outcome?)
                 .map_err(|e| CommandError::new(codes::INTERNAL, e.to_string()))
         }
         _ => {
-            server.registry.clear_unlock(&device)?;
+            // Nothing to take away is nothing to write down.
+            if server.registry.clear_unlock(&device)? {
+                jatayu_service::activity::note_security(
+                    &rt.service,
+                    &ctx,
+                    SecurityEvent::DeviceUnlockOff,
+                    "",
+                    true,
+                );
+            }
             Ok(Value::Null)
         }
     }
@@ -293,13 +328,23 @@ fn own_devices(
             }
             let Remove { id } = serde_json::from_value(args)
                 .map_err(|e| CommandError::new(codes::INVALID, format!("{name}: {e}")))?;
+            let gone = server.registry.device(&id).map(|d| d.name);
             if !server.registry.remove_own(user.as_ref(), &id)? {
                 return Err(CommandError::new(codes::NOT_FOUND, "that device is not on your list"));
             }
+            let gone = gone.unwrap_or_default();
+            jatayu_service::activity::note_security(
+                &rt.service,
+                ctx,
+                SecurityEvent::DeviceRemoved,
+                &gone,
+                true,
+            );
             Ok(Value::Null)
         }
         _ => {
             let removed = server.registry.sign_out_others(user.as_ref(), current, &rt.id)?;
+            crate::host::note_signed_out(rt, &jatayu_service::activity::device_words(ctx), removed);
             Ok(json!({ "removed": removed }))
         }
     }

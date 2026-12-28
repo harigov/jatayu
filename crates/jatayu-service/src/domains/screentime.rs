@@ -416,6 +416,9 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_screen_app", scope: ScreenTime, effect: Destructive,
         change: ScreenApp / Deleted,
         id: |a: &AppRef| Some(a.id.to_string()),
+        // An app has no name to be looked up by its id, and a `Deletes` with
+        // none writes no line. What goes is only the person's label for it.
+        records: Says("Removed your settings for an app in Screen time"),
         args: AppRef, returns: "void",
         signature: &[("id", "ScreenAppId", true)],
         run: delete_screen_app,
@@ -438,6 +441,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_screen_category", scope: ScreenTime, effect: Destructive,
         change: ScreenCategory / Deleted,
         id: |a: &CategoryRef| Some(a.id.to_string()),
+        records: Deletes("a Screen time category", "Screen time categories", ScreenCategory),
         args: CategoryRef, returns: "void",
         signature: &[("id", "ScreenCategoryId", true)],
         run: delete_screen_category,
@@ -459,6 +463,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "forget_screen_item", scope: ScreenTime, effect: Destructive,
         change: ScreenSpan / Deleted,
+        records: Says("Forgot an app or site in Screen time"),
         args: ItemRef, returns: "number",
         signature: &[("key", "string", true)],
         run: forget_screen_item,
@@ -466,6 +471,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "delete_screen_time", scope: ScreenTime, effect: Destructive,
         change: ScreenSpan / Deleted,
+        records: Says("Deleted screen time"),
         args: Range, returns: "number",
         signature: &[("from", "string", true), ("to", "string", true)],
         run: delete_screen_time,

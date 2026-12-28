@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use jatayu_core::notice::{Channel, Notice, Urgency, address_for_key, source_for_key};
+use jatayu_core::notice::{Channel, Notice, Urgency, address_for_key, source_for_key, with_from};
 
 use super::Shared;
 use crate::events::{EventSink, Level, MeetingOffer, Notification, Reach};
@@ -48,6 +48,8 @@ impl EventSink for NoticeSink {
         if switched_off(&notification, &super::lock(&self.shared.apps_off)) {
             return;
         }
+        // The notice a tap came from, for the page to say why it opened.
+        let mut from = None;
         if !is_own(&notification) {
             let now = self.shared.now();
             let mut notice = notice_of(&notification, now);
@@ -55,13 +57,17 @@ impl EventSink for NoticeSink {
             for channel in &channels {
                 notice.delivered(*channel, true, "", now);
             }
-            self.shared.record_notification(notice, &channels);
+            // The id kept, which may be a twin's this was merged into.
+            from = Some(self.shared.record_notification(notice, &channels));
         }
         // Said once here, where the domain is still known: whoever shows it
         // has only the key to go by, which does not always say.
         if notification.opens.is_none() {
             let domain = notification.domain.map(|d| d.as_str());
             notification.opens = address_for_key(notification.key.as_deref(), domain);
+        }
+        if let Some(id) = from {
+            notification.opens = notification.opens.map(|address| with_from(&address, id));
         }
         notification.private = notification.body.is_some()
             && !super::channels::may_show_words(notification.domain.map(|d| d.as_str()));
@@ -162,7 +168,22 @@ pub(crate) fn notice_of(notification: &Notification, now: jiff::Timestamp) -> No
     if let Some(opens) = &notification.opens {
         notice = notice.with_opens(opens.clone());
     }
+    notice.job = notification.job;
+    notice.run = notification.run;
+    notice.failed = tells_of_a_failure(notification);
     notice
+}
+
+/// Whether it says something went wrong. A warning does, all but the two that
+/// are one for their weight: a deadline that cannot move, and word of a
+/// setting that decides who can get in.
+fn tells_of_a_failure(notification: &Notification) -> bool {
+    let key = notification.key.as_deref().unwrap_or_default();
+    match notification.level {
+        Level::Error => true,
+        Level::Warning => !key.starts_with("deadline:") && !key.starts_with("security:"),
+        _ => false,
+    }
 }
 
 #[cfg(test)]

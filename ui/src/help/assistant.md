@@ -3,9 +3,9 @@ title: Assistant
 about: Ask Jatayu in your own words, and choose how much it does on its own.
 group: What Jatayu does for you
 app: assistant
-settings: assistant, activity, skills
+settings: assistant, skills
 order: 1
-related: ai-models, routines, memory, privacy
+related: ai-models, activity, routines, memory, privacy
 words: ai, chatbot, chat, chart, infographic, delete, clear, history, bulk, select, video, youtube, link, shopping, product, ask, agent, copilot, chatgpt, siri, dreaming, proactive, undo, approve, permission, skills, soul, pin, pinned, emoji
 ---
 
@@ -73,7 +73,7 @@ Other AI tools you connect have their own choice about sending mail; see [lettin
 
 In the browser’s side panel, once it has read something of yours, the extension asks before it does anything on a site but look at it. It asks once for each site in a chat.
 
-Your own time is different. Jatayu schedules and moves your tasks, reminders, time blocks and events with nobody else in them without asking, then tells you what is when. If you’d rather have another time, say so. What it scheduled or moved on its own, such as overnight, comes as one notification, and each change has **Undo** in [What Jatayu did](settings:activity).
+Your own time is different. Jatayu schedules and moves your tasks, reminders, time blocks and events with nobody else in them without asking, then tells you what is when. If you’d rather have another time, say so. What it scheduled or moved on its own, such as overnight, comes as one notification, and each change has **Undo** in [Activity](settings:activity).
 
 When your own message asked for it, Jatayu may delete something you can restore, or move an event, without a card. So may a request you speak at your computer to change tasks, events, notes or the Library. These shortcuts stop once it has read something written by somebody else, such as a mail, except for moving an event you name. After that, it also asks before it starts research or a watch. It usually asks for a watch on a connected service, because it looks at the service first.
 
@@ -91,24 +91,28 @@ With your say-so it can also see the screen and use the mouse and keyboard. On a
 
 ## Needs you
 
-Questions and suggestions wait in [Settings → Activity](settings:activity), under **Needs you**. A suggestion is something Jatayu prepared but has not saved, such as a task or a time block. Accept it with the check mark or dismiss it with the cross. An unanswered one expires within a week.
+Questions and suggestions wait in [Activity](settings:activity), under **Needs you** in **Recent**. To open Activity, press the bell at the top of the window; on a phone, press **More**, then **Activity**. A suggestion is something Jatayu prepared but has not saved, such as a task or a time block. Accept it with the check mark or dismiss it with the cross. An unanswered one expires within a week.
 
 ## Seeing what it did, and undoing it
 
-In [Settings → Activity](settings:activity):
+[Activity](settings:activity) has five views:
 
-- **What Jatayu did** lists routine runs and background work.
-- **Changes** lists what it changed without asking: your schedule, its memories and your goals. Choose **Undo** to take one back. They are kept for 30 days. Undo is refused if the item has changed since.
-- **Mail** lists what it did with your mail.
+- **Recent** shows what needs you, what Jatayu is working on, then a record by day of what it did and told you. Open a row to see each thing done.
+- **Notifications** lists every notification.
+- **Changes** lists what it changed without asking: your schedule, its memories and your goals. Choose **Undo** to take one back. They are kept for 30 days. Undo is refused if the item has changed since. What it did with your mail is listed under them.
+- **Background work** lists routine runs and background work.
+- **Security** shows when Jatayu was used, on which device, and changes to who can get in. It can’t tell who was at the keyboard, so lock the screen when you step away.
 
-Changes you asked for in a chat are not listed there. Deleted things are in [Recently deleted](settings:trash).
+The record is kept until you say otherwise. Under **Activity** in [Settings → Security](settings:vault), you can keep less of it or clear it.
+
+What you asked for in a chat is under **Recent**, without Undo. Deleted things are in [Recently deleted](settings:trash).
 
 ## How much it does on its own
 
 These are under **Initiative** in [Settings → Assistant](settings:assistant), and start off.
 
 - **Let Jatayu review your day** sends your data to your AI provider overnight, plans the day and leaves suggestions. It can also move tasks and time blocks and tidy its memories, which you can undo under **Changes**.
-- **Message me first** appears once the review is on, and lets Jatayu contact you. While it’s off, Jatayu keeps what it would have said, so you can read it under **What Jatayu did** first. **Let Jatayu call me** is separate.
+- **Message me first** appears once the review is on, and lets Jatayu contact you. While it’s off, Jatayu keeps what it would have said, so you can read it under **Background work** in Activity first. **Let Jatayu call me** is separate.
 
 **How much it follows up**, **Quiet hours** and **Messages a day** set the limits.
 

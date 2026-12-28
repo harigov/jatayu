@@ -101,6 +101,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "undo_tidy", scope: Mail, effect: Write,
         change: Thread/Updated,
+        records: Says("Undid a tidy of the Inbox"),
         args: UndoTidyArgs, returns: "void",
         signature: &[("run", "string", true)],
         run: undo_tidy,

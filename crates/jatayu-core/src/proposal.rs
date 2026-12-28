@@ -222,7 +222,8 @@ impl TryFrom<RecordKind> for ProposalKind {
             | RecordKind::CustomCard
             | RecordKind::Sitting
             | RecordKind::SavedSession
-            | RecordKind::LearningCase => Err(()),
+            | RecordKind::LearningCase
+            | RecordKind::Activity => Err(()),
         }
     }
 }
@@ -547,7 +548,8 @@ impl TryFrom<RecordKind> for AboutKind {
             | RecordKind::CustomCard
             | RecordKind::Sitting
             | RecordKind::SavedSession
-            | RecordKind::LearningCase => Err(()),
+            | RecordKind::LearningCase
+            | RecordKind::Activity => Err(()),
         }
     }
 }
