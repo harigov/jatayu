@@ -2214,18 +2214,20 @@ a time: starting another stops it, and Done with a clock is Stop.
 light sets before it, worked out from the day's weight; how many can be set, up
 to six, for any exercise with a weight. They say nothing of the sets after them:
 they carry no weight forward, are no try and no miss, and are left out of every
-count of sets. Going on to a working set leaves out those still waiting. They
-are logged as warm-up sets.
+count of sets. Going on to a working set leaves out those still waiting, and
+Undo brings them back. They are logged as warm-up sets.
 
 **Stretches** are sets held for a time, inside any workout or making one of
 their own (a ready-made **Stretch** is one). The clock starts by itself five
-seconds after the stretch is come to, and Done still ends it. One done a side at
-a time is held once for each, and no rest is put between them.
+seconds after the stretch is come to, and Done still ends it. A step with a time
+in a list of stretches somebody wrote is given the same five seconds. One done a
+side at a time is held once for each, and no rest is put between them.
 
 **How it's done.** An exercise step shows its cues, the full instructions on a
-press, and a video. YouTube is searched for the exercise's name only when **Find
-a video** or **Another video** is pressed (the web search, if YouTube won't
-answer), and the video found is kept in the vault's video book.
+press, and a video. YouTube is searched for the exercise's name (for a step that
+is none, for its words) only when **Find a video** or **Another video** is
+pressed (the web search, if YouTube won't answer), and the video found is kept in
+the vault's video book.
 
 **Where one starts.** **Sessions** is a page in Tasks, like Goals: what is
 under way, today's, the saved ones and the ready-made ones, with *Walk me through…* at the top, **Start a clock** and +.

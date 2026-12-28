@@ -39,6 +39,7 @@ export const MAX_WARMUP_SETS = 6
 /** The longest rest after one: a light set takes little out of anybody. */
 const WARMUP_REST_SECONDS = 60
 const POUND = 0.453_592_37
+const KG_BAR = 20
 /** Two weights closer than this are the same one. */
 const SAME_KG = 0.3
 
@@ -98,9 +99,13 @@ export function isWorkingSet(step: Step): boolean {
   return step.kind === 'set' && !step.warmup
 }
 
-/** Whether `step` is a hold whose clock starts by itself. */
+/** Whether `step` is a hold, which has a moment to get into place before its
+ *  clock counts: a stretch out of the library, or a step with a time in a list
+ *  of stretches somebody wrote. */
 export function isStretch(sitting: Sitting, step: Step): boolean {
-  if (step.kind !== 'set' || step.seconds === undefined) return false
+  if (step.seconds === undefined) return false
+  if (step.kind === 'do') return sitting.look === 'stretch'
+  if (step.kind !== 'set') return false
   return !!sitting.exercises?.find((e) => e.id === step.exercise)?.stretch
 }
 
@@ -342,6 +347,7 @@ function doUndo(sitting: Sitting, at: string): boolean {
     delete step.did
   }
   const step = sitting.steps[place]!
+  if (step.warmup) bringBackWarmUps(sitting, place)
   if (isWorkingSet(step)) {
     // The sets that took their weight from this one have their own again. One
     // changed for today since keeps what it was changed to, and this one is
@@ -398,6 +404,13 @@ function doJump(sitting: Sitting, id: number, at: string): boolean {
   if (now !== undefined && isRest(stepOf(sitting, now))) endStep(sitting, now, 'skipped', at)
   step.state = 'waiting'
   delete step.at
+  // Undo comes back to the warm-up this leaves out.
+  const leftOut = isWorkingSet(step)
+    ? sitting.steps.find(
+        (s) => s.warmup && !isRest(s) && waiting(s) && s.exercise === step.exercise,
+      )
+    : undefined
+  if (leftOut) sitting.order = [...(sitting.order ?? []), leftOut.id]
   enter(sitting, id, at)
   return true
 }
@@ -508,6 +521,21 @@ function skipWarmUps(sitting: Sitting, exercise: number | undefined, at: string)
   }
 }
 
+/** The warm-up sets after the one at `place` that were left out with it are to
+ *  come again. One skipped by itself has an Undo of its own. */
+function bringBackWarmUps(sitting: Sitting, place: number) {
+  const { exercise } = sitting.steps[place]!
+  let back = false
+  for (const step of sitting.steps.slice(place + 1)) {
+    if (!step.warmup || step.exercise !== exercise) continue
+    if (!isRest(step)) back = step.state === 'skipped' && !sitting.order?.includes(step.id)
+    if (back) {
+      step.state = 'waiting'
+      delete step.at
+    }
+  }
+}
+
 /** What the sets of an exercise still to come ask for, its warm-up left out. */
 function setsToCome(sitting: Sitting, exercise: number | undefined): Amount[] {
   if (exercise === undefined) return []
@@ -562,9 +590,11 @@ function clean(did: Did): Did {
 // ── Warming up (`warmup.rs`) ────────────────────────────────────────────
 
 /** How many sets it takes to get to `weight`, when nobody said. */
-function warmUpCount(ramp: Ramp, weight: number, barKg: number): number {
+function warmUpCount(ramp: Ramp, weight: number): number {
   if (!ramp.bar) return 0
-  const bars = weight / barKg
+  // The same bar whichever plates are at hand, so that switching them only
+  // rounds what there is.
+  const bars = weight / KG_BAR
   const sets = bars <= 1.15 ? 0 : bars < 1.5 ? 1 : bars < 2.5 ? 2 : bars < 4 ? 3 : 4
   return ramp.floor ? Math.max(0, sets - 1) : sets
 }
@@ -579,13 +609,13 @@ export function warmUps(ramp: Ramp, working: Amount): Amount[] {
     // Nothing to work up to, so it is only an easy set.
     return Array.from({ length: asked ?? 0 }, () => set(5, weight ?? undefined))
   }
-  const barKg = ramp.pounds ? 45 * POUND : 20
+  const barKg = ramp.pounds ? 45 * POUND : KG_BAR
   /** The nearest weight that can be put together. */
   const rounded = (kg: number) => {
     const step = ramp.pounds ? 5 * POUND : 2.5
     return Math.round(kg / step) * step
   }
-  const sets = asked ?? warmUpCount(ramp, weight, barKg)
+  const sets = asked ?? warmUpCount(ramp, weight)
   if (sets === 0) return []
   const low = !ramp.bar ? weight * 0.5 : ramp.floor ? Math.max(weight * 0.5, barKg * 1.5) : barKg
   const top = Math.max(weight * 0.8, low)
@@ -722,7 +752,7 @@ function changeExercises(sitting: Sitting, wanted: TodayExercise[], plates?: boo
     for (const { ramp } of old) if (ramp) put(ramp, 'pounds', plates)
   }
   // One added today is warmed up for on the same plates as the rest.
-  const pounds = !!old.find((e) => e.ramp)?.ramp?.pounds
+  const pounds = plates ?? !!old.find((e) => e.ramp)?.ramp?.pounds
   const oldSteps = sitting.steps
   const stepsOf = (id: number) => oldSteps.filter((s) => s.exercise === id)
 
@@ -748,16 +778,16 @@ function changeExercises(sitting: Sitting, wanted: TodayExercise[], plates?: boo
       if (place < 0) continue
       exercise = old.splice(place, 1)[0]!
       have = stepsOf(want.id)
-      const warm = have.filter((s) => s.warmup && !isRest(s)).length
       const count = want.warmupSets
-      if (count !== undefined && count !== null && count !== warm && exercise.ramp) {
+      if (count !== undefined && count !== null && exercise.ramp) {
         exercise.ramp.sets = Math.min(count, MAX_WARMUP_SETS)
       }
     } else {
       const name = cut(want.name, MAX_WHAT_CHARS)
       if (!name || sets === 0) continue
-      // Nobody rests from a stretch.
-      const rest = want.stretch ? 0 : ((exercises.at(-1) ?? old[0])?.restSeconds ?? 90)
+      // As the lift before it is rested from. Nobody rests from a stretch.
+      const lift = exercises.filter((e) => !e.stretch).at(-1) ?? old.find((e) => !e.stretch)
+      const rest = want.stretch ? 0 : (lift?.restSeconds ?? 90)
       exercise = given<Exercise>({
         id: nextExercise++,
         name,
@@ -783,7 +813,28 @@ function changeExercises(sitting: Sitting, wanted: TodayExercise[], plates?: boo
   }
   if (exercises.length > 0) sitting.exercises = exercises
   else delete sitting.exercises
-  sitting.steps = steps
+  sitting.steps = withTheRest(oldSteps, steps)
+}
+
+/** An exercise's steps, and those of `old` that are no exercise's: ten minutes
+ *  on the bike, a foam roll. Each stays after the exercise it came after, or
+ *  after the nearest one before that when it is gone. */
+function withTheRest(old: Step[], steps: Step[]): Step[] {
+  const there = new Set(steps.map((s) => s.exercise))
+  const out = [...steps]
+  let follows: number | undefined
+  const others: [number | undefined, Step][] = []
+  for (const step of old) {
+    if (step.exercise === undefined) others.push([follows, step])
+    else if (there.has(step.exercise)) follows = step.exercise
+  }
+  // The last first, so that two in one place keep their order.
+  for (const [exercise, step] of others.reverse()) {
+    const last =
+      exercise === undefined ? undefined : out.filter((s) => s.exercise === exercise).at(-1)
+    out.splice(last ? out.indexOf(last) + 1 : 0, 0, step)
+  }
+  return out
 }
 
 /** An exercise's sets and rests, made `sets` long and asking `amount` of

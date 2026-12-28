@@ -8,7 +8,9 @@
 //! the front, then every few minutes while the app runs, and in a background
 //! pass. What is recorded is in `phone.json` from before Apple Health is told
 //! of it until it has been told how it ended, so an app that is killed goes on
-//! where it was. The rules are in [`super::workout`].
+//! where it was. One that was only left alone stays there after that, until the
+//! vault says how it did end. While the vault cannot be asked, one that is no
+//! longer done here is paused ([`hold`]). The rules are in [`super::workout`].
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -28,9 +30,18 @@ use super::native::{NATIVE_LIMIT, ask};
 use super::platform;
 use super::sync::{Holder, Shell, reach};
 use super::workout::{
-    FollowedWorkout, LoggedWorkout, PhoneRecording, Recording, WorkoutEnd, keep, next_look,
+    FollowedWorkout, LoggedWorkout, PhoneRecording, Recording, WorkoutEnd, keep, left_front,
+    logged_as, next_look,
 };
 use crate::state::AppState;
+
+/// What the vault says of a workout.
+enum Answer {
+    GoesOn,
+    Over(WorkoutEnd),
+    /// Nothing: it could not be asked, or has not heard of all of it yet.
+    Unknown,
+}
 
 /// The event the page hears when what the commands answer changed.
 const EVENT: &str = "phone-workout";
@@ -99,11 +110,15 @@ pub(super) async fn follow(app: &AppHandle) {
     let workout = front.as_ref().and_then(FollowedWorkout::of_sitting);
     let key = workout.as_ref().map(|w| w.key.clone());
     let before = std::mem::replace(&mut known().front, key.clone());
+    let now = Timestamp::now();
     if before != key {
+        if let Some(left) = before {
+            app.state::<Shell>().change_quietly(|c| left_front(&mut c.health_workouts, &left, now));
+        }
         nudge();
     }
     let (Some(sitting), Some(workout)) = (front, workout) else { return };
-    match WorkoutEnd::of_sitting(&sitting, Timestamp::now()) {
+    match WorkoutEnd::of_sitting(&sitting, now) {
         Some(end) => finish(app, &workout.key, end).await,
         None if app.state::<Shell>().snapshot().health_workouts_off => {}
         None => record(app, workout).await,
@@ -121,15 +136,25 @@ pub(super) async fn look(app: &AppHandle) {
     let holder = if config.health_workouts.iter().any(asked) { reach(app).await } else { None };
     for workout in &config.health_workouts {
         let old = workout.too_old(now);
-        let end = match (workout.end, &holder) {
-            (Some(end), _) => Some(end),
-            (None, _) if left || old => Some(WorkoutEnd::dropped(now)),
-            (None, Some(holder)) if asked(workout) => looked_up(holder, &workout.key, now).await,
-            _ => None,
+        let answer = match &holder {
+            Some(holder) if asked(workout) => looked_up(app, holder, workout, now).await,
+            _ => Answer::Unknown,
         };
-        let Some(end) = end else { continue };
         let _turn = TELLING.lock().await;
-        finish(app, &workout.key, end).await;
+        // Gone on with while the vault was asked: what it said is out of date.
+        if !app.state::<Shell>().snapshot().health_workouts.contains(workout) {
+            continue;
+        }
+        let end = match answer {
+            Answer::GoesOn => continue,
+            Answer::Over(end) => Some(end),
+            Answer::Unknown if left || old => Some(workout.last_word(now)),
+            Answer::Unknown => workout.end,
+        };
+        match end {
+            Some(end) => finish(app, &workout.key, end).await,
+            None => hold(app, workout, now).await,
+        }
         if old {
             forget(app, &workout.key);
         }
@@ -143,32 +168,50 @@ fn vault_left(app: &AppHandle, config: &PhoneConfig) -> bool {
     config.disconnected && !app.state::<AppState>().is_remote() && !super::local::has_vault(app)
 }
 
-/// How the workout called `key` ended, by the vault. None while it goes on, and
-/// when the vault cannot say.
-async fn looked_up(holder: &Holder, key: &str, now: Timestamp) -> Option<WorkoutEnd> {
-    let (kind, id) = key.split_once(':')?;
-    let session = kind == "sitting";
-    let command = if session { "sitting" } else { "get_workout" };
+/// How `workout` ended, by the vault.
+async fn looked_up(
+    app: &AppHandle,
+    holder: &Holder,
+    workout: &FollowedWorkout,
+    now: Timestamp,
+) -> Answer {
+    let (command, id) = match workout.logged {
+        Some(id) => ("get_workout", id.to_string()),
+        None => ("sitting", workout.key.trim_start_matches("sitting:").to_string()),
+    };
     let answer = match holder.call(command, json!({ "id": id })).await {
         Ok(answer) => answer,
         // Deleted, moved onto a watch's own record of it, or in the vault this
         // phone used before.
-        Err(e) if e.code == codes::NOT_FOUND => return Some(WorkoutEnd::dropped(now)),
+        Err(e) if e.code == codes::NOT_FOUND => return Answer::Over(WorkoutEnd::dropped(now)),
         Err(e) => {
             tracing::debug!(code = %e.code, "phone: a workout could not be looked up");
-            return None;
+            return Answer::Unknown;
         }
     };
-    let read = if session {
-        serde_json::from_value::<Sitting>(answer).map(|s| WorkoutEnd::of_sitting(&s, now))
-    } else {
+    let over = |end: Option<WorkoutEnd>| end.map_or(Answer::GoesOn, Answer::Over);
+    let read = if workout.logged.is_some() {
         serde_json::from_value::<WorkoutDetail>(answer)
-            .map(|d| WorkoutEnd::of_workout(&d.workout, now))
+            .map(|d| over(WorkoutEnd::of_workout(&d.workout, now)))
+    } else {
+        serde_json::from_value::<Sitting>(answer).map(|sitting| {
+            if workout.is_ahead_of(&sitting, now) {
+                return Answer::Unknown;
+            }
+            if !sitting.is_open() {
+                app.state::<Shell>()
+                    .change_quietly(|c| logged_as(&mut c.health_sittings, &sitting));
+            }
+            over(WorkoutEnd::of_sitting(&sitting, now))
+        })
     };
-    read.unwrap_or_else(|e| {
-        tracing::warn!(error = %e, "phone: the vault’s answer about a workout could not be read");
-        None
-    })
+    match read {
+        Ok(answer) => answer,
+        Err(e) => {
+            tracing::warn!(error = %e, "phone: the vault’s answer about a workout could not be read");
+            Answer::Unknown
+        }
+    }
 }
 
 /// Be recording `workout`, as it is now. With [`TELLING`] held.
@@ -207,38 +250,63 @@ async fn record(app: &AppHandle, workout: FollowedWorkout) {
     }
 }
 
-/// Have Apple Health hold the workout called `key` as it ended, and be done
-/// with it. One it cannot be told of, as while the phone is locked, stays on
-/// the list with its end. Nothing for one that is not on the list, and an end
-/// decided before stands. With [`TELLING`] held.
+/// Leave off recording `workout`, which the vault cannot be asked about, once
+/// it is taken to have stopped. It goes on when it is in front again, and Apple
+/// Health is told how it ended when the vault can say. With [`TELLING`] held.
+async fn hold(app: &AppHandle, workout: &FollowedWorkout, now: Timestamp) {
+    let front = known().front.clone();
+    if !workout.has_stopped(front.as_deref(), now) {
+        return;
+    }
+    // Of one that is only saved when it is over, nothing is recorded meanwhile.
+    let live = status(app).await.is_ok_and(|s| s.live.as_ref() == Some(&workout.key));
+    if live {
+        let paused_at = workout.paused_at.or(Some(now));
+        record(app, FollowedWorkout { paused_at, ..workout.clone() }).await;
+    }
+}
+
+/// Have Apple Health hold the workout called `key` as it ended, unless it was
+/// told that already, and be done with it when that is the last word on it. One
+/// it cannot be told of, as while the phone is locked, stays on the list with
+/// its end. Nothing for one that is not on the list. With [`TELLING`] held.
 async fn finish(app: &AppHandle, key: &str, end: WorkoutEnd) {
-    let ended = app.state::<Shell>().change_quietly(|c| {
-        let workout = c.health_workouts.iter_mut().find(|w| w.key == key)?;
-        let end = *workout.end.get_or_insert(end);
-        Some((workout.clone(), end))
-    });
-    let Some((workout, end)) = ended else { return };
-    let args = EndWorkout {
-        key: workout.key,
-        activity: workout.activity,
-        name: workout.name,
-        start_ms: workout.start.as_millisecond(),
-        end_ms: end.at.max(workout.start).as_millisecond(),
-        keep: end.keep,
-    };
-    let told =
-        ask(
-            app,
-            Some(NATIVE_LIMIT),
-            move |app| async move { app.phone().end_workout(&args).await },
-        )
-        .await;
-    match told {
-        Ok(became) => {
-            tracing::debug!(?became, "phone: a workout was ended in Apple Health");
-            forget(app, key);
+    let shell = app.state::<Shell>();
+    let list = shell.snapshot().health_workouts;
+    let Some(mut workout) = list.into_iter().find(|w| w.key == key) else { return };
+    let news = workout.ended(end);
+    if news {
+        // Written down first, to be told later if it cannot be now.
+        shell.change_quietly(|c| keep(&mut c.health_workouts, workout.clone()));
+        let args = EndWorkout {
+            key: workout.key.clone(),
+            activity: workout.activity,
+            name: workout.name.clone(),
+            start_ms: workout.start.as_millisecond(),
+            end_ms: end.at.max(workout.start).as_millisecond(),
+            keep: end.keep,
+        };
+        let told =
+            ask(
+                app,
+                Some(NATIVE_LIMIT),
+                move |app| async move { app.phone().end_workout(&args).await },
+            )
+            .await;
+        match told {
+            Ok(became) => tracing::debug!(?became, "phone: a workout was ended in Apple Health"),
+            Err(e) => {
+                tracing::info!(error = %e, "phone: a workout is still to be ended");
+                return;
+            }
         }
-        Err(e) => tracing::info!(error = %e, "phone: a workout is still to be ended"),
+    }
+    if end.settled {
+        forget(app, key);
+    } else if news {
+        known().later.take_if(|later| later == key);
+        workout.told = true;
+        shell.change_quietly(|c| keep(&mut c.health_workouts, workout));
     }
 }
 
@@ -292,8 +360,9 @@ pub async fn set_phone_workouts(app: AppHandle, on: bool) -> CommandResult<Statu
         follow(&app).await;
     } else {
         let _turn = TELLING.lock().await;
+        let now = Timestamp::now();
         for workout in app.state::<Shell>().snapshot().health_workouts {
-            finish(&app, &workout.key, WorkoutEnd::dropped(Timestamp::now())).await;
+            finish(&app, &workout.key, workout.last_word(now)).await;
         }
         tell(&app).await;
     }
@@ -306,12 +375,21 @@ pub async fn phone_follow_workout(app: AppHandle, workout: LoggedWorkout) -> Com
     if platform::NAME != "ios" {
         return Ok(());
     }
-    let _turn = TELLING.lock().await;
     let shell = app.state::<Shell>();
-    if shell.snapshot().health_workouts_off {
+    let config = shell.snapshot();
+    // It may be what a session finished a moment ago was logged as, which is
+    // known once that has been looked up.
+    let front = known().front.clone();
+    let new = config.health_workouts.iter().all(|w| w.logged != Some(workout.id));
+    if new && config.health_workouts.iter().any(|w| w.has_left(front.as_deref())) {
+        look(&app).await;
+    }
+    let _turn = TELLING.lock().await;
+    let config = shell.snapshot();
+    if config.health_workouts_off {
         return Ok(());
     }
-    let followed = FollowedWorkout::of_logged(&workout);
+    let followed = FollowedWorkout::of_logged(&workout, &config.health_sittings);
     match WorkoutEnd::of_logged(&workout, Timestamp::now()) {
         None => record(&app, followed).await,
         Some(end) => {

@@ -7,7 +7,9 @@
 // The shell knows a workout by a key, and says how things are to be, not what
 // changed: "be recording this", "have this one, from then to then". It may say
 // so again, after a crash or days late, and nothing is written twice, because
-// what is written carries the key and is looked up by it first.
+// what is written carries the key and is looked up by it first. It may also say
+// another end than before, of a workout gone on with after it was saved: that
+// one is saved in the place of the first.
 //
 // A watch may have recorded the same workout. Its record is the better one, so
 // none is written beside it, and one written before the watch had synced is
@@ -39,14 +41,19 @@ private struct FollowedWorkout: Codable {
   let key: String
   /// A live session was started for it and has not been ended.
   var live = false
+  /// When the live session did pause, while it is paused: what it collected
+  /// ends there. The shell can say late that it was to.
+  var heldAt: Date?
   /// When it was paused, while it is, and the pauses that are over.
   var pausedAt: Date?
   var pauses: [DateInterval] = []
 
   mutating func told(pausedAt: Date?) {
-    let now = Date()
-    if pausedAt == nil, let from = self.pausedAt, from < now {
-      pauses.append(DateInterval(start: from, end: now))
+    // One pause can follow another with nothing said in between: the last set
+    // done out of a pause, with nothing left to do after it.
+    if let from = self.pausedAt, from != pausedAt {
+      let to = pausedAt ?? Date()
+      if from < to { pauses.append(DateInterval(start: from, end: to)) }
     }
     self.pausedAt = pausedAt
   }
@@ -74,16 +81,16 @@ private enum WorkoutsKept {
     followed.flatMap { $0.live ? $0.key : nil }
   }
 
-  /// The keys saved lately, which are not to be recorded again.
+  /// The keys saved lately, which are not to be recorded live again.
   static var saved: [String] {
     UserDefaults.standard.stringArray(forKey: savedKey) ?? []
   }
 
-  /// It is in Apple Health, by us or by another app.
+  /// It is in Apple Health, by us or by another app. Its pauses are kept: it
+  /// may be gone on with, and be saved again with a later end.
   static func done(_ key: String) {
     let keys = saved.filter { $0 != key } + [key]
     UserDefaults.standard.set(Array(keys.suffix(20)), forKey: savedKey)
-    forget(key)
   }
 
   static func forget(_ key: String) {
@@ -108,13 +115,12 @@ extension HKWorkout {
     abs(startDate.timeIntervalSince(start)) <= 1 && abs(endDate.timeIntervalSince(end)) <= 1
   }
 
-  /// Another app's record of what was done from `start` to `end`: the two
-  /// share at least half of the shorter.
+  /// Another app's record of what was done from `start` to `end`: it covers at
+  /// least half of it. A short row inside a long session is not that session.
   fileprivate func isAnothers(from start: Date, to end: Date) -> Bool {
     guard !isOurs else { return false }
     let shared = min(end, endDate).timeIntervalSince(max(start, startDate))
-    let shorter = min(end.timeIntervalSince(start), endDate.timeIntervalSince(startDate))
-    return shared > 0 && shared * 2 >= shorter
+    return shared > 0 && shared * 2 >= end.timeIntervalSince(start)
   }
 
   /// Which of two of the same workout to keep: the one with more collected,
@@ -169,9 +175,17 @@ extension WorkoutEndArgs {
 
 @MainActor
 final class WorkoutRecorder {
-  /// How long after its end a live one is still finished as it is. Later, what
-  /// it went on collecting is not the workout's.
-  private static let finishWithin: TimeInterval = 2 * 60
+  /// How long after its end a live one may have gone on collecting and still be
+  /// finished as it is. By Apple's headers a workout is made of every sample its
+  /// builder was given, and an end in the past is not said to leave the later
+  /// ones out. So the shell has a session paused as soon as nothing is left to
+  /// do, and one that was is finished however late that is asked for. (That a
+  /// paused session collects nothing is not said either, only that its time does
+  /// not count. Not tried on a phone.) Health's logger does not say when
+  /// nothing is left, so there is time to rack the weights first: a few minutes
+  /// of standing about add next to nothing, and losing the hour's heart rate
+  /// would cost more.
+  private static let finishWithin: TimeInterval = 10 * 60
   private static let tidyEvery: TimeInterval = 10 * 60
   private static let tidyBack: TimeInterval = 2 * 24 * 60 * 60
 
@@ -222,8 +236,11 @@ final class WorkoutRecorder {
     case .sharingDenied: return "denied"
     default: return "later"
     }
-    if WorkoutsKept.saved.contains(workout.key) { return "later" }
     await recover()
+    // One gone on with after it was saved is saved again when it ends, and does
+    // not take the place of one that is live.
+    let again = WorkoutsKept.saved.contains(workout.key)
+    if again, WorkoutsKept.live != nil { return "later" }
 
     var followed = FollowedWorkout(key: workout.key)
     if let kept = WorkoutsKept.followed {
@@ -236,6 +253,7 @@ final class WorkoutRecorder {
     }
     followed.told(pausedAt: workout.pausedAtMs.map { Date(ms: $0) })
     WorkoutsKept.followed = followed
+    if again { return "later" }
 
     #if compiler(>=6.2)
       if #available(iOS 26.0, *) {
@@ -273,8 +291,8 @@ final class WorkoutRecorder {
       // Before anything that a locked phone refuses: a live one can be finished
       // behind the lock, and a watch's workout not seen now is seen by `tidy`.
       let elsewhere = try? await isElsewhere(from: start, to: end)
-      let late = abs(end.timeIntervalSinceNow) > Self.finishWithin
-      await endLive(key, saving: late || elsewhere == true ? nil : workout)
+      let usable = elsewhere != true && collectedNothing(after: end)
+      await endLive(key, saving: usable ? workout : nil)
     }
 
     let written = try await ours(key)
@@ -368,13 +386,18 @@ final class WorkoutRecorder {
     }
   }
 
-  /// The pauses the shell told of, both ends of them.
+  /// The pauses the shell told of, both ends of them. One it was finished in
+  /// lasted until the end.
   private static func pauses(of workout: WorkoutEndArgs) -> [HKWorkoutEvent] {
     guard let followed = WorkoutsKept.followed, followed.key == workout.key else { return [] }
     func event(_ type: HKWorkoutEventType, _ at: Date) -> HKWorkoutEvent {
       HKWorkoutEvent(type: type, dateInterval: DateInterval(start: at, duration: 0), metadata: nil)
     }
-    return followed.pauses
+    var pauses = followed.pauses
+    if let from = followed.pausedAt, from < workout.end {
+      pauses.append(DateInterval(start: from, end: workout.end))
+    }
+    return pauses
       .filter { $0.start >= workout.start && $0.end <= workout.end }
       .flatMap { [event(.pause, $0.start), event(.resume, $0.end)] }
   }
@@ -391,6 +414,13 @@ final class WorkoutRecorder {
   }
 
   // ---- the live session --------------------------------------------------------
+
+  /// Whether the live one has next to nothing in it from after `end`.
+  private func collectedNothing(after end: Date) -> Bool {
+    let last = WorkoutsKept.followed?.heldAt ?? Date()
+    return last.timeIntervalSince(end) <= Self.finishWithin
+      && end.timeIntervalSinceNow <= Self.finishWithin
+  }
 
   /// Take up the session HealthKit kept if the app died during a workout, once
   /// a run. One that belongs to nothing being followed is thrown away.
@@ -447,6 +477,11 @@ final class WorkoutRecorder {
       // which is not to be ended in turn.
       guard let live = self.live, live.session.state != .ended else { return false }
       await live.pause(workout.pausedAtMs != nil)
+      if live.session.state != .paused {
+        WorkoutsKept.followed?.heldAt = nil
+      } else if WorkoutsKept.followed?.heldAt == nil {
+        WorkoutsKept.followed?.heldAt = Date()
+      }
       return true
     }
 

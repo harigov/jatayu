@@ -133,6 +133,27 @@ fn activity_must_match_and_a_session_with_none_takes_a_workout_with_exercises() 
 }
 
 #[test]
+fn stretching_is_not_the_lifting_due_the_same_day() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let goal = GoalId::new();
+    let day = date(2026, 10, 13);
+    let lifting = session_task(goal, day, time(18, 0, 0, 0), None);
+    v.save_task(&lifting).unwrap();
+    let from = at_local(&v, day, 7, 0);
+    let stretched = workout(Activity::Flexibility, from, at_local(&v, day, 7, 10), true);
+    v.save_workout(&stretched).unwrap();
+    assert_eq!(v.task(lifting.id).unwrap().status, TaskStatus::Todo);
+
+    let mut stretching = session_task(goal, day, time(20, 0, 0, 0), None);
+    stretching.title = "Evening stretches".into();
+    v.save_task(&stretching).unwrap();
+    v.match_sessions(day, day).unwrap();
+    assert_eq!(v.task(stretching.id).unwrap().status, TaskStatus::Done);
+    assert_eq!(v.task(lifting.id).unwrap().status, TaskStatus::Todo);
+}
+
+#[test]
 fn opening_a_workout_to_write_in_does_not_finish_a_session() {
     let dir = tempfile::tempdir().unwrap();
     let v = vault(dir.path());

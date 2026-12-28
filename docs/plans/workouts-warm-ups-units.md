@@ -17,7 +17,7 @@ A few light sets on the way to the weight of the day, worked out from that weigh
 (`sitting/warmup.rs`). Only a barbell exercise that moves more than one joint gets them by
 itself: a curl or a dumbbell press gets them only when somebody asks.
 
-| The weight, in empty bars | Warm-up sets |
+| The weight, in empty 20 kg bars | Warm-up sets |
 |---|---|
 | Up to 1.15 | none |
 | Under 1.5 | 1 |
@@ -33,9 +33,10 @@ Rest after one is a minute at most. A number somebody chose is given, up to six.
 
 **A warm-up says nothing of the sets after it.** What is lifted in one is not carried to the
 sets to come, does not count as a try or a miss, moves no weight next time, and is left out
-of "done", of Undo and of every count of sets. Doing a working set, or going on to one,
-leaves out the warm-ups still waiting. They are logged as warm-up sets, which volume and
-records already pass over.
+of "done" and of every count of sets. Doing a working set, or going on to one, leaves out the
+warm-ups still waiting, and Undo brings those back. They are logged as warm-up sets, which
+volume and records already pass over. An exercise added in the middle of a session has none
+until somebody asks: by then they are warm.
 
 ## kg and pounds
 
@@ -44,7 +45,8 @@ follows body weight's). The plates of a gym are often in kilograms where the bat
 is in pounds. The unit beside a set's weight is a button, so it is changed where it is
 noticed, and it changes everywhere lifting is shown. A planned weight is not rounded to the
 new unit: 60 kg reads 132.3 lb, and + and - go to the next plate (135, 130). Warm-ups still
-waiting are worked out again for the plates at hand.
+waiting are rounded to the plates at hand, and there are as many of them as before. Jatayu
+can be told it too ("I'll use pounds"): `change_session` takes the unit.
 
 ## Stretches
 
@@ -53,6 +55,11 @@ somebody's own with "stretch" in its name. It sits anywhere in a workout, a save
 a goal's session, and a workout of nothing else is a look of its own, with a ready-made
 **Stretch** of about seven minutes. One done a side at a time is held once for each side, and
 says which.
+
+The library files some moves with the stretches that are counted in reps: a split squat, a
+leg raise, an inchworm. Those are marked `reps` in `data/exercise-cues.json`, and whatever was
+written in reps is counted in reps. In a goal's session, a stretch has to be called one or go
+by its own name: "Shoulders, 20 min" is twenty minutes on the shoulders and not a hold.
 
 Its clock starts by itself, **5 seconds after it is come to**, to get into it. Nobody should
 have to reach for a phone from the floor. Still, **only rests move on by themselves**: a hold
@@ -67,11 +74,12 @@ a video.
 - **Cues were written for 267 exercises**, in `data/exercise-cues.json` beside the exercise
   table. The table is somebody else's, written by `scripts/exercises.py`; a file of our own
   is not written over when the table is made again. The same file says which are done a side
-  at a time.
+  at a time, and which are counted in reps.
 - **A video is looked for on YouTube only on a press** ("Find a video", "Another video"),
-  and what YouTube is told is the exercise's name. The one found is kept in the video book in
-  the vault, so it is there the next time and on every device, and nobody is asked again.
-  Short videos about the thing itself are preferred to whatever is watched most.
+  and what YouTube is told is the exercise's name, or the words of a step that is no
+  exercise. The one found is kept in the video book in the vault, so it is there the next
+  time and on every device, and nobody is asked again. Short videos about the thing itself
+  are preferred to whatever is watched most.
 
 ## Apple Health
 

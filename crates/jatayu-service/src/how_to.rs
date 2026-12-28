@@ -87,9 +87,10 @@ pub async fn find_video(
     };
     let (found, _) = search_videos(vault, &query, videos::MAX_VIDEOS as u32).await?;
     let any = !found.is_empty();
+    // The one kept may be gone from the book, and is as good as it was.
     let fresh = videos::best_to_show(name, found)
         .into_iter()
-        .filter(|v| v.id != kept.video && !kept.passed.contains(&v.id));
+        .filter(|v| !(another && v.id == kept.video) && !kept.passed.contains(&v.id));
     // One that plays here before one that opens YouTube.
     let mut elsewhere = None;
     let mut failed = None;

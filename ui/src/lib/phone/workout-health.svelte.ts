@@ -59,12 +59,19 @@ class WorkoutHealth {
 
 export const workoutHealth = new WorkoutHealth()
 
+/** Whether a set of it was done, which is when it starts. */
+function begun(workout: Workout): boolean {
+  return (workout.exercises ?? []).some((log) => (log.sets ?? []).some((set) => !!set.doneAt))
+}
+
 /**
  * What to tell the shell of the workout in Health's logger, when that is not
- * what it was told last. `summary` is the workout just finished: a logger
- * closed without one says nothing. Saving may move the open workout onto
- * another (a watch's, over the same time), so the id told can change on the
- * way, and finishing is not matched against the one told before.
+ * what it was told last. One with no set done is not told yet: it starts with
+ * its first set, and what Apple Health records cannot be given another start.
+ * `summary` is the workout just finished: a logger closed without one says
+ * nothing. Saving may move the open workout onto another (a watch's, over the
+ * same time), so the id told can change on the way, and finishing is not
+ * matched against the one told before.
  */
 export function toTell(
   told: LoggedWorkout | null,
@@ -72,7 +79,7 @@ export function toTell(
   summary: Workout | null,
 ): LoggedWorkout | null {
   const workout = open ?? (told && !told.done ? summary : null)
-  if (!workout) return null
+  if (!workout || (open && !begun(open))) return null
   const next: LoggedWorkout = {
     id: workout.id,
     activity: workout.activity,

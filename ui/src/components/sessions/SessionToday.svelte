@@ -104,7 +104,12 @@
         const planned = { ...now, ...amount, sets }
         if (to === 'lighter' && plan.weightKg !== undefined)
           return { ...planned, weightKg: lighter(plan.weightKg) }
-        if (to === 'fewer') return { ...planned, sets: Math.ceil(sets * 0.6) }
+        if (to === 'fewer') {
+          const fewer = Math.ceil(sets * 0.6)
+          // As many on the left as on the right.
+          const sides = sitting.exercises?.find((e) => e.id === now.id)?.sides
+          return { ...planned, sets: sides ? Math.min(sets, fewer + (fewer % 2)) : fewer }
+        }
         return planned
       })
       return
@@ -120,8 +125,9 @@
   if (started && intent?.type === 'short') choose(workout ? 'fewer' : 'short')
 
   const change = $derived<TodayChange>(
+    // With the plates at hand, for warming up for a lift added today.
     workout
-      ? { exercises: draft.exercises }
+      ? { exercises: draft.exercises, pounds: health.liftingUnit === 'lb' }
       : { steps: draft.items.flatMap((i) => (i.rest ? [i.step, i.rest] : [i.step])) },
   )
   const empty = $derived(workout ? !draft.exercises.length : !draft.items.length)

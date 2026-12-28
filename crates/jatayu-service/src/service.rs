@@ -79,7 +79,10 @@ pub use jatayu_service_base::blocking;
 ///
 /// 5: `voice_learning`, `save_voice_learning` and `learn_from_replies` are gone:
 /// what writing help learned is one of the prompts `learned` lists.
-pub const PROTOCOL: u32 = 5;
+///
+/// 6: `how_to` and `how_to_video`, the unit somebody lifts in
+/// (`HealthUnits::lifting`), and warm-up sets and stretches in a session.
+pub const PROTOCOL: u32 = 6;
 
 /// The oldest [`PROTOCOL`] this build still speaks with, as a server and as a
 /// client. It rises only when a command, an argument or a result is removed

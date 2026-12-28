@@ -35,9 +35,9 @@ While you’re elsewhere in Jatayu, the session stays in the top bar, or in a st
 
 ## Warm-ups and weights
 
-A heavy barbell lift starts with a few lighter warm-up sets, worked out from today’s weight. They’re drawn smaller and don’t count toward your sets or the next weight. **Skip warm-up** goes to the first set that counts. Add one with **Add a warm-up set** in the **⋯** menu, or choose how many under **Change today…**. To have none, turn off **Warm-up sets** under **Goals** in [Settings → Health](settings:health).
+A heavy barbell lift starts with a few lighter warm-up sets, worked out from today’s weight. They’re drawn smaller and don’t count toward your sets or the next weight. **Skip warm-up** goes to the first set that counts, and **Undo** brings them back. Add one with **Add a warm-up set** in the **⋯** menu, or choose how many under **Change today…**. To have none, turn off **Warm-up sets** under **Goals** in [Settings → Health](settings:health).
 
-Press the unit beside a weight to switch between kg and lb, here and everywhere lifting is shown. Body weight keeps its own unit.
+Press the unit beside a weight, or tell Jatayu “I’ll use pounds”, to switch between kg and lb, here and everywhere lifting is shown. Body weight keeps its own unit.
 
 ## Stretches
 
@@ -45,7 +45,7 @@ A stretch counts five seconds for you to get into place, then times the hold, an
 
 ## How it’s done
 
-An exercise shows a few short points to remember, which you can hide, and **All the steps** has the full instructions. **Find a video** searches YouTube for the exercise’s name. The video stays for next time, and plays on through the rest; **Another video** looks for a different one.
+An exercise shows a few short points to remember, which you can hide, and **All the steps** has the full instructions. **Find a video** searches YouTube for the exercise’s name. For any other step, **Find a video of this** in the ⋯ searches for the step’s words. The video stays for next time, and plays on through the rest; **Another video** looks for a different one.
 
 ## Changing today
 

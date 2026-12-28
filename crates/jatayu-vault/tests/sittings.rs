@@ -843,6 +843,10 @@ fn stretching_is_a_session_with_clocks_and_is_kept_as_flexibility() {
     // Kept to be started again, not made twice.
     let ready = v.sessions_overview(t(1, 0)).unwrap().ready;
     assert!(ready.iter().all(|r| r.name != "Stretch"));
+    assert!(
+        ready.iter().any(|r| r.look == SessionLook::Workout),
+        "stretches are no workout of one's own, so the beginner's is still there"
+    );
     assert_eq!(v.health_settings().unwrap().routines.len(), 1);
 }
 
@@ -860,6 +864,35 @@ fn a_goals_stretches_are_held_for_a_side_each_after_its_lifts() {
         sets.map(|s| s.seconds.unwrap()).collect::<Vec<_>>()
     };
     assert_eq!((held(1), held(2)), (vec![30, 30], vec![60]));
+}
+
+/// The library files a split squat with the stretches, and "Shoulders" is the
+/// nearest it has to a stretch of them.
+#[test]
+fn what_is_counted_in_reps_or_only_names_a_body_part_is_not_held() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let items = [
+        ("Bulgarian split squat", "3×8 @ 20 kg"),
+        ("Leg raises", "3×15"),
+        ("Hamstring stretch", "2×10"),
+        ("Shoulders", "20 min"),
+        ("Upper body strength", "40 min"),
+    ];
+    let (_, task) = a_goal_with(&v, &[], &items);
+    let s = v.start_sitting(&SittingFrom::Task { id: task.id }, None, t(0, 0)).unwrap();
+    assert_eq!(s.look, SessionLook::Workout);
+    let reps = |at: usize| {
+        let of = Some(s.exercises[at].id);
+        let sets = s.steps.iter().filter(|s| s.exercise == of && s.is_working_set());
+        sets.map(|s| (s.amount.unwrap().reps.unwrap(), s.seconds)).collect::<Vec<_>>()
+    };
+    assert_eq!(s.exercises.len(), 3, "the last two are only something to do for a time");
+    assert_eq!(reps(0), [(8, None); 3]);
+    assert_eq!(reps(1), [(15, None); 3]);
+    assert_eq!(reps(2), [(10, None); 2]);
+    let timed: Vec<_> = s.steps.iter().filter(|s| s.kind == StepKind::Do).collect();
+    assert_eq!(timed.iter().map(|s| s.seconds).collect::<Vec<_>>(), [Some(1200), Some(2400)]);
 }
 
 #[test]

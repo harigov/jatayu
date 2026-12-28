@@ -1177,6 +1177,20 @@ iPhone:
   the same one is seen and not doubled; refused, nothing is written and the
   session goes on. A locked phone
   seals Health, so a workout that ends then is saved later.
+
+  How one ends is the vault's to say (`workout_shell.rs`), and Apple Health is
+  told as often as that changes. One left alone is saved after 45 minutes with
+  nothing pressed, or 15 with everything done, and saved again in its place, or
+  taken away, if it turns out to have been finished later or thrown away. A
+  session taken up again with "Resume workout" in Health replaces the first
+  record of it. With nothing left to do, a live recording is paused, so what it
+  measured is kept however late Finish is pressed. It is paused too when the
+  session has left the front and the vault cannot be asked, or has not heard yet
+  of what was pressed with no connection, which it has a day to do. A workout in
+  Health's logger is recorded from its first set. Another app's record wins only
+  when it covers at least half of ours. Not tried on a real iPhone: whether
+  HealthKit collects anything during a pause, and whether it takes an end earlier
+  than that pause; if it does not, the workout is saved without what was measured.
 - **Calendars**: iOS asks once, when somebody chooses to use the calendars on
   the iPhone. Refused, it never asks again: the page says so and opens the
   iPhone's Settings. From iOS 17 it is full access that is asked for, since

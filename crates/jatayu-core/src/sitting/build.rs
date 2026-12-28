@@ -246,7 +246,10 @@ pub fn default_step_kg(exercise: &str, equipment: &str, pounds: bool) -> Option<
 /// The exercise a name means and how it is counted, from what was planned when
 /// the library has nothing to say.
 pub fn measure_of(info: Option<&training::ExerciseInfo>, planned: &PlannedSets) -> Measure {
-    if let Some(info) = info {
+    // One the library times is counted when it was written in reps.
+    if let Some(info) = info
+        && (info.measure != Measure::Time || planned.reps.is_none())
+    {
         return info.measure;
     }
     if planned.weight_kg.is_some() {

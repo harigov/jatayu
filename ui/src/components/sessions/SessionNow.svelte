@@ -10,6 +10,7 @@
     elapsedSeconds,
     overBy,
     progressWords,
+    stepPlace,
     stepTitle,
   } from '../../lib/sessions/sessions'
   import { openSessionsPage } from '../../lib/sessions/go'
@@ -59,9 +60,11 @@
     const found = next.find((s) => s.state === 'waiting')
     if (!found) return ''
     if (found.kind === 'rest') return `rest ${durationWords(found.seconds ?? 0)}`
-    return found.kind === 'set' && found.amount
-      ? amountWords(found.amount, weightUnit())
-      : stepTitle(sitting, found)
+    // Which one it is, where that is news: another exercise, the other side
+    // or a warm-up. How much, only for a further set of the same.
+    if (found.kind !== 'set' || found.exercise !== step.exercise) return stepTitle(sitting, found)
+    if (found.warmup || found.how) return stepPlace(sitting, found)
+    return found.amount ? amountWords(found.amount, weightUnit()) : stepTitle(sitting, found)
   })
 
   /** A clock's figure: what is left of it, how far over, or how long so far. */

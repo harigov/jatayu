@@ -89,15 +89,16 @@
       onload={() => (loaded = true)}
     ></iframe>
   {:else}
+    <!-- One its owner lets nobody else play opens where it does. -->
     <button
       bind:this={still}
       type="button"
       class="still"
-      aria-label="Play {link.title}{length ? `, ${length}` : ''}"
-      onclick={play}
+      aria-label="{src ? 'Play' : 'Open'} {link.title}{length ? `, ${length}` : ''}"
+      onclick={() => (src ? play() : openExternal(link.url))}
     >
       {#if link.picture}<img src={mediaUrl(link.picture)} alt="" loading="lazy" />{/if}
-      <span class="play" aria-hidden="true"><Icon name="play" size={22} /></span>
+      <span class="play" aria-hidden="true"><Icon name={src ? 'play' : 'link'} size={22} /></span>
       {#if length}<span class="length" aria-hidden="true">{length}</span>{/if}
     </button>
   {/if}

@@ -129,14 +129,16 @@ export function workingAhead(s: Sitting): Step | undefined {
 /** "Set 3 of 5", "Warm-up 2 of 3", "Left side", "Round 2 of 4", "4 of 6", or
  *  nothing for a lone step. As `count_words` in the vault's `cards.rs`. */
 export function stepPlace(s: Sitting, step: Step): string {
-  const work = s.steps.filter((other) => other.kind !== 'rest')
+  if (step.warmup && step.kind === 'set') {
+    return step.of > 1 ? `Warm-up ${step.n} of ${step.of}` : 'Warm-up'
+  }
+  const work = s.steps.filter((other) => other.kind !== 'rest' && !other.warmup)
   const at = work.findIndex((other) => other.id === step.id)
   const listed = work.length > 1 && at >= 0 ? `${at + 1} of ${work.length}` : ''
   if (step.kind === 'rest') return step.of > 1 ? `Round ${step.n} of ${step.of}` : ''
   // One with no other to be counted against is counted by its place.
   if (step.of <= 1 && !listed) return ''
   if (step.kind === 'set') {
-    if (step.warmup) return step.of > 1 ? `Warm-up ${step.n} of ${step.of}` : 'Warm-up'
     // "Left side" says which of two it is.
     if (step.how) return step.of === 2 ? step.how : `${step.how}, set ${step.n} of ${step.of}`
     return step.of > 1 ? `Set ${step.n} of ${step.of}` : listed

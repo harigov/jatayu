@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use super::{
     Amount, Did, IDLE_HOURS, MAX_OPS, MAX_STEP_SECONDS, Outcome, STRETCH_LEAD_SECONDS, Sitting,
-    StepClock, StepKind, StepState, TodayChange,
+    Step, StepClock, StepKind, StepState, TodayChange,
 };
 use crate::id::SittingId;
 
@@ -353,6 +353,9 @@ impl Sitting {
             self.steps[i].did = None;
         }
         let step = self.steps[place].clone();
+        if step.warmup {
+            self.bring_back_warm_ups(place);
+        }
         if step.is_working_set() {
             // The sets that took their weight from this one have their own
             // again. One changed for today since keeps what it was changed to,
@@ -429,6 +432,12 @@ impl Sitting {
             step.state = StepState::Waiting;
             step.at = None;
         }
+        // Undo comes back to the warm-up this leaves out.
+        let left_out = self.step(id).filter(|s| s.is_working_set()).and_then(|to| {
+            let warm = |s: &&Step| s.warmup && !s.is_rest() && s.waiting();
+            self.steps.iter().filter(warm).find(|s| s.exercise == to.exercise).map(|s| s.id)
+        });
+        self.order.extend(left_out);
         self.enter(id, at);
         true
     }
@@ -556,6 +565,25 @@ impl Sitting {
             if step.warmup && step.waiting() && step.exercise == exercise {
                 step.state = StepState::Skipped;
                 step.at = Some(at);
+            }
+        }
+    }
+
+    /// The warm-up sets after the one at `place` that were left out with it are
+    /// to come again. One skipped by itself has an Undo of its own.
+    fn bring_back_warm_ups(&mut self, place: usize) {
+        let exercise = self.steps[place].exercise;
+        let mut back = false;
+        for step in &mut self.steps[place + 1..] {
+            if !step.warmup || step.exercise != exercise {
+                continue;
+            }
+            if !step.is_rest() {
+                back = step.state == StepState::Skipped && !self.order.contains(&step.id);
+            }
+            if back {
+                step.state = StepState::Waiting;
+                step.at = None;
             }
         }
     }

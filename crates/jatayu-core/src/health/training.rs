@@ -208,6 +208,11 @@ impl ExerciseInfo {
                 || (self.own && self.name.to_lowercase().contains("stretch")))
     }
 
+    /// Whether `name` is this one's own name, however it is written.
+    pub fn goes_by(&self, name: &str) -> bool {
+        compact(name) == compact(&self.name)
+    }
+
     /// One of the person's own exercises, in the shape the picker draws.
     pub fn from_own(exercise: &OwnExercise) -> ExerciseInfo {
         ExerciseInfo {
@@ -261,6 +266,9 @@ struct Cues {
     cues: Vec<String>,
     #[serde(default)]
     sides: bool,
+    /// Counted in reps, though the table files it with the stretches.
+    #[serde(default)]
+    reps: bool,
 }
 
 fn measure_for(category: &str, equipment: &str, name: &str) -> Measure {
@@ -286,8 +294,9 @@ fn parse_table() -> Vec<ExerciseInfo> {
             let muscles = |list: Vec<String>| -> Vec<Muscle> {
                 list.into_iter().filter_map(|m| Muscle::from_dataset(&m)).collect()
             };
-            let measure = measure_for(&r.category, &r.equipment, &r.name);
-            let Cues { cues, sides } = cues.remove(&r.id).unwrap_or_default();
+            let Cues { cues, sides, reps } = cues.remove(&r.id).unwrap_or_default();
+            let measure =
+                if reps { Measure::Reps } else { measure_for(&r.category, &r.equipment, &r.name) };
             ExerciseInfo {
                 id: r.id,
                 name: r.name,

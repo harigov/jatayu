@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use super::calendars::{CalendarsConfig, Chosen};
 use super::contacts::ContactsConfig;
 use super::notify::NotifyConfig;
-use super::workout::FollowedWorkout;
+use super::workout::{FollowedWorkout, LoggedSitting};
 
 /// The file's name, in the app's config directory.
 pub(crate) const FILE: &str = "phone.json";
@@ -132,6 +132,9 @@ pub(crate) struct PhoneConfig {
     pub health_workouts: Vec<FollowedWorkout>,
     /// The person turned that off.
     pub health_workouts_off: bool,
+    /// The workouts the last few sessions were logged as, which Health's logger
+    /// may take up again.
+    pub health_sittings: Vec<LoggedSitting>,
     /// The person disconnected from the remote on purpose; a background
     /// launch must not silently reconnect it.
     pub disconnected: bool,
@@ -267,7 +270,9 @@ impl PhoneConfig {
     /// otherwise. The guard stays as
     /// it is -- it sends nothing, and takes the new vault's limits. So do the
     /// workouts being recorded: each leaves the list once Apple Health has been
-    /// told that it ended, and the new vault has none of them.
+    /// told that it ended, and the new vault has none of them. One that was
+    /// told of already leaves it now: asked, the new vault would say it is gone,
+    /// and what was saved would be taken away.
     ///
     /// What was on for this phone's own vault is kept while a computer's is
     /// used, and is on again when the phone comes back to that same vault: it
@@ -294,6 +299,7 @@ impl PhoneConfig {
         self.health_heard_at = None;
         self.health_paused = false;
         self.health_unmatched_doses = 0;
+        self.health_workouts.retain(|workout| !workout.told);
         self.disconnected = false;
         self.contacts.sent = None;
         self.contacts.count = 0;
@@ -625,6 +631,18 @@ mod tests {
         assert!(first.usage && first.health, "turned on for this pairing, and still on");
         assert!(first.last.usage.error.is_empty());
 
+        let recording = FollowedWorkout {
+            key: "sitting:a".into(),
+            logged: None,
+            activity: 50,
+            name: "Workout A".into(),
+            start: at("2026-12-02T09:00:00Z"),
+            paused_at: None,
+            pressed_at: None,
+            end: None,
+            told: false,
+        };
+        let saved = FollowedWorkout { key: "sitting:b".into(), told: true, ..recording.clone() };
         let mut moved = PhoneConfig {
             usage: true,
             guard: true,
@@ -640,14 +658,7 @@ mod tests {
                 sent: Some("d1".into()),
                 ..ContactsConfig::default()
             },
-            health_workouts: vec![FollowedWorkout {
-                key: "sitting:a".into(),
-                activity: 50,
-                name: "Workout A".into(),
-                start: at("2026-12-02T09:00:00Z"),
-                paused_at: None,
-                end: None,
-            }],
+            health_workouts: vec![recording.clone(), saved],
             ..PhoneConfig::default()
         };
         assert!(moved.adopt_server("device-2"));
@@ -657,7 +668,7 @@ mod tests {
         assert_eq!(moved.contacts.last.error, NEW_PAIRING);
         assert!(!moved.usage && !moved.health, "nothing is sent to the new pairing unasked");
         assert!(moved.guard, "the guard sends nothing, and keeps going on the new limits");
-        assert_eq!(moved.health_workouts.len(), 1, "still to be ended in Apple Health");
+        assert_eq!(moved.health_workouts, [recording], "still to be ended in Apple Health");
         assert!(!moved.health_paused);
         assert_eq!(moved.last.usage.error, NEW_PAIRING);
         assert_eq!(moved.last.health.error, NEW_PAIRING);

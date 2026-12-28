@@ -14,6 +14,7 @@
 
   import { unitSystem, withSystem, type UnitSystem } from '../../../lib/health/health'
   import { health } from '../../../lib/health/health.svelte'
+  import { sessions } from '../../../lib/sessions/sessions.svelte'
   import { openExternal } from '../../../lib/shell/open-external'
   import { app } from '../../../lib/state.svelte'
   import type { HealthUnits } from '../../../lib/types'
@@ -95,11 +96,19 @@
   let mixing = $state(false)
   const system = $derived<UnitSystem>(!settings || mixing ? 'own' : unitSystem(settings.units))
 
+  /** A session under way warms up on the plates of the unit lifted in, however
+   *  that came to change. */
+  function saveUnits(units: HealthUnits) {
+    const before = health.liftingUnit
+    health.patchSettings({ units })
+    if (health.liftingUnit !== before) sessions.platesChanged(health.liftingUnit === 'lb')
+  }
+
   function setSystem(next: UnitSystem) {
     mixing = next === 'own'
     const current = health.settings
     if (!current || next === 'own') return
-    health.patchSettings({ units: withSystem(current.units, next) })
+    saveUnits(withSystem(current.units, next))
   }
 
   function setUnit(key: keyof HealthUnits, value: string) {
@@ -107,14 +116,14 @@
     if (!current) return
     // A change to one row keeps the rows open, though it may now match US or metric.
     if (key !== 'glucose') mixing = true
-    health.patchSettings({ units: { ...current.units, [key]: value } })
+    saveUnits({ ...current.units, [key]: value })
   }
 
   /** Its own answer, and no part of the mix: empty is as body weight. */
   function setLifting(value: string) {
     const current = health.settings
     if (!current) return
-    health.patchSettings({ units: { ...current.units, lifting: value || null } })
+    saveUnits({ ...current.units, lifting: value || null })
   }
 
   // ── food lookup key ───────────────────────────────────────────────────

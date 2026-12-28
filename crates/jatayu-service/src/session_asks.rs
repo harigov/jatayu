@@ -491,8 +491,7 @@ fn parse_exercises(
                 seconds: positive(item, "seconds"),
                 metres: metres(item),
             };
-            out.push(TodayExercise {
-                id: None,
+            let added = TodayExercise {
                 measure: measure_of(info.as_ref(), &planned),
                 name,
                 sets: planned.sets,
@@ -500,11 +499,10 @@ fn parse_exercises(
                 weight_kg: planned.weight_kg,
                 seconds: planned.seconds,
                 metres: planned.metres,
-                stretch: info.as_ref().is_some_and(|i| i.is_stretch()),
-                sides: info.as_ref().is_some_and(|i| i.sides),
-                exercise: info.map(|i| i.id).unwrap_or_default(),
-                warmup_sets: None,
-            });
+                exercise: info.as_ref().map(|i| i.id.clone()).unwrap_or_default(),
+                ..TodayExercise::default()
+            };
+            out.push(added.stretched(info.as_ref()));
         }
     }
     out
@@ -659,6 +657,19 @@ mod tests {
 
         let more = parse_exercises(&answer, &workout(), false, true);
         assert_eq!((more[0].sets, more[0].weight_kg), (6, Some(80.0)));
+    }
+
+    #[test]
+    fn a_stretch_added_in_words_is_held_on_both_sides() {
+        let answer = json!({ "exercises": [
+            { "id": 1, "sets": 3 },
+            { "name": "Hamstring stretch", "sets": 1, "reps": 1 },
+            { "name": "Pigeon stretch", "sets": 1 },
+        ] });
+        let out = parse_exercises(&answer, &workout(), false, false);
+        let held = |at: usize| (out[at].stretch, out[at].sets, out[at].reps, out[at].seconds);
+        assert_eq!(held(1), (true, 2, None, Some(30)));
+        assert_eq!(held(2), (true, 1, None, Some(30)), "one the library does not have");
     }
 
     #[test]

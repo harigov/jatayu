@@ -11,8 +11,9 @@ use crate::health::Metric;
 use crate::health::units::from_canonical;
 use crate::id::SittingId;
 
-/// The most cards handed to a phone at once.
-const MAX_CARDS: usize = 60;
+/// The most cards handed to a phone at once: a long workout with every lift
+/// warmed up for, since a phone with no signal gets no more.
+const MAX_CARDS: usize = 160;
 /// All that is said when the phone is to show no words.
 const HIDDEN: &str = "Session in progress";
 
@@ -102,7 +103,7 @@ pub fn cards(
         {
             card.seconds = Some(clock.seconds);
             if clock.ends_at <= now && walk.paused_at.is_none() {
-                time_is_up(&mut card, &walk, step, done.current_step());
+                time_is_up(&mut card, &walk, step, done.current_step(), pounds);
             }
         }
         if hide {
@@ -224,12 +225,24 @@ fn alarm(
 }
 
 /// A step that waits to be ended, past the end of its clock.
-fn time_is_up(card: &mut SittingCard, sitting: &Sitting, step: &Step, then: Option<&Step>) {
+fn time_is_up(
+    card: &mut SittingCard,
+    sitting: &Sitting,
+    step: &Step,
+    then: Option<&Step>,
+    pounds: bool,
+) {
     card.title = format!("Time’s up: {}", lower_first(&step.what));
-    let count = count_words(sitting, step);
-    if let Some(next) = then {
-        card.place = joined(&format!("Then {}", lower_first(&next.what)), &count);
-    }
+    card.place = match then {
+        // The other side has the same name.
+        Some(next) if next.kind == StepKind::Set => {
+            format!("Then {}", next_words(step, next, pounds))
+        }
+        Some(next) => {
+            joined(&format!("Then {}", lower_first(&next.what)), &count_words(sitting, step))
+        }
+        None => return,
+    };
 }
 
 fn hide_words(card: &mut SittingCard, sitting: &Sitting, id: u32) {
@@ -250,16 +263,19 @@ fn count(sitting: &Sitting, step: &Step) -> Option<(usize, usize)> {
     if step.of > 1 {
         return Some((step.n as usize, step.of as usize));
     }
-    let total = sitting.work().count();
-    let place = sitting.work().position(|s| s.id == step.id)?;
+    let counted = || sitting.work().filter(|s| !s.warmup);
+    let total = counted().count();
+    let place = counted().position(|s| s.id == step.id)?;
     (total > 1).then_some((place + 1, total))
 }
 
 /// "Set 3 of 5", "Round 2 of 4", "4 of 6", or nothing.
 fn count_words(sitting: &Sitting, step: &Step) -> String {
+    if step.warmup && step.kind == StepKind::Set {
+        return warm_up_words(step);
+    }
     let Some((n, of)) = count(sitting, step) else { return String::new() };
     match step.kind {
-        StepKind::Set if step.warmup => warm_up_words(step),
         // "Left side" says which of two it is.
         StepKind::Set if !step.how.is_empty() && step.of == 2 => step.how.clone(),
         StepKind::Set if !step.how.is_empty() => format!("{}, set {n} of {of}", step.how),
@@ -373,23 +389,16 @@ mod tests {
         }
     }
 
-    /// Two sets warmed up to on a bar, and a stretch held on each side.
-    fn warm_and_stretch() -> Sitting {
-        let squat = match sets("Squat", 2, 60.0) {
-            Planned::Sets { name, exercise, measure, planned, rest_seconds, .. } => Planned::Sets {
-                name,
-                exercise,
-                measure,
-                planned,
-                rest_seconds,
-                ramp: Some(Ramp { sets: Some(2), bar: true, ..Ramp::default() }),
-                stretch: false,
-                sides: false,
-                why: None,
-            },
-            step => step,
-        };
-        let calf = Planned::Sets {
+    /// The same, warmed up to on a bar.
+    fn warmed(mut plan: Planned, count: Option<u32>) -> Planned {
+        if let Planned::Sets { ramp, .. } = &mut plan {
+            *ramp = Some(Ramp { sets: count, bar: true, ..Ramp::default() });
+        }
+        plan
+    }
+
+    fn calf() -> Planned {
+        Planned::Sets {
             name: "Calf stretch".into(),
             exercise: String::new(),
             measure: Measure::Time,
@@ -399,8 +408,12 @@ mod tests {
             stretch: true,
             sides: true,
             why: None,
-        };
-        begun("Workout A", vec![squat, calf])
+        }
+    }
+
+    /// Two sets warmed up to on a bar, and a stretch held on each side.
+    fn warm_and_stretch() -> Sitting {
+        begun("Workout A", vec![warmed(sets("Squat", 2, 60.0), Some(2)), calf()])
     }
 
     #[test]
@@ -566,5 +579,21 @@ mod tests {
         let made = cards(&begun("Workout A", plan), t(0), false, false, true);
         assert_eq!(made.cards.len(), 45);
         assert!(serde_json::to_vec(&made).unwrap().len() < 16 * 1024);
+    }
+
+    #[test]
+    fn a_heavy_workout_is_handed_over_to_its_last_set() {
+        let lift = |n: u32| warmed(sets(&format!("Exercise {n}"), 5, 80.0), None);
+        let sitting = begun("Workout A", (1..=6).map(lift).collect());
+        let made = cards(&sitting, t(0), false, false, true);
+        assert_eq!(made.cards.len(), sitting.steps.len());
+        assert!(serde_json::to_vec(&made).unwrap().len() < 48 * 1024);
+    }
+
+    #[test]
+    fn when_a_side_is_up_the_other_one_is_next() {
+        let made = cards(&begun("Stretch", vec![calf()]), t(60), false, false, true);
+        assert_eq!(made.cards[0].title, "Time’s up: calf stretch");
+        assert_eq!(made.cards[0].place, "Then right side, 30 s");
     }
 }

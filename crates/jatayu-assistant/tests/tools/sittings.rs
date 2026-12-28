@@ -150,6 +150,15 @@ fn a_heavy_lift_is_warmed_up_for_in_the_unit_they_lift_in() {
     call(&v, "change_session", json!({ "exercises": [none] }));
     let now = call(&v, "current_session", json!({}));
     assert_eq!(now["current"], "Squat, set 1 of 3: 135 lb × 5 reps");
+
+    // The unit alone, which leaves the sets as they are.
+    let changed = call(&v, "change_session", json!({ "unit": "kg" }));
+    assert_eq!((&changed["changed"], &changed["unit"]), (&json!(true), &json!("kg")));
+    assert!(changed.get("note").is_none(), "it is not for this time only: {changed}");
+    assert_eq!(changed["current"], "Squat, set 1 of 3: 61.23 kg × 5 reps");
+    assert_eq!(v.health_settings().unwrap().units.lifting_unit(), "kg");
+    let bad = tools::dispatch(&ctx(&v), "change_session", &json!({ "unit": "stone" }));
+    assert!(bad.is_err());
 }
 
 #[test]
@@ -163,6 +172,12 @@ fn stretches_are_timed_and_said_by_their_side() {
     let moved = call(&v, "session_step", json!({ "action": "done" }));
     assert_eq!(moved["current"], "Kneeling hip flexor, left side: 30 s");
     assert_eq!(moved["next"], "Kneeling hip flexor, right side: 30 s");
+
+    // One added by name is held for each side too.
+    let rows = json!([{ "name": "Hamstring stretch", "sets": 1 }]);
+    call(&v, "change_session", json!({ "exercises": rows }));
+    let now = call(&v, "current_session", json!({}));
+    assert_eq!(now["current"], "Hamstring stretch, left side: 30 s");
 }
 
 /// A caller kept from Health is not told what a workout holds, and cannot

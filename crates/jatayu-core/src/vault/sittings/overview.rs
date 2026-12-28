@@ -56,8 +56,9 @@ impl Vault {
         for kit in kits() {
             let workout = kit.steps.is_empty();
             // Somebody with workouts of their own has no use for a beginner's.
+            // Stretches they kept are not one.
             let kept = match kit.look {
-                SessionLook::Workout => !workouts.is_empty(),
+                SessionLook::Workout => out.saved.iter().any(|s| s.look == SessionLook::Workout),
                 _ => {
                     kit.workouts(false).iter().any(|w| workouts.iter().any(|k| same_workout(k, w)))
                 }
@@ -158,7 +159,7 @@ fn plain_sets(workout: &TrainingRoutine) -> Vec<Planned> {
             },
             rest_seconds: item.rest_seconds.unwrap_or(90),
             ramp: None,
-            stretch: info.is_some_and(|i| i.is_stretch()),
+            stretch: item.reps.is_none() && info.is_some_and(|i| i.is_stretch()),
             sides: false,
             why: None,
         })

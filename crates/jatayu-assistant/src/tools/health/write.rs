@@ -42,7 +42,8 @@ pub(super) fn sets_schema() -> Value {
                         "properties": {
                             "reps": number("Repetitions."),
                             "weight": number(
-                                "Weight lifted, in `unit` (or in their own weight unit)."
+                                "Weight lifted, in `unit` (or in the unit they lift in, which can \
+                                 differ from the one for their own weight)."
                             ),
                             "unit": {
                                 "type": "string",

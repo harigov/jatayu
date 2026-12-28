@@ -1,6 +1,7 @@
 <script lang="ts">
   // An exercise's sets as a row of dots, each with its reps: filled once made,
-  // ringed for the one on now. Warm-ups come first, smaller and quieter.
+  // ringed for the one on now. Warm-ups come first, smaller and quieter, on a
+  // row of their own: in one row a phone would leave the last set by itself.
 
   import type { Step } from '../../lib/types'
 
@@ -17,7 +18,8 @@
 </script>
 
 <ol aria-label="Sets">
-  {#each sets as set (set.id)}
+  {#each sets as set, at (set.id)}
+    {#if !set.warmup && sets[at - 1]?.warmup}<li class="turn" aria-hidden="true"></li>{/if}
     <li
       class={[
         set.state,
@@ -55,6 +57,10 @@
     font-weight: 500;
     font-variant-numeric: tabular-nums;
   }
+  li.turn {
+    flex-basis: 100%;
+    height: 0;
+  }
   .done {
     background: var(--fg-muted);
     color: var(--stage);
@@ -78,7 +84,7 @@
   .current.resting {
     box-shadow: inset 0 0 0 1px var(--border-strong);
   }
-  :global([data-phone]) li {
+  :global([data-phone]) li:not(.turn) {
     width: 40px;
     height: 40px;
     font-size: var(--text-base);

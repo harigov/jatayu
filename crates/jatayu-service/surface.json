@@ -6067,6 +6067,55 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "what",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "exercise",
+          "required": false,
+          "type": "string | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "how_to",
+      "orScope": null,
+      "returns": "HowTo",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "what",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "exercise",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "another",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "changes": null,
+      "effect": "write",
+      "name": "how_to_video",
+      "orScope": null,
+      "returns": "LinkCard",
+      "scope": "web",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",

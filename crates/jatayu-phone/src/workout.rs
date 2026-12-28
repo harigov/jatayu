@@ -3,9 +3,11 @@
 //!
 //! The shell says what is being done now ([`Phone::follow_workout`]) and how it
 //! ended ([`Phone::end_workout`]), as often as it likes: each says how things
-//! are to be, not what changed, and saying it again changes nothing. A workout
-//! is known by the shell's own `key`, which what is written carries. Android
-//! and a computer have no Apple Health, and answer `Unavailable`.
+//! are to be, not what changed, and saying it again changes nothing. Said
+//! otherwise, the last stands: one gone on with after it was saved is saved in
+//! the place of the first. A workout is known by the shell's own `key`, which
+//! what is written carries. Android and a computer have no Apple Health, and
+//! answer `Unavailable`.
 
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use tauri::Runtime;
@@ -68,7 +70,8 @@ pub struct FollowWorkout {
     pub activity: u32,
     pub name: String,
     pub start_ms: i64,
-    /// When it was paused, while it is.
+    /// When it was paused, while it is, or when the last of it was done, with
+    /// nothing left to do but finish.
     pub paused_at_ms: Option<i64>,
 }
 

@@ -557,11 +557,18 @@ impl Sitting {
         self.exercises.iter().find(|e| e.id == id)
     }
 
-    /// Whether `step` is a hold whose clock starts by itself.
+    /// Whether `step` is a hold, which has a moment to get into place before
+    /// its clock counts: a stretch out of the library, or a step with a time in
+    /// a list of stretches somebody wrote.
     pub(crate) fn is_stretch(&self, step: &Step) -> bool {
-        step.kind == StepKind::Set
-            && step.seconds.is_some()
-            && step.exercise.and_then(|id| self.exercise(id)).is_some_and(|e| e.stretch)
+        step.seconds.is_some()
+            && match step.kind {
+                StepKind::Set => {
+                    step.exercise.and_then(|id| self.exercise(id)).is_some_and(|e| e.stretch)
+                }
+                StepKind::Do => self.look == SessionLook::Stretch,
+                StepKind::Rest | StepKind::Ask => false,
+            }
     }
 
     /// The steps that are done or to be done, breaks left out.

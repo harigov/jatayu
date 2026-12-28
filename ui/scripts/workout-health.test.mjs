@@ -46,7 +46,7 @@ const { api } = apiModule
 const { check, ok, finish } = makeCheck()
 
 // ── what the shell is told of the logger ──
-const open = {
+const opened = {
   id: 'w1',
   activity: 'strength',
   name: 'Strength',
@@ -55,8 +55,20 @@ const open = {
   sourceId: null,
   exercises: [],
 }
+const set = { reps: 5, weightKg: 60, doneAt: null }
+const squats = (...sets) => [{ exercise: 'Barbell_Squat', name: 'Squat', sets }]
+check('opened, with nothing done, is not told', toTell(null, opened, null), null)
+check('nor with a set typed', toTell(null, { ...opened, exercises: squats(set) }, null), null)
+// The first set done moves the start to it, and that is the start told.
+const begunAt = '2026-12-28T10:02:00Z'
+const open = {
+  ...opened,
+  start: begunAt,
+  end: begunAt,
+  exercises: squats({ ...set, doneAt: begunAt }),
+}
 const first = toTell(null, open, null)
-check('opened', first, {
+check('its first set done', first, {
   id: 'w1',
   activity: 'strength',
   name: 'Strength',
@@ -67,7 +79,7 @@ check('opened', first, {
 })
 check(
   'a set typed changes nothing it was told',
-  toTell(first, { ...open, exercises: [1] }, null),
+  toTell(first, { ...open, exercises: squats(open.exercises[0].sets[0], set) }, null),
   null,
 )
 const later = toTell(first, { ...open, end: '2026-12-28T10:20:00Z' }, null)

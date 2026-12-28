@@ -4,7 +4,7 @@
 
   import { health } from '../../lib/health/health.svelte'
   import { amountWords } from '../../lib/sessions/sessions'
-  import { isWorkingSet, MAX_WARMUP_SETS } from '../../lib/sessions/sitting'
+  import { isWorkingSet, MAX_WARMUP_SETS, warmUps } from '../../lib/sessions/sitting'
   import type { Sitting, TodayExercise } from '../../lib/types'
   import { menu } from '../../lib/ui/menu.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -42,10 +42,24 @@
       : sitting.steps.filter((s) => s.exercise === id && isWorkingSet(s) && s.state !== 'waiting')
           .length
 
-  const ramped = (id: number | undefined) => !!sitting.exercises?.find((e) => e.id === id)?.ramp
+  /** Lifted, so it can be warmed up for: one added today too. */
+  const ramped = (e: TodayExercise) =>
+    e.id === undefined
+      ? e.measure === 'weightReps'
+      : !!sitting.exercises?.find((x) => x.id === e.id)?.ramp
 
-  const warmUpsNow = (id: number | undefined) =>
-    sitting.steps.filter((s) => s.exercise === id && s.kind === 'set' && s.warmup).length
+  /** The warm-up sets using the list as it stands would give: what was asked
+   *  for, else as many as the weight typed here takes. Once one is gone
+   *  through, the ones there are. */
+  function warmUpsOf(e: TodayExercise): number {
+    if (e.warmupSets !== undefined && e.warmupSets !== null) return e.warmupSets
+    if (e.id === undefined) return 0
+    const warm = sitting.steps.filter((s) => s.exercise === e.id && s.kind === 'set' && s.warmup)
+    const ramp = sitting.exercises?.find((x) => x.id === e.id)?.ramp
+    if (!ramp || warm.some((s) => s.state !== 'waiting')) return warm.length
+    const amount = { weightKg: e.weightKg, reps: e.reps }
+    return warmUps({ ...ramp, pounds: unit === 'lb' }, amount).length
+  }
 
   /** A stretch added today: held once, or once a side. */
   const held = (to: Picked) => ({ sets: to.sides ? 2 : 1, seconds: 30 })
@@ -82,8 +96,12 @@
     onedit()
   }
 
+  const isStretched = (e: TodayExercise) =>
+    e.id === undefined ? !!e.stretch : !!sitting.exercises?.find((x) => x.id === e.id)?.stretch
+
   function add(to: Picked) {
-    const like = exercises.at(-1)
+    // A stretch's one or two holds say nothing about how much to lift.
+    const like = exercises.filter((e) => !isStretched(e)).at(-1)
     const usual = {
       sets: like?.sets ?? 3,
       ...(isTimed(to) ? { seconds: like?.seconds ?? 60 } : { reps: like?.reps ?? 8 }),
@@ -160,13 +178,13 @@
         </div>
         <!-- On a line of its own: three would crowd a phone. With a set made
              there is nothing left to warm up for. -->
-        {#if ramped(exercise.id) && !made(exercise.id)}
+        {#if ramped(exercise) && !made(exercise.id)}
           <div class="figures warm">
             <Stepper
               name="warm-ups"
               unit="warm-ups"
               max={MAX_WARMUP_SETS}
-              value={exercise.warmupSets ?? warmUpsNow(exercise.id)}
+              value={warmUpsOf(exercise)}
               onchange={(n: number) => set(at, { warmupSets: n })}
             />
           </div>
@@ -216,11 +234,11 @@
     --stepper-figure: var(--text-xl);
     display: flex;
     flex-wrap: wrap;
-    gap: var(--sp-5);
+    gap: var(--sp-2) var(--sp-5);
     margin-top: var(--sp-2);
   }
   .warm {
-    max-width: 60%;
+    --stepper-figure: var(--text-lg);
   }
   .add {
     display: inline-flex;
@@ -233,9 +251,6 @@
   }
   :global([data-phone]) .figures {
     gap: var(--sp-3);
-  }
-  :global([data-phone]) .warm {
-    max-width: 70%;
   }
   :global([data-phone]) .add {
     min-height: 44px;

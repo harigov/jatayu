@@ -49,10 +49,9 @@ impl Lifting {
     ) -> Planned {
         let id = info.map_or("", |i| i.id.as_str());
         let measure = measure_of(info, &planned);
-        let stretch = info.is_some_and(ExerciseInfo::is_stretch);
+        let stretch = info.is_some_and(ExerciseInfo::is_stretch) && planned.reps.is_none();
         if stretch {
             planned.seconds = planned.seconds.or(Some(STRETCH_SECONDS));
-            planned.reps = None;
         }
         let ramp = (measure == training::Measure::WeightReps).then(|| {
             let (equipment, mechanic) =
@@ -118,13 +117,15 @@ impl Lifting {
 
     /// One thing a goal's session holds. "Squat", "5×5 @ 140 kg" is five sets;
     /// "Read chapter 3", "25 min" is a step with a clock. A stretch is a set
-    /// however little is said of it, one for each side where it has two.
+    /// however little is said of it, one for each side where it has two. It has
+    /// to be called one, or by its own name: "Shoulders, 20 min" is not a hold.
     fn item(&self, item: &SessionItem, activity: Option<Activity>) -> Planned {
         let written = parse_sets(&item.target);
         if activity.is_some()
             && training::names_an_exercise(&item.what)
-            && (written.is_some() || item.target.trim().is_empty())
+            && written.as_ref().map_or(item.target.trim().is_empty(), |w| w.planned.reps.is_none())
             && let Some(info) = self.exercise("", &item.what).filter(ExerciseInfo::is_stretch)
+            && (item.what.to_lowercase().contains("stretch") || info.goes_by(&item.what))
         {
             let mut planned = written.as_ref().map(|w| w.planned).unwrap_or_default();
             if planned.sets <= 1 {

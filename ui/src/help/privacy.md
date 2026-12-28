@@ -95,7 +95,7 @@ Unfollow the site, or leave the link out, and nothing more is asked for.
 | Get a link or video shown in a chat                    | A request for the page and its picture. The title, if it has no picture | That site or YouTube. For a title, Bing or Wikimedia |
 | Link to a YouTube video in a note, task, event or goal | Its address, once, for the name and picture                             | YouTube                                              |
 | Play a video in a chat, a link or a session            | A request for the video. Jatayu’s website isn’t told which              | YouTube, through Jatayu’s website                    |
-| Press **Find a video** or **Another video** on a step  | The exercise’s name                                                     | YouTube, or your search engine if it won’t answer    |
+| Press **Find a video** or **Another video** on a step  | The exercise’s name, or the step’s words                                | YouTube, or your search engine if it won’t answer    |
 
 ## Money, health and look-ups
 

@@ -15,6 +15,7 @@ pub const MAX_WARMUP_SETS: u32 = 6;
 pub(super) const WARMUP_REST_SECONDS: u32 = 60;
 
 const POUND: f64 = 0.453_592_37;
+const KG_BAR: f64 = 20.0;
 /// Two weights closer than this are the same one.
 const SAME_KG: f64 = 0.3;
 
@@ -63,7 +64,7 @@ impl Ramp {
     }
 
     fn bar_kg(&self) -> f64 {
-        if self.pounds { 45.0 * POUND } else { 20.0 }
+        if self.pounds { 45.0 * POUND } else { KG_BAR }
     }
 
     /// The nearest weight that can be put together.
@@ -77,7 +78,9 @@ impl Ramp {
         if !self.bar {
             return 0;
         }
-        let bars = weight / self.bar_kg();
+        // The same bar whichever plates are at hand, so that switching them only
+        // rounds what there is.
+        let bars = weight / KG_BAR;
         let sets: u32 = match bars {
             _ if bars <= 1.15 => 0,
             _ if bars < 1.5 => 1,

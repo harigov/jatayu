@@ -2,8 +2,8 @@
   // A saved workout, edited: its name and each exercise's numbers, with how
   // long to rest between sets and what goes on after a day when every rep was
   // made. Left blank, those two are the usual rest and the usual jump. A timed
-  // exercise has its seconds instead of reps and weight, and only a barbell
-  // has warm-up sets.
+  // exercise has its seconds instead of reps and weight, and one lifted for
+  // reps can have warm-up sets.
 
   import { health } from '../../lib/health/health.svelte'
   import { isStretch } from '../../lib/health/health'
@@ -23,11 +23,16 @@
   let busy = $state(false)
   /** The search for one more exercise is open. */
   let adding = $state(false)
+  /** What is typed in it and not yet chosen. */
+  let typed = $state('')
 
   const unit = $derived(health.liftingUnit)
   const switchTo = $derived(unit === 'kg' ? 'Switch to pounds' : 'Switch to kilograms')
   const usualRest = $derived(health.settings?.training?.restSeconds ?? 90)
-  const ready = $derived(draft.name.trim() !== '' && draft.items.some((i) => i.name.trim() !== ''))
+  const ready = $derived(
+    draft.name.trim() !== '' &&
+      (typed.trim() !== '' || draft.items.some((i) => i.name.trim() !== '')),
+  )
 
   /** What was typed, or nothing for an empty or unusable field. */
   function numberFrom(raw: string): number | null {
@@ -68,7 +73,12 @@
           ? { exercise, name, sets: 3, seconds: 30 }
           : { exercise, name, sets: 3, reps: 5 },
     )
+    stopAdding()
+  }
+
+  function stopAdding() {
     adding = false
+    typed = ''
   }
 
   function rename(item: RoutineItem, name: string) {
@@ -80,6 +90,8 @@
   async function save() {
     if (busy || !ready) return
     busy = true
+    // A name typed and not chosen is meant.
+    if (typed.trim()) add({ name: typed.trim() })
     const items = draft.items.filter((i) => i.name.trim() !== '')
     const saved = await health.saveRoutine({ ...draft, items })
     busy = false
@@ -106,6 +118,8 @@
   {#each draft.items as item, i (i)}
     {@const info = health.exerciseFor(item.exercise)}
     {@const timed = item.seconds != null || info?.measure === 'time'}
+    {@const stretch = info ? isStretch(info) : timed && /stretch/i.test(item.name)}
+    {@const auto = info?.equipment === 'barbell' && info.mechanic !== 'isolation'}
     <fieldset class="exercise">
       <div class="head">
         <input
@@ -171,14 +185,14 @@
               >
             </span>
           </div>
-          {#if info?.equipment === 'barbell' || item.warmupSets != null}
+          {#if (info?.measure ?? 'weightReps') === 'weightReps' || item.warmupSets != null}
             <label>
               <span class="field-label">Warm-up sets</span>
               <input
                 class="field"
                 inputmode="numeric"
-                placeholder="Auto"
-                title="Empty is as the weight asks"
+                placeholder={auto ? 'Auto' : 'None'}
+                title={auto ? 'Empty is as the weight asks' : 'Empty is none'}
                 value={item.warmupSets ?? ''}
                 onchange={(e) => {
                   const n = whole(e.currentTarget.value)
@@ -194,7 +208,7 @@
           <input
             class="field"
             inputmode="numeric"
-            placeholder={String(usualRest)}
+            placeholder={stretch ? '0' : String(usualRest)}
             value={item.restSeconds ?? ''}
             onchange={(e) => (item.restSeconds = whole(e.currentTarget.value))}
           />
@@ -219,7 +233,12 @@
   {/each}
 
   {#if adding}
-    <ExercisePick placeholder="Add an exercise…" onpick={add} />
+    <ExercisePick
+      placeholder="Add an exercise…"
+      bind:query={typed}
+      onpick={add}
+      oncancel={stopAdding}
+    />
   {:else}
     <button class="btn btn-outline btn-sm" onclick={() => (adding = true)}>
       <Icon name="plus" size={13} /> Add exercise
