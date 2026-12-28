@@ -696,6 +696,12 @@ pub struct HealthUnits {
     pub glucose: String,
     /// `kg` or `lb`.
     pub weight: String,
+    /// `kg` or `lb` for what is lifted, where that is not what a body is
+    /// weighed in: the plates of one gym are in pounds and those of the next
+    /// in kilograms. None is as `weight`. Read it with
+    /// [`HealthUnits::lifting_pounds`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifting: Option<String>,
     /// `km` or `mi`.
     pub distance: String,
     /// `kcal` or `kJ`.
@@ -711,6 +717,7 @@ impl Default for HealthUnits {
         Self {
             glucose: "mg/dL".into(),
             weight: "kg".into(),
+            lifting: None,
             distance: "km".into(),
             energy: "kcal".into(),
             temperature: "C".into(),
@@ -720,6 +727,16 @@ impl Default for HealthUnits {
 }
 
 impl HealthUnits {
+    /// Whether what is lifted is said in pounds.
+    pub fn lifting_pounds(&self) -> bool {
+        self.lifting.as_deref().unwrap_or(&self.weight).starts_with("lb")
+    }
+
+    /// The unit of what is lifted: `kg` or `lb`.
+    pub fn lifting_unit(&self) -> &'static str {
+        if self.lifting_pounds() { "lb" } else { "kg" }
+    }
+
     /// The units to show somebody in the time zone `zone` who has not chosen
     /// any: what people there read, so that nobody in the US is asked for
     /// their height in centimeters. Only zones known for certain are listed,
@@ -733,6 +750,7 @@ impl HealthUnits {
                 distance: "mi".into(),
                 temperature: "F".into(),
                 length: "in".into(),
+                lifting: None,
                 ..metric
             };
         }
@@ -743,6 +761,7 @@ impl HealthUnits {
                 glucose: "mmol/L".into(),
                 distance: "mi".into(),
                 length: "in".into(),
+                lifting: None,
                 ..metric
             },
             _ if mmol_zone(zone) => Self { glucose: "mmol/L".into(), ..metric },
@@ -1210,6 +1229,10 @@ pub struct RoutineItem {
     /// barbell and nothing for anything else; 0 never adds any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub step_kg: Option<f64>,
+    /// How many warm-up sets come first. None is what the weight asks for on a
+    /// barbell ([`TrainingSettings::warmup`]) and none for anything else.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warmup_sets: Option<u32>,
 }
 
 /// A named workout routine: the exercises and numbers to start from.
@@ -1240,6 +1263,9 @@ pub struct TrainingSettings {
     pub weekly_sets_high: u32,
     #[serde(default = "rest_seconds")]
     pub rest_seconds: u32,
+    /// Whether a session puts warm-up sets before a heavy barbell exercise.
+    #[serde(default = "yes")]
+    pub warmup: bool,
 }
 
 fn weekly_sets_low() -> u32 {
@@ -1256,7 +1282,7 @@ fn rest_seconds() -> u32 {
 
 impl Default for TrainingSettings {
     fn default() -> Self {
-        Self { weekly_sets_low: 10, weekly_sets_high: 20, rest_seconds: 90 }
+        Self { weekly_sets_low: 10, weekly_sets_high: 20, rest_seconds: 90, warmup: true }
     }
 }
 
@@ -1284,6 +1310,8 @@ pub enum Activity {
     Hiit,
     Yoga,
     Pilates,
+    /// Stretching.
+    Flexibility,
     Dance,
     MartialArts,
     Tennis,
@@ -2788,6 +2816,7 @@ mod tests {
             energy: "kcal".into(),
             temperature: "F".into(),
             length: "in".into(),
+            lifting: None,
         };
         for zone in [
             "America/New_York",

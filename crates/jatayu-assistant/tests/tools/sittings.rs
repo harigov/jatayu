@@ -124,6 +124,47 @@ fn a_saved_session_is_started_by_name_and_keeps_its_question() {
     assert!(task.starts.is_some());
 }
 
+#[test]
+fn a_heavy_lift_is_warmed_up_for_in_the_unit_they_lift_in() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = lifter(dir.path());
+    let mut settings = v.health_settings().unwrap();
+    settings.units.lifting = Some("lb".into());
+    v.save_health_settings(&settings).unwrap();
+    call(&v, "start_session", json!({ "session": "5x5 strength" }));
+
+    // The weight is said in pounds, which they lift in, not weigh in.
+    let squat = json!({ "name": "squat", "sets": 3, "weight": 135 });
+    let changed = call(&v, "change_session", json!({ "exercises": [squat.clone()] }));
+    assert_eq!(changed["changed"], true);
+    let now = call(&v, "current_session", json!({}));
+    assert_eq!(now["current"], "Squat, warm-up set 1 of 3: 45 lb × 5 reps");
+    let row = &now["exercises"][0];
+    assert_eq!((&row["sets"], &row["warm_up_sets_left"]), (&json!(3), &json!(3)));
+    assert_eq!(row["each"], "135 lb × 5 reps");
+    assert!(now["how_it_is_done"].as_array().unwrap().len() > 1, "{now}");
+
+    // Straight to it.
+    let mut none = squat;
+    none["warm_up_sets"] = json!(0);
+    call(&v, "change_session", json!({ "exercises": [none] }));
+    let now = call(&v, "current_session", json!({}));
+    assert_eq!(now["current"], "Squat, set 1 of 3: 135 lb × 5 reps");
+}
+
+#[test]
+fn stretches_are_timed_and_said_by_their_side() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = lifter(dir.path());
+    call(&v, "start_session", json!({ "session": "Stretch" }));
+    let now = call(&v, "current_session", json!({}));
+    assert_eq!((&now["kind"], &now["current"]), (&json!("stretch"), &json!("Cat stretch: 30 s")));
+    call(&v, "session_step", json!({ "action": "done" }));
+    let moved = call(&v, "session_step", json!({ "action": "done" }));
+    assert_eq!(moved["current"], "Kneeling hip flexor, left side: 30 s");
+    assert_eq!(moved["next"], "Kneeling hip flexor, right side: 30 s");
+}
+
 /// A caller kept from Health is not told what a workout holds, and cannot
 /// start one.
 #[test]

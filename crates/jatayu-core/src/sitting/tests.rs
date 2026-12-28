@@ -24,6 +24,9 @@ fn sets(name: &str, exercise: &str, sets: u32, reps: u32, weight: f64) -> Planne
             ..PlannedSets::default()
         },
         rest_seconds: 180,
+        ramp: None,
+        stretch: false,
+        sides: false,
         why: None,
     }
 }
@@ -35,6 +38,7 @@ fn begun(name: &str, look: SessionLook, plan: Vec<Planned>) -> Sitting {
         from: SittingFrom::Workout { id: "a".into() },
         goal_id: None,
         task_id: None,
+        activity: None,
         plan,
     }
     .sitting(t(0));
@@ -53,6 +57,61 @@ fn workout() -> Sitting {
             sets("Barbell row", "Bent_Over_Barbell_Row", 2, 5, 50.0),
         ],
     )
+}
+
+/// The same, warmed up to on a bar.
+fn warmed(name: &str, exercise: &str, sets: u32, weight: f64) -> Planned {
+    Planned::Sets {
+        name: name.into(),
+        exercise: exercise.into(),
+        measure: Measure::WeightReps,
+        planned: PlannedSets {
+            sets,
+            reps: Some(5),
+            weight_kg: Some(weight),
+            ..PlannedSets::default()
+        },
+        rest_seconds: 180,
+        ramp: Some(Ramp { bar: true, ..Ramp::default() }),
+        stretch: false,
+        sides: false,
+        why: None,
+    }
+}
+
+/// Two sets of squats at 60 kg with three on the way to it, and one of presses.
+fn warmed_up() -> Sitting {
+    let plan = vec![warmed("Squat", "Barbell_Squat", 2, 60.0), sets("Press", "Press", 1, 5, 30.0)];
+    begun("Workout A", SessionLook::Workout, plan)
+}
+
+/// The same without its warm-up.
+fn workout_unwarmed() -> Sitting {
+    let mut sitting = warmed_up();
+    let mut change = as_it_is(&sitting);
+    change.exercises[0].warmup_sets = Some(0);
+    assert!(sitting.change(&change, t(0)));
+    sitting
+}
+
+fn hold(name: &str, sets: u32, seconds: u32) -> Planned {
+    Planned::Sets {
+        name: name.into(),
+        exercise: String::new(),
+        measure: Measure::Time,
+        planned: PlannedSets { sets, seconds: Some(seconds), ..PlannedSets::default() },
+        rest_seconds: 0,
+        ramp: None,
+        stretch: true,
+        sides: sets == 2,
+        why: None,
+    }
+}
+
+/// A child's pose, then a calf stretch on each side.
+fn stretches() -> Sitting {
+    let plan = vec![hold("Child’s pose", 1, 40), hold("Calf stretch", 2, 30)];
+    begun("Stretch", SessionLook::Stretch, plan)
 }
 
 fn saved(what: &str, minutes: u32) -> SavedStep {
@@ -116,7 +175,7 @@ fn as_it_is(sitting: &Sitting) -> TodayChange {
                 let mine: Vec<_> = sitting
                     .steps
                     .iter()
-                    .filter(|s| s.exercise == Some(e.id) && s.kind == StepKind::Set)
+                    .filter(|s| s.exercise == Some(e.id) && s.is_working_set())
                     .collect();
                 let amount = mine
                     .iter()
@@ -133,6 +192,7 @@ fn as_it_is(sitting: &Sitting) -> TodayChange {
                     weight_kg: amount.weight_kg,
                     seconds: amount.seconds,
                     metres: amount.metres,
+                    ..TodayExercise::default()
                 }
             })
             .collect(),
@@ -149,6 +209,7 @@ fn as_it_is(sitting: &Sitting) -> TodayChange {
                 ask: s.ask.clone(),
             })
             .collect(),
+        pounds: None,
     }
 }
 
@@ -447,6 +508,9 @@ fn a_hold_waits_to_be_started_and_is_as_long_as_it_was_held() {
         measure: Measure::Time,
         planned: PlannedSets { sets: 2, seconds: Some(60), ..PlannedSets::default() },
         rest_seconds: 60,
+        ramp: None,
+        stretch: false,
+        sides: false,
         why: None,
     };
     let mut hand = Hand::on(begun("Core", SessionLook::Workout, vec![plank]));
@@ -459,6 +523,171 @@ fn a_hold_waits_to_be_started_and_is_as_long_as_it_was_held() {
     hand.done(200);
     let last = hand.sitting.steps[2].did.as_ref().unwrap();
     assert_eq!(last.seconds, Some(60), "done without the clock: as asked");
+}
+
+/// What is on the bar, warm-ups told by a `w`: "w20 w35 w47.5 60 60".
+fn bar(sitting: &Sitting, exercise: u32) -> String {
+    let words: Vec<String> = sitting
+        .steps
+        .iter()
+        .filter(|s| s.exercise == Some(exercise) && s.kind == StepKind::Set)
+        .map(|s| {
+            let kg = s.amount.unwrap().weight_kg.unwrap();
+            format!("{}{}", if s.warmup { "w" } else { "" }, (kg * 10.0).round() / 10.0)
+        })
+        .collect();
+    words.join(" ")
+}
+
+#[test]
+fn a_set_is_warmed_up_to_and_numbered_apart_from_its_warm_up() {
+    let s = warmed_up();
+    assert_eq!(bar(&s, 1), "w20 w35 w47.5 60 60");
+    let first: Vec<_> = s.steps[..8].iter().map(|s| (s.kind, s.warmup, s.n, s.of)).collect();
+    use StepKind::{Rest, Set};
+    assert_eq!(
+        first,
+        [
+            (Set, true, 1, 3),
+            (Rest, true, 1, 1),
+            (Set, true, 2, 3),
+            (Rest, true, 1, 1),
+            (Set, true, 3, 3),
+            (Rest, true, 1, 1),
+            (Set, false, 1, 2),
+            (Rest, false, 1, 1),
+        ]
+    );
+    assert_eq!(s.steps[1].seconds, Some(60), "a light set is not rested from for long");
+    assert_eq!(s.steps[7].seconds, Some(180));
+}
+
+#[test]
+fn what_is_lifted_to_warm_up_says_nothing_of_the_sets_after_it() {
+    let mut hand = Hand::on(warmed_up());
+    let light = Did { weight_kg: Some(40.0), reps: Some(8), ..Did::default() };
+    assert!(hand.press(10, Act::Done { step: 1, did: Some(light) }));
+    hand.done(20);
+    assert_eq!(bar(&hand.sitting, 1), "w20 w35 w47.5 60 60");
+    assert_eq!(hand.sitting.steps[2].amount.unwrap().weight_kg, Some(35.0));
+    assert!(!hand.sitting.exercises[0].eased);
+}
+
+#[test]
+fn a_set_that_counts_is_the_end_of_the_warm_up() {
+    let working = |s: &Sitting| s.steps.iter().find(|s| s.is_working_set()).unwrap().id;
+    let left = |s: &Sitting| s.steps.iter().filter(|s| s.warmup && s.waiting()).count();
+    // Gone straight to.
+    let mut hand = Hand::on(warmed_up());
+    let first = working(&hand.sitting);
+    assert!(hand.press(10, Act::Jump { step: first }));
+    assert_eq!((hand.sitting.current, left(&hand.sitting)), (Some(first), 0));
+    // And with the rest of it done, everything is.
+    for at in 1..=8 {
+        if hand.sitting.current.is_some() {
+            hand.done(10 + at * 200);
+        }
+    }
+    assert!(hand.sitting.current.is_none() && hand.sitting.all_done());
+    // Ticked off in the list while a warm-up is under way: that one is finished.
+    let mut hand = Hand::on(warmed_up());
+    hand.press(10, Act::Done { step: first, did: None });
+    assert_eq!(hand.sitting.current, Some(1));
+    assert_eq!(left(&hand.sitting), 6);
+    // With the last of them ticked off there is nothing to warm up for.
+    let last = hand.sitting.steps.iter().rfind(|s| s.is_working_set() && s.exercise == Some(1));
+    let last = last.unwrap().id;
+    hand.press(20, Act::Done { step: last, did: None });
+    assert_eq!(left(&hand.sitting), 0);
+    assert!(hand.sitting.current.is_some_and(|now| now > last), "on to what comes next");
+}
+
+#[test]
+fn a_lighter_bar_is_warmed_up_to_with_less() {
+    let mut hand = Hand::on(warmed_up());
+    let mut change = as_it_is(&hand.sitting);
+    change.exercises[0].weight_kg = Some(27.5);
+    assert!(hand.press(10, Act::Change { change: change.clone() }));
+    assert_eq!(bar(&hand.sitting, 1), "w20 27.5 27.5");
+    assert_eq!(hand.sitting.current, Some(1));
+    change.exercises[0].weight_kg = Some(100.0);
+    assert!(hand.press(20, Act::Change { change: change.clone() }));
+    assert_eq!(bar(&hand.sitting, 1), "w20 w40 w60 w80 100 100");
+    // With the warm-up behind them a heavier bar brings none of it back.
+    let first = hand.sitting.steps.iter().find(|s| s.is_working_set()).unwrap().id;
+    hand.press(30, Act::Jump { step: first });
+    change.exercises[0].weight_kg = Some(140.0);
+    assert!(hand.press(40, Act::Change { change }));
+    assert_eq!(hand.sitting.current, Some(first));
+    assert!(!hand.sitting.steps.iter().any(|s| s.warmup && s.waiting()));
+}
+
+#[test]
+fn warm_up_sets_can_be_asked_for_and_done_without() {
+    let mut hand = Hand::on(warmed_up());
+    let mut change = as_it_is(&hand.sitting);
+    change.exercises[0].warmup_sets = Some(0);
+    assert!(hand.press(10, Act::Change { change: change.clone() }));
+    assert_eq!(bar(&hand.sitting, 1), "60 60");
+    // Asked for on the way to the first set, one comes before it.
+    change.exercises[0].warmup_sets = Some(1);
+    assert!(hand.press(20, Act::Change { change: change.clone() }));
+    assert_eq!(bar(&hand.sitting, 1), "w35 60 60");
+    assert!(hand.sitting.current_step().unwrap().warmup);
+    // The same number again is no change, and the weight still counts.
+    change.exercises[0].weight_kg = Some(80.0);
+    assert!(hand.press(30, Act::Change { change: change.clone() }));
+    assert_eq!(bar(&hand.sitting, 1), "w47.5 80 80");
+    assert!(!hand.press(40, Act::Change { change: change.clone() }));
+    // With a set done there is nothing left to warm up for.
+    hand.done(50);
+    hand.done(60);
+    hand.done(70);
+    change.exercises[0].warmup_sets = Some(3);
+    hand.press(80, Act::Change { change });
+    assert_eq!(bar(&hand.sitting, 1), "w47.5 80 80");
+}
+
+#[test]
+fn other_plates_round_the_warm_up_and_leave_the_weight_alone() {
+    let mut hand = Hand::on(warmed_up());
+    hand.done(10);
+    let mut change = as_it_is(&hand.sitting);
+    change.pounds = Some(true);
+    assert!(hand.press(20, Act::Change { change: change.clone() }));
+    // 60 kg is 132.3 lb, warmed up to with 75 lb and 105 lb; the one done stays as it was.
+    assert_eq!(bar(&hand.sitting, 1), "w20 w34 w47.6 60 60");
+    assert!(!hand.press(30, Act::Change { change }), "they already are");
+}
+
+#[test]
+fn a_stretch_counts_down_by_itself_once_there_is_time_to_get_into_it() {
+    let mut hand = Hand::on(stretches());
+    let clock = hand.sitting.clock.unwrap();
+    assert_eq!((clock.started_at, clock.ends_at, clock.seconds), (t(5), t(45), 40));
+    assert!(!hand.sitting.settle(t(500)), "only a rest ends by itself");
+    hand.done(50);
+    let sides: Vec<_> = hand.sitting.steps.iter().map(|s| s.how.as_str()).collect();
+    assert_eq!(sides, ["", "Left side", "Right side"], "and no rest between them");
+    assert_eq!(hand.sitting.clock.unwrap().ends_at, t(85));
+    // Let go of early, and done before it had begun to count.
+    hand.done(75);
+    hand.done(77);
+    let held: Vec<_> =
+        hand.sitting.steps.iter().map(|s| s.did.as_ref().unwrap().seconds.unwrap()).collect();
+    assert_eq!(held, [40, 20, 30]);
+    assert!(hand.sitting.all_done());
+}
+
+#[test]
+fn one_lift_done_again_is_not_warmed_up_to_twice() {
+    let plan = vec![
+        warmed("Squat", "Barbell_Squat", 1, 100.0),
+        warmed("Back-off squat", "Barbell_Squat", 3, 80.0),
+    ];
+    let s = begun("Workout A", SessionLook::Workout, plan);
+    assert_eq!(bar(&s, 1), "w20 w40 w60 w80 100");
+    assert_eq!(bar(&s, 2), "80 80 80");
 }
 
 #[test]
@@ -724,7 +953,7 @@ fn sets_in_words_read_back_as_themselves() {
 #[test]
 fn the_ready_made_ones_can_be_started() {
     for kit in kits() {
-        if kit.look == SessionLook::Workout {
+        if !kit.workouts(false).is_empty() {
             assert!(kit.steps.is_empty());
             continue;
         }
@@ -898,6 +1127,63 @@ fn cases() -> Vec<Case> {
                     .act(410, Act::Undo);
             },
         ),
+        case("warming up", warmed_up(), |r| {
+            r.act(10, Act::Done { step: 1, did: Some(weight(30.0)) }).wait(100).done(110);
+            r.done(120).act(130, Act::Undo).act(140, Act::Undo);
+            r.act(150, Act::Skip { step: 3 }).done(160).act(170, Act::Undo).act(180, Act::Undo);
+            r.act(190, Act::Jump { step: 9 }).act(200, Act::Jump { step: 1 }).done(210).done(220);
+        }),
+        case("a warm-up left out, one way and another", warmed_up(), |r| {
+            r.act(10, Act::Jump { step: 7 }).done(20).act(30, Act::Undo);
+            r.act(40, Act::Done { step: 9, did: None }).act(50, Act::Undo).act(60, Act::Undo);
+        }),
+        case("a set that counts, ticked off while warming up", warmed_up(), |r| {
+            r.act(10, Act::Done { step: 7, did: Some(weight(65.0)) });
+            r.done(20).done(30).done(40).done(50).done(60).done(70);
+        }),
+        case("every set that counts, ticked off while warming up", warmed_up(), |r| {
+            r.done(10).act(20, Act::Done { step: 7, did: None });
+            r.act(30, Act::Done { step: 9, did: None }).done(40).act(50, Act::Undo);
+        }),
+        case("a warm-up, changed", warmed_up(), |r| {
+            r.change(10, |c| c.exercises[0].weight_kg = Some(100.0)).done(20);
+            r.change(30, |c| c.exercises[0].weight_kg = Some(27.5));
+            r.change(40, |c| c.exercises[0].warmup_sets = Some(4));
+            r.change(50, |c| c.pounds = Some(true)).change(60, |c| c.pounds = Some(true));
+            r.change(70, |c| c.exercises[0].warmup_sets = Some(1));
+            r.change(80, |c| {
+                c.exercises.push(TodayExercise {
+                    name: "Bench press".into(),
+                    exercise: "Barbell_Bench_Press_-_Medium_Grip".into(),
+                    sets: 2,
+                    warmup_sets: Some(2),
+                    reps: Some(5),
+                    weight_kg: Some(50.0),
+                    ..TodayExercise::default()
+                });
+            });
+        }),
+        case("a warm-up, asked for", workout_unwarmed(), |r| {
+            r.change(10, |c| c.exercises[0].warmup_sets = Some(1)).done(20).done(30).done(40);
+            r.change(50, |c| c.exercises[0].warmup_sets = Some(3));
+        }),
+        case("stretches", stretches(), |r| {
+            r.act(2, Act::More { seconds: -30, step: None }).wait(20).done(50).done(60);
+            r.act(61, Act::Pause).act(100, Act::Resume).done(110).act(120, Act::Undo);
+            r.change(130, |c| {
+                c.exercises[1].seconds = Some(20);
+                c.exercises.push(TodayExercise {
+                    name: "Quad stretch".into(),
+                    measure: Measure::Time,
+                    sets: 4,
+                    seconds: Some(20),
+                    stretch: true,
+                    sides: true,
+                    ..TodayExercise::default()
+                });
+            });
+            r.done(140).done(170);
+        }),
         case("focus, in rounds", focus(), |r| {
             r.wait(1600).done(1610).wait(1700).wait(2000).done(3600).done(3700);
             r.act(3710, Act::Pause).act(3800, Act::Done { step: 5, did: None });

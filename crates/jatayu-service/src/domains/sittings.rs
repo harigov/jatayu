@@ -9,6 +9,7 @@
 
 use std::sync::Arc;
 
+use jatayu_core::agent::LinkCard;
 use jatayu_core::record::RecordKind;
 use jatayu_core::sitting::{
     SavedSession, SessionLook, SessionsOverview, Sitting, SittingFrom, StampedAct, TodayChange,
@@ -22,6 +23,7 @@ use crate::command;
 use crate::ctx::{Ctx, Scope};
 use crate::error::CommandResult;
 use crate::events::{Change, Kind, Op};
+use crate::how_to::{self, HowTo};
 use crate::service::{Service, blocking};
 use crate::session_asks::{self, DraftedSession, SuggestedChange};
 
@@ -85,6 +87,27 @@ pub struct SuggestToday {
     pub from: Option<SittingFrom>,
     #[serde(default)]
     pub id: Option<SittingId>,
+}
+
+/// How a step is done. `exercise` is its id where it is an exercise, which can
+/// be empty, and nothing for any other step.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HowToDo {
+    pub what: String,
+    #[serde(default)]
+    pub exercise: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HowToVideo {
+    pub what: String,
+    #[serde(default)]
+    pub exercise: Option<String>,
+    /// Not the one there is.
+    #[serde(default)]
+    pub another: bool,
 }
 
 // ---- what else was written --------------------------------------------------
@@ -242,6 +265,26 @@ async fn suggest_today(
     session_asks::suggest(&svc, health, &args.text, args.from, args.id).await
 }
 
+// ---- how a step is done -----------------------------------------------------
+
+/// What the library says of how a step is done, and the video found for it
+/// before. Nobody is asked anything.
+async fn how_to(svc: Arc<Service>, ctx: Ctx, args: HowToDo) -> CommandResult<HowTo> {
+    let health = ctx.holds(Scope::Health);
+    svc.on_vault(move |vault| {
+        how_to::how_it_is_done(vault, health, args.exercise.as_deref(), &args.what)
+    })
+    .await
+}
+
+/// A video of how a step is done, looked for on YouTube when none is kept or
+/// `another` is wanted.
+async fn how_to_video(svc: Arc<Service>, _ctx: Ctx, args: HowToVideo) -> CommandResult<LinkCard> {
+    // Not from the lock screen, for `web_search`'s reason.
+    let vault = svc.require_unlocked()?;
+    how_to::find_video(&vault, args.exercise.as_deref(), &args.what, args.another).await
+}
+
 pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "sessions_overview", scope: All, effect: Read,
@@ -319,5 +362,23 @@ pub static COMMANDS: &[crate::command::Command] = &[
             ("id", "SittingId | null", false),
         ],
         run: suggest_today,
+    },
+    command! {
+        name: "how_to", scope: All, effect: Read,
+        args: HowToDo, returns: "HowTo",
+        signature: &[("what", "string", true), ("exercise", "string | null", false)],
+        run: how_to,
+    },
+    command! {
+        name: "how_to_video", scope: Web, effect: Write,
+        // Keeps which video it is. Whoever asked is answered with it.
+        unannounced: true,
+        args: HowToVideo, returns: "LinkCard",
+        signature: &[
+            ("what", "string", true),
+            ("exercise", "string | null", false),
+            ("another", "boolean", false),
+        ],
+        run: how_to_video,
     },
 ];

@@ -53,6 +53,8 @@
 //! - `sitting`: **a session done step by step** on the Lock Screen (iPhone)
 //!   or an ongoing notification (Android), with what is pressed there queued
 //!   until the shell has applied it.
+//! - `workout`: **a workout written to Apple Health** (iPhone): recorded there
+//!   as it goes on, or saved when it ends.
 //! - `keyboard`: **the custom keyboard's connection**, stored where the
 //!   keyboard process can read it -- the App Group and its keychain on an
 //!   iPhone, an app-private file on Android.
@@ -107,6 +109,7 @@ mod speech;
 mod status;
 mod usage;
 mod vault_key;
+mod workout;
 
 pub use background::{BackgroundEvent, Wake};
 pub use calendars::{CalendarAccess, CalendarKind, DeviceCalendar, DeviceCalendars};
@@ -126,6 +129,9 @@ pub use sitting::{SittingPress, SittingPressKind};
 pub use speech::{SpeechAvailability, SpeechSegment, SpeechStatus, SpeechVoice, SpokenSamples};
 pub use status::{NativeStatus, Permission, Platform};
 pub use usage::{UsageRead, UsageRun};
+pub use workout::{
+    EndWorkout, FollowWorkout, WorkoutAccess, WorkoutEnded, WorkoutState, WorkoutStatus,
+};
 
 use serde::{Serialize, de::DeserializeOwned};
 use tauri::{

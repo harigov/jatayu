@@ -20,4 +20,15 @@ impl Vault {
             u.store.put_video_book(&book)
         })
     }
+
+    /// Have `video` show how `what` is done from now on: see
+    /// [`crate::websearch::video_book::how_key`].
+    pub fn show_how(&self, what: &str, video: &str) -> Result<()> {
+        self.writable()?;
+        self.write(|u| {
+            let mut book = u.store.video_book()?;
+            book.show(what, video);
+            u.store.put_video_book(&book)
+        })
+    }
 }

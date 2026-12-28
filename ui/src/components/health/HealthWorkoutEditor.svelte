@@ -1,10 +1,16 @@
 <script lang="ts">
   // A saved workout, edited: its name and each exercise's numbers, with how
   // long to rest between sets and what goes on after a day when every rep was
-  // made. Left blank, those two are the usual rest and the usual jump.
+  // made. Left blank, those two are the usual rest and the usual jump. A timed
+  // exercise has its seconds instead of reps and weight, and only a barbell
+  // has warm-up sets.
 
   import { health } from '../../lib/health/health.svelte'
+  import { isStretch } from '../../lib/health/health'
+  import { MAX_WARMUP_SETS } from '../../lib/sessions/sitting'
   import type { RoutineItem, TrainingRoutine } from '../../lib/types'
+  import ExercisePick from '../sessions/ExercisePick.svelte'
+  import { switchUnit } from '../sessions/unit'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Sheet from '../ui/Sheet.svelte'
@@ -15,8 +21,11 @@
   // svelte-ignore state_referenced_locally
   let draft = $state($state.snapshot(routine))
   let busy = $state(false)
+  /** The search for one more exercise is open. */
+  let adding = $state(false)
 
-  const unit = $derived(health.displayUnit('weight') || 'kg')
+  const unit = $derived(health.liftingUnit)
+  const switchTo = $derived(unit === 'kg' ? 'Switch to pounds' : 'Switch to kilograms')
   const usualRest = $derived(health.settings?.training?.restSeconds ?? 90)
   const ready = $derived(draft.name.trim() !== '' && draft.items.some((i) => i.name.trim() !== ''))
 
@@ -38,7 +47,29 @@
   }
 
   const shownWeight = (value: number | null | undefined) =>
-    value == null ? '' : String(health.toDisplay('weight', value))
+    value == null ? '' : String(Math.round(health.lifted(value) * 10) / 10)
+
+  // What each exercise is, for which fields are its own.
+  $effect(() => {
+    for (const { exercise, name } of draft.items) {
+      if (exercise && !health.exerciseFor(exercise)) void health.loadExercise(exercise, name)
+    }
+  })
+
+  function add(picked: { name: string; exercise?: string }) {
+    const { name, exercise = '' } = picked
+    const info = health.exerciseFor(exercise)
+    // A name typed in says it is a stretch by saying so.
+    const stretch = info ? isStretch(info) : /stretch/i.test(name)
+    draft.items.push(
+      stretch
+        ? { exercise, name, sets: info?.sides ? 2 : 1, seconds: 30 }
+        : info?.measure === 'time'
+          ? { exercise, name, sets: 3, seconds: 30 }
+          : { exercise, name, sets: 3, reps: 5 },
+    )
+    adding = false
+  }
 
   function rename(item: RoutineItem, name: string) {
     // Another name is another exercise, which saving looks up afresh.
@@ -73,6 +104,8 @@
   </label>
 
   {#each draft.items as item, i (i)}
+    {@const info = health.exerciseFor(item.exercise)}
+    {@const timed = item.seconds != null || info?.measure === 'time'}
     <fieldset class="exercise">
       <div class="head">
         <input
@@ -100,14 +133,14 @@
             onchange={(e) => (item.sets = Math.max(1, whole(e.currentTarget.value) ?? 1))}
           />
         </label>
-        {#if item.seconds != null}
+        {#if timed}
           <label>
             <span class="field-label">Seconds</span>
             <input
               class="field"
               inputmode="numeric"
-              value={item.seconds}
-              onchange={(e) => (item.seconds = whole(e.currentTarget.value))}
+              value={item.seconds ?? ''}
+              onchange={(e) => (item.seconds = whole(e.currentTarget.value) ?? item.seconds)}
             />
           </label>
         {:else}
@@ -120,15 +153,41 @@
               onchange={(e) => (item.reps = whole(e.currentTarget.value))}
             />
           </label>
-          <label>
-            <span class="field-label">Weight ({unit})</span>
-            <input
-              class="field"
-              inputmode="decimal"
-              value={shownWeight(item.weightKg)}
-              onchange={(e) => (item.weightKg = kg(e.currentTarget.value))}
-            />
-          </label>
+          <div class="weigh">
+            <span class="field-label">Weight</span>
+            <span class="with-unit">
+              <input
+                class="field"
+                inputmode="decimal"
+                aria-label="Weight ({unit})"
+                value={shownWeight(item.weightKg)}
+                onchange={(e) => (item.weightKg = kg(e.currentTarget.value))}
+              />
+              <button
+                type="button"
+                class="btn btn-sm unit-switch"
+                aria-label={switchTo}
+                onclick={switchUnit}>{unit}</button
+              >
+            </span>
+          </div>
+          {#if info?.equipment === 'barbell' || item.warmupSets != null}
+            <label>
+              <span class="field-label">Warm-up sets</span>
+              <input
+                class="field"
+                inputmode="numeric"
+                placeholder="Auto"
+                title="Empty is as the weight asks"
+                value={item.warmupSets ?? ''}
+                onchange={(e) => {
+                  const n = whole(e.currentTarget.value)
+                  item.warmupSets = n === null ? null : Math.min(n, MAX_WARMUP_SETS)
+                  e.currentTarget.value = String(item.warmupSets ?? '')
+                }}
+              />
+            </label>
+          {/if}
         {/if}
         <label>
           <span class="field-label">Rest (s)</span>
@@ -140,7 +199,7 @@
             onchange={(e) => (item.restSeconds = whole(e.currentTarget.value))}
           />
         </label>
-        {#if item.seconds == null}
+        {#if !timed}
           <label>
             <span class="field-label">Goes up by ({unit})</span>
             <input
@@ -153,15 +212,19 @@
           </label>
         {/if}
       </div>
+      {#if timed && info?.sides}
+        <p class="sides">One set for each side</p>
+      {/if}
     </fieldset>
   {/each}
 
-  <button
-    class="btn btn-outline btn-sm"
-    onclick={() => draft.items.push({ exercise: '', name: '', sets: 3, reps: 5 })}
-  >
-    <Icon name="plus" size={13} /> Add exercise
-  </button>
+  {#if adding}
+    <ExercisePick placeholder="Add an exercise…" onpick={add} />
+  {:else}
+    <button class="btn btn-outline btn-sm" onclick={() => (adding = true)}>
+      <Icon name="plus" size={13} /> Add exercise
+    </button>
+  {/if}
 
   {#snippet footer()}
     <span class="spacer"></span>
@@ -194,7 +257,25 @@
     grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
     gap: var(--sp-2);
   }
-  label {
+  label,
+  .weigh {
     min-width: 0;
+  }
+  .with-unit {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
+  .with-unit .field {
+    min-width: 0;
+  }
+  .sides {
+    margin: var(--sp-2) 0 0;
+    color: var(--fg-subtle);
+    font-size: var(--text-sm);
+  }
+  :global([data-phone]) .unit-switch {
+    min-width: 44px;
+    min-height: 44px;
   }
 </style>

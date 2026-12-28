@@ -4,6 +4,7 @@
 
   import { health } from '../../lib/health/health.svelte'
   import { amountWords } from '../../lib/sessions/sessions'
+  import { isWorkingSet, MAX_WARMUP_SETS } from '../../lib/sessions/sitting'
   import type { Sitting, TodayExercise } from '../../lib/types'
   import { menu } from '../../lib/ui/menu.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -11,7 +12,7 @@
   import ExercisePick from './ExercisePick.svelte'
   import Stepper from './Stepper.svelte'
   import type { Intent, Picked } from './intent'
-  import { durationWords, weightStep, weightUnit } from './unit'
+  import { durationWords, switchUnit, weightStep, weightUnit } from './unit'
 
   let {
     sitting,
@@ -38,8 +39,18 @@
   const made = (id: number | undefined) =>
     id === undefined
       ? 0
-      : sitting.steps.filter((s) => s.exercise === id && s.kind === 'set' && s.state !== 'waiting')
+      : sitting.steps.filter((s) => s.exercise === id && isWorkingSet(s) && s.state !== 'waiting')
           .length
+
+  const ramped = (id: number | undefined) => !!sitting.exercises?.find((e) => e.id === id)?.ramp
+
+  const warmUpsNow = (id: number | undefined) =>
+    sitting.steps.filter((s) => s.exercise === id && s.kind === 'set' && s.warmup).length
+
+  /** A stretch added today: held once, or once a side. */
+  const held = (to: Picked) => ({ sets: to.sides ? 2 : 1, seconds: 30 })
+
+  const isTimed = (to: Picked) => to.measure === 'time' || to.measure === 'distanceTime'
 
   function planned(id: number | undefined): string {
     const plan = sitting.exercises?.find((e) => e.id === id)?.planned
@@ -65,19 +76,19 @@
     const old = exercises[at]!
     // Sets already made stay the old exercise's; the new one gets the others.
     const sets = Math.max(old.sets - made(old.id), 1)
-    exercises[at] = { ...to, sets, reps: old.reps, seconds: old.seconds }
+    const amount = isTimed(to) ? { seconds: old.seconds ?? 60 } : { reps: old.reps ?? 8 }
+    exercises[at] = to.stretch ? { ...to, ...held(to) } : { ...to, sets, ...amount }
     swapping = -1
     onedit()
   }
 
   function add(to: Picked) {
     const like = exercises.at(-1)
-    const timed = to.measure === 'time' || to.measure === 'distanceTime'
-    exercises.push({
-      ...to,
+    const usual = {
       sets: like?.sets ?? 3,
-      ...(timed ? { seconds: like?.seconds ?? 60 } : { reps: like?.reps ?? 8 }),
-    })
+      ...(isTimed(to) ? { seconds: like?.seconds ?? 60 } : { reps: like?.reps ?? 8 }),
+    }
+    exercises.push({ ...to, ...(to.stretch ? held(to) : usual) })
     adding = false
     onedit()
   }
@@ -116,10 +127,9 @@
               name="weight"
               {unit}
               step={weightStep()}
-              value={exercise.weightKg === undefined
-                ? undefined
-                : health.toDisplay('weight', exercise.weightKg)}
+              value={exercise.weightKg === undefined ? undefined : health.lifted(exercise.weightKg)}
               onchange={(n: number) => set(at, { weightKg: health.weightKg(n) })}
+              onunit={switchUnit}
             />
           {:else if exercise.seconds !== undefined}
             <Stepper
@@ -148,6 +158,19 @@
             onchange={(n: number) => set(at, { sets: n })}
           />
         </div>
+        <!-- On a line of its own: three would crowd a phone. With a set made
+             there is nothing left to warm up for. -->
+        {#if ramped(exercise.id) && !made(exercise.id)}
+          <div class="figures warm">
+            <Stepper
+              name="warm-ups"
+              unit="warm-ups"
+              max={MAX_WARMUP_SETS}
+              value={exercise.warmupSets ?? warmUpsNow(exercise.id)}
+              onchange={(n: number) => set(at, { warmupSets: n })}
+            />
+          </div>
+        {/if}
       {/if}
     </li>
   {/each}
@@ -192,8 +215,12 @@
   .figures {
     --stepper-figure: var(--text-xl);
     display: flex;
+    flex-wrap: wrap;
     gap: var(--sp-5);
     margin-top: var(--sp-2);
+  }
+  .warm {
+    max-width: 60%;
   }
   .add {
     display: inline-flex;
@@ -206,6 +233,9 @@
   }
   :global([data-phone]) .figures {
     gap: var(--sp-3);
+  }
+  :global([data-phone]) .warm {
+    max-width: 70%;
   }
   :global([data-phone]) .add {
     min-height: 44px;

@@ -1,4 +1,5 @@
-import type { ExerciseMeasure } from './health'
+import type { LinkCard } from './assistant'
+import type { Activity, ExerciseInfo, ExerciseMeasure } from './health'
 import type { EntryId, GoalId, TaskId, TrackerId } from './ids'
 import type { BlockSubject } from './tasks'
 
@@ -12,7 +13,7 @@ export type SittingId = string
 export type SavedSessionId = string
 
 export type SessionLook =
-  'workout' | 'windDown' | 'focus' | 'review' | 'checklist' | 'clock' | 'other'
+  'workout' | 'stretch' | 'windDown' | 'focus' | 'review' | 'checklist' | 'clock' | 'other'
 
 /** A question a step puts, and where the answer goes. */
 export type StepAsk = { to: 'journal' } | { to: 'tracker'; id: TrackerId }
@@ -92,6 +93,9 @@ export interface Step {
   /** Which one of how many: set 3 of 5, round 2 of 4. */
   n: number
   of: number
+  /** A light set on the way to the ones that count, or the rest after one.
+   *  Numbered apart from them: "Warm-up 2 of 3". */
+  warmup?: boolean
   /** How long it is for, on a clock of its own. */
   seconds?: number
   /** What a set asks for. */
@@ -122,6 +126,19 @@ export interface Why {
   short: number
 }
 
+/** How an exercise is worked up to its weight. */
+export interface Ramp {
+  /** How many sets, when somebody said; missing is as many as the weight asks
+   *  for. */
+  sets?: number
+  /** On a bar, which is as light as it gets. */
+  bar?: boolean
+  /** Lifted from the floor, where a bar with nothing on it lies too low. */
+  floor?: boolean
+  /** Rounded to plates in pounds, not kilograms. */
+  pounds?: boolean
+}
+
 /** An exercise of a workout under way. */
 export interface Exercise {
   id: number
@@ -132,6 +149,12 @@ export interface Exercise {
   /** What it was to be before any change today. */
   planned: PlannedSets
   restSeconds: number
+  /** Missing for one that is not lifted. */
+  ramp?: Ramp
+  /** A stretch: the clock of each hold starts by itself. */
+  stretch?: boolean
+  /** Done one side at a time: the odd sets are the left, the even the right. */
+  sides?: boolean
   /** Lighter or fewer than planned, by choice. */
   eased?: boolean
   why?: Why
@@ -151,6 +174,8 @@ export interface Sitting {
   id: SittingId
   name: string
   look: SessionLook
+  /** What sort of exercise it is; missing for a list that is none. */
+  activity?: Activity
   from: SittingFrom
   goalId?: GoalId
   taskId?: TaskId
@@ -186,8 +211,14 @@ export interface TodayExercise {
   name: string
   exercise?: string
   measure: ExerciseMeasure
-  /** How many sets in all, those done already among them. */
+  /** Whether one added today is a stretch, and one done a side at a time. */
+  stretch?: boolean
+  sides?: boolean
+  /** How many sets in all, those done already among them and its warm-up left
+   *  out. */
   sets: number
+  /** How many warm-up sets in all; missing leaves them to follow the weight. */
+  warmupSets?: number
   reps?: number
   weightKg?: number
   seconds?: number
@@ -209,6 +240,8 @@ export interface TodayStep {
 export interface TodayChange {
   exercises?: TodayExercise[]
   steps?: TodayStep[]
+  /** The plates at hand changed: sent with the whole list of exercises. */
+  pounds?: boolean
 }
 
 /** Something pressed. */
@@ -277,3 +310,11 @@ export interface SuggestedChange {
 
 /** What a task starts, besides itself. */
 export type TaskStarts = { type: 'saved'; id: SavedSessionId } | { type: 'workout'; id: string }
+
+/** What is known of how a step is done. */
+export interface HowTo {
+  /** The exercise it is, with its cues and instructions. */
+  exercise: ExerciseInfo | null
+  /** The video found for it before. */
+  video: LinkCard | null
+}

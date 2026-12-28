@@ -1,0 +1,98 @@
+# Workouts: warm-ups, stretches, kg and pounds, how it's done, Apple Health
+
+December 2026. Built. Follows `step-by-step-sessions.md` (a workout set by set) and
+`health-v2.md` (workouts). The wire shapes are in the code.
+
+Five things asked for after using sessions in a gym:
+
+- Apple Health turned on during strength training and stretching.
+- An easy switch between kg and pounds.
+- Warm-up sets.
+- How each step is done, with videos.
+- Stretches as part of a session, with timers.
+
+## Warm-ups
+
+A few light sets on the way to the weight of the day, worked out from that weight
+(`sitting/warmup.rs`). Only a barbell exercise that moves more than one joint gets them by
+itself: a curl or a dumbbell press gets them only when somebody asks.
+
+| The weight, in empty bars | Warm-up sets |
+|---|---|
+| Up to 1.15 | none |
+| Under 1.5 | 1 |
+| Under 2.5 | 2 |
+| Under 4 | 3 |
+| 4 and more | 4 |
+
+They go in even steps from the empty bar (20 kg, or 45 lb) to 80% of the weight, rounded to
+plates; a single one is 60%. Five reps at the lightest and up to half the weight, three up
+to about 70%, two above. A lift from the floor (deadlift, row, clean, snatch) gets one set
+fewer and starts at half the weight, or a bar and a half, since an empty bar lies too low.
+Rest after one is a minute at most. A number somebody chose is given, up to six.
+
+**A warm-up says nothing of the sets after it.** What is lifted in one is not carried to the
+sets to come, does not count as a try or a miss, moves no weight next time, and is left out
+of "done", of Undo and of every count of sets. Doing a working set, or going on to one,
+leaves out the warm-ups still waiting. They are logged as warm-up sets, which volume and
+records already pass over.
+
+## kg and pounds
+
+**Lifting has a unit of its own** beside body weight's (`HealthUnits::lifting`; unset, it
+follows body weight's). The plates of a gym are often in kilograms where the bathroom scale
+is in pounds. The unit beside a set's weight is a button, so it is changed where it is
+noticed, and it changes everywhere lifting is shown. A planned weight is not rounded to the
+new unit: 60 kg reads 132.3 lb, and + and - go to the next plate (135, 130). Warm-ups still
+waiting are worked out again for the plates at hand.
+
+## Stretches
+
+A stretch is a set held for a time: an exercise of the library's stretching kind, or one of
+somebody's own with "stretch" in its name. It sits anywhere in a workout, a saved workout or
+a goal's session, and a workout of nothing else is a look of its own, with a ready-made
+**Stretch** of about seven minutes. One done a side at a time is held once for each side, and
+says which.
+
+Its clock starts by itself, **5 seconds after it is come to**, to get into it. Nobody should
+have to reach for a phone from the floor. Still, **only rests move on by themselves**: a hold
+that is up waits for Done, like every step, and the next stretch's clock then starts alone.
+No rest is put between stretches.
+
+## How it's done
+
+On an exercise step: three or four short cues, then all the instructions behind a press, then
+a video.
+
+- **Cues were written for 267 exercises**, in `data/exercise-cues.json` beside the exercise
+  table. The table is somebody else's, written by `scripts/exercises.py`; a file of our own
+  is not written over when the table is made again. The same file says which are done a side
+  at a time.
+- **A video is looked for on YouTube only on a press** ("Find a video", "Another video"),
+  and what YouTube is told is the exercise's name. The one found is kept in the video book in
+  the vault, so it is there the next time and on every device, and nobody is asked again.
+  Short videos about the thing itself are preferred to whatever is watched most.
+
+## Apple Health
+
+A session that is exercise, in front on an iPhone, is recorded there as a workout: a **live
+session from iOS 26**, and a workout **saved when it ends** on an earlier iOS. So is a workout
+logged with Health's logger. A stretch-only one is Flexibility. It is on unless switched off
+under Settings, Health, Sources.
+
+- **One workout, whatever happens.** It is named by the session's or workout's id, so a retry,
+  a crash or a press that arrives late saves it once. Thrown away, there is none.
+- **A watch's own wins.** When another app has a workout over at least half of it, Jatayu's
+  is not kept. That is why the sheet asks to read workouts as well as to save them: an app
+  that may only write is shown its own and nobody else's.
+- **No made-up numbers.** Energy and heart rate are what the phone and what is worn with it
+  measured, and are left out when nothing did.
+- **Never read back.** It carries `JatayuWorkout`, and the phone's reader and the export
+  import both pass it over: it is in the vault already, with its sets.
+
+## Left out
+
+- No Watch app, so an Apple Watch is not put into its workout mode.
+- Health Connect on Android is not written to.
+- A session done only on a computer does not reach Apple Health.
+- Not tried on a real iPhone.

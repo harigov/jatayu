@@ -1055,8 +1055,8 @@ fn parse_activity_value(args: &Args<'_>, label: &str, value: &Value) -> Result<O
     serde_json::from_value::<Activity>(json!(key)).map(Some).map_err(|_| {
         args.bad(format!(
             "`{label}` is not a known activity: {raw:?}; try running, walking, cycling, \
-             swimming, hiking, rowing, strength_training, yoga, pilates, hiit, dance, tennis, \
-             soccer, basketball or golf"
+             swimming, hiking, rowing, strength_training, yoga, pilates, flexibility, hiit, \
+             dance, tennis, soccer, basketball or golf"
         ))
     })
 }

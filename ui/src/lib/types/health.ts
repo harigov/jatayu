@@ -319,6 +319,10 @@ export interface HealthUnits {
   glucose: string
   /** `kg` or `lb`. */
   weight: string
+  /** `kg` or `lb` for what is lifted, where that is not what a body is
+   *  weighed in: the plates of one gym are in pounds and those of the next in
+   *  kilograms. Missing is as `weight`. */
+  lifting?: string | null
   /** `km` or `mi`. */
   distance: string
   /** `kcal` or `kJ`. */
@@ -430,6 +434,11 @@ export interface ExerciseInfo {
   common: boolean
   own: boolean
   instructions: string[]
+  /** The three or four things worth remembering while doing it, short enough
+   *  to read between sets. Missing where nobody has written any. */
+  cues?: string[]
+  /** Done one side at a time. */
+  sides?: boolean
 }
 
 export interface OwnExercise {
@@ -452,6 +461,9 @@ export interface RoutineItem {
   restSeconds?: number | null
   /** What goes on after a day when every rep was made. */
   stepKg?: number | null
+  /** How many warm-up sets come first. Missing is what the weight asks for on
+   *  a barbell and none for anything else. */
+  warmupSets?: number | null
 }
 
 export interface TrainingRoutine {
@@ -464,6 +476,8 @@ export interface TrainingSettings {
   weeklySetsLow: number
   weeklySetsHigh: number
   restSeconds: number
+  /** Whether a session puts warm-up sets before a heavy barbell exercise. */
+  warmup: boolean
 }
 
 export interface HealthSettings {
@@ -513,6 +527,7 @@ export type Activity =
   | 'golf'
   | 'cooldown'
   | 'mindfulness'
+  | 'flexibility'
   | 'other'
 
 export interface Workout {

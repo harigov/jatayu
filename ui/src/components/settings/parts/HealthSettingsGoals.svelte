@@ -22,6 +22,7 @@
   import ChoiceRow from '../ChoiceRow.svelte'
   import NumberRow from '../NumberRow.svelte'
   import SettingsSection from '../SettingsSection.svelte'
+  import SwitchRow from '../SwitchRow.svelte'
 
   const settings = $derived(health.settings)
 
@@ -146,6 +147,11 @@
     }
   }
 
+  function saveWarmup(on: boolean) {
+    const current = health.settings
+    if (current) health.patchSettings({ training: { ...current.training, warmup: on } })
+  }
+
   function saveRest(next: number | null) {
     const current = health.settings
     if (!current || next === null) return
@@ -227,6 +233,12 @@
       max={REST_MAX}
       unit="seconds"
       onchange={saveRest}
+    />
+    <SwitchRow
+      label="Warm-up sets"
+      hint="Light sets before a heavy barbell exercise in a session."
+      checked={settings.training.warmup}
+      onchange={saveWarmup}
     />
     {#if trainingProblem}<p class="set-pad set-problem" role="alert">{trainingProblem}</p>{/if}
   </SettingsSection>

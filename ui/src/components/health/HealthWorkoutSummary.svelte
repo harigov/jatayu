@@ -17,6 +17,7 @@
   } from '../../lib/health/health'
   import { durationText } from '../../lib/health/health'
   import { dateFormat, formatInstantTime, formatMinutes } from '../../lib/format'
+  import { figureRuns } from '../../lib/ui/figure'
   import { minutesBetween } from '../../lib/time'
   import type { Muscle, PersonalRecord } from '../../lib/types'
   import StatTile from '../ui/StatTile.svelte'
@@ -73,7 +74,7 @@
       const secs = Math.round(record.value)
       return `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')} /km`
     }
-    return health.display('weight', record.value)
+    return health.showLifted(record.value)
   }
 
   let routineName = $state(untrack(() => workout.name) || 'Workout')
@@ -120,7 +121,7 @@
   <div class="tiles">
     <StatTile aligned label="Duration" value={duration} />
     <StatTile aligned label="Working sets" value={String(sets)} />
-    <StatTile aligned label="Volume" runs={health.figure('weight', volume)} />
+    <StatTile aligned label="Volume" runs={figureRuns(health.showLifted(volume))} />
   </div>
 
   {#if records.length > 0}

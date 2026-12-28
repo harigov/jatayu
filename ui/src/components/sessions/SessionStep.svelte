@@ -8,28 +8,36 @@
     amountWords,
     clockLeft,
     clockWords,
+    leadLeft,
     lookOf,
     overBy,
     stepPlace,
     stepTitle,
+    workingAhead,
   } from '../../lib/sessions/sessions'
+  import { howto } from '../../lib/sessions/howto.svelte'
+  import { isStretch } from '../../lib/sessions/sitting'
   import { sessions } from '../../lib/sessions/sessions.svelte'
   import type { Did, Sitting, Step } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
+  import HowTo from './HowTo.svelte'
   import SetPips from './SetPips.svelte'
   import Stepper from './Stepper.svelte'
   import TimerRing from './TimerRing.svelte'
-  import { durationWords, weightStep, weightUnit } from './unit'
+  import { durationWords, switchUnit, weightStep, weightUnit } from './unit'
 
   let {
     sitting,
     step,
+    asked = false,
     onchange,
     onswap,
     onshort,
   }: {
     sitting: Sitting
     step: Step
+    /** A video of this step was asked for, one that is no exercise. */
+    asked?: boolean
     onchange: () => void
     onswap: (exercise: number) => void
     onshort: () => void
@@ -56,6 +64,16 @@
       .at(-1),
   )
 
+  const stretch = $derived(isStretch(sitting, step))
+  const lead = $derived(leadLeft(sitting, sessions.nowMs))
+  /** A stretch is held looking at the phone across the room: its cues go above
+   *  the clock. */
+  const glance = $derived(
+    phone.on && stretch && howto.shown && exercise
+      ? howto.of(exercise.name, exercise.exercise ?? '').exercise?.cues
+      : undefined,
+  )
+
   const answer = $derived(sessions.entered.answer)
   const amount = $derived({ ...step.amount, ...sessions.entered.did })
 
@@ -80,10 +98,14 @@
     if (!sitting.clock || !sessions.soundOn) return how
     return [how, 'A soft sound at the end.'].filter(Boolean).join(' ')
   })
+
+  const reveal = (node: HTMLElement) => node.scrollIntoView?.({ block: 'nearest' })
 </script>
 
 {#snippet ring()}
-  {#if sitting.clock}
+  {#if lead !== null}
+    <TimerRing left={1} {color} figure={String(lead)} note="Get into place" />
+  {:else if sitting.clock}
     <TimerRing
       left={(left ?? 0) / sitting.clock.seconds}
       {color}
@@ -99,8 +121,9 @@
       name="weight"
       {unit}
       step={weightStep()}
-      value={from.weightKg === undefined ? undefined : health.toDisplay('weight', from.weightKg)}
+      value={from.weightKg === undefined ? undefined : health.lifted(from.weightKg)}
       onchange={(n: number) => set({ weightKg: health.weightKg(n) })}
+      onunit={switchUnit}
     />
   {/if}
   {#if at.amount?.reps !== undefined}
@@ -108,7 +131,7 @@
   {/if}
 {/snippet}
 
-<div class="now">
+<div class={['now', { peek: !!exercise, glancing: !!glance }]}>
   <div class="what">{stepTitle(sitting, step)}</div>
   {#if sub}<div class="sub">{sub}</div>{/if}
 
@@ -120,13 +143,22 @@
     />
   {/if}
 
+  {#if glance}
+    <ol class="glance">
+      {#each glance as cue, at (at)}<li>{cue}</li>{/each}
+    </ol>
+  {/if}
+
   {#if step.kind === 'rest'}
     {@render ring()}
     {#if last}
       {@const made = { ...last.amount, ...last.did }}
       <p class="last">
         <Icon name="tick" size={16} />
-        Set {last.n}: {amountWords(made, unit)}
+        {last.warmup ? `Warm-up${last.of > 1 ? ` ${last.n}` : ''}` : `Set ${last.n}`}: {amountWords(
+          made,
+          unit,
+        )}
         <button class="link" onclick={() => (fixing = fixing === last.id ? null : last.id)}>
           {fixing === last.id ? 'Close' : 'Change'}
         </button>
@@ -139,7 +171,7 @@
       <button class="btn btn-outline" onclick={() => sessions.more(30)}>+30 s</button>
       <button class="btn btn-outline" onclick={() => sessions.done()}>Skip rest</button>
     </div>
-  {:else if step.kind === 'do' && sitting.clock}
+  {:else if (step.kind === 'do' || stretch) && sitting.clock}
     {@render ring()}
     <div class="two">
       <button class="btn btn-outline" onclick={() => sessions.togglePause()}>
@@ -206,6 +238,9 @@
   <div class="minor">
     {#if sitting.order?.length}<button onclick={() => sessions.undo()}>Undo</button>{/if}
     {#if step.kind !== 'rest'}<button onclick={() => sessions.skip()}>Skip</button>{/if}
+    {#if workingAhead(sitting)}
+      <button onclick={() => sessions.skipWarmUp()}>Skip warm-up</button>
+    {/if}
     {#if step.kind === 'set' && step.exercise !== undefined}
       <button onclick={() => onswap(step.exercise!)}>{phone.on ? 'Swap' : 'Swap exercise'}</button>
     {/if}
@@ -217,6 +252,22 @@
     {/if}
   </div>
 </div>
+
+<!-- Outside what changes with the step, so that a video goes on playing from a
+     set through the rest after it. -->
+{#if exercise}
+  {#key `${exercise.id} ${exercise.name}`}
+    <div class="how-slot">
+      <HowTo what={exercise.name} exercise={exercise.exercise ?? ''} glanced={!!glance} />
+    </div>
+  {/key}
+{:else if asked}
+  {#key step.id}
+    <div class="how-slot" use:reveal>
+      <HowTo what={step.what} exercise={null} />
+    </div>
+  {/key}
+{/if}
 
 <style>
   .now {
@@ -239,6 +290,8 @@
   .steppers {
     --stepper-figure: var(--text-3xl);
     display: flex;
+    /* A weight to one decimal and its unit may want the line to itself. */
+    flex-wrap: wrap;
     gap: var(--sp-3);
     margin: var(--sp-4) 0;
   }
@@ -306,6 +359,18 @@
   .minor button:hover {
     color: var(--fg);
   }
+  .how-slot {
+    padding: var(--sp-2) var(--sp-5) var(--sp-4);
+    border-top: 1px solid var(--border);
+  }
+  .glance {
+    display: none;
+    margin: var(--sp-2) 0 0;
+    padding-left: var(--sp-5);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    text-align: left;
+  }
 
   /* A phone: the figures in the middle of the screen, one over the other, and
      the button under the thumb. */
@@ -319,6 +384,7 @@
   :global([data-phone]) .steppers {
     --stepper-figure: 60px;
     flex-direction: column;
+    flex-wrap: nowrap;
     justify-content: center;
     gap: var(--sp-6);
     margin-block: auto;
@@ -346,5 +412,19 @@
   }
   :global([data-phone]) .minor button {
     min-height: 44px;
+  }
+  /* The figures and Done keep the first screen, with the head of "How it’s
+     done" showing under them. */
+  :global([data-phone]) .now.peek {
+    min-height: calc(100% - 52px);
+  }
+  /* The same height as `.cues.glanced` in `HowTo`. */
+  @media (min-height: 760px) {
+    .glance {
+      display: block;
+    }
+    :global([data-phone]) .now.glancing :global(.ring) {
+      width: min(210px, 100%);
+    }
   }
 </style>

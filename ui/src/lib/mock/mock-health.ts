@@ -1449,7 +1449,358 @@ function mockExercise(
   }
 }
 
-const EXERCISE_LIBRARY: ExerciseInfo[] = [
+/** The cues of the ones the mock has, from the core's `exercise-cues.json`. */
+const CUES: Record<string, { cues: string[]; sides?: boolean }> = {
+  'Barbell_Bench_Press_-_Medium_Grip': {
+    cues: [
+      'Lie with eyes under the bar, feet planted, and shoulder blades squeezed together',
+      'Unrack the bar, lower it slowly to mid chest, then press it up as you breathe out',
+      'Keep your wrists over your elbows and never bounce the bar off your chest',
+    ],
+  },
+  Dumbbell_Bench_Press: {
+    cues: [
+      'Sit with dumbbells on your thighs, lie back, and hold them by your chest, palms forward',
+      'Press both up over your chest as you breathe out, then lower them slowly',
+      'Keep your wrists stacked over your elbows and your feet planted',
+    ],
+  },
+  Pushups: {
+    cues: [
+      'Start in a plank with your hands a bit wider than your shoulders',
+      'Lower until your chest nearly touches the floor, then push back up as you breathe out',
+      'Keep your body in one straight line, with your elbows angled back, not straight out',
+    ],
+  },
+  Barbell_Squat: {
+    cues: [
+      'Rest the bar on your upper back, step out, feet shoulder-width, toes slightly out',
+      'Brace, then sit back and down until your thighs are at least level with the floor',
+      'Drive through your mid-foot and heels to stand up',
+      'Keep your back flat and your knees tracking over your toes',
+    ],
+  },
+  Goblet_Squat: {
+    cues: [
+      'Hold the kettlebell by its horns against your chest',
+      'Squat down between your knees as low as you can with a flat back',
+      'Nudge your knees out with your elbows at the bottom, then stand',
+      'Keep your chest tall and your heels on the floor',
+    ],
+  },
+  Bodyweight_Squat: {
+    cues: [
+      'Stand with your feet shoulder-width apart and toes slightly out',
+      'Sit your hips back and down as low as you can with a flat back',
+      'Stand back up, pressing through your whole foot',
+      'Push your knees out over your toes so they don’t cave in',
+    ],
+  },
+  Barbell_Deadlift: {
+    cues: [
+      'Stand with the bar over mid foot, hinge and bend your knees, and grip it overhand',
+      'Set your chest up, then push the floor away and stand tall with the bar close',
+      'Keep your back flat from start to finish, both lifting and lowering',
+    ],
+  },
+  Romanian_Deadlift: {
+    cues: [
+      'Lift the bar to standing with a flat back, hands outside your legs and knees soft',
+      'Push your hips back and slide the bar down your legs until your hamstrings stretch',
+      'Keep your back flat and the bar close, then drive your hips forward to stand',
+    ],
+  },
+  Leg_Press: {
+    cues: [
+      'Sit back with your feet shoulder-width on the platform',
+      'Press up, release the safeties and lower until your knees bend to about 90 degrees',
+      'Press back up through your heels, and reset the safeties when you finish',
+      'Stop short of locking your knees and keep your hips on the seat',
+    ],
+  },
+  Leg_Extensions: {
+    cues: [
+      'Sit with your knees in line with the machine’s hinge and the pad above your ankles',
+      'Straighten your legs and pause at the top',
+      'Lower slowly until your knees are bent to about 90 degrees',
+      'Lift without swinging and keep your hips on the seat',
+    ],
+  },
+  Lying_Leg_Curls: {
+    cues: [
+      'Lie face down with the pad a little below your calves and hold the handles',
+      'Curl your heels toward your backside, hold for a second, then lower slowly',
+      'Keep your hips and thighs pressed into the bench',
+    ],
+  },
+  Standing_Calf_Raises: {
+    cues: [
+      'Set your shoulders under the pads and the balls of your feet on the block, heels off',
+      'Stand up with knees soft, then rise as high as you can on your toes and pause',
+      'Lower your heels slowly for a full stretch without bending or bouncing your knees',
+    ],
+  },
+  Bent_Over_Barbell_Row: {
+    cues: [
+      'Hold the bar overhand, bend your knees, and hinge until your torso is near level',
+      'Pull the bar to your lower ribs with elbows close, squeeze, then lower slowly',
+      'Keep your back flat and torso still instead of heaving the bar up',
+    ],
+  },
+  'One-Arm_Dumbbell_Row': {
+    cues: [
+      'Put one knee and the same-side hand on a bench, with your back flat',
+      'Hang the dumbbell from your free hand, then pull your elbow back toward your hip',
+      'Lower it all the way until your arm is straight',
+      'Keep your shoulders square to the floor instead of twisting to lift',
+    ],
+  },
+  Pullups: {
+    cues: [
+      'Hang from the bar with straight arms, palms facing away, chest lifted',
+      'Draw your shoulders down and pull your elbows toward your ribs to raise your chest',
+      'Lower slowly to a full hang without swinging or kicking',
+    ],
+  },
+  'Chin-Up': {
+    cues: [
+      'Hang with straight arms, palms facing you and hands a bit inside shoulder width',
+      'Pull your chest up until your chin clears the bar, elbows close to your body',
+      'Lower all the way with control instead of dropping or kicking your legs',
+    ],
+  },
+  Barbell_Shoulder_Press: {
+    cues: [
+      'Sit against the backrest and grip the bar slightly wider than your shoulders',
+      'Unrack and lower the bar in front of your face to your upper chest',
+      'Press straight up until your arms are extended',
+      'Brace and keep your lower back from arching off the pad',
+    ],
+  },
+  Side_Lateral_Raise: {
+    cues: [
+      'Stand with a dumbbell at each side and elbows slightly bent',
+      'Raise your arms out to the sides until level with your shoulders',
+      'Lower slowly all the way down',
+      'Lead with your elbows and don’t swing or shrug',
+    ],
+  },
+  Face_Pull: {
+    cues: [
+      'Set the rope at face height or higher, hold both ends and step back, arms straight',
+      'Pull toward your face, spreading the rope ends past your ears',
+      'Keep your elbows high, pause, then return slowly',
+      'Stay upright and use a weight you can move without leaning back',
+    ],
+  },
+  Barbell_Curl: {
+    cues: [
+      'Stand tall holding the bar at shoulder width, palms forward, elbows by your sides',
+      'Curl the bar to shoulder height, squeeze, then lower it slowly',
+      'Keep your elbows pinned and don’t swing your hips or lean back',
+    ],
+  },
+  Hammer_Curls: {
+    cues: [
+      'Stand tall with a dumbbell in each hand, palms facing your body',
+      'Curl to shoulder height with your thumbs leading, then pause',
+      'Lower slowly, keeping your elbows still at your sides and your wrists straight',
+    ],
+  },
+  Triceps_Pushdown: {
+    cues: [
+      'Face a high pulley and grip the bar with your palms down',
+      'Start with your elbows at your sides and forearms raised',
+      'Push down until your arms are straight, then return slowly',
+      'Keep your elbows pinned and don’t lean your weight onto the bar',
+    ],
+  },
+  'Dips_-_Triceps_Version': {
+    cues: [
+      'Support yourself on parallel bars with your arms straight',
+      'Lower with your torso upright until your elbows reach about 90 degrees',
+      'Press back up until your arms are straight',
+      'Keep your elbows close and your shoulders down, away from your ears',
+    ],
+  },
+  Plank: {
+    cues: [
+      'Set your forearms on the floor with your elbows under your shoulders',
+      'Step back onto your toes and hold your body in one straight line',
+      'Squeeze your glutes, brace your belly and keep breathing',
+      'End the hold when your hips start to sag or pike up',
+    ],
+  },
+  Crunches: {
+    cues: [
+      'Lie on your back, knees bent, feet flat, fingertips lightly beside your head',
+      'Press your lower back down and breathe out as you curl your shoulders up a few inches',
+      'Hold for a second, then lower slowly as you breathe in',
+      'Lift with your abs and never pull your head forward with your hands',
+    ],
+  },
+  Hanging_Leg_Raise: {
+    cues: [
+      'Hang with straight arms, hands shoulder-width or wider, and tuck your hips under a little',
+      'Breathe out and raise your legs to hip height or higher, curling your hips up',
+      'Hold briefly, then lower slowly as you breathe in',
+      'Don’t swing; bend your knees if you can’t lift straight legs with control',
+    ],
+  },
+  'One-Arm_Kettlebell_Swings': {
+    cues: [
+      'Stand with feet wide, hinge at your hips, and grip the kettlebell in one hand',
+      'Hike it back between your legs, then snap your hips forward to swing it to chest height',
+      'Keep your back flat and shoulders square, and do the same with the other arm',
+    ],
+  },
+  Running_Treadmill: {
+    cues: [
+      'Step on, clip on the safety key and warm up at a walk',
+      'Raise the speed gradually to your running pace',
+      'Stay tall and land with your feet under your hips',
+      'Slow to a walk before you step off instead of jumping off a moving belt',
+    ],
+  },
+  Bicycling_Stationary: {
+    cues: [
+      'Set the seat so your knee stays slightly bent at the bottom of a pedal',
+      'Start pedaling and pick a program or set the resistance yourself',
+      'Pedal smoothly at an effort you can hold',
+      'Keep your hips still on the seat instead of rocking side to side',
+    ],
+  },
+  Rowing_Stationary: {
+    cues: [
+      'Strap your feet in, hold the handle and slide forward until your shins are near upright',
+      'Push with your legs, then lean back a little and pull to your lower ribs',
+      'Return by straightening your arms, tipping forward at the hips, then bending your knees',
+      'Drive with your legs, not your back, and don’t hunch',
+    ],
+  },
+  Childs_Pose: {
+    cues: [
+      'Start on your hands and knees and walk your hands a little way forward',
+      'Sit your hips back toward your heels and rest your forehead on the floor',
+      'Leave your arms long or rest them by your feet and breathe into your back',
+      'Skip this or stay higher if it bothers your knees',
+    ],
+  },
+  Hamstring_Stretch: {
+    sides: true,
+    cues: [
+      'Lie on your back with a strap over the ball of one foot and the other leg flat',
+      'Raise the strapped leg straight up and draw it in until your hamstring stretches',
+      'Keep your hips and other leg down, and breathe as you hold',
+    ],
+  },
+  Cat_Stretch: {
+    cues: [
+      'Start on your hands and knees, hands under shoulders and knees under hips',
+      'Breathe out, draw your belly in and round your whole back toward the ceiling',
+      'Let your head hang loose and push the floor away to spread your shoulder blades',
+    ],
+  },
+  Kneeling_Hip_Flexor: {
+    sides: true,
+    cues: [
+      'Kneel on one knee with your other foot flat in front and your back shin on the mat',
+      'Tuck your tailbone and shift your weight forward, keeping your chest tall',
+      'Feel it in the front of your back hip without arching your lower back',
+    ],
+  },
+  Ankle_On_The_Knee: {
+    sides: true,
+    cues: [
+      'Lie on your back, knees bent, and rest one ankle on the other knee',
+      'Hold behind the bottom thigh and draw both legs toward your chest',
+      'Feel it in the crossed leg’s glute and keep your head and shoulders down',
+    ],
+  },
+  Seated_Floor_Hamstring_Stretch: {
+    sides: true,
+    cues: [
+      'Sit with one leg straight and the other foot against its inner thigh',
+      'Lean from your hips toward your ankle until your hamstring stretches',
+      'Keep your back long rather than rounding to reach farther',
+    ],
+  },
+  On_Your_Side_Quad_Stretch: {
+    sides: true,
+    cues: [
+      'Lie on your side with your bottom knee bent in front of you for balance',
+      'Bend your top knee and hold that foot behind you with your top hand',
+      'Press your hip forward and your foot back into your hand, without arching your back',
+    ],
+  },
+  Calf_Stretch_Hands_Against_Wall: {
+    sides: true,
+    cues: [
+      'Put your hands on a wall with one foot forward and the other well back',
+      'Bend your front knee and lean in, back leg straight, until your back calf stretches',
+      'Keep your back heel down and a straight line from heel to head',
+    ],
+  },
+  Shoulder_Stretch: {
+    sides: true,
+    cues: [
+      'Reach one arm straight across your chest',
+      'Hook your other forearm around it and draw it gently closer',
+      'Keep the stretching shoulder down, away from your ear',
+    ],
+  },
+  Elbows_Back: {
+    cues: [
+      'Stand tall with your hands on your lower back, fingers pointing down',
+      'Gently draw your elbows toward each other and feel your chest open',
+      'Keep your ribs down and your chin level as you breathe',
+    ],
+  },
+}
+
+/** The stretches of the ready-made routine, as the library has them. */
+const STEPS: Record<string, string[]> = {
+  Cat_Stretch: [
+    'Position yourself on the floor on your hands and knees.',
+    'Pull your belly in and round your spine, lower back, shoulders, and neck, letting your head drop.',
+    'Hold for 15 seconds.',
+  ],
+  Childs_Pose: [
+    'Get on your hands and knees, walk your hands in front of you.',
+    'Lower your buttocks down to sit on your heels. Let your arms drag along the floor as you sit back to stretch your entire spine.',
+    'Once you settle onto your heels, bring your hands next to your feet and relax. "breathe" into your back. Rest your forehead on the floor. Avoid this position if you have knee problems.',
+  ],
+  Kneeling_Hip_Flexor: [
+    'Kneel on a mat and bring your right knee up so the bottom of your foot is on the floor and extend your left leg out behind you so the top of your foot is on the floor.',
+    'Shift your weight forward until you feel a stretch in your hip. Hold for 15 seconds, then repeat for your other side.',
+  ],
+  Ankle_On_The_Knee: [
+    'From a lying position, bend your knees and keep your feet on the floor.',
+    'Place your ankle of one foot on your opposite knee.',
+    'Grasp the thigh or knee of the bottom leg and pull both of your legs into the chest. Relax your neck and shoulders. Hold for 10-20 seconds and then switch sides.',
+  ],
+  Seated_Floor_Hamstring_Stretch: [
+    'Sit on a mat with your right leg extended in front of you and your left leg bent with your foot against your right inner thigh.',
+    'Lean forward from your hips and reach for your ankle until you feel a stretch in your hamstring. Hold for 15 seconds, then repeat for your other side.',
+  ],
+  On_Your_Side_Quad_Stretch: [
+    'Start off by lying on your right side, with your right knee bent at a 90-degree angle resting on the floor in front of you (this stabilizes the torso).',
+    'Bend your left knee behind you and hold your left foot with your left hand. To stretch your hip flexor, press your left hip forward as you push your left foot back into your hand. Switch sides.',
+  ],
+  Calf_Stretch_Hands_Against_Wall: [
+    'Stand facing a wall from several feet away. Stagger your stance, placing one foot forward.',
+    'Lean forward and rest your hands on the wall, keeping your heel, hip and head in a straight line.',
+    'Attempt to keep your heel on the ground. Hold for 10-20 seconds and then switch sides.',
+  ],
+  Shoulder_Stretch: ['Reach your left arm across your body and hold it straight.'],
+  Elbows_Back: [
+    'Stand up straight.',
+    'Place both hands on your lower back, fingers pointing downward and elbows out.',
+    'Then gently pull your elbows back aiming to touch them together.',
+  ],
+}
+
+const LIBRARY_ROWS: ExerciseInfo[] = [
   mockExercise(
     'Barbell_Bench_Press_-_Medium_Grip',
     'Barbell Bench Press - Medium Grip',
@@ -1714,7 +2065,85 @@ const EXERCISE_LIBRARY: ExerciseInfo[] = [
     [],
     'time',
   ),
+  mockExercise(
+    'Cat_Stretch',
+    'Cat Stretch',
+    'body only',
+    'stretching',
+    ['lower_back'],
+    ['middle_back', 'traps'],
+    'time',
+  ),
+  mockExercise(
+    'Kneeling_Hip_Flexor',
+    'Kneeling Hip Flexor',
+    'body only',
+    'stretching',
+    ['quadriceps'],
+    ['quadriceps'],
+    'time',
+  ),
+  mockExercise(
+    'Ankle_On_The_Knee',
+    'Ankle On The Knee',
+    'body only',
+    'stretching',
+    ['glutes'],
+    [],
+    'time',
+  ),
+  mockExercise(
+    'Seated_Floor_Hamstring_Stretch',
+    'Seated Floor Hamstring Stretch',
+    'body only',
+    'stretching',
+    ['hamstrings'],
+    ['calves'],
+    'time',
+  ),
+  mockExercise(
+    'On_Your_Side_Quad_Stretch',
+    'On Your Side Quad Stretch',
+    'body only',
+    'stretching',
+    ['quadriceps'],
+    [],
+    'time',
+  ),
+  mockExercise(
+    'Calf_Stretch_Hands_Against_Wall',
+    'Calf Stretch Hands Against Wall',
+    'body only',
+    'stretching',
+    ['calves'],
+    [],
+    'time',
+  ),
+  mockExercise(
+    'Shoulder_Stretch',
+    'Shoulder Stretch',
+    'body only',
+    'stretching',
+    ['shoulders'],
+    [],
+    'time',
+  ),
+  mockExercise(
+    'Elbows_Back',
+    'Elbows Back',
+    'body only',
+    'stretching',
+    ['chest'],
+    ['shoulders'],
+    'time',
+  ),
 ]
+
+const EXERCISE_LIBRARY: ExerciseInfo[] = LIBRARY_ROWS.map((row) => ({
+  ...row,
+  ...CUES[row.id],
+  instructions: STEPS[row.id] ?? row.instructions,
+}))
 
 function ownExerciseInfo(exercise: OwnExercise): ExerciseInfo {
   return {
@@ -3186,7 +3615,7 @@ function buildSources(): void {
     },
     exercises: [],
     routines: [],
-    training: { weeklySetsLow: 10, weeklySetsHigh: 20, restSeconds: 90 },
+    training: { weeklySetsLow: 10, weeklySetsHigh: 20, restSeconds: 90, warmup: true },
     mind: { checkins: false },
     bodyCheckinWeeks: 4,
     priority: [WATCH, PHONE, DEXCOM],
@@ -5591,6 +6020,8 @@ export function mockHealth(cmd: string, args: Record<string, unknown>): unknown 
       if (!['mg/dL', 'mmol/L'].includes(next.units.glucose))
         throw invalid('Glucose is mg/dL or mmol/L.')
       if (!['kg', 'lb'].includes(next.units.weight)) throw invalid('Weight is kg or lb.')
+      if (next.units.lifting != null && !['kg', 'lb'].includes(next.units.lifting))
+        throw invalid('Weights lifted are in kg or lb.')
       if (!['km', 'mi'].includes(next.units.distance)) throw invalid('Distance is km or mi.')
       if (!['kcal', 'kJ'].includes(next.units.energy)) throw invalid('Energy is kcal or kJ.')
       if (!['C', 'F'].includes(next.units.temperature)) throw invalid('Temperature is C or F.')

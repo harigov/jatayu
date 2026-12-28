@@ -69,6 +69,7 @@ pub mod filing;
 pub mod glance;
 pub mod health;
 pub mod host;
+pub mod how_to;
 pub mod idempotency;
 pub mod illustrate;
 pub mod images;

@@ -20,6 +20,7 @@
   import { SEP, tidyMenu } from '../../lib/ui/menu'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import AppleHealthLine from './AppleHealthLine.svelte'
   import SessionHead from './SessionHead.svelte'
   import SessionStep from './SessionStep.svelte'
   import SessionSteps from './SessionSteps.svelte'
@@ -73,6 +74,8 @@
 
   let all = $state(false)
   let dropping = $state(false)
+  /** The step a video was asked for. */
+  let asked = $state<number | null>(null)
 
   function more(e: MouseEvent) {
     const workout = !!sitting.exercises?.length
@@ -94,6 +97,22 @@
           icon: 'plus',
           run: () => onchange({ type: 'add' }),
         },
+        sessions.canAddWarmUp && {
+          label: 'Add a warm-up set',
+          icon: 'plus',
+          run: () => sessions.addWarmUp(),
+        },
+        !clock &&
+          step &&
+          step.kind !== 'rest' &&
+          step.exercise === undefined && {
+            label: 'Find a video of this',
+            icon: 'play',
+            run: () => {
+              all = false
+              asked = step.id
+            },
+          },
         sessions.canKeep(sitting.from) && {
           label: 'Save to do again',
           icon: 'star',
@@ -122,6 +141,7 @@
 <SessionHead title={sitting.name} {sub} {onback} away {onclose}>
   <IconButton icon="more" label="More" menu data-menu-trigger onclick={more} />
 </SessionHead>
+<AppleHealthLine {sitting} />
 
 <div class="body scroll">
   {#if clock}
@@ -133,6 +153,7 @@
     <SessionStep
       {sitting}
       {step}
+      asked={asked === step.id}
       onchange={() => onchange(null)}
       onswap={(exercise: number) => onchange({ type: 'swap', exercise })}
       onshort={() => onchange({ type: 'short' })}

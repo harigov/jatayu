@@ -26,6 +26,10 @@ use crate::store::tasks::TaskQuery;
 use crate::task::{BlockKind, BlockSubject, TaskStarts, TaskStatus, TimeBlock};
 use crate::tracker::Reading;
 
+/// The least that exercise with no sets has to last to be a workout, in
+/// seconds. Started and stopped again is not one.
+const LEAST_WORKOUT_SECONDS: i64 = 60;
+
 /// The most minutes a session is put on the calendar for. A clock forgotten
 /// over a weekend is not a weekend's work.
 const MAX_LOGGED_MINUTES: i64 = 24 * 60;
@@ -46,7 +50,10 @@ impl Vault {
         let done = sitting.outcome == Some(Outcome::Finished) || sitting.all_done();
 
         let logs = self.exercise_logs(sitting);
-        if !logs.is_empty() {
+        // A run or a yoga session has no sets, and was exercise all the same.
+        let exercise = sitting.activity.is_some()
+            && ended.as_second() - sitting.started_at.as_second() >= LEAST_WORKOUT_SECONDS;
+        if !logs.is_empty() || exercise {
             let id = *sitting.workout_id.get_or_insert_with(WorkoutId::new);
             self.keep_ids(sitting)?;
             if done {
@@ -122,7 +129,7 @@ impl Vault {
                         seconds: did.seconds.map(f64::from),
                         metres: did.metres,
                         rpe: None,
-                        kind: SetKind::Working,
+                        kind: if step.warmup { SetKind::Warmup } else { SetKind::Working },
                         done_at: step.at,
                     }
                 })
@@ -133,12 +140,14 @@ impl Vault {
             if exercise.exercise.is_empty() {
                 exercise.exercise = self.own_exercise(&exercise.name, exercise.measure);
             }
-            let plan = ExercisePlan {
+            // Warmed up for and then left is no try at it, so not a miss.
+            let tried = sets.iter().any(|s| s.kind != SetKind::Warmup);
+            let plan = tried.then_some(ExercisePlan {
                 sets: exercise.planned.sets,
                 reps: exercise.planned.reps,
                 weight_kg: exercise.planned.weight_kg,
                 eased: exercise.eased,
-            };
+            });
             let name = match training::exercise(&exercise.exercise) {
                 Some(info) => info.name,
                 None => exercise.name.clone(),
@@ -150,7 +159,7 @@ impl Vault {
                 name,
                 sets,
                 note: String::new(),
-                plan: Some(plan),
+                plan,
             });
         }
         logs
@@ -186,11 +195,9 @@ impl Vault {
         exercises: Vec<ExerciseLog>,
         ended: Timestamp,
     ) -> Workout {
-        let activity = sitting
-            .task_id
-            .and_then(|id| self.task(id).ok())
-            .and_then(|t| t.session.and_then(|s| s.activity))
-            .unwrap_or(Activity::StrengthTraining);
+        // One begun by a version that did not say yet asks its task.
+        let asked = || self.task(sitting.task_id?).ok()?.session?.activity;
+        let activity = sitting.activity.or_else(asked).unwrap_or(Activity::StrengthTraining);
         let start = sitting.started_at;
         let offset = start.to_zoned(self.zone()).offset().seconds() / 60;
         Workout {
@@ -252,7 +259,7 @@ impl Vault {
     /// another weight was given it.
     fn raise_sessions(&self, sitting: &Sitting, lifted: &[Lifted]) -> Result<()> {
         let Some(goal) = sitting.goal_id else { return Ok(()) };
-        let pounds = self.health_settings()?.units.weight.starts_with("lb");
+        let pounds = self.health_settings()?.units.lifting_pounds();
         let sessions = self.tasks(&TaskQuery { sessions: Some(true), ..Default::default() })?;
         for mut task in sessions {
             let mine = sitting.task_id == Some(task.id);
@@ -377,8 +384,10 @@ impl Vault {
     }
 
     fn finish_task(&self, sitting: &Sitting, ended: Timestamp) {
-        // A clock on a task is time spent on it, which finishes nothing.
-        let Some(id) = sitting.task_id.filter(|_| !sitting.is_clock()) else { return };
+        // A clock on a task is time spent on it, which finishes nothing. On a
+        // run long enough to be one, it is the run.
+        let finishes = !sitting.is_clock() || sitting.workout_id.is_some();
+        let Some(id) = sitting.task_id.filter(|_| finishes) else { return };
         let saved = self.task(id).and_then(|mut task| {
             if let Some(session) = task.session.as_mut() {
                 session.effort = sitting.effort.or(session.effort);
@@ -538,7 +547,7 @@ impl<'a> Lifted<'a> {
         let done: Vec<_> = sitting
             .steps
             .iter()
-            .filter(|s| s.exercise == Some(exercise.id) && s.kind == StepKind::Set)
+            .filter(|s| s.exercise == Some(exercise.id) && s.is_working_set())
             .filter(|s| s.state == StepState::Done)
             .filter_map(|s| s.did.as_ref())
             .collect();

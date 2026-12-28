@@ -33,6 +33,8 @@
   // service says the sign-in no longer works, the error and a way to sign in
   // again for that same source.
   // A retired Health Auto Export source stays as a card so it can be deleted.
+  // An iPhone also writes the workouts done here to Apple Health, whether or
+  // not it sends anything the other way.
 
   import { health } from '../../lib/health/health.svelte'
   import { connectorDescribe, connectorIcon, isPhoneApp } from '../../lib/health/health'
@@ -41,12 +43,15 @@
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { phoneSync } from '../../lib/phone/phonesync.svelte'
+  import { workoutHealth } from '../../lib/phone/workout-health.svelte'
+  import { errorMessage } from '../../lib/errors'
   import type { HealthSource, HealthSourceId, PhoneStatus } from '../../lib/types'
   import HealthConnectorSignIn from './HealthConnectorSignIn.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import SettingRow from '../settings/SettingRow.svelte'
   import SettingsSection from '../settings/SettingsSection.svelte'
+  import SwitchRow from '../settings/SwitchRow.svelte'
 
   /** Where Health Connect comes from, for a phone that cannot read it: said
    *  after whatever the phone said about it ("needs an update"). */
@@ -110,6 +115,23 @@
   const mine = $derived(phone?.health.sourceId ?? null)
   /** Offered while this phone could send and does not. */
   const offerPhone = $derived(!!phone && phone.health.available && !phone.health.enabled)
+  // Read again on opening: the permission may have changed in the Health app.
+  void workoutHealth.load()
+  /** Saving workouts to Apple Health; null where there is none to save to. */
+  const workouts = $derived(
+    phone?.platform === 'ios' && workoutHealth.status?.access !== 'unavailable'
+      ? workoutHealth.status
+      : null,
+  )
+  async function saveWorkouts(on: boolean): Promise<void> {
+    try {
+      await workoutHealth.setOn(on)
+      phoneProblem = ''
+    } catch (e) {
+      phoneProblem = errorMessage(e)
+    }
+  }
+
   /** A reason as a sentence to show: first letter capitalised, a full stop on
    *  the end. The phone's messages arrive in lower case without one. */
   function sentence(message: string): string {
@@ -468,6 +490,20 @@
             {/if}
           </p>
         {/if}
+      </div>
+    {/if}
+
+    {#if workouts}
+      <div class="set-card">
+        <SwitchRow
+          label="Save workouts to Apple Health"
+          hint={workouts.on && workouts.access === 'denied'
+            ? 'Apple Health isn’t letting Jatayu save workouts. In the Health app, tap your picture, then Apps, then Jatayu.'
+            : 'Sessions with exercise are recorded there while you do them.'}
+          info="iOS 26 records a workout as you go; earlier versions save it at the end. Heart rate comes from AirPods or a strap that measure it, not from the phone."
+          checked={workouts.on}
+          onchange={saveWorkouts}
+        />
       </div>
     {/if}
 

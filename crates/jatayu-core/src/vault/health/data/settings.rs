@@ -5,7 +5,8 @@ use super::*;
 use crate::error::{Error, Result};
 use crate::health::{
     ActivityGoals, HEALTH_KEYS_OWNER_KIND, HealthKeys, HealthKeysInfo, HealthSettings, HealthUnits,
-    MAX_CONNECTOR_STATE, OwnExercise, RoutineItem, TrainingRoutine, training,
+    MAX_CONNECTOR_STATE, OwnExercise, RoutineItem, TrainingRoutine,
+    training::{self, ExerciseInfo},
 };
 use crate::sitting::{PlannedSets, measure_of};
 use crate::store::JournalStore;
@@ -103,6 +104,21 @@ impl Vault {
             }
             health.put_health_settings(&checked_settings(&settings)?)
         })
+    }
+
+    /// What the library, or the person's own list, knows of an exercise by its
+    /// id or, with none, by its name. Nothing for words that only say to
+    /// stretch: any stretch would answer to them.
+    pub fn exercise_known(&self, id: &str, name: &str) -> Result<Option<ExerciseInfo>> {
+        if let Some(known) = training::exercise(id) {
+            return Ok(Some(known));
+        }
+        let own = self.health_settings()?.exercises.into_iter().find(|e| {
+            (!id.is_empty() && e.id == id) || e.name.trim().eq_ignore_ascii_case(name.trim())
+        });
+        Ok(own.as_ref().map(ExerciseInfo::from_own).or_else(|| {
+            training::names_an_exercise(name).then(|| training::best_exercise(name)).flatten()
+        }))
     }
 
     /// The exercise an item of a routine is by its name: one of theirs, the
@@ -224,6 +240,9 @@ pub(super) fn checked_settings(settings: &HealthSettings) -> Result<HealthSettin
     let units = &settings.units;
     known_unit("glucose", &units.glucose, GLUCOSE_UNITS)?;
     known_unit("weight", &units.weight, WEIGHT_UNITS)?;
+    if let Some(lifting) = &units.lifting {
+        known_unit("what you lift", lifting, WEIGHT_UNITS)?;
+    }
     known_unit("distance", &units.distance, DISTANCE_UNITS)?;
     known_unit("energy", &units.energy, ENERGY_UNITS)?;
     known_unit("temperature", &units.temperature, TEMPERATURE_UNITS)?;

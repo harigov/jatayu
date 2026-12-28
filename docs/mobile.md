@@ -54,7 +54,7 @@ What the phone has that the desktop's remote window does not: it reconnects
 to the last computer it paired with when it starts, its interface is laid
 out for a phone (below), and it does four things only a phone can -- sends
 its own app usage to Screen time, enforces Screen time's limits on itself,
-sends its health data to Health, and adds the people in its address book to
+sends its health data to Health (an iPhone also saves workouts back to Apple Health), and adds the people in its address book to
 Contacts (see "App usage, the focus guard, health data, calendars and
 contacts" below). It can also ask for Face ID or a fingerprint before it
 shows anything (`docs/plans/app-lock.md`). What it does not have: the tray,
@@ -984,7 +984,10 @@ everything else, whether a computer keeps it or the phone does:
 - **Health data** -- Health Connect's on Android, HealthKit's on an iPhone
   (including medications/dose events and workout routes/elevation) -- sent to
   Health as a source of the phone's own (Health → Sources → Connect Health
-  Connect / Connect Apple Health).
+  Connect / Connect Apple Health). An iPhone also writes one thing: the
+  workouts done in Jatayu on it, to Apple Health (`WorkoutRecorder.swift`; a
+  live session from iOS 26, a saved workout before that; a switch under
+  Sources). Android writes nothing to Health Connect.
 - **Calendars** -- the ones already on it, iCloud, Google, Exchange or kept on
   the phone only, chosen in setup or under **Add a calendar**, and read-only in
   Jatayu (`Calendars.swift`; `Calendars.kt` over `CalendarContract`). An
@@ -1032,7 +1035,7 @@ the old one, and an empty name is the phone's own again.
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **App usage** | Rebuilt from `UsageStatsManager`'s events into runs of each app in front (never the launcher, System UI, the keyboard or the installer), under the label the launcher shows. An app in front for hours is sent whole: each read hands the next the start of whatever was still open.                                                                                                                                                                                                                                                                                                       | iOS 26.4's `DeviceActivityData`, which says how long each app was used in an hour, not when: only hours that are over are sent, each hour's apps laid end to end from the top of the hour in bundle-id order, so the hour's total is the sum of its apps. Only with the data-access entitlement and grant -- see below.                               |
 | **The guard** | A foreground service ("Focus guard is on") looks at the app in front once a second while the screen is on, counts this phone's use of each limit's **Apps**, and covers an app out of time with a screen saying what is limited and why, with "Start a 15-minute session" when the limit allows one. Starts again after a reboot, and after the app is swiped from Recents. Keeps the app's process from being frozen while the app is in the background (Home), so syncing goes on there; once the app is swiped away, the guard goes on but nothing syncs until the app is opened again. | Screen Time does it: each limit gets "Choose on this iPhone…" (Apple's picker; what is chosen is known to that iPhone only), and the system shields the choice at the limit's daily minutes, days and hours, through the `JatayuMonitor` extension, whether the app runs or not. Sessions are not enforced; at most 20 limits with a choice.          |
-| **Health**    | Health Connect (part of Android from 14; the Play app on 9-13), read with a change token per record type, the last 30 days the first time. A record changed on the phone takes back what was sent for it and is sent again; a ride's or swim's distance is filed as cycling or swimming, not walking.                                                                                                                                                                                                                                                                                      | HealthKit, with an anchored query per type, the last 30 days the first time. Medications/dose events use per-object authorization on iOS 26 (chosen separately); workout routes and elevation are read with their own anchored query. Background delivery observes a few low-volume types and wakes a bounded pass; routes are skipped in background. |
+| **Health**    | Health Connect (part of Android from 14; the Play app on 9-13), read with a change token per record type, the last 30 days the first time. A record changed on the phone takes back what was sent for it and is sent again; a ride's or swim's distance is filed as cycling or swimming, not walking.                                                                                                                                                                                                                                                                                      | HealthKit, with an anchored query per type, the last 30 days the first time. Medications/dose events use per-object authorization on iOS 26 (chosen separately); workout routes and elevation are read with their own anchored query. Background delivery observes a few low-volume types and wakes a bounded pass; routes are skipped in background. Workouts done in Jatayu on the phone are saved to Apple Health; Jatayu does not read its own back. |
 
 A limit's **Apps** are package names on Android (`com.instagram.android`)
 and bundle ids on an iPhone; the limits editor offers the ones Screen time
@@ -1169,7 +1172,11 @@ iPhone:
   protected data unavailable: background passes skip quietly and retry.
   When a later version reads a kind of data the sheet has not offered yet,
   syncing goes on with the rest, and Health → Sources says there is more to
-  choose.
+  choose. Saving workouts is asked for separately, the first time there is one
+  to record, with reading workouts on the same sheet, so that a watch's record of
+  the same one is seen and not doubled; refused, nothing is written and the
+  session goes on. A locked phone
+  seals Health, so a workout that ends then is saved later.
 - **Calendars**: iOS asks once, when somebody chooses to use the calendars on
   the iPhone. Refused, it never asks again: the page says so and opens the
   iPhone's Settings. From iOS 17 it is full access that is asked for, since
@@ -1184,7 +1191,8 @@ What an iPhone build needs beyond the app itself, all in `gen/apple`:
 
 - **Entitlements**, kept by hand in
   `jatayu-app_iOS/jatayu-app_iOS.entitlements`: HealthKit with an empty
-  `com.apple.developer.healthkit.access` (reading only) and
+  `com.apple.developer.healthkit.access` (no clinical records; saving workouts
+  needs no key of its own) and
   `com.apple.developer.healthkit.background-delivery` for observer wakes, push,
   time-sensitive notifications, and the App Group `group.app.jatayu.Jatayu`, where the key to
   sealed notifications is kept for the extension below. Screen Time's --
@@ -1218,8 +1226,8 @@ What an iPhone build needs beyond the app itself, all in `gen/apple`:
 - **iOS 16** at least: `bundle.iOS.minimumSystemVersion` in
   `tauri.conf.json` and `deploymentTarget` in `project.yml`.
 - **`Info.ios.plist`**, merged over the generated Info.plist: the privacy
-  texts (calendars', contacts', and Health's read _and_ write text -- App Store Connect refuses a
-  HealthKit app without the second, though nothing is written),
+  texts (calendars', contacts', and Health's read and write texts, the second for the
+  workouts saved),
   `ITSAppUsesNonExemptEncryption` (false, so no build asks about export
   compliance), and `UIApplicationSceneManifest`. An app built with the iOS 27
   SDK that has not adopted scenes is killed at launch; tao adopts them for

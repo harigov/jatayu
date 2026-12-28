@@ -15,8 +15,8 @@ use jatayu_core::health::training;
 use jatayu_core::llm::ModelTier;
 use jatayu_core::sitting::{
     Exercise, MAX_HOW_CHARS, MAX_NAME_CHARS, MAX_ROUNDS, MAX_STEPS, MAX_WHAT_CHARS, PlannedSets,
-    SavedStep, SessionLook, Sitting, SittingFrom, Step, StepKind, TodayChange, TodayExercise,
-    TodayStep, check_steps, cut, measure_of,
+    SavedStep, SessionLook, Sitting, SittingFrom, Step, TodayChange, TodayExercise, TodayStep,
+    check_steps, cut, measure_of,
 };
 use jatayu_core::{SittingId, Vault};
 use serde::Serialize;
@@ -62,14 +62,15 @@ about how you answer.
 Write at most 30 steps, in order. Each step is a few words that start with what to do. Add how \
 only when it helps, in one short line. Give seconds only when the step really has a duration. \
 A rest is a step of its own, marked rest, and only goes between two timed efforts. Set rounds \
-above 1 only when the whole list is gone through again.
+above 1 only when the whole list is gone through again. For stretching, make each hold a step of \
+its own with seconds, one for each side, and say in how where it is felt.
 
 For medical, electrical, gas, chemical or similar hazards, do not invent the steps that could \
 hurt somebody: say to follow the maker's instructions or a professional's.
 
-name is a short name for the list. look is windDown for getting ready to rest, focus for a \
-stretch of concentrated work, review for looking back or planning, checklist for things to get \
-through, and other for the rest.";
+name is a short name for the list. look is stretch for stretching or loosening up, windDown for \
+getting ready to rest, focus for a stretch of concentrated work, review for looking back or \
+planning, checklist for things to get through, and other for the rest.";
 
 const TODAY_SYSTEM: &str = "\
 Somebody is about to carry on with a session and has said something about today. You are given \
@@ -113,8 +114,8 @@ pub async fn suggest(
                     return Err(CommandError::new(codes::INVALID, "say which session to change"));
                 }
             };
-            let pounds = !sitting.exercises.is_empty()
-                && vault.health_settings()?.units.weight.starts_with("lb");
+            let pounds =
+                !sitting.exercises.is_empty() && vault.health_settings()?.units.lifting_pounds();
             Ok((sitting, pounds))
         })
         .await?
@@ -140,9 +141,9 @@ pub async fn suggest(
     let answer = ask(vault, TODAY_SYSTEM, &user, schema).await?;
     let change = if workout {
         let exercises = parse_exercises(&answer, &sitting, pounds, asks_for_more(&text));
-        TodayChange { exercises, steps: Vec::new() }
+        TodayChange { exercises, ..TodayChange::default() }
     } else {
-        TodayChange { exercises: Vec::new(), steps: parse_steps(&answer, &sitting) }
+        TodayChange { steps: parse_steps(&answer, &sitting), ..TodayChange::default() }
     };
     if change == TodayChange::default() {
         return Err(no_answer());
@@ -205,7 +206,7 @@ fn draft_schema() -> Value {
         "type": "object",
         "properties": {
             "name": { "type": "string" },
-            "look": { "type": "string", "enum": ["windDown", "focus", "review", "checklist", "other"] },
+            "look": { "type": "string", "enum": ["stretch", "windDown", "focus", "review", "checklist", "other"] },
             "rounds": { "type": "integer" },
             "steps": {
                 "type": "array",
@@ -281,12 +282,13 @@ fn between_timed_efforts(steps: &[SavedStep], around: bool) -> Vec<SavedStep> {
 
 // ---- today's change ---------------------------------------------------------
 
-/// The sets of an exercise that are still to do, and how many are behind.
+/// The sets of an exercise that are still to do, and how many are behind. A
+/// warm-up follows the weight by itself, so nobody is asked about it.
 fn sets_of<'a>(sitting: &'a Sitting, exercise: &Exercise) -> (Vec<&'a Step>, u32) {
     let (left, done): (Vec<&Step>, Vec<&Step>) = sitting
         .steps
         .iter()
-        .filter(|s| s.kind == StepKind::Set && s.exercise == Some(exercise.id))
+        .filter(|s| s.is_working_set() && s.exercise == Some(exercise.id))
         .partition(|s| s.waiting());
     (left, done.len() as u32)
 }
@@ -474,6 +476,7 @@ fn parse_exercises(
                 weight_kg,
                 seconds: now.seconds.map(|held| positive(item, "seconds").unwrap_or(held)),
                 metres: now.metres.map(|held| metres(item).unwrap_or(held)),
+                ..TodayExercise::default()
             });
         } else {
             let name = text_of(item, "name", MAX_WHAT_CHARS);
@@ -491,13 +494,16 @@ fn parse_exercises(
             out.push(TodayExercise {
                 id: None,
                 measure: measure_of(info.as_ref(), &planned),
-                exercise: info.map(|i| i.id).unwrap_or_default(),
                 name,
                 sets: planned.sets,
                 reps: planned.reps,
                 weight_kg: planned.weight_kg,
                 seconds: planned.seconds,
                 metres: planned.metres,
+                stretch: info.as_ref().is_some_and(|i| i.is_stretch()),
+                sides: info.as_ref().is_some_and(|i| i.sides),
+                exercise: info.map(|i| i.id).unwrap_or_default(),
+                warmup_sets: None,
             });
         }
     }

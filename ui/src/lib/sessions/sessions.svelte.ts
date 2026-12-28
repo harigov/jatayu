@@ -47,8 +47,16 @@ import {
   type TodayChange,
 } from '../types'
 import type { ChangeKind } from '../types/changes'
-import { amountWords, sameFrom, stepPlace, type Intent, type TodayDraft } from './sessions'
-import { act, isOpen, same, settle } from './sitting'
+import {
+  amountWords,
+  sameFrom,
+  stepPlace,
+  todayExercises,
+  workingAhead,
+  type Intent,
+  type TodayDraft,
+} from './sessions'
+import { act, isOpen, isWorkingSet, MAX_WARMUP_SETS, same, settle } from './sitting'
 
 const UNSENT = 'jatayu.sessions.unsent'
 const SOUND = 'jatayu.sessions.sound'
@@ -352,7 +360,7 @@ class SessionsState {
 
   async start(from: SittingFrom, change?: TodayChange): Promise<Sitting | null> {
     // A browser lets a sound start only from a press.
-    this.#warm()
+    this.#wake()
     const era = this.#era
     // With what was changed in it a moment ago.
     const own = from.type === 'saved' && from.id === this.editing?.id
@@ -443,6 +451,55 @@ class SessionsState {
 
   togglePause(): void {
     this.press({ type: this.front?.pausedAt ? 'resume' : 'pause' })
+  }
+
+  // ── warming up ───────────────────────────────────────────────────────
+
+  /** Straight to the first set that counts. */
+  skipWarmUp(): void {
+    const ahead = this.front && workingAhead(this.front)
+    if (ahead) this.press({ type: 'jump', step: ahead.id })
+  }
+
+  /** The exercise in front, while another warm-up set still fits before its
+   *  first that counts, and how many it has. */
+  get #warm(): { id: number; sets: number } | null {
+    const front = this.front
+    const id = front?.steps.find((s) => s.id === front.current)?.exercise
+    if (!front?.exercises?.find((e) => e.id === id)?.ramp) return null
+    const mine = front.steps.filter((s) => s.exercise === id && s.kind === 'set')
+    const sets = mine.filter((s) => s.warmup).length
+    const begun = mine.some((s) => isWorkingSet(s) && s.state !== 'waiting')
+    return begun || sets >= MAX_WARMUP_SETS ? null : { id: id!, sets }
+  }
+
+  get canAddWarmUp(): boolean {
+    return this.#warm !== null
+  }
+
+  addWarmUp(): void {
+    const warm = this.#warm
+    if (!warm) return
+    const exercises = todayExercises(this.front!).map((e) =>
+      e.id === warm.id ? { ...e, warmupSets: warm.sets + 1 } : e,
+    )
+    this.press({ type: 'change', change: { exercises } })
+  }
+
+  /** The plates at hand are now in pounds, or not: warm-up sets still to come
+   *  are rounded to them. */
+  platesChanged(pounds: boolean): void {
+    for (const s of this.open) {
+      const toCome = s.exercises?.some(
+        (e) =>
+          e.ramp &&
+          s.steps.some((x) => x.exercise === e.id && x.kind === 'set' && x.state === 'waiting'),
+      )
+      if (!toCome) continue
+      this.press({ type: 'change', change: { exercises: todayExercises(s), pounds } }, s.id)
+      // A change goes on from a pause, and switching the unit is not to.
+      if (s.pausedAt) this.press({ type: 'pause' }, s.id)
+    }
   }
 
   /** How it went, as far as it has been said. Held here and not by the screen
@@ -820,7 +877,7 @@ class SessionsState {
   }
 
   async #press(sitting: Sitting, pressed: Act): Promise<void> {
-    this.#warm()
+    this.#wake()
     const stamped = {
       op: newOp(),
       at: new Date().toISOString(),
@@ -1031,7 +1088,7 @@ class SessionsState {
     const sitting = this.open.find((s) => s.id === id)
     if (mobileShell || !hidden() || !sitting) return
     const step = sitting.steps.find((s) => s.id === sitting.current)
-    const unit = health.displayUnit('weight') || 'kg'
+    const unit = health.liftingUnit
     const next = step && [
       step.what,
       stepPlace(sitting, step).toLowerCase(),
@@ -1045,7 +1102,7 @@ class SessionsState {
     })
   }
 
-  #warm(): void {
+  #wake(): void {
     const Context = audioContextClass()
     if (!Context || !this.soundOn) return
     this.#audio ??= new Context()
@@ -1054,7 +1111,7 @@ class SessionsState {
 
   /** Two short quiet notes. */
   #chime(): void {
-    this.#warm()
+    this.#wake()
     const audio = this.#audio
     if (!audio || !this.soundOn) return
     for (const [at, pitch] of [

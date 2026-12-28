@@ -177,6 +177,57 @@ pub fn search_url(query: &str) -> Result<String> {
     ))
 }
 
+/// What to look for to see how something is done. `stretch` says what a name
+/// like "Kneeling hip flexor" leaves out.
+pub fn how_to_query(name: &str, stretch: bool) -> String {
+    let words: Vec<&str> =
+        name.split(|c: char| !(c.is_alphanumeric() || c == '\'' || c == '’')).collect();
+    let words = words.into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    let missing = stretch && !words.to_lowercase().contains("stretch");
+    format!("how to {words}{} proper form", if missing { " stretch" } else { "" })
+}
+
+/// The search for a video of how a step that is no exercise is done, from its
+/// words.
+pub fn step_query(what: &str) -> String {
+    format!("how to {}", what.split_whitespace().collect::<Vec<_>>().join(" "))
+}
+
+/// `found`, the ones that show how `name` is done first: short enough to watch
+/// between two sets, and about the thing itself. A search puts first what is
+/// watched most, which is often half an hour of talk.
+pub fn best_to_show(name: &str, found: Vec<VideoResult>) -> Vec<VideoResult> {
+    let words = |text: &str| -> Vec<String> {
+        text.to_lowercase()
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|w| w.len() > 2)
+            .map(str::to_string)
+            .collect()
+    };
+    let wanted = words(name);
+    let score = |place: usize, video: &VideoResult| -> i64 {
+        let title = words(&video.title);
+        let named = wanted.iter().filter(|w| title.contains(w)).count() as i64;
+        let has = |list: &[&str]| title.iter().any(|w| list.contains(&w.as_str()));
+        let length = match video.seconds {
+            Some(10..=240) => 40,
+            Some(241..=480) => 25,
+            Some(481..=900) => 5,
+            Some(_) => -30,
+            None => -40,
+        };
+        let teaches = has(&["how", "form", "technique", "tutorial", "properly", "correctly"]);
+        let other = has(&["workout", "routine", "challenge", "fails", "reaction", "versus"]);
+        length + 60 * named / (wanted.len().max(1) as i64) + 15 * i64::from(teaches)
+            - 25 * i64::from(other)
+            - 3 * place as i64
+    };
+    let mut scored: Vec<(i64, VideoResult)> =
+        found.into_iter().enumerate().map(|(i, v)| (score(i, &v), v)).collect();
+    scored.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    scored.into_iter().map(|(_, v)| v).collect()
+}
+
 /// The videos on a results page, in its order.
 ///
 /// An error when the page carries no results data at all -- a consent page, a
@@ -333,6 +384,36 @@ mod tests {
         {"videoRenderer":{"videoId":"Q9NqGd7464U","title":{"runs":[{"text":"The same one twice"}]}}},
         {"videoRenderer":{"videoId":"liveliveliv","title":{"runs":[{"text":"Harbour, live"}]},"viewCountText":{"runs":[{"text":"212"},{"text":" watching"}]}}}
         ]}}]}}}}};</script><script>if (window.ytcsi) {}</script></html>"#;
+
+    #[test]
+    fn a_short_one_about_the_exercise_comes_before_a_long_popular_one() {
+        let video = |id: &str, title: &str, seconds: Option<u32>| VideoResult {
+            id: id.into(),
+            title: title.into(),
+            seconds,
+            ..Default::default()
+        };
+        let found = vec![
+            video("talk", "How to Barbell Squat: the whole truth", Some(1900)),
+            video("live", "Barbell squat, live", None),
+            video("deadlift", "How to Deadlift with proper form", Some(90)),
+            video("day", "Barbell squat leg day workout challenge", Some(300)),
+            video("right", "Barbell Squat: proper form", Some(75)),
+        ];
+        let best = best_to_show("Barbell Squat", found);
+        let order: Vec<&str> = best.iter().map(|v| v.id.as_str()).collect();
+        assert_eq!(order.len(), 5, "none is thrown away");
+        assert_eq!(order[0], "right");
+        assert!(order.iter().position(|o| *o == "live").unwrap() >= 2, "{order:?}");
+
+        assert_eq!(how_to_query("Kneeling Hip Flexor", true), {
+            "how to Kneeling Hip Flexor stretch proper form"
+        });
+        assert_eq!(how_to_query("Calf Stretch - Hands Against Wall", true), {
+            "how to Calf Stretch Hands Against Wall proper form"
+        });
+        assert_eq!(step_query(" Descale  the machine "), "how to Descale the machine");
+    }
 
     #[test]
     fn a_results_page_is_read_into_the_videos_on_it() {

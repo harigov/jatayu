@@ -6,7 +6,7 @@ app: health
 settings: health
 order: 12
 related: sessions, goals, privacy, files, assistant
-words: log a workout, apple health, health connect, fitness, steps, apple watch, glucose, diabetes, cgm, libre, calories, food diary, pills, meds, prescriptions, blood test, mood, weight
+words: log a workout, apple health, health connect, fitness, steps, apple watch, warm up, stretch, kg, lb, pounds, glucose, diabetes, cgm, libre, calories, food diary, pills, meds, prescriptions, blood test, mood, weight
 ---
 
 Health puts what your watch and phone measure beside what you take, eat and feel, and the papers from your doctors. Open it from the app bar. If it isn’t there, turn it on in [Settings → General](settings:general).
@@ -32,9 +32,13 @@ The other pages are in the sidebar. On Overview and the pages with charts, the l
 
 ## Workouts and your body
 
-In **Training**, press **Start workout**, add exercises and log each set. Finishing shows your volume and personal bests.
+In **Training**, press **Start workout**, add exercises and log each set. Finishing shows your volume and personal bests. Mark a warm-up set as one, and it stays out of both.
+
+What you lift can be in kg or lb, whatever your body weight is in. Press the unit beside a weight in a session.
 
 To follow a workout set by set, with rests timed and the next weight worked out, press **Start** under **Saved workouts**. That opens a [session](help:sessions), which is logged when you finish it. The pencil beside a saved workout changes it.
+
+An iPhone saves the workouts and stretches you do in Jatayu on it to Apple Health, and asks first. If your Apple Watch records the same workout, the Watch’s is kept. Turn this off with **Save workouts to Apple Health** under **Sources** in [Settings → Health](settings:health).
 
 On the body card, **Add photos** opens a body check-in. Your AI provider estimates body fat and sizes from the photos, and you correct them before saving. **Enter it myself** skips the estimate. **Add a scan report** reads a DEXA or similar report. A body fat carried on from an earlier check-in keeps that day, so a newer scale reading or scan counts ahead of it.
 
@@ -77,6 +81,9 @@ It needs about a week of history, including heart rate variability or resting he
 
 **Why is data from my phone missing?**
 Open the app on the phone so it can send. Then look at **What it may read** in the phone’s [Settings → Health](settings:health). An iPhone never tells Jatayu what it was refused.
+
+**Why is my Apple Watch not recording?**
+Jatayu has no Watch app, so it records on the iPhone. When you also start a workout on the Watch, the Watch’s is kept.
 
 **Why are my steps lower than the total of my devices?**
 Overlapping steps are counted once, from the preferred device.

@@ -32,7 +32,7 @@
   /** A line at the top with the way out, or back to the list. */
   const headed = $derived(phone.on || !!onback)
 
-  const LOOKS: SessionLook[] = ['windDown', 'focus', 'review', 'checklist', 'other']
+  const LOOKS: SessionLook[] = ['windDown', 'stretch', 'focus', 'review', 'checklist', 'other']
   const MOST_ROUNDS = 20
 
   const saved = $derived(sessions.editing)

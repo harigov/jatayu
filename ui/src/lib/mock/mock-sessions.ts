@@ -10,20 +10,28 @@
 // applies before it sends, so the mock behaves as the vault does. What a
 // session is built from and what is logged when it ends are imitated simply:
 // no weight goes up by itself here, and drafting and suggesting make up an
-// answer from the words in front of them. A sentence with the word "fail" in
-// it is turned away as an unreachable model would be.
+// answer from the words in front of them, as looking for a video does. A
+// sentence with the word "fail" in it is turned away as an unreachable model
+// would be.
 
 import { mockHealth } from './mock-health'
 import { mockRaiseChange } from './mock-jobs'
+import { mockVideos } from './mock-links'
 import { blocks, day, entries, iso, journals, para, takeId, tasks } from './mock-db'
+import { isStretch, liftingUnit } from '../health/health'
 import { act, pickUp, resize, settle, stamp } from '../sessions/sitting'
 import type {
+  Activity,
   Amount,
   ChangeKind,
   DraftedSession,
   Exercise,
+  ExerciseInfo,
   ExerciseMeasure,
   HealthSettings,
+  HowTo,
+  LinkCard,
+  Ramp,
   SavedSession,
   SavedStep,
   SessionLook,
@@ -52,6 +60,8 @@ export const MOCK_SESSION_COMMANDS: ReadonlySet<string> = new Set([
   'delete_saved_session',
   'draft_session',
   'suggest_today',
+  'how_to',
+  'how_to_video',
 ])
 
 interface Db {
@@ -192,15 +202,203 @@ function seed(): Db {
   }
 }
 
+// ── Exercises ───────────────────────────────────────────────────────────
+
+/** The ready-made stretches, as `sitting/kits.rs` has them: two sets are one
+ *  for each side. */
+const STRETCHES: [exercise: string, name: string, sets: number, seconds: number][] = [
+  ['Cat_Stretch', 'Cat stretch', 1, 30],
+  ['Childs_Pose', 'Child’s pose', 1, 40],
+  ['Kneeling_Hip_Flexor', 'Kneeling hip flexor', 2, 30],
+  ['Ankle_On_The_Knee', 'Figure four', 2, 30],
+  ['Seated_Floor_Hamstring_Stretch', 'Seated hamstring', 2, 30],
+  ['On_Your_Side_Quad_Stretch', 'Quad, lying on your side', 2, 30],
+  ['Calf_Stretch_Hands_Against_Wall', 'Calf stretch', 2, 30],
+  ['Shoulder_Stretch', 'Shoulder stretch', 2, 20],
+  ['Elbows_Back', 'Elbows back', 1, 20],
+]
+
+/** What the library says of a few, for the ones the mock's own says little of. */
+const SAID: Record<string, { cues: string[]; instructions: string[] }> = {
+  Barbell_Squat: {
+    cues: [
+      'Rest the bar on your upper back, feet shoulder width apart',
+      'Sit down and back, knees following your toes',
+      'Stand up through the middle of your feet',
+    ],
+    instructions: [
+      'Set the bar on a rack just below shoulder height and step under it.',
+      'Lift it off, take a step back and brace your stomach.',
+      'Go down until your hips are below your knees, then stand up.',
+    ],
+  },
+  'Barbell_Bench_Press_-_Medium_Grip': {
+    cues: [
+      'Lie with your eyes under the bar and your feet flat',
+      'Lower it to your chest with your elbows a little in',
+      'Press it up and back over your shoulders',
+    ],
+    instructions: [
+      'Grip the bar a little wider than your shoulders and unrack it.',
+      'Lower it to the middle of your chest, then press until your arms are straight.',
+    ],
+  },
+  Cat_Stretch: {
+    cues: [
+      'Start on your hands and knees',
+      'Breathe out and round your back toward the ceiling',
+      'Let your head hang and hold without forcing it',
+    ],
+    instructions: ['On all fours, pull your stomach in and arch your back upward. Hold.'],
+  },
+  Childs_Pose: {
+    cues: [
+      'Kneel and sit back on your heels',
+      'Walk your hands forward and rest your forehead down',
+      'Breathe into your lower back',
+    ],
+    instructions: ['From kneeling, fold forward with your arms long in front of you. Hold.'],
+  },
+  Calf_Stretch_Hands_Against_Wall: {
+    cues: [
+      'Put both hands on a wall, one foot well behind',
+      'Keep the back leg straight and its heel down',
+      'Lean in until the calf pulls gently',
+    ],
+    instructions: ['Lean into the wall with the back heel on the floor. Hold, then change legs.'],
+  },
+}
+
+function library(query?: string, limit = 200): ExerciseInfo[] {
+  return mockHealth('exercise_library', { query, limit }) as ExerciseInfo[]
+}
+
+/** The exercise some words or an id mean: by id, then by name, then, with no
+ *  id, the closest there is. */
+function exerciseFor(id: string, name: string): ExerciseInfo | undefined {
+  const all = library()
+  const found = all.find((e) => e.id === id)
+  if (found) return found
+  const stretch = STRETCHES.find(([exercise]) => exercise === id)
+  if (stretch) {
+    const [exercise, title, sets] = stretch
+    return {
+      id: exercise,
+      name: title,
+      category: 'stretching',
+      equipment: 'body only',
+      level: '',
+      mechanic: '',
+      primary: [],
+      secondary: [],
+      measure: 'time',
+      sides: sets === 2,
+      common: true,
+      own: false,
+      instructions: [],
+    }
+  }
+  const named = all.find((e) => e.name.toLowerCase() === name.trim().toLowerCase())
+  return named ?? (!id && name.trim() ? library(name, 1)[0] : undefined)
+}
+
+/** `Ramp::usual`: as many sets as the weight asks for with a bar in the hands,
+ *  none for anything else. */
+function usualRamp(
+  id: string,
+  name: string,
+  info: ExerciseInfo | undefined,
+  pounds: boolean,
+): Ramp {
+  const bar = info?.equipment === 'barbell'
+  const words = `${id} ${name}`.toLowerCase().split(/[^a-z0-9]+/)
+  const floor = bar && ['deadlift', 'row', 'clean', 'snatch'].some((w) => words.includes(w))
+  return {
+    ...(!bar || info?.mechanic === 'isolation' ? { sets: 0 } : {}),
+    ...(bar ? { bar } : {}),
+    ...(floor ? { floor } : {}),
+    ...(pounds ? { pounds } : {}),
+  }
+}
+
 // ── Building one ────────────────────────────────────────────────────────
 
-type Planned =
-  | { step: Partial<Step> & { what: string } }
-  | { name: string; exercise: string; sets: number; amount: Amount; rest: number }
+interface PlannedSets {
+  name: string
+  exercise: string
+  measure: ExerciseMeasure
+  sets: number
+  amount: Amount
+  rest: number
+  ramp?: Ramp
+  stretch?: boolean
+  sides?: boolean
+}
+
+type Planned = { step: Partial<Step> & { what: string } } | PlannedSets
+
+/** An exercise's sets for today, as `vault/sittings/start.rs` makes them. */
+function setsFor(
+  name: string,
+  id: string,
+  sets: number,
+  amount: Amount,
+  restSeconds?: number | null,
+  warmupSets?: number | null,
+): PlannedSets {
+  const { units, training } = mockHealth('health_settings', {}) as HealthSettings
+  const info = exerciseFor(id, name)
+  const exercise = info?.id ?? id
+  const stretch = !!info && isStretch(info)
+  const planned = stretch ? { seconds: amount.seconds ?? 30 } : amount
+  const measure = info?.measure ?? measureOf(planned)
+  let ramp: Ramp | undefined
+  if (measure === 'weightReps') {
+    ramp = usualRamp(exercise, name, info, liftingUnit(units) === 'lb')
+    if (warmupSets !== undefined && warmupSets !== null) ramp.sets = warmupSets
+    else if (training.warmup === false) ramp.sets = 0
+  }
+  return {
+    name,
+    exercise,
+    measure,
+    sets,
+    amount: planned,
+    // Nobody rests from a stretch.
+    rest: restSeconds ?? (stretch ? 0 : training.restSeconds),
+    ramp,
+    stretch,
+    sides: stretch && !!info?.sides,
+  }
+}
+
+/** A workout when there is a set in it, and stretching when every one is a
+ *  stretch. */
+function lookOfPlan(plan: Planned[], otherwise: SessionLook): SessionLook {
+  const sets = plan.flatMap((p) => ('sets' in p ? [!!p.stretch] : []))
+  if (sets.length === 0) return otherwise
+  return sets.every(Boolean) ? 'stretch' : 'workout'
+}
+
+/** What sort of exercise a plan is, when nobody said. */
+function activityOf(plan: Planned[], look: SessionLook): Activity | undefined {
+  if (look === 'stretch') return 'flexibility'
+  if (look !== 'workout') return undefined
+  const known = plan.flatMap((p) =>
+    'sets' in p && !p.stretch ? [exerciseFor(p.exercise, p.name)] : [],
+  )
+  if (known.length > 0 && known.every((i) => i?.primary.join() === 'abdominals')) {
+    return 'core_training'
+  }
+  const loose = ['body only', 'kettlebells', 'bands', 'medicine ball', 'exercise ball']
+  const functional = known.filter((i) => i && loose.includes(i.equipment)).length
+  return functional * 2 > known.length ? 'functional_training' : 'strength_training'
+}
 
 interface Blueprint {
   name: string
   look: SessionLook
+  activity?: Activity
   plan: Planned[]
   goalId?: string
   taskId?: string
@@ -225,17 +423,38 @@ function stepsOf(steps: SavedStep[], rounds: number): Planned[] {
 }
 
 function setsOf(workout: TrainingRoutine): Planned[] {
-  return workout.items.map((item) => ({
-    name: item.name || item.exercise,
-    exercise: item.exercise,
-    sets: item.sets,
-    amount: {
-      reps: item.reps ?? undefined,
-      weightKg: item.weightKg ?? undefined,
-      seconds: item.seconds ?? undefined,
-    },
-    rest: item.restSeconds ?? 90,
-  }))
+  return workout.items.map((item) =>
+    setsFor(
+      item.name || item.exercise,
+      item.exercise,
+      item.sets,
+      {
+        reps: item.reps ?? undefined,
+        weightKg: item.weightKg ?? undefined,
+        seconds: item.seconds ?? undefined,
+      },
+      item.restSeconds,
+      item.warmupSets,
+    ),
+  )
+}
+
+function stretchRoutine(): TrainingRoutine {
+  return {
+    id: '',
+    name: 'Stretch',
+    items: STRETCHES.map(([exercise, name, sets, seconds]) => ({
+      exercise,
+      name,
+      sets,
+      seconds,
+    })),
+  }
+}
+
+/** The ready-made stretch kept among the saved workouts, when it is. */
+function keptStretch(): TrainingRoutine | undefined {
+  return routines().find((r) => r.name === 'Stretch' && r.items[0]?.exercise === STRETCHES[0]![0])
 }
 
 /** "5×5 @ 80 kg" is five sets; anything else is a step that says it. */
@@ -243,7 +462,7 @@ function sessionItem(what: string, target: string): Planned {
   const sets = /(\d+)\s*[×x]\s*(\d+)(?:\s*@\s*([\d.]+)\s*kg)?/.exec(target)
   if (!sets) return { step: { what, how: target || undefined } }
   const amount = { reps: Number(sets[2]), weightKg: sets[3] ? Number(sets[3]) : undefined }
-  return { name: what, exercise: '', sets: Number(sets[1]), amount, rest: 180 }
+  return setsFor(what, '', Number(sets[1]), amount, 180)
 }
 
 function savedNamed(id: string): SavedSession {
@@ -265,6 +484,7 @@ function blueprintOfTask(id: string): Blueprint {
   const of = (look: SessionLook, plan: Planned[]): Blueprint => ({
     name: task.title,
     look,
+    activity: task.session?.activity ?? activityOf(plan, look),
     plan,
     goalId: goal,
     taskId: id,
@@ -272,13 +492,16 @@ function blueprintOfTask(id: string): Blueprint {
   const items = task.session?.items ?? []
   if (items.length > 0) {
     const plan = items.map((i) => sessionItem(i.what, i.target))
-    return of(plan.some((p) => 'sets' in p) ? 'workout' : 'other', plan)
+    return of(lookOfPlan(plan, 'other'), plan)
   }
   if (task.starts?.type === 'saved') {
     const list = savedNamed(task.starts.id)
     return of(list.look, stepsOf(list.steps, list.rounds))
   }
-  if (task.starts?.type === 'workout') return of('workout', setsOf(workoutNamed(task.starts.id)))
+  if (task.starts?.type === 'workout') {
+    const plan = setsOf(workoutNamed(task.starts.id))
+    return of(lookOfPlan(plan, 'workout'), plan)
+  }
   const subtasks = tasks.filter(
     (t) => t.parentId === id && t.status !== 'done' && t.status !== 'cancelled',
   )
@@ -290,19 +513,24 @@ function blueprintOfTask(id: string): Blueprint {
   return of('clock', [{ step: { what: task.title, seconds } }])
 }
 
+function ofWorkout(workout: TrainingRoutine): Blueprint {
+  const plan = setsOf(workout)
+  const look = lookOfPlan(plan, 'workout')
+  return { name: workout.name, look, activity: activityOf(plan, look), plan }
+}
+
 function blueprint(from: SittingFrom): Blueprint {
   switch (from.type) {
     case 'task':
       return blueprintOfTask(from.id)
     case 'saved':
     case 'kit': {
+      if (from.type === 'kit' && from.id === 'stretch') return ofWorkout(stretchRoutine())
       const list = from.type === 'saved' ? savedNamed(from.id) : savedNamed(`saved-${from.id}`)
       return { name: list.name, look: list.look, plan: stepsOf(list.steps, list.rounds) }
     }
-    case 'workout': {
-      const workout = workoutNamed(from.id)
-      return { name: workout.name, look: 'workout', plan: setsOf(workout) }
-    }
+    case 'workout':
+      return ofWorkout(workoutNamed(from.id))
     case 'clock': {
       const { subject } = from
       const of = subject.type === 'task' ? tasks.find((t) => t.id === subject.id) : undefined
@@ -346,14 +574,21 @@ function build(from: SittingFrom): Sitting {
       })
       continue
     }
-    const { name, exercise, sets, amount, rest } = planned
+    const { name, exercise, measure, sets, amount, rest, ramp, stretch, sides } = planned
+    // Five heavy and then three light: warm by then.
+    const again = exercises.some(
+      (e) => (!!exercise && e.exercise === exercise) || e.name.toLowerCase() === name.toLowerCase(),
+    )
     const made: Exercise = {
       id: exercises.length + 1,
       name,
       ...(exercise ? { exercise } : {}),
-      measure: measureOf(amount),
+      measure,
       planned: { sets, ...amount },
       restSeconds: rest,
+      ...(ramp ? { ramp: again && ramp.sets === undefined ? { ...ramp, sets: 0 } : ramp } : {}),
+      ...(stretch ? { stretch } : {}),
+      ...(sides ? { sides } : {}),
     }
     exercises.push(made)
     steps.push(...resize(made, [], sets, amount, ids))
@@ -379,7 +614,7 @@ function build(from: SittingFrom): Sitting {
 // ── What the list says ──────────────────────────────────────────────────
 
 function row(sitting: Sitting, more: Partial<Startable> = {}): Startable {
-  const work = sitting.steps.filter((s) => s.kind !== 'rest')
+  const work = sitting.steps.filter((s) => s.kind !== 'rest' && !s.warmup)
   const workout = !!sitting.exercises
   const rounds = workout ? 1 : Math.max(1, ...work.map((s) => s.of))
   const each = work[0]?.seconds
@@ -411,7 +646,12 @@ function overview(): SessionsOverview {
   const today = day(0)
   const lastOf = (from: SittingFrom) =>
     db()
-      .sittings.filter((s) => s.endedAt && JSON.stringify(s.from) === JSON.stringify(from))
+      .sittings.filter(
+        (s) =>
+          s.outcome !== 'dropped' &&
+          s.steps.some((x) => x.kind !== 'rest' && x.state === 'done') &&
+          JSON.stringify(s.from) === JSON.stringify(from),
+      )
       .map((s) => s.endedAt!)
       .sort()
       .at(-1)
@@ -443,19 +683,26 @@ function overview(): SessionsOverview {
       }),
       ...routines().map((r) => startable({ type: 'workout', id: r.id })),
     ].sort((a, b) => (b.lastDone ?? '').localeCompare(a.lastDone ?? '')),
-    ready: [],
+    ready: keptStretch() ? [] : [startable({ type: 'kit', id: 'stretch' })],
   }
 }
 
 // ── Starting, pressing and logging ──────────────────────────────────────
 
 function start(wanted: SittingFrom, change: TodayChange | null): Sitting {
-  const from: SittingFrom =
-    wanted.type === 'kit'
-      ? wanted.id === 'five-by-five'
+  let from = wanted
+  if (wanted.type === 'kit' && wanted.id === 'stretch') {
+    // Kept in Health as it is started, to be changed and found again.
+    const kept =
+      keptStretch() ??
+      (mockHealth('save_training_routine', { routine: stretchRoutine() }) as TrainingRoutine)
+    from = { type: 'workout', id: kept.id }
+  } else if (wanted.type === 'kit') {
+    from =
+      wanted.id === 'five-by-five'
         ? { type: 'workout', id: 'routine:workout-a' }
         : { type: 'saved', id: `saved-${wanted.id}` }
-      : wanted
+  }
   const sitting = build(from)
   const isClock = sitting.look === 'clock'
   const going = underWay().find(
@@ -512,8 +759,9 @@ function finish(sitting: Sitting): void {
   const ended = sitting.endedAt!
   logWorkout(sitting, ended)
   const task = tasks.find((t) => t.id === sitting.taskId)
-  // A clock on a task is time spent on it, which finishes nothing.
-  if (task && sitting.look !== 'clock') {
+  // A clock on a task is time spent on it, which finishes nothing. On a run, it
+  // is the run.
+  if (task && (sitting.look !== 'clock' || sitting.activity)) {
     task.status = 'done'
     task.completedAt = ended
     if (task.session) {
@@ -536,23 +784,31 @@ function logWorkout(sitting: Sitting, ended: string): void {
   const exercises = (sitting.exercises ?? []).flatMap((e) => {
     const sets = sitting.steps
       .filter((s) => s.exercise === e.id && s.kind === 'set' && s.state === 'done')
-      .map((s) => ({ ...s.did, kind: 'working' as const, doneAt: s.at }))
+      .map((s) => ({
+        ...s.did,
+        kind: s.warmup ? ('warmup' as const) : ('working' as const),
+        doneAt: s.at,
+      }))
     if (sets.length === 0) return []
     const { sets: planned, reps, weightKg } = e.planned
+    // Warmed up for and then left is no try at it.
+    const tried = sets.some((s) => s.kind !== 'warmup')
     return [
       {
         exercise: e.exercise ?? '',
         name: e.name,
         sets,
         note: '',
-        plan: { sets: planned, reps, weightKg, eased: e.eased },
+        plan: tried ? { sets: planned, reps, weightKg, eased: e.eased } : undefined,
       },
     ]
   })
-  if (exercises.length === 0) return
+  // A run or a yoga session has no sets, and was exercise all the same.
+  const lasted = Date.parse(ended) - Date.parse(sitting.startedAt) >= 60_000
+  if (exercises.length === 0 && !(sitting.activity && lasted)) return
   const workout: Workout = {
     id: `wk-${sitting.id}`,
-    activity: 'strength_training',
+    activity: sitting.activity ?? 'strength_training',
     name: sitting.name,
     start: sitting.startedAt,
     end: ended,
@@ -656,7 +912,7 @@ function suggest(text: string, sitting: Sitting): SuggestedChange {
   reach(text)
   if (sitting.exercises) {
     const exercises = sitting.exercises.map((e) => {
-      const sets = sitting.steps.filter((s) => s.exercise === e.id && s.kind === 'set')
+      const sets = sitting.steps.filter((s) => s.exercise === e.id && s.kind === 'set' && !s.warmup)
       const amount = sets.find((s) => s.state === 'waiting')?.amount ?? sets[0]?.amount ?? {}
       return {
         id: e.id,
@@ -682,6 +938,50 @@ function suggest(text: string, sitting: Sitting): SuggestedChange {
     rest: kind === 'rest',
   }))
   return { change: { steps }, words: `Shorter today: left out “${left.at(-1)?.what ?? ''}”.` }
+}
+
+// ── How a step is done ──────────────────────────────────────────────────
+
+/** The video kept for each, and which of those there are it is. */
+const videos = new Map<string, { card: LinkCard; n: number }>()
+
+const howKey = (what: string, exercise: string | null) =>
+  exercise || what.trim().split(/\s+/).join(' ').toLowerCase()
+
+function howTo(what: string, exercise: string | null): HowTo {
+  const info = exercise === null ? undefined : exerciseFor(exercise, what)
+  const said = info && SAID[info.id]
+  return {
+    exercise: info
+      ? {
+          ...info,
+          cues: info.cues?.length ? info.cues : said?.cues,
+          instructions: said?.instructions ?? info.instructions,
+        }
+      : null,
+    video: videos.get(howKey(what, exercise))?.card ?? null,
+  }
+}
+
+async function howToVideo(
+  what: string,
+  exercise: string | null,
+  another: boolean,
+): Promise<LinkCard> {
+  if (!what.trim()) throw new VaultError('invalid', 'say what to look for')
+  const key = howKey(what, exercise)
+  const kept = videos.get(key)
+  if (kept && !another) return kept.card
+  await new Promise((done) => setTimeout(done, 300))
+  if (/\bfail\b/i.test(what)) {
+    throw new VaultError('network', 'YouTube could not be reached. Try again.')
+  }
+  const n = kept ? kept.n + 1 : 0
+  const found = mockVideos[n]
+  if (!found) throw new VaultError('not_found', 'YouTube has no other video of this.')
+  const card = { ...found, title: `How to do it: ${what.trim()}` }
+  videos.set(key, { card, n })
+  return card
 }
 
 export function mockSessions(cmd: string, args: Record<string, unknown>): unknown {
@@ -750,6 +1050,14 @@ export function mockSessions(cmd: string, args: Record<string, unknown>): unknow
       const from = args.from as SittingFrom | null
       return wire(suggest(args.text as string, from ? build(from) : find(args.id)))
     }
+    case 'how_to':
+      return wire(howTo(args.what as string, (args.exercise as string | null) ?? null))
+    case 'how_to_video':
+      return howToVideo(
+        args.what as string,
+        (args.exercise as string | null) ?? null,
+        !!args.another,
+      )
   }
   throw new VaultError('invalid', `no mock for ${cmd}`)
 }

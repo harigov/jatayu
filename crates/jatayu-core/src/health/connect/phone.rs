@@ -161,6 +161,7 @@ const IOS_ACTIVITIES: &[(u32, Activity)] = &[
     (63, Activity::Hiit),
     (57, Activity::Yoga),
     (66, Activity::Pilates),
+    (62, Activity::Flexibility),
     (14, Activity::Dance),
     (77, Activity::Dance),
     (78, Activity::Dance),
@@ -635,6 +636,17 @@ fn android_sleep_stage(raw: i64) -> Option<SleepStage> {
         6 => SleepStage::Rem,
         _ => return None,
     })
+}
+
+/// What a workout Jatayu writes to Apple Health carries, with the id it has
+/// here: a phone, and a reader of an export, leave such a one alone, since it
+/// is in the vault already. The iPhone's half is in `WorkoutRecorder.swift`.
+pub const OWN_WORKOUT_KEY: &str = "JatayuWorkout";
+
+/// Apple's number for what sort of workout this is, to start one of.
+pub fn ios_raw_activity(activity: Activity) -> u32 {
+    const OTHER: u32 = 3000;
+    IOS_ACTIVITIES.iter().find(|(_, a)| *a == activity).map_or(OTHER, |(raw, _)| *raw)
 }
 
 /// An iOS workout's activity from its raw value; `None` for one that is
@@ -1152,6 +1164,7 @@ mod tests {
             (63, Activity::Hiit),
             (57, Activity::Yoga),
             (66, Activity::Pilates),
+            (62, Activity::Flexibility),
             (14, Activity::Dance),
             (77, Activity::Dance),
             (78, Activity::Dance),
@@ -1164,6 +1177,9 @@ mod tests {
             (29, Activity::Mindfulness),
         ];
         assert_eq!(table.len(), IOS_ACTIVITIES.len(), "the table here is the one in the code");
+        assert_eq!(ios_raw_activity(Activity::StrengthTraining), 50, "traditional");
+        assert_eq!(ios_raw_activity(Activity::FunctionalTraining), 20);
+        assert_eq!(ios_raw_activity(Activity::Other), 3000);
         let workouts = table.iter().map(|(raw, _)| workout(&raw.to_string())).collect();
         let out = parse(&PhoneHealthBatch {
             platform: PhonePlatform::Ios,
@@ -1235,6 +1251,7 @@ mod tests {
             ("hiit", Activity::Hiit),
             ("yoga", Activity::Yoga),
             ("pilates", Activity::Pilates),
+            ("flexibility", Activity::Flexibility),
             ("dance", Activity::Dance),
             ("martial_arts", Activity::MartialArts),
             ("tennis", Activity::Tennis),

@@ -1,6 +1,6 @@
 <script lang="ts">
   // Everything a session holds: a line an exercise for a workout, a line a
-  // step for anything else.
+  // step for anything else. An exercise's line opens how it is done.
 
   import { health } from '../../lib/health/health.svelte'
   import {
@@ -10,8 +10,10 @@
     stepTitle,
     whyWords,
   } from '../../lib/sessions/sessions'
+  import { isWorkingSet } from '../../lib/sessions/sitting'
   import type { Exercise, Sitting } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
+  import HowTo from './HowTo.svelte'
   import { durationWords, weightUnit } from './unit'
 
   let {
@@ -28,8 +30,13 @@
   const unit = $derived(weightUnit())
   const current = $derived(sitting.steps.find((s) => s.id === sitting.current))
 
+  /** The exercise whose "How it's done" is open. */
+  let open = $state<number | null>(null)
+
   function row(exercise: Exercise) {
-    const sets = sitting.steps.filter((s) => s.kind === 'set' && s.exercise === exercise.id)
+    const mine = sitting.steps.filter((s) => s.exercise === exercise.id)
+    const sets = mine.filter(isWorkingSet)
+    const warm = mine.filter((s) => s.kind === 'set' && s.warmup).length
     const amount = (sets.find((s) => s.state === 'waiting') ?? sets.at(-1))?.amount ?? {}
     const each = amount.reps ?? (amount.seconds && durationWords(amount.seconds))
     const heavy = amount.weightKg !== undefined && amountWords({ weightKg: amount.weightKg }, unit)
@@ -40,8 +47,9 @@
         .join(' · '),
       was:
         planned !== undefined && amount.weightKg !== undefined && amount.weightKg < planned
-          ? health.toDisplay('weight', planned)
+          ? Math.round(health.lifted(planned) * 10) / 10
           : null,
+      warm: warm ? `${warm} warm-up${warm === 1 ? '' : 's'}` : '',
       done: sets.filter((s) => s.state === 'done').length,
       of: sets.length,
       on: current?.exercise === exercise.id,
@@ -58,16 +66,29 @@
     {#if sitting.exercises?.length}
       {#each sitting.exercises as exercise (exercise.id)}
         {@const at = row(exercise)}
-        <li class:on={at.on}>
-          <span class="name">
-            {exercise.name}
-            {#if why && exercise.why}<small>{whyWords(exercise, unit)}</small>{/if}
-          </span>
-          <span class="value"
-            >{at.value}
-            {#if at.was !== null}<s>{at.was}</s>{/if}</span
+        <li class="exercise" class:on={at.on}>
+          <button
+            type="button"
+            class="line"
+            aria-expanded={open === exercise.id}
+            onclick={() => (open = open === exercise.id ? null : exercise.id)}
           >
-          <span class="end">{at.on || at.done > 0 ? `${at.done} of ${at.of}` : ''}</span>
+            <span class="name">
+              {exercise.name}
+              {#if at.warm}<small>{at.warm}</small>{/if}
+              {#if why && exercise.why}<small>{whyWords(exercise, unit)}</small>{/if}
+            </span>
+            <span class="value"
+              >{at.value}
+              {#if at.was !== null}<s>{at.was}</s>{/if}</span
+            >
+            <span class="end">{at.on || at.done > 0 ? `${at.done} of ${at.of}` : ''}</span>
+          </button>
+          {#if open === exercise.id}
+            <div class="how-under">
+              <HowTo what={exercise.name} exercise={exercise.exercise ?? ''} />
+            </div>
+          {/if}
         </li>
       {/each}
     {:else}
@@ -127,6 +148,27 @@
     gap: var(--sp-2);
     padding: var(--sp-2) 0;
     border-bottom: 1px solid var(--border);
+  }
+  li.exercise {
+    display: block;
+    padding: 0;
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
+    width: 100%;
+    padding: var(--sp-2) 0;
+    text-align: left;
+  }
+  .line:hover {
+    background: var(--bg-hover);
+  }
+  .how-under {
+    padding-bottom: var(--sp-3);
+  }
+  :global([data-phone]) .line {
+    min-height: 44px;
   }
   .name {
     flex: 1;

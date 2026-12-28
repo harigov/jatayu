@@ -275,8 +275,8 @@ impl Vault {
     /// numbers, route and key -- so the next arrival of it still finds it,
     /// and takes only the name, note, activity and exercises. One typed in
     /// here may change any of its numbers; two of those cannot share an
-    /// activity, start and end. A logged session overlapping a source
-    /// strength-like workout is merged onto it and the logged row is
+    /// activity, start and end. One that is the same workout as a source's
+    /// (`filing::same_workout`) is merged onto it and the logged row is
     /// deleted.
     pub fn save_workout(&self, workout: &Workout) -> Result<Workout> {
         self.writable()?;
@@ -311,11 +311,7 @@ impl Vault {
             };
             let own_source =
                 held.as_ref().is_none_or(|h| h.source_id.is_none() && h.external_id.is_empty());
-            if own_source
-                && !exercises.is_empty()
-                && let Some(mut source) =
-                    overlapping_source(health, workout.start, workout.end, Some(workout.id))?
-            {
+            if own_source && let Some(mut source) = overlapping_source(health, workout)? {
                 merge_exercises(&mut source.exercises, exercises.clone());
                 // The session's own name and note, where the watch gave none.
                 if source.name.trim().is_empty() {

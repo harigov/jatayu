@@ -144,6 +144,9 @@ pub fn run() {
             // A session on the lock screen, and what is pressed there. See
             // `phone::sitting`.
             phone::sitting::start(app.handle());
+            // The same session, recorded in Apple Health on an iPhone. See
+            // `phone::workout_shell`.
+            phone::workout_shell::start(app.handle());
             // The time the system hands out while the app is closed. See
             // `phone::background`.
             phone::background::start(app.handle());
@@ -296,6 +299,11 @@ pub fn run() {
             // The session under way, put on the lock screen. See
             // `phone::sitting`.
             phone::sitting::phone_show_sitting,
+            // Workouts recorded in Apple Health, on an iPhone. See
+            // `phone::workout_shell`.
+            phone::workout_shell::phone_workout_status,
+            phone::workout_shell::set_phone_workouts,
+            phone::workout_shell::phone_follow_workout,
             // Podcasts and recordings, played by the phone's own player. See
             // `phone::player`.
             phone::player::shell::player_order,

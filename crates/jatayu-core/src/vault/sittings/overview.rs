@@ -4,7 +4,7 @@
 use jiff::Timestamp;
 
 use crate::error::Result;
-use crate::health::TrainingRoutine;
+use crate::health::{TrainingRoutine, training};
 use crate::sitting::{
     Blueprint, Outcome, Planned, PlannedSets, SessionLook, SessionsOverview, Sitting, SittingFrom,
     Startable, kits, steps_of,
@@ -13,7 +13,7 @@ use crate::store::tasks::TaskQuery;
 use crate::task::{Task, TaskStatus};
 use crate::vault::Vault;
 
-use super::start::Past;
+use super::start::{Past, look_of, same_workout};
 
 /// The hour, local, up to which yesterday evening's sessions are still listed.
 const SMALL_HOURS: i8 = 4;
@@ -46,15 +46,23 @@ impl Vault {
         for workout in &workouts {
             let from = SittingFrom::Workout { id: workout.id.clone() };
             let last_done = last(&from);
-            let sitting =
-                listed(&workout.name, SessionLook::Workout, from, plain_sets(workout), now);
+            let plan = plain_sets(workout);
+            let look = look_of(&plan, SessionLook::Workout);
+            let sitting = listed(&workout.name, look, from, plan, now);
             out.saved.push(Startable { last_done, ..Startable::of(&sitting) });
         }
         out.saved.sort_by_key(|s| std::cmp::Reverse(s.last_done));
 
         for kit in kits() {
-            let workout = kit.look == SessionLook::Workout;
-            if have.contains(&kit.id) || (workout && !workouts.is_empty()) {
+            let workout = kit.steps.is_empty();
+            // Somebody with workouts of their own has no use for a beginner's.
+            let kept = match kit.look {
+                SessionLook::Workout => !workouts.is_empty(),
+                _ => {
+                    kit.workouts(false).iter().any(|w| workouts.iter().any(|k| same_workout(k, w)))
+                }
+            };
+            if have.contains(&kit.id) || kept {
                 continue;
             }
             let from = SittingFrom::Kit { id: kit.id };
@@ -127,7 +135,7 @@ fn listed(
     now: Timestamp,
 ) -> Sitting {
     let name = name.to_string();
-    Blueprint { name, look, from, goal_id: None, task_id: None, plan }.sitting(now)
+    Blueprint { name, look, activity: None, from, goal_id: None, task_id: None, plan }.sitting(now)
 }
 
 /// A saved workout's sets as they are saved, for a row that names the
@@ -136,7 +144,8 @@ fn plain_sets(workout: &TrainingRoutine) -> Vec<Planned> {
     workout
         .items
         .iter()
-        .map(|item| Planned::Sets {
+        .map(|item| (item, training::exercise(&item.exercise)))
+        .map(|(item, info)| Planned::Sets {
             name: if item.name.is_empty() { item.exercise.clone() } else { item.name.clone() },
             exercise: item.exercise.clone(),
             measure: Default::default(),
@@ -148,6 +157,9 @@ fn plain_sets(workout: &TrainingRoutine) -> Vec<Planned> {
                 metres: None,
             },
             rest_seconds: item.rest_seconds.unwrap_or(90),
+            ramp: None,
+            stretch: info.is_some_and(|i| i.is_stretch()),
+            sides: false,
             why: None,
         })
         .collect()

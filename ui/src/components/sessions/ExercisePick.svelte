@@ -1,9 +1,11 @@
 <script lang="ts">
   // Find an exercise by name, to put in or to take another's place.
 
+  import { isStretch } from '../../lib/health/health'
   import { health } from '../../lib/health/health.svelte'
-  import type { ExerciseInfo, ExerciseMeasure } from '../../lib/types'
+  import type { ExerciseInfo } from '../../lib/types'
   import { focusOnMount } from '../../lib/ui/focus'
+  import type { Picked } from './intent'
 
   let {
     placeholder,
@@ -11,7 +13,7 @@
   }: {
     placeholder: string
     /** A library exercise, or only the name typed. */
-    onpick: (picked: { name: string; exercise?: string; measure: ExerciseMeasure }) => void
+    onpick: (picked: Picked) => void
   } = $props()
 
   let query = $state('')
@@ -32,6 +34,11 @@
     return () => clearTimeout(timer)
   })
 
+  function pick(e: ExerciseInfo) {
+    const stretch = isStretch(e) ? { stretch: true, sides: !!e.sides } : {}
+    onpick({ name: e.name, exercise: e.id, measure: e.measure, ...stretch })
+  }
+
   const typed = $derived(query.trim())
   const exact = $derived(found.some((e) => e.name.toLowerCase() === typed.toLowerCase()))
 </script>
@@ -39,9 +46,7 @@
 <div class="pick">
   <input class="field" bind:value={query} {placeholder} aria-label={placeholder} use:focusOnMount />
   {#each found as e (e.id)}
-    <button onclick={() => onpick({ name: e.name, exercise: e.id, measure: e.measure })}>
-      {e.name}
-    </button>
+    <button onclick={() => pick(e)}>{e.name}</button>
   {/each}
   {#if typed && !exact}
     <button onclick={() => onpick({ name: typed, measure: 'weightReps' })}>Add “{typed}”</button>

@@ -33,7 +33,7 @@
   // ── units ─────────────────────────────────────────────────────────────
 
   interface UnitRow {
-    key: keyof HealthUnits
+    key: Exclude<keyof HealthUnits, 'lifting'>
     label: string
     options: { value: string; label: string }[]
   }
@@ -110,6 +110,13 @@
     health.patchSettings({ units: { ...current.units, [key]: value } })
   }
 
+  /** Its own answer, and no part of the mix: empty is as body weight. */
+  function setLifting(value: string) {
+    const current = health.settings
+    if (!current) return
+    health.patchSettings({ units: { ...current.units, lifting: value || null } })
+  }
+
   // ── food lookup key ───────────────────────────────────────────────────
 
   let removingKey = $state(false)
@@ -156,6 +163,16 @@
         onchange={(v: string) => setUnit(u.key, v)}
       />
     {/each}
+    <ChoiceRow
+      label="Weights you lift"
+      value={settings.units.lifting ?? ''}
+      options={[
+        { value: '', label: 'Same as body weight' },
+        { value: 'kg', label: 'Kilograms (kg)' },
+        { value: 'lb', label: 'Pounds (lb)' },
+      ]}
+      onchange={setLifting}
+    />
   </SettingsSection>
 {/if}
 

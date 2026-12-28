@@ -4,7 +4,9 @@
 
 mod support;
 
-use jatayu_core::health::{HealthSettings, HealthUnits, RoutineItem, Workout};
+use jatayu_core::health::{
+    Activity, HealthSettings, HealthUnits, RoutineItem, SetKind, TrainingRoutine, Workout,
+};
 use jatayu_core::plan::FactEdit;
 use jatayu_core::purpose::{Area, Goal};
 use jatayu_core::recurrence::{Frequency, Recurrence};
@@ -543,15 +545,17 @@ fn presses_kept_by_a_phone_with_no_signal_are_not_lost() {
     let v = vault(dir.path());
     let (_, task) = a_goal_with(&v, &[], &[("Squat", "3×5 @ 80 kg")]);
     let s = v.start_sitting(&SittingFrom::Task { id: task.id }, None, t(0, 0)).unwrap();
-    press(&v, &s, t(0, 1), Act::Done { step: 1, did: None });
+    // Straight to the sets, the warm-up left alone.
+    let set = |n: usize| s.steps.iter().filter(|s| s.is_working_set()).nth(n).unwrap().id;
+    press(&v, &s, t(0, 1), Act::Done { step: set(0), did: None });
     assert_eq!(v.tidy_sittings(t(0, 300)).unwrap(), 1);
     let first = only_workout(&v);
     assert_eq!(first.exercises[0].sets.len(), 1);
 
     // It was not left alone: the phone was.
     let late = [
-        StampedAct::new("p1", t(0, 5), Act::Done { step: 3, did: None }),
-        StampedAct::new("p2", t(0, 9), Act::Done { step: 5, did: None }),
+        StampedAct::new("p1", t(0, 5), Act::Done { step: set(1), did: None }),
+        StampedAct::new("p2", t(0, 9), Act::Done { step: set(2), did: None }),
         StampedAct::new("p3", t(0, 10), Act::Finish { effort: Some(7), felt: "Good".into() }),
     ];
     let s = v.act_on_sitting(s.id, &late, t(0, 310)).unwrap();
@@ -732,4 +736,171 @@ fn an_exercise_typed_by_name_is_looked_up_when_the_workout_is_saved() {
     assert_eq!(v.save_training_routine(&again).unwrap(), saved);
     again.items[1].name = " ".into();
     assert!(v.save_training_routine(&again).is_err(), "no name and no exercise");
+}
+
+/// A saved workout of one exercise.
+fn one_exercise(v: &Vault, name: &str, sets: u32, reps: u32, kg: f64) -> TrainingRoutine {
+    let item = RoutineItem {
+        exercise: String::new(),
+        name: name.into(),
+        sets,
+        reps: Some(reps),
+        weight_kg: Some(kg),
+        seconds: None,
+        rest_seconds: Some(180),
+        step_kg: None,
+        warmup_sets: None,
+    };
+    let routine = TrainingRoutine { id: String::new(), name: name.into(), items: vec![item] };
+    v.save_training_routine(&routine).unwrap()
+}
+
+/// The weight of each warm-up set in a session, in kilograms.
+fn warm_ups(s: &Sitting) -> Vec<f64> {
+    let sets = s.steps.iter().filter(|s| s.warmup && s.kind == StepKind::Set);
+    sets.map(|s| s.amount.as_ref().unwrap().weight_kg.unwrap()).collect()
+}
+
+#[test]
+fn a_heavy_lift_is_warmed_up_for_and_only_the_sets_after_it_count() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let squats = SittingFrom::Workout { id: one_exercise(&v, "Squat", 3, 5, 60.0).id };
+    let s = v.start_sitting(&squats, None, t(0, 0)).unwrap();
+    assert_eq!(warm_ups(&s), [20.0, 35.0, 47.5]);
+    assert_eq!(s.exercises[0].planned.sets, 3, "what was asked for is as it was");
+    see_through(&v, s, t(0, 0), None);
+
+    let logged = only_workout(&v).exercises.remove(0);
+    let kinds: Vec<_> = logged.sets.iter().map(|s| (s.kind, s.weight_kg.unwrap())).collect();
+    assert_eq!(kinds[..3], [20.0, 35.0, 47.5].map(|kg| (SetKind::Warmup, kg)));
+    assert_eq!(kinds[3..], [(SetKind::Working, 60.0); 3]);
+    // Made every set: up, from the weight and not from the lighter ones before.
+    let next = v.preview_sitting(&squats, t(2, 0)).unwrap();
+    assert_eq!(weight_of(&next, "Squat"), 62.5);
+
+    // None of it for this exercise, or for any.
+    let mut settings = v.health_settings().unwrap();
+    let mut routine = settings.routines.remove(0);
+    routine.items[0].warmup_sets = Some(0);
+    v.save_training_routine(&routine).unwrap();
+    assert_eq!(warm_ups(&v.preview_sitting(&squats, t(2, 0)).unwrap()), [0.0; 0]);
+    routine.items[0].warmup_sets = Some(2);
+    v.save_training_routine(&routine).unwrap();
+    settings.training.warmup = false;
+    v.save_health_settings(&settings).unwrap();
+    assert_eq!(warm_ups(&v.preview_sitting(&squats, t(2, 0)).unwrap()).len(), 2, "asked for");
+    routine.items[0].warmup_sets = None;
+    v.save_training_routine(&routine).unwrap();
+    assert!(warm_ups(&v.preview_sitting(&squats, t(2, 0)).unwrap()).is_empty());
+}
+
+#[test]
+fn warmed_up_and_then_left_is_no_miss() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let squats = SittingFrom::Workout { id: one_exercise(&v, "Squat", 3, 5, 60.0).id };
+    let mut s = v.start_sitting(&squats, None, t(0, 0)).unwrap();
+    s = press(&v, &s, t(0, 1), Act::Done { step: 1, did: None });
+    press(&v, &s, t(0, 2), Act::Finish { effort: None, felt: String::new() });
+    let logged = only_workout(&v).exercises.remove(0);
+    assert_eq!((logged.sets.len(), logged.plan), (1, None));
+    let next = v.preview_sitting(&squats, t(2, 0)).unwrap();
+    assert_eq!(weight_of(&next, "Squat"), 60.0);
+}
+
+#[test]
+fn what_you_lift_has_a_unit_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let units = HealthUnits { lifting: Some("lb".into()), ..HealthUnits::default() };
+    assert_eq!(units.weight, "kg");
+    v.save_health_settings(&HealthSettings { units, ..HealthSettings::default() }).unwrap();
+    let kit = SittingFrom::Kit { id: "five-by-five".into() };
+    let s = v.start_sitting(&kit, None, t(0, 0)).unwrap();
+    assert!((weight_of(&s, "Squat") - 45.0 * 0.453_592_37).abs() < 1e-6, "a 45 lb bar");
+    let stones = HealthUnits { lifting: Some("stone".into()), ..HealthUnits::default() };
+    let refused = HealthSettings { units: stones, ..HealthSettings::default() };
+    assert!(v.save_health_settings(&refused).is_err());
+}
+
+#[test]
+fn stretching_is_a_session_with_clocks_and_is_kept_as_flexibility() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let kit = SittingFrom::Kit { id: "stretch".into() };
+    let s = v.start_sitting(&kit, None, t(0, 0)).unwrap();
+    assert_eq!((s.look, s.activity), (SessionLook::Stretch, Some(Activity::Flexibility)));
+    assert!(s.steps.iter().all(|s| s.seconds.is_some() && s.kind == StepKind::Set));
+    let sides = s.steps.iter().filter(|step| step.exercise == Some(s.exercises[2].id)).count();
+    assert_eq!((s.exercises[2].sides, sides), (true, 2));
+    assert!(warm_ups(&s).is_empty());
+    see_through(&v, s, t(0, 0), None);
+    let workout = only_workout(&v);
+    assert_eq!(workout.activity, Activity::Flexibility);
+    assert_eq!(workout.exercises.len(), 9);
+    assert!(workout.exercises.iter().flat_map(|e| &e.sets).all(|s| s.seconds.is_some()));
+    // Kept to be started again, not made twice.
+    let ready = v.sessions_overview(t(1, 0)).unwrap().ready;
+    assert!(ready.iter().all(|r| r.name != "Stretch"));
+    assert_eq!(v.health_settings().unwrap().routines.len(), 1);
+}
+
+#[test]
+fn a_goals_stretches_are_held_for_a_side_each_after_its_lifts() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let items = [("Squat", "2×5 @ 60 kg"), ("Kneeling hip flexor", ""), ("Child’s pose", "1 min")];
+    let (_, task) = a_goal_with(&v, &[], &items);
+    let s = v.start_sitting(&SittingFrom::Task { id: task.id }, None, t(0, 0)).unwrap();
+    assert_eq!((s.look, s.activity), (SessionLook::Workout, Some(Activity::StrengthTraining)));
+    let held = |at: usize| {
+        let of = Some(s.exercises[at].id);
+        let sets = s.steps.iter().filter(|s| s.exercise == of && s.kind == StepKind::Set);
+        sets.map(|s| s.seconds.unwrap()).collect::<Vec<_>>()
+    };
+    assert_eq!((held(1), held(2)), (vec![30, 30], vec![60]));
+}
+
+#[test]
+fn a_run_is_a_workout_with_no_sets_in_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let goal = a_goal(&v);
+    let mut session = Session::new(goal.id);
+    session.activity = Some(Activity::Running);
+    let mut task = Task::new("Easy run");
+    task.session = Some(session);
+    v.save_task(&task).unwrap();
+    let from = SittingFrom::Task { id: task.id };
+    // Begun and stopped again is not a run.
+    let s = v.start_sitting(&from, None, t(0, 0)).unwrap();
+    assert_eq!(s.activity, Some(Activity::Running));
+    let end = Act::Finish { effort: None, felt: String::new() };
+    press(&v, &s, t(0, 0) + SignedDuration::from_secs(20), end.clone());
+    assert!(v.all_workouts().unwrap().is_empty());
+    assert_eq!(v.task(task.id).unwrap().status, TaskStatus::Todo);
+
+    let s = v.start_sitting(&from, None, t(0, 10)).unwrap();
+    press(&v, &s, t(0, 40), end);
+    let run = only_workout(&v);
+    assert_eq!((run.activity, run.start, run.end), (Activity::Running, t(0, 10), t(0, 40)));
+    assert!(run.exercises.is_empty());
+    assert_eq!(v.task(task.id).unwrap().status, TaskStatus::Done);
+}
+
+#[test]
+fn how_a_thing_is_done_is_kept_with_its_video() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = vault(dir.path());
+    let squat = v.exercise_known("", "Squat").unwrap().unwrap();
+    assert!(!squat.cues.is_empty() && !squat.instructions.is_empty());
+    assert!(v.exercise_known("", "Stretch").unwrap().is_none(), "any stretch would answer to it");
+    let own = one_exercise(&v, "Zercher shrug hold", 3, 5, 20.0).items.remove(0).exercise;
+    assert_eq!(v.exercise_known(&own, "").unwrap().unwrap().name, "Zercher shrug hold");
+    v.show_how(&squat.id, "aaaaaaaaaaa").unwrap();
+    v.show_how(&squat.id, "bbbbbbbbbbb").unwrap();
+    let book = v.video_book().unwrap();
+    let shows = book.shows(&squat.id).unwrap();
+    assert_eq!((shows.video.as_str(), shows.passed.len()), ("bbbbbbbbbbb", 1));
 }

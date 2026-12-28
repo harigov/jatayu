@@ -442,6 +442,14 @@ assert.deepEqual(health.showing.open, [])
     await health.saveSettings({ ...health.settings, units: { ...units, weight: 'lb' } })
     assert.equal(health.display('weight', 80), '176.4 lb')
     assert.ok(Math.abs(health.weightKg(180) - 81.6466) < 0.001, '180 lb is 81.6466 kg')
+    // What is lifted can be in the other unit, and body weight stays.
+    health.setLiftingUnit('kg')
+    assert.equal(health.liftingUnit, 'kg', 'at once, before the save is done')
+    assert.equal(health.weightKg(180), 180)
+    assert.equal(health.showLifted(80), '80 kg')
+    assert.equal(health.display('weight', 80), '176.4 lb')
+    health.setLiftingUnit('lb')
+    assert.equal(health.showLifted(80), '176.4 lb')
     await health.saveSettings({ ...health.settings, units })
   }
 
@@ -454,6 +462,11 @@ assert.deepEqual(health.showing.open, [])
   assert.equal(copied?.exercises?.[0]?.sets[1]?.weightKg, 82.5)
   assert.equal(copied?.exercises?.[0]?.sets[1]?.reps, 6)
   assert.equal(copied?.exercises?.[0]?.sets[1]?.doneAt, null, 'the copy is not done yet')
+
+  const warmed = await health.addWarmupToSession(first)
+  assert.equal(warmed?.exercises?.[0]?.sets[0]?.kind, 'warmup', 'before the sets that count')
+  assert.equal(warmed?.exercises?.[0]?.sets.length, 3)
+  await health.removeSetFromSession(first, 0)
 
   const finished = await health.finishSession()
   assert.ok(finished, 'Finish answers the saved session')

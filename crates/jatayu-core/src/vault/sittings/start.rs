@@ -7,9 +7,9 @@ use crate::error::{Error, Result};
 use crate::health::training::{self, ExerciseInfo};
 use crate::health::{Activity, HealthSettings, OwnExercise, TrainingRoutine, Workout};
 use crate::sitting::{
-    Blueprint, Planned, PlannedSets, SavedSession, SavedStep, SessionLook, Sitting, SittingFrom,
-    Step, StepAsk, StepKind, check_steps, default_step_kg, kit, kits, measure_of, next_weight,
-    one_step, parse_sets, steps_of, workout_kit_routines,
+    Blueprint, Kit, Planned, PlannedSets, Ramp, STRETCH_SECONDS, SavedSession, SavedStep,
+    SessionLook, Sitting, SittingFrom, Step, StepAsk, StepKind, check_steps, default_step_kg, kit,
+    kits, measure_of, next_weight, one_step, parse_sets, steps_of,
 };
 use crate::store::tasks::TaskQuery;
 use crate::task::{BlockSubject, Session, SessionItem, Task, TaskStarts};
@@ -23,7 +23,7 @@ pub(super) struct Lifting {
 
 impl Lifting {
     fn pounds(&self) -> bool {
-        self.settings.units.weight.starts_with("lb")
+        self.settings.units.lifting_pounds()
     }
 
     /// The exercise some words or an id mean: the library's by id, their own by
@@ -45,9 +45,26 @@ impl Lifting {
         mut planned: PlannedSets,
         rest_seconds: Option<u32>,
         step_kg: Option<f64>,
+        warmup_sets: Option<u32>,
     ) -> Planned {
         let id = info.map_or("", |i| i.id.as_str());
         let measure = measure_of(info, &planned);
+        let stretch = info.is_some_and(ExerciseInfo::is_stretch);
+        if stretch {
+            planned.seconds = planned.seconds.or(Some(STRETCH_SECONDS));
+            planned.reps = None;
+        }
+        let ramp = (measure == training::Measure::WeightReps).then(|| {
+            let (equipment, mechanic) =
+                info.map_or(("", ""), |i| (i.equipment.as_str(), i.mechanic.as_str()));
+            let mut ramp = Ramp::usual(id, name, equipment, mechanic, self.pounds());
+            if warmup_sets.is_some() {
+                ramp.sets = warmup_sets;
+            } else if !self.settings.training.warmup {
+                ramp.sets = Some(0);
+            }
+            ramp
+        });
         let mut why = None;
         if measure == training::Measure::WeightReps {
             let step = step_kg.or_else(|| {
@@ -62,7 +79,15 @@ impl Lifting {
             exercise: id.to_string(),
             measure,
             planned,
-            rest_seconds: rest_seconds.unwrap_or(self.settings.training.rest_seconds),
+            // Nobody rests from a stretch.
+            rest_seconds: rest_seconds.unwrap_or(if stretch {
+                0
+            } else {
+                self.settings.training.rest_seconds
+            }),
+            ramp,
+            stretch,
+            sides: stretch && info.is_some_and(|i| i.sides),
             why,
         }
     }
@@ -85,15 +110,29 @@ impl Lifting {
                     seconds: item.seconds.map(|s| s.round() as u32),
                     metres: None,
                 };
-                self.sets(name, info.as_ref(), planned, item.rest_seconds, item.step_kg)
+                let (rest, step) = (item.rest_seconds, item.step_kg);
+                self.sets(name, info.as_ref(), planned, rest, step, item.warmup_sets)
             })
             .collect()
     }
 
     /// One thing a goal's session holds. "Squat", "5×5 @ 140 kg" is five sets;
-    /// "Read chapter 3", "25 min" is a step with a clock.
+    /// "Read chapter 3", "25 min" is a step with a clock. A stretch is a set
+    /// however little is said of it, one for each side where it has two.
     fn item(&self, item: &SessionItem, activity: Option<Activity>) -> Planned {
         let written = parse_sets(&item.target);
+        if activity.is_some()
+            && training::names_an_exercise(&item.what)
+            && (written.is_some() || item.target.trim().is_empty())
+            && let Some(info) = self.exercise("", &item.what).filter(ExerciseInfo::is_stretch)
+        {
+            let mut planned = written.as_ref().map(|w| w.planned).unwrap_or_default();
+            if planned.sets <= 1 {
+                planned.sets = if info.sides { 2 } else { 1 };
+            }
+            let rest = written.and_then(|w| w.rest_seconds);
+            return self.sets(&item.what, Some(&info), planned, rest, None, None);
+        }
         if let Some(sets) = &written
             && (sets.planned.sets > 1 || sets.planned.reps.is_some())
         {
@@ -108,7 +147,8 @@ impl Lifting {
                 )
             );
             if info.is_some() || lifting || sets.planned.weight_kg.is_some() {
-                return self.sets(&item.what, info.as_ref(), sets.planned, sets.rest_seconds, None);
+                let rest = sets.rest_seconds;
+                return self.sets(&item.what, info.as_ref(), sets.planned, rest, None, None);
             }
         }
         let seconds = written.filter(|w| w.planned.sets == 1).and_then(|w| w.planned.seconds);
@@ -117,13 +157,55 @@ impl Lifting {
     }
 }
 
-/// A workout when there is a set in it.
-fn look_of(plan: &[Planned], otherwise: SessionLook) -> SessionLook {
-    if plan.iter().any(|p| matches!(p, Planned::Sets { .. })) {
-        SessionLook::Workout
-    } else {
-        otherwise
+/// A workout when there is a set in it, and stretching when every one is a
+/// stretch.
+pub(super) fn look_of(plan: &[Planned], otherwise: SessionLook) -> SessionLook {
+    let mut sets = plan.iter().filter_map(|p| match p {
+        Planned::Sets { stretch, .. } => Some(*stretch),
+        Planned::Step(_) => None,
+    });
+    match sets.next() {
+        None => otherwise,
+        Some(true) if sets.all(|stretch| stretch) => SessionLook::Stretch,
+        Some(_) => SessionLook::Workout,
     }
+}
+
+/// What sort of exercise a plan is, when nobody said: what most of it is done
+/// with, stretches at the end of it left out.
+fn activity_of(plan: &[Planned], look: SessionLook) -> Option<Activity> {
+    match look {
+        SessionLook::Stretch => return Some(Activity::Flexibility),
+        SessionLook::Workout => {}
+        _ => return None,
+    }
+    let known: Vec<Option<ExerciseInfo>> = plan
+        .iter()
+        .filter_map(|p| match p {
+            Planned::Sets { exercise, stretch: false, .. } => Some(training::exercise(exercise)),
+            _ => None,
+        })
+        .collect();
+    let core = |i: &ExerciseInfo| {
+        !i.primary.is_empty() && i.primary.iter().all(|m| *m == training::Muscle::Abdominals)
+    };
+    if !known.is_empty() && known.iter().all(|i| i.as_ref().is_some_and(core)) {
+        return Some(Activity::CoreTraining);
+    }
+    // The body, and what is swung or pulled, is what Apple calls functional; a
+    // bar, dumbbells and machines are traditional.
+    let functional = |i: &ExerciseInfo| {
+        matches!(
+            i.equipment.as_str(),
+            "body only" | "kettlebells" | "bands" | "medicine ball" | "exercise ball"
+        )
+    };
+    let functional = known.iter().flatten().filter(|i| functional(i)).count();
+    Some(if functional * 2 > known.len() {
+        Activity::FunctionalTraining
+    } else {
+        Activity::StrengthTraining
+    })
 }
 
 /// A list without the questions nobody asked for: a tracker that is gone has
@@ -183,8 +265,8 @@ impl Vault {
             return Ok(SittingFrom::Saved { id: saved.id });
         }
         let kit = kit(id).ok_or_else(|| Error::not_found("session", id))?;
-        if kit.look == SessionLook::Workout {
-            return self.keep_workouts();
+        if kit.steps.is_empty() {
+            return self.keep_workouts(&kit);
         }
         let mut saved = SavedSession::new(kit.name, kit.look, now);
         saved.kit = kit.id;
@@ -194,19 +276,14 @@ impl Vault {
         Ok(SittingFrom::Saved { id: saved.id })
     }
 
-    /// Both workouts of the 5×5 kit saved in Health, and the first of them. One
-    /// that is there already, by its name and first exercise, is not saved again.
-    fn keep_workouts(&self) -> Result<SittingFrom> {
+    /// A ready-made session's workouts saved in Health, and the first of them.
+    /// One that is there already is not saved again.
+    fn keep_workouts(&self, kit: &Kit) -> Result<SittingFrom> {
         let lifting = Lifting { settings: self.health_settings()?, workouts: Vec::new() };
         let kept = &lifting.settings.routines;
         let mut first = None;
-        for workout in workout_kit_routines(lifting.pounds()) {
-            let have = kept.iter().find(|k| {
-                k.name == workout.name
-                    && k.items.first().map(|i| &i.exercise)
-                        == workout.items.first().map(|i| &i.exercise)
-            });
-            let id = match have {
+        for workout in kit.workouts(lifting.pounds()) {
+            let id = match kept.iter().find(|k| same_workout(k, &workout)) {
                 Some(have) => have.id.clone(),
                 None => self.save_training_routine(&workout)?.id,
             };
@@ -231,9 +308,10 @@ impl Vault {
     }
 
     fn blueprint(&self, from: &SittingFrom, past: Past) -> Result<Blueprint> {
-        let of = |name: String, look, plan| Blueprint {
+        let of = |name: String, look, plan: Vec<Planned>| Blueprint {
             name,
             look,
+            activity: activity_of(&plan, look),
             from: from.clone(),
             goal_id: None,
             task_id: None,
@@ -249,17 +327,19 @@ impl Vault {
             SittingFrom::Workout { id } => {
                 let lifting = self.lifting(past);
                 let routine = routine_of(&lifting.settings, id)?;
-                of(routine.name.clone(), SessionLook::Workout, lifting.routine(routine))
+                let plan = lifting.routine(routine);
+                of(routine.name.clone(), look_of(&plan, SessionLook::Workout), plan)
             }
             SittingFrom::Kit { id } => {
                 let kit = kits()
                     .into_iter()
                     .find(|k| k.id == *id)
                     .ok_or_else(|| Error::not_found("session", id))?;
-                if kit.look == SessionLook::Workout {
+                if kit.steps.is_empty() {
                     let lifting = self.lifting(past);
-                    let [first, _] = workout_kit_routines(lifting.pounds());
-                    of(first.name.clone(), kit.look, lifting.routine(&first))
+                    let workouts = kit.workouts(lifting.pounds());
+                    let first = workouts.first().ok_or_else(|| Error::not_found("session", id))?;
+                    of(first.name.clone(), kit.look, lifting.routine(first))
                 } else {
                     of(kit.name, kit.look, steps_of(&kit.steps, kit.rounds))
                 }
@@ -291,9 +371,13 @@ impl Vault {
         let from = SittingFrom::Task { id: task.id };
         let goal_id =
             task.session.as_ref().map(|s| s.goal_id).or(task.purpose.and_then(|p| p.goal_id()));
-        let blueprint = |look, plan| Blueprint {
+        // What the goal says the session is, whatever is in it; a run is one
+        // with nothing on its list but a clock.
+        let asked = task.session.as_ref().and_then(|s| s.activity);
+        let blueprint = |look, plan: Vec<Planned>| Blueprint {
             name: task.title.trim().to_string(),
             look,
+            activity: asked.or_else(|| activity_of(&plan, look)),
             from: from.clone(),
             goal_id,
             task_id: Some(task.id),
@@ -319,7 +403,8 @@ impl Vault {
             Some(TaskStarts::Workout { id }) => {
                 let lifting = self.lifting(past);
                 if let Ok(routine) = routine_of(&lifting.settings, id) {
-                    return Ok(blueprint(SessionLook::Workout, lifting.routine(routine)));
+                    let plan = lifting.routine(routine);
+                    return Ok(blueprint(look_of(&plan, SessionLook::Workout), plan));
                 }
             }
             None => {}
@@ -354,4 +439,11 @@ pub(super) fn routine_of<'a>(
     id: &str,
 ) -> Result<&'a TrainingRoutine> {
     settings.routines.iter().find(|r| r.id == id).ok_or_else(|| Error::not_found("workout", id))
+}
+
+/// Whether a saved workout is a ready-made one kept earlier: by its name and
+/// first exercise, since its weights have moved on.
+pub(super) fn same_workout(kept: &TrainingRoutine, ready: &TrainingRoutine) -> bool {
+    kept.name == ready.name
+        && kept.items.first().map(|i| &i.exercise) == ready.items.first().map(|i| &i.exercise)
 }

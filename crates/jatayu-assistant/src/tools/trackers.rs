@@ -1425,7 +1425,8 @@ fn workouts_source(args: &Args<'_>) -> Result<TrackerSource> {
             Some(a) => Some(serde_json::from_value::<Activity>(json!(a)).map_err(|_| {
                 args.bad(format!(
                     "no activity called {a:?}; try running, walking, cycling, swimming, hiking, \
-                 rowing, strength_training, yoga, pilates, hiit, dance, tennis or other"
+                 rowing, strength_training, yoga, pilates, flexibility, hiit, dance, tennis or \
+                 other"
                 ))
             })?),
         };

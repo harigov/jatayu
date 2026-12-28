@@ -1,6 +1,6 @@
 <script lang="ts">
   // An exercise's sets as a row of dots, each with its reps: filled once made,
-  // ringed for the one on now.
+  // ringed for the one on now. Warm-ups come first, smaller and quieter.
 
   import type { Step } from '../../lib/types'
 
@@ -18,7 +18,15 @@
 
 <ol aria-label="Sets">
   {#each sets as set (set.id)}
-    <li class={[set.state, set.id === current && 'current', resting && 'resting']}>
+    <li
+      class={[
+        set.state,
+        set.warmup && 'warm',
+        set.id === current && 'current',
+        resting && 'resting',
+      ]}
+    >
+      {#if set.warmup}<span class="sr-only">Warm-up, </span>{/if}
       {set.did?.reps ?? set.amount?.reps ?? set.n}
     </li>
   {/each}
@@ -29,6 +37,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
+    align-items: center;
     gap: var(--sp-2);
     margin: var(--sp-3) 0 0;
     padding: 0;
@@ -50,6 +59,16 @@
     background: var(--fg-muted);
     color: var(--stage);
   }
+  .warm {
+    width: 24px;
+    height: 24px;
+    color: var(--fg-subtle);
+    font-size: var(--text-xs);
+  }
+  .warm.done {
+    background: var(--bg-active);
+    color: var(--fg-muted);
+  }
   .current {
     background: none;
     box-shadow: inset 0 0 0 2px var(--accent);
@@ -63,5 +82,10 @@
     width: 40px;
     height: 40px;
     font-size: var(--text-base);
+  }
+  :global([data-phone]) li.warm {
+    width: 30px;
+    height: 30px;
+    font-size: var(--text-sm);
   }
 </style>

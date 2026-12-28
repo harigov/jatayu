@@ -26,12 +26,14 @@ mod change;
 mod kits;
 mod next;
 mod overview;
+mod warmup;
 mod written;
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
+use crate::health::Activity;
 use crate::health::training::Measure;
 use crate::id::{
     BlockId, EntryId, GoalId, SavedSessionId, SittingId, TaskId, TrackerId, WorkoutId,
@@ -42,9 +44,10 @@ pub use act::{Act, StampedAct};
 pub use build::{Blueprint, Planned, PlannedSets, default_step_kg, measure_of, one_step, steps_of};
 pub use cards::{SittingAlarm, SittingCard, SittingCards, cards};
 pub use change::{TodayChange, TodayExercise, TodayStep};
-pub use kits::{Kit, kit, kits, workout_kit_routines};
+pub use kits::{FIVE_BY_FIVE, Kit, STRETCH, kit, kits, workout_kit_routines};
 pub use next::{NextWeight, Why, WhyKind, next_weight};
 pub use overview::{SessionsOverview, Startable};
+pub use warmup::{MAX_WARMUP_SETS, Ramp};
 pub use written::{Written, parse_sets, sets_words, with_weight};
 
 pub use crate::record::aad::sittings::{saved_session_aad, sitting_aad};
@@ -63,6 +66,10 @@ pub const MAX_HOW_CHARS: usize = 400;
 pub const MAX_STEP_SECONDS: u32 = 8 * 3600;
 /// The most saved sessions a vault keeps.
 pub const MAX_SAVED: usize = 200;
+/// How long there is to get into a stretch before its clock counts.
+pub const STRETCH_LEAD_SECONDS: u32 = 5;
+/// How long a stretch is held when nothing says.
+pub const STRETCH_SECONDS: u32 = 30;
 /// How many act ids a sitting remembers, to know one it has had before.
 pub const MAX_OPS: usize = 400;
 /// How long a session under way may sit with nothing pressed before it is
@@ -80,6 +87,8 @@ pub const KEEP_DAYS: i64 = 30;
 pub enum SessionLook {
     /// Sets and rests. Logged as a workout in Health.
     Workout,
+    /// Holding one stretch after another. Logged as a workout in Health too.
+    Stretch,
     WindDown,
     Focus,
     Review,
@@ -364,6 +373,10 @@ pub struct Step {
     pub n: u32,
     #[serde(default = "one")]
     pub of: u32,
+    /// A light set on the way to the ones that count, or the rest after one.
+    /// Numbered apart from them: "Warm-up 2 of 3".
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub warmup: bool,
     /// How long it is for, on a clock of its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub seconds: Option<u32>,
@@ -391,6 +404,10 @@ impl Step {
     pub fn is_rest(&self) -> bool {
         self.kind == StepKind::Rest
     }
+    /// A set that counts: not one to warm up with.
+    pub fn is_working_set(&self) -> bool {
+        self.kind == StepKind::Set && !self.warmup
+    }
 }
 
 /// An exercise of a workout under way: what was planned for today, and how
@@ -410,6 +427,16 @@ pub struct Exercise {
     pub planned: PlannedSets,
     #[serde(default)]
     pub rest_seconds: u32,
+    /// How it is warmed up to. None for one that is not lifted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ramp: Option<Ramp>,
+    /// A stretch: the clock of each hold starts by itself, a moment after it
+    /// is come to ([`STRETCH_LEAD_SECONDS`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub stretch: bool,
+    /// Done one side at a time: the odd sets are the left, the even the right.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sides: bool,
     /// Lighter or fewer than planned, by choice. Such a day is not held
     /// against the next one.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -451,6 +478,10 @@ pub struct Sitting {
     pub name: String,
     #[serde(default)]
     pub look: SessionLook,
+    /// What sort of exercise it is, for one that is any: what it is logged as
+    /// in Health, and what an iPhone tells Apple Health is going on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activity: Option<Activity>,
     pub from: SittingFrom,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal_id: Option<GoalId>,
@@ -526,6 +557,13 @@ impl Sitting {
         self.exercises.iter().find(|e| e.id == id)
     }
 
+    /// Whether `step` is a hold whose clock starts by itself.
+    pub(crate) fn is_stretch(&self, step: &Step) -> bool {
+        step.kind == StepKind::Set
+            && step.seconds.is_some()
+            && step.exercise.and_then(|id| self.exercise(id)).is_some_and(|e| e.stretch)
+    }
+
     /// The steps that are done or to be done, breaks left out.
     pub fn work(&self) -> impl Iterator<Item = &Step> {
         self.steps.iter().filter(|s| !s.is_rest())
@@ -535,9 +573,10 @@ impl Sitting {
         self.work().filter(|s| s.state == StepState::Done).count()
     }
 
-    /// Whether everything was done: a session left early is not one done.
+    /// Whether everything was done: a session left early is not one done. One
+    /// with no warm-up is.
     pub fn all_done(&self) -> bool {
-        self.work().all(|s| s.state == StepState::Done)
+        self.work().filter(|s| !s.warmup).all(|s| s.state == StepState::Done)
     }
 
     /// Only a clock on something, which no number of quiet hours ends.
