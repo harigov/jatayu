@@ -2507,7 +2507,8 @@ notification; finished background work, a routine's run or a change Jatayu made;
 a chat turn that wrote or sent; another AI tool's call that wrote or sent; a
 batch a mail rule moved (senders and counts, never subjects); a stretch of use;
 a security event. A notice, run or job lends its row its own id, so saving one
-again changes the row. On the first unlock after updating, what the vault still
+again changes the row. Work is at the moment it ended, use at the moment it
+began. On the first unlock after updating, what the vault still
 keeps of notices, runs, jobs and changes becomes rows.
 
 **When it was used** is one row a device for each stretch, ended by ten quiet

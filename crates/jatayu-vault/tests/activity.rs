@@ -5,9 +5,9 @@
 mod support;
 
 use jatayu_core::activity::{
-    Activity, ActivityKind, ActivityOutcome, ActivityQuery, HeldEvent, SecurityEvent,
+    Activity, ActivityKind, ActivityOutcome, ActivityPart, ActivityQuery, HeldEvent, SecurityEvent,
 };
-use jatayu_core::agent::changes::{ChangeArea, ChangeDraft, RecordRef};
+use jatayu_core::agent::changes::{ChangeArea, ChangeDraft, MAX_CHANGES_LISTED, RecordRef};
 use jatayu_core::job::{Job, JobStatus};
 use jatayu_core::notice::{Channel, Notice, NoticeDelivery, Urgency};
 use jatayu_core::routine::{Outcome, Routine, RoutineRun, Trigger};
@@ -148,6 +148,57 @@ fn it_is_kept_for_as_long_as_was_chosen_and_clearing_spares_security() {
     assert!(!v.begin_activity(now).unwrap(), "what was cleared is not written down again");
     v.save_job(&job).unwrap();
     assert_eq!(all(&v).len(), 1, "nor when a job from before is saved again");
+
+    // One under way then ends after, and that is news.
+    let mut run = a_run(&v);
+    run.started_at = days(31);
+    run.outcome = Outcome::Failed;
+    run.finished_at = Some(Timestamp::now());
+    v.save_run(&run).unwrap();
+    v.keep_activity_for(Some(30), Timestamp::now()).unwrap();
+    assert_eq!(all(&v)[0].text, "Nightly review could not finish");
+}
+
+#[test]
+fn work_says_every_place_you_were_told_of_it_even_before_it_was_over() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = support::vault(dir.path());
+    let mut run = a_run(&v);
+    let told = |channel, secs: i64| {
+        let at = Timestamp::now() + SignedDuration::from_secs(secs);
+        let mut notice = Notice::new("schedule", "Going well", "Two found", Urgency::Low, at);
+        notice.run = Some(run.id);
+        notice.deliveries.push(NoticeDelivery { channel, at, ok: true, detail: String::new() });
+        notice
+    };
+    let (first, second) = (told(Channel::Push, 0), told(Channel::Desktop, 60));
+    let mut log = v.notice_log().unwrap();
+    log.notices.push(first.clone());
+    v.save_notice_log(&log).unwrap();
+    v.record_activity(Activity::of_notice(&first));
+
+    run.outcome = Outcome::Done;
+    run.finished_at = Some(Timestamp::now());
+    v.save_run(&run).unwrap();
+    v.record_activity(Activity::of_notice(&second));
+    let work = v.activity((*run.id.as_uuid()).into()).unwrap();
+    let channels: Vec<_> = work.told.iter().map(|t| t.channel).collect();
+    assert_eq!(channels, [Channel::Push, Channel::Desktop]);
+}
+
+#[test]
+fn a_stretch_of_use_written_late_does_not_take_back_what_was_written_since() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = support::vault(dir.path());
+    let now = Timestamp::now();
+    let mut row = Activity::new(ActivityKind::Use, now, "Used on work-laptop");
+    row.until = Some(now);
+    let before = row.clone();
+    row.until = Some(now + SignedDuration::from_secs(1));
+    row.add(ActivityPart::new(now, "Deleted a note"));
+    v.record_activity(row);
+    v.record_activity(before);
+    assert_eq!(all(&v)[0].parts.len(), 1);
 }
 
 #[test]
@@ -163,10 +214,36 @@ fn the_first_time_it_writes_down_what_the_vault_already_knows() {
     log.notices.push(Notice::new("sync", "Dexcom stopped", "Sign in again", Urgency::Normal, now));
     v.save_notice_log(&log).unwrap();
 
+    // More than one listing returns.
+    let mut run = a_run(&v);
+    changed(&v, Some(run.id), "Moved “Draft the plan” to Thursday");
+    run.outcome = Outcome::Done;
+    v.save_run(&run).unwrap();
+    for _ in 0..MAX_CHANGES_LISTED {
+        changed(&v, None, "Added “Water the plants”");
+    }
+    // As a vault from before any of it was written down.
+    v.keep_activity_for(Some(30), now + SignedDuration::from_hours(24 * 60)).unwrap();
+    v.keep_activity_for(None, now).unwrap();
+    let every = ActivityQuery { limit: 200, ..ActivityQuery::default() };
+    assert_eq!(v.activities(&every).unwrap().rows, []);
+
     assert!(v.begin_activity(now).unwrap());
-    let mut texts: Vec<_> = all(&v).into_iter().map(|r| r.text).collect();
+    let mut texts = Vec::new();
+    let mut query = every;
+    loop {
+        let page = v.activities(&query).unwrap();
+        texts.extend(page.rows.into_iter().map(|r| r.text));
+        query.cursor = page.next;
+        if query.cursor.is_none() {
+            break;
+        }
+    }
     texts.sort();
-    assert_eq!(texts, ["Dexcom stopped", "Research: heat pumps"]);
+    let watered = texts.iter().filter(|t| t.starts_with("Added")).count();
+    assert_eq!(watered, MAX_CHANGES_LISTED as usize);
+    texts.retain(|t| !t.starts_with("Added"));
+    assert_eq!(texts, ["Dexcom stopped", "Nightly review: 1 change", "Research: heat pumps"]);
     assert!(!v.begin_activity(now).unwrap(), "once");
 }
 

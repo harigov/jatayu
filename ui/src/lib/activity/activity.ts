@@ -240,7 +240,9 @@ export function timeline(parts: readonly ActivityPart[]): TimelineItem[] {
     }
     if (part.text) done.push(part)
     else spans.push(part)
-    const till = part.until ? Date.parse(part.until) : at
+    // The same thing edited again is one line until its last edit, which says
+    // nothing of the time between.
+    const till = part.until && !part.text ? Date.parse(part.until) : at
     end = end === null ? till : Math.max(end, till)
   }
   close()
@@ -302,24 +304,31 @@ export function undoState(
 
 // ── Pages ────────────────────────────────────────────────────────────────
 
-/** Whether `row` is further down the list than `cursor`. */
-function olderThan(row: ActivityRow, cursor: ActivityCursor): boolean {
-  const gap = Date.parse(row.at) - Date.parse(cursor.at)
-  return gap < 0 || (gap === 0 && row.id < cursor.id)
+/** Whether `a` is further down the list than `b`. */
+function olderThan(a: ActivityCursor, b: ActivityCursor): boolean {
+  const gap = Date.parse(a.at) - Date.parse(b.at)
+  return gap < 0 || (gap === 0 && a.id < b.id)
 }
 
 /** The list after its first page is read again: the new page, then whatever
- *  had been read beyond it, so that a refresh takes nothing off the screen. */
+ *  had been read beyond it, so that a refresh takes nothing off the screen and
+ *  a search goes on from where it had got to. `size` is how many rows a page
+ *  holds: a full one that stops short of the old rows leaves some unread
+ *  between, and the list begins again from it. */
 export function mergeFirst(
   old: readonly ActivityRow[],
   oldNext: ActivityCursor | null,
   page: ActivityPage,
+  size: number,
 ): { rows: ActivityRow[]; next: ActivityCursor | null } {
   const next = page.next ?? null
   if (!next) return { rows: page.rows, next }
-  const beyond = old.filter((r) => olderThan(r, next))
-  if (beyond.length === 0) return { rows: page.rows, next }
-  return { rows: [...page.rows, ...beyond], next: oldNext }
+  const meets = page.rows.length < size || old.some((r) => !olderThan(r, next))
+  if (!meets) return { rows: page.rows, next }
+  return {
+    rows: [...page.rows, ...old.filter((r) => olderThan(r, next))],
+    next: oldNext && olderThan(next, oldNext) ? next : oldNext,
+  }
 }
 
 /** "Searched back to September 14". */

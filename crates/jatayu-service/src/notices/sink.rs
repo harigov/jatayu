@@ -170,20 +170,8 @@ pub(crate) fn notice_of(notification: &Notification, now: jiff::Timestamp) -> No
     }
     notice.job = notification.job;
     notice.run = notification.run;
-    notice.failed = tells_of_a_failure(notification);
+    notice.failed = notification.failed;
     notice
-}
-
-/// Whether it says something went wrong. A warning does, all but the two that
-/// are one for their weight: a deadline that cannot move, and word of a
-/// setting that decides who can get in.
-fn tells_of_a_failure(notification: &Notification) -> bool {
-    let key = notification.key.as_deref().unwrap_or_default();
-    match notification.level {
-        Level::Error => true,
-        Level::Warning => !key.starts_with("deadline:") && !key.starts_with("security:"),
-        _ => false,
-    }
 }
 
 #[cfg(test)]

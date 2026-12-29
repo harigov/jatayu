@@ -98,13 +98,18 @@ impl Uses {
         name: &str,
         now: Timestamp,
         change: impl FnOnce(&mut Activity) -> bool,
-    ) -> Option<Activity> {
+    ) -> Vec<Activity> {
+        let mut write = Vec::new();
         let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let over = all.get(device).is_some_and(|s| {
             now.duration_since(s.last) >= ENDS_AFTER || s.row.parts.len() >= MAX_PARTS
         });
-        if over {
-            all.remove(device);
+        // Its last minute may not be written yet.
+        if over
+            && let Some(before) = all.remove(device)
+            && before.written < before.last
+        {
+            write.push(before.row);
         }
         let stretch = all.entry(device.to_string()).or_insert_with(|| {
             let mut row = Activity::new(ActivityKind::Use, now, format!("Used on {name}"));
@@ -115,11 +120,18 @@ impl Uses {
         stretch.last = now;
         stretch.row.until = Some(now);
         let new = change(&mut stretch.row);
-        if !new && now.duration_since(stretch.written) < WRITE_EVERY {
-            return None;
+        if new || now.duration_since(stretch.written) >= WRITE_EVERY {
+            stretch.written = now;
+            write.push(stretch.row.clone());
         }
-        stretch.written = now;
-        Some(stretch.row.clone())
+        write
+    }
+
+    /// Activity was cleared at `now`: what is done from here on is a row of
+    /// its own, since one that began before would not be kept.
+    fn begin_again(&self, now: Timestamp) {
+        let mut all = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        all.retain(|_, stretch| stretch.row.at >= now);
     }
 
     /// Every stretch as it is, forgotten here.
@@ -263,8 +275,10 @@ pub(crate) fn on_screen(svc: &Service, ctx: &Ctx, app: &str) {
         return;
     }
     let now = svc.now();
-    let row = uses(svc).change(device, &device_words(ctx), now, |row| seen(row, app, now));
-    write_row(svc, row);
+    let rows = uses(svc).change(device, &device_words(ctx), now, |row| seen(row, app, now));
+    if let (false, Some(vault)) = (rows.is_empty(), svc.get()) {
+        off_the_loop(move || rows.into_iter().for_each(|row| vault.record_activity(row)));
+    }
 }
 
 /// Something was done from the device this call came from. Blocking.
@@ -273,10 +287,16 @@ pub(crate) fn did(svc: &Service, ctx: &Ctx, vault: &Vault, before: Before) {
     let now = svc.now();
     let weighty = !matches!(before.records, Records::Saves(_));
     let Some(part) = before.line(vault, now) else { return };
-    let row = uses(svc).change(device, &device_words(ctx), now, |row| done(row, part, weighty));
-    if let Some(row) = row {
-        vault.record_activity(row);
-    }
+    let rows = uses(svc).change(device, &device_words(ctx), now, |row| done(row, part, weighty));
+    rows.into_iter().for_each(|row| vault.record_activity(row));
+}
+
+/// Forget everything but security. Blocking.
+pub(crate) fn clear(svc: &Service, vault: &Vault) -> jatayu_core::Result<u64> {
+    let now = svc.now();
+    let cleared = vault.clear_activity(now)?;
+    uses(svc).begin_again(now);
+    Ok(cleared)
 }
 
 /// Something that decides who can get in, or what leaves, whether it
@@ -317,12 +337,6 @@ pub async fn keep_before_lock(svc: &Service, vault: &Arc<Vault>) {
     let _ = written.await;
 }
 
-fn write_row(svc: &Service, row: Option<Activity>) {
-    if let (Some(row), Some(vault)) = (row, svc.get()) {
-        off_the_loop(move || vault.record_activity(row));
-    }
-}
-
 fn uses(svc: &Service) -> Arc<Uses> {
     svc.state.uses.clone()
 }
@@ -354,20 +368,52 @@ mod tests {
         let look = |app: &'static str, minute: i64| {
             uses.change("local", "work-laptop", at(minute), |row| seen(row, app, at(minute)))
         };
-        assert!(look("notes", 0).is_some());
-        assert!(look("notes", 1).is_some(), "a minute since it was written");
+        assert_eq!(look("notes", 0).len(), 1);
+        assert_eq!(look("notes", 1).len(), 1, "a minute since it was written");
         look("mail", 2);
         look("mail", 3);
         // Quiet, then somebody again.
-        let row = look("mail", 6).unwrap();
+        let row = look("mail", 6).remove(0);
         assert_eq!(
             lines(&row),
             [("notes".into(), 2), ("mail".into(), 1), ("mail".into(), 0)],
             "a gap is a new line though the app is the same"
         );
-        let next = look("money", 20).unwrap();
-        assert_ne!(next.id, row.id);
-        assert_eq!(next.at, at(20));
+        let next = look("money", 20);
+        assert_eq!(next.len(), 1, "the one before was written as it ended");
+        assert_ne!(next[0].id, row.id);
+        assert_eq!(next[0].at, at(20));
+    }
+
+    #[test]
+    fn what_a_stretch_had_not_written_is_written_when_the_next_begins() {
+        let uses = Uses::default();
+        let soon = at(0) + SignedDuration::from_secs(20);
+        let edit = |text: &str, at: Timestamp| {
+            let mut part = ActivityPart::new(at, text);
+            part.record = Some(ActivityRecord { kind: "note".into(), id: "n1".into() });
+            uses.change("local", "work-laptop", at, |row| done(row, part, false))
+        };
+        assert_eq!(edit("Added a note", at(0)).len(), 1);
+        assert!(edit("Edited a note, “Trip”", soon).is_empty(), "within the minute");
+        let rows = edit("Edited a note, “Trip”", at(15));
+        assert_eq!(rows.len(), 2);
+        assert_eq!(
+            (rows[0].parts[0].text.as_str(), rows[0].until),
+            ("Added a note, “Trip”", Some(soon))
+        );
+        assert_eq!(rows[1].at, at(15));
+    }
+
+    #[test]
+    fn use_after_clearing_is_a_row_of_its_own() {
+        let uses = Uses::default();
+        let look = |minute: i64| {
+            uses.change("local", "work-laptop", at(minute), |row| seen(row, "notes", at(minute)))
+        };
+        look(0);
+        uses.begin_again(at(1));
+        assert_eq!(look(1)[0].at, at(1), "one that began before would not be kept");
     }
 
     #[test]

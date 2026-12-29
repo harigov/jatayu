@@ -225,6 +225,7 @@ fn set_aside_notice(waiting: usize) -> Notification {
         )
     };
     Notification::warning("Waiting mail is in Drafts")
+        .nothing_failed()
         .body(body)
         .domain(Scope::Mail)
         .for_user()

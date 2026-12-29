@@ -135,7 +135,7 @@ everything else is sealed under a pinned label.
 ```rust
 pub struct Activity {
     pub id: ActivityId,
-    pub at: Timestamp,             // when it happened, or began
+    pub at: Timestamp,             // when it happened: work, when it ended; use, when it began
     pub until: Option<Timestamp>,
     pub kind: ActivityKind,        // Notice | Work | Chat | Tool | MailRule | Use | Security
     pub by: String,                // "Nightly review", "Claude Code"

@@ -15,7 +15,7 @@ use super::Vault;
 use crate::activity::events::{HeldEvent, hold};
 use crate::activity::{
     Activity, ActivityBook, ActivityCursor, ActivityKind, ActivityPage, ActivityQuery,
-    KEEP_CHOICES, MAX_LOOKED_THROUGH,
+    ActivityTold, KEEP_CHOICES, MAX_LOOKED_THROUGH,
 };
 use crate::agent::changes::{Change, ChangeQuery};
 use crate::error::{Error, Result};
@@ -59,14 +59,20 @@ impl Vault {
             if u.store.activity_book()?.lets_go_of(row.at, Timestamp::now()) {
                 return Ok(());
             }
+            // Each write of a stretch of use is a copy of its own, and two on
+            // their way at once can arrive the wrong way round.
+            if row.kind == ActivityKind::Use
+                && let Some(was) = u.store.activity(row.id)?
+                && was.until > row.until
+            {
+                return Ok(());
+            }
             if row.kind == ActivityKind::Work
                 && let Some(was) = u.store.activity(row.id)?
             {
                 // Where the person was told of some work is kept on its own
                 // row, whichever of the two is written last.
-                if row.told.is_empty() {
-                    row.told = was.told;
-                }
+                row.told = ActivityTold::both(&was.told, &row.told);
                 // What a run changed is kept for a month, and its row for
                 // good: saved again later, it does not lose what it said.
                 if was.parts.len() > row.parts.len() {
@@ -74,11 +80,12 @@ impl Vault {
                 }
             }
             if let Some(mut work) = row.about.map(|id| u.store.activity(id)).transpose()?.flatten()
-                && !row.told.is_empty()
-                && work.told != row.told
             {
-                work.told = row.told.clone();
-                u.store.put_activity(&work)?;
+                let told = ActivityTold::both(&work.told, &row.told);
+                if work.told != told {
+                    work.told = told;
+                    u.store.put_activity(&work)?;
+                }
             }
             u.store.put_activity(&row)
         })
@@ -93,7 +100,7 @@ impl Vault {
         match self.changes(&query) {
             Ok(changes) => {
                 if let Some(row) = Activity::of_run(run, &changes) {
-                    self.record_activity(row);
+                    self.record_work(row);
                 }
             }
             // Better no row than one that says it changed nothing.
@@ -104,8 +111,24 @@ impl Vault {
     /// The row of a job that is over.
     pub(super) fn record_job(&self, job: &Job) {
         if let Some(row) = Activity::of_job(job) {
-            self.record_activity(row);
+            self.record_work(row);
         }
+    }
+
+    /// The row of work that is over, with where the person was told of it
+    /// while it had no row to keep that on.
+    fn record_work(&self, mut row: Activity) {
+        match self.notice_log() {
+            Ok(log) => {
+                for notice in log.notices.iter().map(Activity::of_notice) {
+                    if notice.about == Some(row.id) {
+                        row.told = ActivityTold::both(&row.told, &notice.told);
+                    }
+                }
+            }
+            Err(e) => tracing::warn!(why = e.code(), "where a run was told of could not be read"),
+        }
+        self.record_activity(row);
     }
 
     /// The row of a change made outside a run. One a run made is on the run's.
@@ -229,9 +252,8 @@ impl Vault {
         if self.read(|u| u.store.activity_book())?.begun_at.is_some() {
             return Ok(false);
         }
-        let query = ChangeQuery { include_undone: true, ..ChangeQuery::default() };
         let mut by_run: HashMap<RoutineRunId, Vec<Change>> = HashMap::new();
-        for change in self.changes(&query)? {
+        for change in self.every_change()? {
             match change.run_id {
                 Some(run) => by_run.entry(run).or_default().push(change),
                 None => self.put_activity(Activity::of_change(&change))?,

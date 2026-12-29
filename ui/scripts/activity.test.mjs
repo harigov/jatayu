@@ -142,6 +142,15 @@ assert.deepEqual(
   ['screens'],
   'a shorter one is not',
 )
+assert.deepEqual(
+  timeline([
+    screen(0, 1, 'notes'),
+    { at: at(3, 13, 0), until: at(3, 13, 8), text: 'Edited a note' },
+    screen(8, 9, 'notes'),
+  ]).map((i) => i.type),
+  ['screens', 'done', 'quiet', 'screens'],
+  'a note edited before and after a quiet does not hide it',
+)
 assert.equal(quietText(2), 'Quiet for 2 minutes')
 
 // ── Opening and undoing ──────────────────────────────────────────────────
@@ -165,17 +174,32 @@ const b = row({ at: at(3, 11) })
 const c = row({ at: at(3, 10) })
 const n = row({ at: at(3, 13) })
 const cursor = (r) => ({ at: r.at, id: r.id })
-const merged = mergeFirst([a, b, c], cursor(c), { rows: [n, a], next: cursor(a) })
+const merged = mergeFirst([a, b, c], cursor(c), { rows: [n, a], next: cursor(a) }, 2)
 assert.deepEqual(
   merged.rows.map((r) => r.id),
   [n.id, a.id, b.id, c.id],
   'a refresh takes nothing off the screen',
 )
 assert.deepEqual(merged.next, cursor(c))
-assert.deepEqual(mergeFirst([a, b], cursor(b), { rows: [n], next: null }), {
+assert.deepEqual(mergeFirst([a, b], cursor(b), { rows: [n], next: null }, 2), {
   rows: [n],
   next: null,
 })
+assert.deepEqual(
+  mergeFirst([], cursor(c), { rows: [], next: cursor(a) }, 2).next,
+  cursor(c),
+  'a search that has found nothing goes on from where it had got to',
+)
+assert.equal(
+  mergeFirst([], null, { rows: [], next: cursor(a) }, 2).next,
+  null,
+  'or is over when all of it was looked through',
+)
+assert.deepEqual(
+  mergeFirst([b, c], cursor(c), { rows: [n, a], next: cursor(a) }, 2),
+  { rows: [n, a], next: cursor(a) },
+  'what came between the new page and the old rows is still to be read',
+)
 
 assert.equal(
   searchedBack(at(1, 9), new Date(2027, 1, 1)),

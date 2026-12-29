@@ -37,8 +37,9 @@ const ALLOWED: &[(&str, usize)] = &[
     // vault lifecycle: switching the window back to the vault held here.
     ("commands/vault.rs", 2),
     // The three listeners over the local vault (`share_start`, `mcp_start`,
-    // `web_start`, `mcp_set_destructive`), for the same reason.
-    ("commands/desktop/serving.rs", 4),
+    // `web_start`, `mcp_set_destructive`), for the same reason; and `note`,
+    // which writes in that vault's Activity that one was turned on or off.
+    ("commands/desktop/serving.rs", 5),
     // `ready_to_close`, which locks the vault in this process on the way out.
     ("commands/desktop/furniture.rs", 1),
     // The scheduler, jobs, supervisor and phone relay, started once for the

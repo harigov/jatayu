@@ -522,7 +522,7 @@
             "type": "boolean"
           },
           "at": {
-            "description": "When it happened, or began. Never moved.",
+            "description": "When it happened: work, when it ended; use, when it began. Never moved.",
             "format": "date-time",
             "type": "string"
           },
@@ -1210,7 +1210,7 @@
         "type": "boolean"
       },
       "at": {
-        "description": "When it happened, or began. Never moved.",
+        "description": "When it happened: work, when it ended; use, when it began. Never moved.",
         "format": "date-time",
         "type": "string"
       },

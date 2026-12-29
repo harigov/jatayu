@@ -74,9 +74,11 @@ impl Activity {
             (_, 1) => format!("{name}: 1 change"),
             (_, n) => format!("{name}: {n} changes"),
         };
-        let mut row = Activity::new(ActivityKind::Work, run.started_at, text).by(name);
+        // When it ended, which is when the person was told: one begun a month
+        // ago is not a month down the list, nor let go of as it is written.
+        let at = run.finished_at.unwrap_or(run.started_at);
+        let mut row = Activity::new(ActivityKind::Work, at, text).by(name);
         row.id = (*run.id.as_uuid()).into();
-        row.until = run.finished_at;
         row.outcome = match run.outcome {
             Outcome::Failed => ActivityOutcome::Failed,
             Outcome::Skipped => ActivityOutcome::Stopped,
@@ -104,10 +106,10 @@ impl Activity {
             return None;
         }
         let what = format!("{}: {}", job.kind.label(), job.title());
-        let at = job.started_at.unwrap_or(job.created_at);
+        // When it ended, as a run's is.
+        let at = job.finished_at.or(job.started_at).unwrap_or(job.created_at);
         let mut row = Activity::new(ActivityKind::Work, at, what).by(job.kind.label());
         row.id = (*job.id.as_uuid()).into();
-        row.until = job.finished_at;
         row.outcome = match job.status {
             JobStatus::Failed => ActivityOutcome::Failed,
             JobStatus::Done => ActivityOutcome::Done,
@@ -119,7 +121,7 @@ impl Activity {
             row.add(ActivityPart::new(update.at, &update.text));
         }
         for JobOutput::Note { note_id } in &job.outputs {
-            let mut part = ActivityPart::new(job.finished_at.unwrap_or(at), "Wrote a note");
+            let mut part = ActivityPart::new(at, "Wrote a note");
             part.app = "notes".into();
             part.record = Some(ActivityRecord { kind: "note".into(), id: note_id.to_string() });
             row.add(part);

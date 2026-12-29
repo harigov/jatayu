@@ -881,13 +881,15 @@ impl ScreenTime {
         {
             tracing::warn!(error = %e, "screentime: could not revoke a browser's old token");
         }
-        jatayu_service::activity::note_security(
-            &app.state::<AppState>().service(),
-            &jatayu_service::Ctx::local(),
-            jatayu_core::activity::SecurityEvent::DeviceConnected,
-            &format!("{} extension", display_browser(&browser)),
-            true,
-        );
+        if let Some(service) = app.state::<AppState>().local_service() {
+            jatayu_service::activity::note_security(
+                &service,
+                &jatayu_service::Ctx::local(),
+                jatayu_core::activity::SecurityEvent::DeviceConnected,
+                &format!("{} extension", display_browser(&browser)),
+                true,
+            );
+        }
         let endpoint = endpoint(config.port);
         Ok(BrowserConnection {
             code: connection_code(&endpoint, &token, &config.device),

@@ -48,6 +48,7 @@ fn tell_every_device(
     let service = service.clone();
     tokio::spawn(async move {
         let notification = Notification::new(Level::Warning, title)
+            .nothing_failed()
             .body(body)
             .for_user()
             .key(key)

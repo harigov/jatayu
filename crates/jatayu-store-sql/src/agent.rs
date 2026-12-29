@@ -400,7 +400,7 @@ impl AgentStore for SqlStore {
         let all: Vec<Change> = self.collect(rows, change_aad)?;
         let limit = match query.limit {
             0 => MAX_CHANGES_LISTED,
-            n => n.min(MAX_CHANGES_LISTED),
+            n => n,
         } as usize;
         Ok(all
             .into_iter()

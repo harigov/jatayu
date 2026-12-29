@@ -88,8 +88,8 @@ async fn keep_activity(
 }
 
 async fn clear_activity(svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandResult<u64> {
-    let now = svc.now();
-    let cleared = svc.on_vault(move |v| v.clear_activity(now)).await?;
+    let on = svc.clone();
+    let cleared = svc.on_vault(move |v| crate::activity::clear(&on, v)).await?;
     // After, so that the row saying so is not among what went.
     crate::activity::note_security(&svc, &ctx, SecurityEvent::ActivityCleared, "", true);
     Ok(cleared)

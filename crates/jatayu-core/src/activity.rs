@@ -156,13 +156,29 @@ pub struct ActivityTold {
     pub ok: bool,
 }
 
+impl ActivityTold {
+    /// Both lists as one, each telling once, in order. `new` says how one in
+    /// both went.
+    pub fn both(old: &[Self], new: &[Self]) -> Vec<Self> {
+        let mut all = new.to_vec();
+        for told in old {
+            if !all.iter().any(|t| (t.channel, t.at) == (told.channel, told.at)) {
+                all.push(told.clone());
+            }
+        }
+        all.sort_by_key(|t| t.at);
+        // The latest are the ones somebody looks for.
+        all.split_off(all.len().saturating_sub(MAX_PARTS))
+    }
+}
+
 /// One thing that happened.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Activity {
     pub id: ActivityId,
-    /// When it happened, or began. Never moved.
+    /// When it happened: work, when it ended; use, when it began. Never moved.
     pub at: Timestamp,
     /// When the last of it happened, for one that went on.
     #[serde(default, skip_serializing_if = "Option::is_none")]

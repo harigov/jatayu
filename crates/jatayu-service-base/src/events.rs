@@ -139,6 +139,11 @@ pub struct Notification {
     /// The routine's run it is about, if any, as `job` is.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run: Option<RoutineRunId>,
+    /// It says something went wrong, as Activity's Failed shows. A warning or
+    /// an error does until [`Notification::nothing_failed`] says otherwise.
+    /// Not on the wire: only whoever keeps the vault asks.
+    #[serde(skip)]
+    pub failed: bool,
 }
 
 /// A call ringing the person's phone, as an open app draws it: see
@@ -252,6 +257,7 @@ pub struct MeetingNotesNotice {
 impl Notification {
     pub fn new(level: Level, title: impl Into<String>) -> Self {
         Self {
+            failed: matches!(level, Level::Warning | Level::Error),
             level,
             reach: Reach::App,
             title: title.into(),
@@ -288,6 +294,13 @@ impl Notification {
     /// Say which run it is about. See [`Notification::run`].
     pub fn run(mut self, run: RoutineRunId) -> Self {
         self.run = Some(run);
+        self
+    }
+
+    /// It is a warning for its weight, and nothing went wrong: a deadline, a
+    /// timer, word of a setting that decides who can get in.
+    pub fn nothing_failed(mut self) -> Self {
+        self.failed = false;
         self
     }
 

@@ -206,7 +206,7 @@ class ActivityState {
       const page = await api.listActivity(this.#query())
       if (!this.#generation.isCurrent(token)) return
       const merged = this.loaded
-        ? mergeFirst(this.rows, this.next, page)
+        ? mergeFirst(this.rows, this.next, page, PAGE)
         : { rows: page.rows, next: page.next ?? null }
       this.rows = merged.rows
       this.next = merged.next
