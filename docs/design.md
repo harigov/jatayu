@@ -4158,8 +4158,9 @@ last app window quits Jatayu only when the main one is hidden and there is
 neither a tray icon nor such work. Quit, in the tray, closes everything. The
 first app window closed with the main one hidden says once that Jatayu is still
 running. The hidden main window still routes the tray, the badge and
-notifications, so its page tells the shell when it has started, and a hidden
-start that has not heard from it within twenty seconds shows the window.
+notifications, so a hidden start whose main page has not asked for the vault
+within twenty seconds shows the window. One that has, and is waiting on the
+keychain, stays hidden.
 
 **Where things go.** A notification clicked, a card on the panel, or a link
 followed from another app's window goes to that app's own window if it is open,
