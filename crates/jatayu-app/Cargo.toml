@@ -187,7 +187,7 @@ cpal = { version = "0.18", features = ["pipewire"] }
 zbus = "5"
 # Whether an X11 desktop has an XEmbed tray: see `tray::host`. Already in the
 # build, under `jatayu-focus`.
-x11rb = "0.13"
+x11rb = "0.14"
 # Who else has the microphone open: `micwatch` lists PipeWire's capture
 # streams to notice a call that is not on the calendar. The same version
 # cpal's `pipewire` host already builds.

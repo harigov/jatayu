@@ -23,7 +23,7 @@ tracing.workspace = true
 zbus = "5"
 # X11: `_NET_ACTIVE_WINDOW`, `WM_CLASS`, `_NET_WM_NAME`, and the
 # screensaver extension's idle time. The pure-Rust connection.
-x11rb = { version = "0.13", features = ["screensaver"] }
+x11rb = { version = "0.14", features = ["screensaver"] }
 # wlroots compositors: `zwlr_foreign_toplevel_manager_v1` for the active
 # toplevel and `ext_idle_notifier_v1` for idleness.
 wayland-client = "0.31"
