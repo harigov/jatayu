@@ -99,11 +99,18 @@ fn holds(locked: &Locked, key: &str, encrypted: Option<bool>) -> bool {
     lockable(encrypted) && locked.contains(key)
 }
 
+/// How long another computer has to say whether its vault has a password. What
+/// is on screen stays there meanwhile.
+const ANSWERS_IN: Duration = Duration::from_millis(300);
+
 /// The key of the vault now looked at, and whether it has a password.
 async fn looking_at(state: &AppState) -> Option<(String, Option<bool>)> {
     let session = state.session().as_session();
     let connection = session.connection();
-    let status = session.status().await;
+    let status = match &connection {
+        Some(_) => tokio::time::timeout(ANSWERS_IN, session.status()).await.ok().flatten(),
+        None => session.status().await,
+    };
     let key = key_for(
         connection.as_ref().map(|c| c.id.as_str()),
         status.as_ref().map(|s| s.path.as_path()),

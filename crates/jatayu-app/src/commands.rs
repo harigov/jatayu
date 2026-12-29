@@ -154,9 +154,10 @@ pub struct Bootstrap {
 
 #[tauri::command]
 pub async fn bootstrap(
-    app: tauri::AppHandle,
+    window: tauri::Window,
     state: State<'_, AppState>,
 ) -> CommandResult<Bootstrap> {
+    let app = window.app_handle().clone();
     // A window already looking at another machine's vault is not one that
     // should quietly open a local one underneath it.
     if state.is_remote() {
@@ -164,7 +165,7 @@ pub async fn bootstrap(
         boot.own_vault_aside = shell::own_vault_aside(&app);
         return Ok(boot);
     }
-    shell::bootstrap_local(app, state).await
+    shell::bootstrap_local(window, state).await
 }
 
 /// [`bootstrap`] for a window already looking at a vault on another computer.

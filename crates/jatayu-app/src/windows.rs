@@ -136,6 +136,8 @@ pub struct AppWindows {
     /// Those of them the person is closing: not the ones asked to by
     /// [`close_all`].
     by_hand: Mutex<HashSet<String>>,
+    /// The main page runs, and has asked to start.
+    began: AtomicBool,
     /// The main page has said it has started.
     ready: AtomicBool,
 }
@@ -207,8 +209,10 @@ pub(crate) async fn open(app: &AppHandle, section: &str, how: Open) -> CommandRe
         .min_inner_size(720.0, 520.0)
         .resizable(true)
         .focused(how.focus)
-        // Shown once the desktop has been told what it is.
-        .visible(false)
+        // Shown once the desktop has been told what it is. Where there is
+        // nothing to tell it, one that is not to take the keyboard is built
+        // showing: on a Mac, showing it afterwards gives it the keyboard.
+        .visible(!how.focus && !identity::TOLD)
         // The main window's `dragDropEnabled: false`: a picture dropped on a
         // message is the interface's to take, not the webview's to open.
         .disable_drag_drop_handler()
@@ -224,7 +228,7 @@ pub(crate) async fn open(app: &AppHandle, section: &str, how: Open) -> CommandRe
     }
     if how.focus {
         front::bring(app, &label, how.token);
-    } else {
+    } else if identity::TOLD {
         let _ = window.show();
     }
     keep::built(app, &window, put.as_ref());
@@ -422,7 +426,19 @@ pub fn is_open(app: &AppHandle, section: &str) -> bool {
     app.get_webview_window(&label).is_some() && !app.state::<AppWindows>().is_closing(&label)
 }
 
-/// The main page has started, whatever screen it shows. See `login::settle`.
+/// A page has asked to start. The main one works, then, however long it goes
+/// on to wait for the keychain. See `login::settle`.
+pub fn page_began(window: &Window) {
+    if window.label() == MAIN {
+        window.state::<AppWindows>().began.store(true, Ordering::SeqCst);
+    }
+}
+
+pub fn page_has_begun(app: &AppHandle) -> bool {
+    app.state::<AppWindows>().began.load(Ordering::SeqCst)
+}
+
+/// The main page has started, whatever screen it shows.
 #[tauri::command]
 pub async fn page_ready(window: tauri::Window) -> CommandResult<()> {
     if window.label() == MAIN {
@@ -466,9 +482,14 @@ fn quits_after_last(
     !going && main_hidden && !others && !tray && !resident
 }
 
+/// Whether the main window is on screen or minimised, and not hidden.
+pub fn main_shows(app: &AppHandle) -> bool {
+    app.get_webview_window(MAIN).is_some_and(|window| crate::desktop::shows(&window))
+}
+
 /// The app window `label`, closed by hand, has gone: see [`quits_after_last`].
 fn gone(app: &AppHandle, label: &str) {
-    let main_hidden = app.get_webview_window(MAIN).is_some_and(|w| !w.is_visible().unwrap_or(true));
+    let main_hidden = app.get_webview_window(MAIN).is_some() && !main_shows(app);
     let others = app.webview_windows().keys().any(|l| is_app_window(l) && l != label);
     let state = app.state::<AppState>();
     let quits = quits_after_last(

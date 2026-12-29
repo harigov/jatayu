@@ -24,6 +24,8 @@ unsafe extern "C" {
     ) -> gtk::glib::ffi::gboolean;
 }
 
+pub(super) const TOLD: bool = true;
+
 /// The program's own name, should GLib not say one.
 const PROGRAM: &str = "jatayu-app";
 

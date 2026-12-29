@@ -32,6 +32,8 @@ use windows_shell::Win32::UI::WindowsAndMessaging::{
 };
 use windows_shell::core::HSTRING;
 
+pub(super) const TOLD: bool = true;
+
 /// Which of a window's subclasses is ours.
 const SUBCLASS: usize = 1;
 

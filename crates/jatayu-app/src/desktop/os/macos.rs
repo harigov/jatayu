@@ -2,7 +2,7 @@
 
 use std::sync::{Mutex, PoisonError};
 
-use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WebviewWindow, WindowEvent};
 
 use crate::windows;
 
@@ -49,7 +49,7 @@ fn reopen(app: &AppHandle) {
         .filter(|(label, _)| {
             label.strip_prefix("app-").is_some_and(|section| windows::is_open(app, section))
         })
-        .filter(|(_, w)| w.is_visible().unwrap_or(false) || w.is_minimized().unwrap_or(false))
+        .filter(|(_, window)| shows(window))
         .map(|(label, _)| label)
         .collect();
     let used = USED.lock().unwrap_or_else(PoisonError::into_inner).clone();
@@ -58,6 +58,11 @@ fn reopen(app: &AppHandle) {
         Raise::Main => crate::tray::raise_window(app),
         Raise::App(label) => windows::front::bring(app, label, None),
     }
+}
+
+/// AppKit calls a minimised window not visible.
+pub(super) fn shows(window: &WebviewWindow) -> bool {
+    window.is_visible().unwrap_or(true) || window.is_minimized().unwrap_or(false)
 }
 
 /// What a click on the Dock icon brings forward.

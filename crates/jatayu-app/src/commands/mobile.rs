@@ -223,9 +223,10 @@ pub(super) fn own_vault_aside(app: &tauri::AppHandle) -> bool {
 }
 
 pub(super) async fn bootstrap_local(
-    app: tauri::AppHandle,
+    window: tauri::Window,
     state: State<'_, AppState>,
 ) -> CommandResult<Bootstrap> {
+    let app = window.app_handle().clone();
     // Opened in `setup` already (`phone::local::open_at_start`), unless that
     // is still under way or there was nothing yet; asking again is safe.
     crate::phone::local::open(&app).await;

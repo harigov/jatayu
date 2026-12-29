@@ -89,13 +89,13 @@ enum Settled {
     Shown,
 }
 
-/// A page that never said it started is one nothing is routed through, and is
-/// shown whatever else is open. Otherwise the window stays hidden while there
+/// A main page that never asked to start is one nothing is routed through, and
+/// is shown whatever else is open. Otherwise the window stays hidden while there
 /// is a way to Jatayu: the tray icon, or an app's window.
-fn settled(visible: bool, ready: bool, tray: bool, app_open: bool) -> Settled {
+fn settled(visible: bool, began: bool, tray: bool, app_open: bool) -> Settled {
     if visible {
         Settled::Leave
-    } else if !ready {
+    } else if !began {
         Settled::Shown
     } else if !tray && !app_open {
         Settled::Minimised
@@ -113,7 +113,7 @@ pub fn settle(app: &AppHandle) {
         let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) else { return };
         let how = settled(
             window.is_visible().unwrap_or(true),
-            windows::page_is_ready(&app),
+            windows::page_has_begun(&app),
             app.state::<Tray>().is_showing(),
             windows::any_open(&app),
         );

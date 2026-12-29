@@ -106,7 +106,15 @@ fn recent(updated_at: Option<u64>, now: u64) -> bool {
 /// another computer's, which only the main window can connect to. `updated`:
 /// an update of a Jatayu whose main window was not showing.
 fn hidden_start(asked: &Asked, remote: bool, updated: bool) -> bool {
-    asked.hidden || (asked.app.is_some() && !remote) || updated
+    asked.hidden || if asked.app.is_some() { !remote } else { updated }
+}
+
+/// Whether the vault last looked at, when this start began, was another
+/// computer's. Settled at the first asking, since the main window coming up
+/// on one here changes the note.
+fn from_another() -> bool {
+    static REMOTE: OnceLock<bool> = OnceLock::new();
+    *REMOTE.get_or_init(windowlock::last_was_remote)
 }
 
 /// Whether this start follows an update of a Jatayu whose main window was not
@@ -120,22 +128,19 @@ pub fn after_update() -> bool {
 /// Whether this start shows no main window. Settled at the first asking.
 pub fn starts_hidden() -> bool {
     static HIDDEN: OnceLock<bool> = OnceLock::new();
-    *HIDDEN.get_or_init(|| hidden_start(asked(), windowlock::last_was_remote(), after_update()))
+    *HIDDEN.get_or_init(|| hidden_start(asked(), from_another(), after_update()))
 }
 
 /// The app this start opens a window on, if any. None when the vault last
 /// looked at was another computer's: then the main window opens instead.
 pub fn app_to_open() -> Option<&'static str> {
-    asked().app.filter(|_| !windowlock::last_was_remote())
+    asked().app.filter(|_| !from_another())
 }
 
 /// The app is about to close so that a new version can start: note whether the
 /// main window was showing, since an installer passes on nothing of ours.
 pub fn updating(app: &AppHandle) {
-    let showing = app
-        .get_webview_window(crate::MAIN_WINDOW)
-        .is_some_and(|window| window.is_visible().unwrap_or(true));
-    keep_after_update((!showing).then(now));
+    keep_after_update((!windows::main_shows(app)).then(now));
 }
 
 /// This start has read what [`updating`] wrote, and the next is not to.
@@ -221,6 +226,7 @@ mod tests {
         assert!(hidden_start(&hidden, true, false));
         assert!(hidden_start(&app("todo"), false, false));
         assert!(!hidden_start(&app("todo"), true, false), "connected to from the main one");
+        assert!(!hidden_start(&app("todo"), true, true), "or nothing would show");
         assert!(hidden_start(&plain, false, true));
     }
 

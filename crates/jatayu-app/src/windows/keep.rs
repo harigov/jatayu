@@ -393,6 +393,11 @@ pub async fn reopen_app_windows(app: AppHandle, apps: Vec<String>) -> CommandRes
     if windowlock::is_locked(&state, &app.state::<WindowLock>()).await {
         return Ok(());
     }
+    // The person has the main window up with a vault open in it, and here is
+    // where that is seen for one that opened without a password typed.
+    if !state.is_remote() {
+        windowlock::looked_at(false);
+    }
     if keeper.reopened.swap(true, Ordering::SeqCst) {
         return Ok(());
     }

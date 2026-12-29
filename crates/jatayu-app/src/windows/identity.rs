@@ -20,6 +20,9 @@ mod none;
 #[cfg(not(any(target_os = "linux", windows)))]
 use none as platform;
 
+/// Whether this system is told what a window is, which is done before it shows.
+pub const TOLD: bool = platform::TOLD;
+
 /// Every app's own id starts with this. The section follows, since labels
 /// change.
 pub const PREFIX: &str = "app.jatayu.Jatayu.";

@@ -17,6 +17,7 @@ use crate::{
 };
 
 mod os;
+pub(crate) use os::shows;
 
 /// Asks the interface to write pending edits and then close the window.
 /// Its other half is `commands::desktop::furniture::ready_to_close`.
@@ -182,9 +183,7 @@ const STILL_RUNNING: &str = "still-running.json";
 /// tray icon is up, which is where.
 fn say_still_running(app: &tauri::AppHandle) {
     let going = app.state::<AppState>().is_going();
-    let main_showing =
-        app.get_webview_window(MAIN_WINDOW).is_none_or(|w| w.is_visible().unwrap_or(true));
-    if going || main_showing || !app.state::<Tray>().is_showing() {
+    if going || windows::main_shows(app) || !app.state::<Tray>().is_showing() {
         return;
     }
     if machine_config::load::<bool>(STILL_RUNNING) {
