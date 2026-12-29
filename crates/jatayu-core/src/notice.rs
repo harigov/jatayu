@@ -29,7 +29,7 @@
 //! Everything here is plain data and pure rules, so it can be tested without
 //! a vault, and read the same way by the service and the interface.
 
-use crate::id::{AccountId, ConversationId, JobId, NoticeId};
+use crate::id::{AccountId, ConversationId, JobId, NoticeId, RoutineRunId};
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
@@ -39,7 +39,9 @@ mod asking;
 mod route;
 mod sources;
 mod words;
-pub use address::{CHANGES, RECENT, address_for_key, app_address, chat_address, item_address};
+pub use address::{
+    CHANGES, RECENT, address_for_key, app_address, chat_address, item_address, with_from,
+};
 pub use asking::{ask_title, question_title};
 pub use route::{
     Hold, PersonNow, Plan, auto_channel, end_of_day, matching_named_request, matching_request,
@@ -48,8 +50,8 @@ pub use route::{
 pub use sources::{SOURCES, SourceInfo, app_for_key, source, source_for_key, urgency_for};
 use words::contains_words;
 pub use words::{
-    away_digest, clip, clip_saying_how_much, mail_text, normalize_words, own_words, plain,
-    spoken_line, sure_enough,
+    away_digest, clip, clip_saying_how_much, from_where, mail_text, normalize_words, own_words,
+    plain, spoken_line, sure_enough,
 };
 
 /// The most notices the log keeps; the oldest go first.
@@ -88,6 +90,10 @@ pub const MAX_TEXT_CHARS: usize = 400;
 
 /// The longest a notice's detail may be, in characters.
 pub const MAX_DETAIL_CHARS: usize = 4_000;
+
+/// What a notification says under its title when there is nothing of ours to
+/// add and its own words are not shown: see [`Notice::lock_words`].
+pub const LOCK_WORDS: &str = "Open Jatayu to read this.";
 
 /// Associated data the person's half is sealed under.
 pub fn settings_aad() -> Vec<u8> {
@@ -400,7 +406,8 @@ pub struct Notice {
     pub source: String,
     /// What within the source it is about, for a standing request that
     /// names one: a helper's spoken name, a routine's name, a sender. Empty
-    /// for none.
+    /// for none. On one the router made of several (a batch, "while you were
+    /// out"), where they came from ([`from_where`]).
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub about: String,
     /// Who or where it is from, short: "Paseo · brave chipmunk". Safe on a
@@ -448,6 +455,14 @@ pub struct Notice {
     /// carries on as a turn about the job.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub job: Option<JobId>,
+    /// It says something went wrong, whatever its urgency: Activity lists it
+    /// among what failed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub failed: bool,
+    /// The routine's run it is about, if any: Activity draws it on that run's
+    /// row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<RoutineRunId>,
     /// The conversation it belongs to, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub conversation: Option<ConversationId>,
@@ -496,6 +511,8 @@ impl Notice {
             deliveries: Vec::new(),
             answer: None,
             job: None,
+            failed: false,
+            run: None,
             conversation: None,
             opens: None,
             legacy: false,
@@ -579,6 +596,20 @@ impl Notice {
             return true;
         }
         self.urgency >= Urgency::High && !(self.legacy && self.reply.is_none())
+    }
+
+    /// What a lock screen says where its words are not shown: a phrase of
+    /// ours, never the content's, and never empty. A notification with an
+    /// empty body may be left showing what the relay sent in its place.
+    pub fn lock_words(&self) -> &'static str {
+        if self.asks() {
+            return "Needs your answer.";
+        }
+        match self.source.as_str() {
+            "mail" | "mail-waiting" => "New message.",
+            "reminders" => "Reminder.",
+            _ => LOCK_WORDS,
+        }
     }
 
     /// The answer Jatayu would pick, if it has one.
@@ -1117,6 +1148,19 @@ mod tests {
     }
 
     // ── A notice ──
+
+    #[test]
+    fn every_source_has_something_of_ours_to_say_on_a_lock_screen() {
+        for info in SOURCES {
+            let words = notice(info.key, Normal).lock_words();
+            assert!(!words.is_empty(), "{}", info.key);
+            assert_eq!(asking(info.key, Normal).lock_words(), "Needs your answer.");
+        }
+        assert_eq!(notice("mail", Normal).lock_words(), "New message.");
+        assert_eq!(notice("mail-waiting", High).lock_words(), "New message.");
+        assert_eq!(notice("reminders", High).lock_words(), "Reminder.");
+        assert_eq!(notice("health", High).lock_words(), LOCK_WORDS);
+    }
 
     #[test]
     fn a_notice_is_trimmed_and_clipped_and_its_recommendation_checked() {

@@ -12,6 +12,7 @@
 use std::sync::Arc;
 
 use jatayu_core::ConversationId;
+use jatayu_core::activity::SecurityEvent;
 use serde::{Deserialize, Serialize};
 
 use super::Nothing;
@@ -150,12 +151,27 @@ async fn list_push_phones(
     Ok(PushPhones { phones, this })
 }
 
+/// The phones listed now, to tell one that is new from one saying itself
+/// again, which every phone does each time it is opened.
+async fn listed(svc: &Arc<Service>) -> Option<Vec<PushPhone>> {
+    svc.list_phones(None).await.ok().map(|(phones, _)| phones)
+}
+
+fn note_added(svc: &Service, ctx: &Ctx, before: Option<Vec<PushPhone>>, phone: &PushPhone) {
+    if before.is_some_and(|before| before.iter().all(|p| p.id != phone.id)) {
+        crate::activity::note_security(svc, ctx, SecurityEvent::PhoneAdded, &phone.label, true);
+    }
+}
+
 async fn add_push_phone(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: AddPushPhone,
 ) -> CommandResult<PushPhone> {
-    svc.add_phone(args.endpoint, args.p256dh, args.auth, args.label).await
+    let before = listed(&svc).await;
+    let phone = svc.add_phone(args.endpoint, args.p256dh, args.auth, args.label).await?;
+    note_added(&svc, &ctx, before, &phone);
+    Ok(phone)
 }
 
 /// The phone app registering itself. The device is the caller's, when the
@@ -193,7 +209,10 @@ async fn add_app_phone(svc: Arc<Service>, ctx: Ctx, args: AddAppPhone) -> Comman
         _ => None,
     };
     let app = AppPhone { platform, token, topic, sandbox, label, preview, relay, voip };
-    svc.add_app_phone(device, app).await
+    let before = listed(&svc).await;
+    let phone = svc.add_app_phone(device, app).await?;
+    note_added(&svc, &ctx, before, &phone);
+    Ok(phone)
 }
 
 async fn set_push_preview(svc: Arc<Service>, _ctx: Ctx, args: SetPushPreview) -> CommandResult<()> {
@@ -250,10 +269,25 @@ async fn clear_apple_push_key(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> C
 
 async fn remove_push_phone(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: RemovePushPhone,
 ) -> CommandResult<bool> {
-    svc.remove_phone(args.id, args.endpoint).await
+    // Read first: afterwards it has no name.
+    let before = listed(&svc).await.unwrap_or_default();
+    let removed = svc.remove_phone(args.id, args.endpoint).await?;
+    if removed {
+        let after = listed(&svc).await.unwrap_or_default();
+        for gone in before.iter().filter(|p| after.iter().all(|a| a.id != p.id)) {
+            crate::activity::note_security(
+                &svc,
+                &ctx,
+                SecurityEvent::PhoneRemoved,
+                &gone.label,
+                true,
+            );
+        }
+    }
+    Ok(removed)
 }
 
 async fn test_push(svc: Arc<Service>, _ctx: Ctx, args: TestPush) -> CommandResult<usize> {
@@ -372,12 +406,14 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "clear_apple_push_key", scope: Agent, effect: Destructive,
         change: Notice / Updated,
         sensitive: true,
+        records: Says("Removed the Apple notification key"),
         args: Nothing, returns: "void", signature: &[],
         run: clear_apple_push_key,
     },
     command! {
         name: "remove_push_phone", scope: Agent, effect: Write,
         change: Notice / Updated,
+        unrecorded: "it is a security row",
         args: RemovePushPhone, returns: "boolean",
         signature: &[("id", "string", false), ("endpoint", "string", false)],
         run: remove_push_phone,

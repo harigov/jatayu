@@ -339,6 +339,13 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
     // itself, which has no `Ctx` of its own to read this from.
     let origin = ctx.origin();
     let caller = resolve_caller(&ctx, args.caller.clone())?;
+    // What another AI tool writes or sends is in the record of what happened.
+    // The person's own calls -- a window, the palette, a script -- are not.
+    let other_tool = match &caller {
+        Some(ToolCaller::Mcp { client }) => Some(client.clone()),
+        _ => None,
+    };
+    let tool_name = ctx.device_name.clone();
     // Which domains this caller may not see through another's tool: held for
     // both `ToolContext`s below, the one that judges the call's effect and the
     // one that runs it.
@@ -455,7 +462,26 @@ async fn run_tool(svc: Arc<Service>, ctx: Ctx, args: RunTool) -> CommandResult<V
                     tools::dispatch(&ctx, &args.name, &args.arguments)
                 })
             });
-        let mut result = result.map_err(CommandError::from)?;
+        let result = result.map_err(CommandError::from);
+        if let Some(client) = &other_tool
+            && effect != tools::Effect::Read
+        {
+            let weighty = matches!(effect, tools::Effect::Destructive | tools::Effect::Outward);
+            let outcome = result.as_ref().map_err(|e| e.message.as_str());
+            let (name, arguments, at) = (&args.name, &args.arguments, svc.now());
+            let row = crate::agent::activity::tool_row(
+                &vault, client, name, arguments, outcome, weighty, at,
+            );
+            if let Some(row) = row {
+                // What the person called it when they let it in.
+                let row = match &tool_name {
+                    Some(name) => row.by(name),
+                    None => row,
+                };
+                vault.record_activity(row);
+            }
+        }
+        let mut result = result?;
         crate::websearch::settle_cover(&vault, cover, &mut result);
         // A send the person has to approve: the suggestion is on screen at
         // once, and they are asked.
@@ -590,6 +616,39 @@ mod tests {
     use crate::ctx::Scope;
 
     #[tokio::test]
+    async fn what_another_ai_tool_writes_is_written_down_and_the_owners_is_not() {
+        use jatayu_core::activity::{ActivityKind, ActivityOutcome, ActivityQuery};
+        let dir = tempfile::tempdir().unwrap();
+        let config = jatayu_core::VaultConfig { password: None, ..Default::default() };
+        let service = Arc::new(Service::new());
+        let vault = service.set(jatayu_vault::create(dir.path(), config).unwrap());
+        let add = serde_json::json!({ "name": "create_task", "arguments": { "title": "Call" } });
+        let kinds = vec![ActivityKind::Tool];
+        let query = ActivityQuery { kinds, ..ActivityQuery::default() };
+
+        service.call(Ctx::local(), "run_tool", add.clone()).await.unwrap();
+        assert!(vault.activities(&query).unwrap().rows.is_empty());
+
+        service.call(token(vec![Scope::All]), "run_tool", add).await.unwrap();
+        let rows = vault.activities(&query).unwrap().rows;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].text, "Added a task, “Call”");
+        assert_eq!(
+            (rows[0].by.as_str(), rows[0].source.as_str()),
+            ("Another AI tool", "tool:mcp:test")
+        );
+
+        let gone = serde_json::json!({
+            "name": "update_task",
+            "arguments": { "task_id": "0192f8b2-0000-7000-8000-000000000000" },
+        });
+        service.call(token(vec![Scope::All]), "run_tool", gone).await.unwrap_err();
+        let rows = vault.activities(&query).unwrap().rows;
+        assert_eq!(rows[0].outcome, ActivityOutcome::Failed);
+        assert_eq!(rows[0].text, "Couldn’t finish: update task");
+    }
+
+    #[tokio::test]
     async fn caller_may_answers_as_the_checks_would() {
         assert_eq!(may(Caller::Local).await, (true, true));
         assert_eq!(may(Caller::Desktop("d".into())).await, (true, false));
@@ -616,6 +675,7 @@ mod tests {
             proved_at: None,
             request_id: None,
             window: None,
+            device_name: None,
             user: None,
         }
     }

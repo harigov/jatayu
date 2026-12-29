@@ -21,6 +21,7 @@ use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use jatayu_core::activity::SecurityEvent;
 use jatayu_core::imagegen::{ImageConfig, ImageGeneratorConfig};
 use jatayu_core::llm::openrouter::{self, BASE, Tier};
 use jatayu_core::llm::{
@@ -456,6 +457,7 @@ async fn openrouter_connect_finish(
     let mut settings = blocking(move || Ok(vault.model_settings()?)).await?;
     let filled = fill_on_connect(&mut settings, &offered);
     save(&svc, &ctx, settings, Some(key)).await?;
+    crate::activity::note_security(&svc, &ctx, SecurityEvent::AiKeyChanged, "OpenRouter", true);
     crate::security::say_destination_changed(&svc, &ctx);
     Ok(connected(filled))
 }
@@ -479,6 +481,9 @@ async fn openrouter_use_everywhere(
     let mut settings = blocking(move || Ok(vault.model_settings()?)).await?;
     let filled = fill(&mut settings, &offered, true);
     save(&svc, &ctx, settings, None).await?;
+    if !filled.is_empty() {
+        crate::activity::note_security(&svc, &ctx, SecurityEvent::AiKeyChanged, "OpenRouter", true);
+    }
     crate::security::say_destination_changed(&svc, &ctx);
     Ok(connected(filled))
 }

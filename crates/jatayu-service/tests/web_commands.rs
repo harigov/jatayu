@@ -63,6 +63,7 @@ async fn a_client_that_may_only_search_cannot_put_its_own_key_in() {
         request_id: None,
         window: None,
         user: None,
+        device_name: None,
     };
     let mine = json!({ "engine": "brave", "braveKey": KEY });
     let e = svc.call(searcher.clone(), "save_web_search", mine).await.expect_err("refused");

@@ -251,6 +251,7 @@ fn ask_only() -> Ctx {
         scopes: vec![Scope::Ask],
         proved_at: None,
         request_id: None,
+        device_name: None,
         window: None,
         user: None,
     }

@@ -1212,6 +1212,7 @@ mod tests {
             proved_at: None,
             request_id: None,
             window: None,
+            device_name: Some("Claude Code".into()),
             user: None,
         }
     }

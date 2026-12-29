@@ -12,6 +12,7 @@
   import { keysLabel } from '../../../lib/ui/keys'
   import { userAgentMac } from '../../../lib/platform'
   import { app } from '../../../lib/state.svelte'
+  import ActivityKeptSection from '../parts/ActivityKeptSection.svelte'
   import AppLockCard from '../parts/AppLockCard.svelte'
   import RecoveryCode from '../../shell/RecoveryCode.svelte'
   import ActionRow from '../ActionRow.svelte'
@@ -533,6 +534,8 @@
     </SettingsSection>
   {/if}
 {/if}
+
+<ActivityKeptSection />
 
 {#if recoveryShown}
   <RecoveryCode

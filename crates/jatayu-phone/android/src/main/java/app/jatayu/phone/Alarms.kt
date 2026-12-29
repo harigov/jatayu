@@ -23,10 +23,18 @@ object Alarms {
   private const val PREFS = "jatayu_alarms"
   private const val KEY_ITEMS = "items"
   private const val KEY_HIDDEN_TITLE = "hiddenTitle"
-  private const val KEY_HIDDEN_BODY = "hiddenBody"
   private const val KEY_CAREFUL = "careful"
   private const val SHOWN_PREFS = "jatayu_shown"
   private const val MAX = 100
+
+  // No notification is shown with no words under its title. Each of these has
+  // one cause, so that a vague one says which it was (docs/relay.md).
+
+  /** The phone is set to hide the words. */
+  private const val HIDDEN_WORDS = "Something new in Jatayu."
+
+  /** The words are private, or there were none. */
+  const val OPEN_WORDS = "Open Jatayu to read this."
 
   /** How late a reminder may be and still be shown after a restart. */
   private const val LATE_MS = 24 * 60 * 60 * 1000L
@@ -70,26 +78,25 @@ object Alarms {
   }
 
   /**
-   * How much a reminder shows from now on: `hidden`, that title and line in
-   * place of every one; `careful`, no body where the words are private. Asked
-   * as each one is shown ([words]).
+   * How much a reminder shows from now on: `hidden`, that title and
+   * [HIDDEN_WORDS] in place of every one; `careful`, [OPEN_WORDS] for the body
+   * where the words are private. Asked as each one is shown ([words]).
    */
   fun showWords(context: Context, hidden: JSONObject?, careful: Boolean) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
       .putString(KEY_HIDDEN_TITLE, hidden?.optString("title"))
-      .putString(KEY_HIDDEN_BODY, hidden?.optString("body"))
       .putBoolean(KEY_CAREFUL, careful)
       .apply()
   }
 
   /** `title` and `body` as this phone shows them now. */
-  fun words(context: Context, title: String, body: String?, private: Boolean): Pair<String, String?> {
+  fun words(context: Context, title: String, body: String?, private: Boolean): Pair<String, String> {
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     val hidden = prefs.getString(KEY_HIDDEN_TITLE, null)
     return when {
-      hidden != null -> hidden to prefs.getString(KEY_HIDDEN_BODY, null)
-      private && prefs.getBoolean(KEY_CAREFUL, false) -> title to null
-      else -> title to body
+      hidden != null -> hidden to HIDDEN_WORDS
+      private && prefs.getBoolean(KEY_CAREFUL, false) -> title to OPEN_WORDS
+      else -> title to (body?.takeIf { it.isNotBlank() } ?: OPEN_WORDS)
     }
   }
 

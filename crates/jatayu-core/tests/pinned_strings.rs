@@ -580,6 +580,20 @@ fn learning_aad_labels_are_pinned() {
     );
 }
 
+#[test]
+fn activity_aad_labels_and_kinds_are_pinned() {
+    use jatayu_core::activity::{ActivityKind, activity_aad, activity_book_aad};
+    assert_eq!(
+        activity_aad(id::<ActivityId>()),
+        b"jatayu.activity.v1:01234567-89ab-cdef-0123-456789abcdef".to_vec()
+    );
+    assert_eq!(activity_book_aad(), b"jatayu.activity-book.v1".to_vec());
+    assert_eq!(
+        ActivityKind::ALL.map(ActivityKind::as_str),
+        ["notice", "work", "chat", "tool", "mailRule", "use", "security", "other"]
+    );
+}
+
 /// The clear column a prompt's rows are filed under, part of what its section
 /// is sealed under.
 #[test]
@@ -614,6 +628,7 @@ fn every_typed_id_kind_is_pinned() {
     assert_eq!(SavedSessionId::KIND, "saved_session");
     assert_eq!(LessonId::KIND, "lesson");
     assert_eq!(LearningCaseId::KIND, "learning_case");
+    assert_eq!(ActivityId::KIND, "activity");
     assert_eq!(RecordingId::KIND, "recording");
     assert_eq!(TranscriptId::KIND, "transcript");
     assert_eq!(VoiceprintId::KIND, "voiceprint");

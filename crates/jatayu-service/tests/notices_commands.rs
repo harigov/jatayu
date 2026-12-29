@@ -48,6 +48,7 @@ fn reader(scopes: &[Scope]) -> Ctx {
         scopes: scopes.to_vec(),
         proved_at: None,
         request_id: None,
+        device_name: None,
         window: None,
         user: None,
     }

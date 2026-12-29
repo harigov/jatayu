@@ -74,7 +74,7 @@ Jatayu holds a limited number of memories. When there is no room, a new one push
 
 ## What Jatayu does here
 
-It saves short memories as you talk, and files them into topics. With the nightly review on, it also tidies them and notes what it has worked out. Changes it makes on its own are listed under **Changes** in [Settings → Activity](settings:activity), where you can undo them.
+It saves short memories as you talk, and files them into topics. With the nightly review on, it also tidies them and notes what it has worked out. Changes it makes on its own are listed under **Changes** in [Activity](settings:activity), where you can undo them.
 
 Memories are sent to your AI provider as part of your chats, unless the model runs on your computer. See [what leaves your computer](help:privacy#what-leaves-your-computer).
 

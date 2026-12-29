@@ -46,7 +46,7 @@ export const PANES = ['runs', 'routines', 'memory', 'proposals'] as const
 export type Pane = (typeof PANES)[number]
 
 export const PANE_LABELS: Record<Pane, string> = {
-  runs: 'What Jatayu did',
+  runs: 'Background work',
   routines: 'Routines',
   memory: 'Memory',
   proposals: 'Suggestions',
@@ -72,7 +72,7 @@ class AssistantState {
   /**
    * The tab shown inside the Assistant app, or `null` for the conversation.
    * Set only while the Assistant app is the one open (see `setPane`); from
-   * anywhere else the same tabs open in Settings.
+   * anywhere else the same tabs open in Settings, and `runs` is Activity's.
    */
   pane = $state<Pane | null>(null)
   /** The routine open in the editor, or `null`. A draft, saved explicitly. */
@@ -374,9 +374,14 @@ class AssistantState {
    *
    * From inside the Assistant app it opens beside the conversations, so the
    * sidebar row stays selected and the app is not left; from another app, or
-   * from Settings itself, it is the Settings tab, as it always was.
+   * from Settings itself, it is the Settings tab, as it always was. What it
+   * did is Activity's "Background work", from wherever it is asked for.
    */
   setPane(pane: Pane) {
+    if (pane === 'runs') {
+      panels.openSettings('activity', 'work')
+      return
+    }
     if (app.section === 'assistant' && panels.settings === null) {
       this.pane = pane
       return
@@ -757,10 +762,11 @@ class AssistantState {
     return null
   }
 
-  /** Open "What it did" on the change log, filtered to one area. */
+  /** Open Activity on the change log, filtered to one area. */
   showChanges(area: ChangeArea | null) {
     this.changeArea = area
     this.didView = 'changes'
+    // Asks for "Background work", which Activity turns into its changes.
     this.setPane('runs')
   }
 }

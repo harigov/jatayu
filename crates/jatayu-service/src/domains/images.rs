@@ -123,6 +123,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "delete_image_model", scope: Agent, effect: Destructive,
         change: Settings / Deleted,
+        records: Says("Deleted a picture model"),
         args: ModelRef, returns: "void", signature: MODEL_REF_SIG,
         run: delete_image_model,
     },

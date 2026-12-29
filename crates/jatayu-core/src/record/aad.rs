@@ -405,3 +405,17 @@ pub mod learning {
         format!("jatayu.learning_case.v1:{id}").into_bytes()
     }
 }
+
+pub mod activity {
+    use crate::id::ActivityId;
+
+    /// The label one line of what happened is sealed under.
+    pub fn activity_aad(id: ActivityId) -> Vec<u8> {
+        format!("jatayu.activity.v1:{id}").into_bytes()
+    }
+
+    /// The label how long they are kept is sealed under: a singleton.
+    pub fn activity_book_aad() -> Vec<u8> {
+        b"jatayu.activity-book.v1".to_vec()
+    }
+}

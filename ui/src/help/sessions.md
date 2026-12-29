@@ -73,7 +73,7 @@ With the phone app, the lock screen shows the exercise, weight and reps, with **
 - **iPhone**: a Live Activity. Buttons need iOS 17.
 - **Android**: a notification that stays. Notifications have to be allowed.
 
-To show no words there, set **What notifications show** to **Only “You have a new notification”** under **Devices** in [Settings → Notifications](settings:notices). The lock screen then says only which step you’re on. For a session started on your computer, open Jatayu on the phone once. A phone’s browser has no lock screen card.
+To show no words there, set **What notifications show** to **Only “Something new in Jatayu”** under **Devices** in [Settings → Notifications](settings:notices). The lock screen then says only which step you’re on. For a session started on your computer, open Jatayu on the phone once. A phone’s browser has no lock screen card.
 
 ## Finishing and what’s logged
 

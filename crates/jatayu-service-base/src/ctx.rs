@@ -477,6 +477,10 @@ pub struct Ctx {
     /// suffix (see [`Ctx::origin`]): it never changes who the caller is or
     /// what it may reach.
     pub window: Option<String>,
+    /// What its owner calls the device this came from, for Activity to say.
+    /// Set by the server's authentication, from the device's row; `None` for
+    /// this computer, which the service names. Never decides anything.
+    pub device_name: Option<String>,
     /// Whose vault this call is for, on a server holding several people's.
     /// `None` on a personal installation. Set by the server's authentication
     /// from the device row, and checked against the service the call reaches
@@ -495,6 +499,7 @@ impl Ctx {
             proved_at: None,
             request_id: None,
             window: None,
+            device_name: None,
             user: None,
         }
     }
@@ -508,6 +513,20 @@ impl Ctx {
     pub fn with_request_id(mut self, id: Option<String>) -> Self {
         self.request_id = id;
         self
+    }
+
+    /// Which device this came from, the same for every window of one computer
+    /// and every tab of one browser; `None` for the assistant, and for a
+    /// program with a tool's key, which are not somebody at a device.
+    pub fn device_key(&self) -> Option<&str> {
+        match &self.caller {
+            Caller::Local | Caller::Window(_) => Some("local"),
+            Caller::Socket => Some("socket"),
+            Caller::Device(id) if id.starts_with(jatayu_core::host::MCP_DEVICE_ID_PREFIX) => None,
+            // A browser's is its session, then `.` and the tab.
+            Caller::Device(id) | Caller::Desktop(id) => id.split('.').next(),
+            Caller::Assistant(_) => None,
+        }
     }
 
     pub fn holds(&self, scope: Scope) -> bool {

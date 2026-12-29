@@ -71,6 +71,87 @@
           "CREATE UNIQUE INDEX accounts_pkey ON <schema>.accounts USING btree (id)"
         ]
       },
+      "activity": {
+        "columns": [
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "at_us",
+            "nullable": "NO",
+            "ordinal_position": 2
+          },
+          {
+            "data_type": "text",
+            "default": null,
+            "name": "kind",
+            "nullable": "NO",
+            "ordinal_position": 3
+          },
+          {
+            "data_type": "boolean",
+            "default": null,
+            "name": "failed",
+            "nullable": "NO",
+            "ordinal_position": 4
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 5
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE INDEX idx_activity_at ON <schema>.activity USING btree (at_us, id)",
+          "CREATE INDEX idx_activity_kind ON <schema>.activity USING btree (kind, at_us, id)",
+          "CREATE UNIQUE INDEX activity_pkey ON <schema>.activity USING btree (id)"
+        ]
+      },
+      "activity_book": {
+        "columns": [
+          {
+            "data_type": "bigint",
+            "default": null,
+            "name": "id",
+            "nullable": "NO",
+            "ordinal_position": 1
+          },
+          {
+            "data_type": "bytea",
+            "default": null,
+            "name": "data",
+            "nullable": "NO",
+            "ordinal_position": 2
+          }
+        ],
+        "constraints": [
+          {
+            "definition": "CHECK ((id = 1))",
+            "type": "c"
+          },
+          {
+            "definition": "PRIMARY KEY (id)",
+            "type": "p"
+          }
+        ],
+        "indexes": [
+          "CREATE UNIQUE INDEX activity_book_pkey ON <schema>.activity_book USING btree (id)"
+        ]
+      },
       "agent_secret": {
         "columns": [
           {

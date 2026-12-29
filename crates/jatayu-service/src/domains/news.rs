@@ -1503,6 +1503,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "add_news_source", scope: News, effect: Write,
         change: NewsSource / Created,
+        records: Says("Added a source to Feed"),
         args: AddSource, returns: "NewsSource",
         signature: &[("source", "NewSource", true)],
         run: add_news_source,
@@ -1511,6 +1512,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_news_source", scope: News, effect: Write,
         change: NewsSource / Updated,
         id: |a: &SaveSource| Some(a.source.id.to_string()),
+        records: Saves("a source", "sources", NewsSource),
         args: SaveSource, returns: "void",
         signature: &[("source", "NewsSource", true)],
         run: save_news_source,
@@ -1519,6 +1521,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_news_source", scope: News, effect: Destructive,
         change: NewsSource / Deleted,
         id: |a: &SourceRef| Some(a.id.to_string()),
+        records: Deletes("a source", "sources", NewsSource),
         args: SourceRef, returns: "void",
         signature: &[("id", "NewsSourceId", true)],
         run: delete_news_source,
@@ -1527,6 +1530,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "unsubscribe_news_sources", scope: News, effect: Destructive,
         change: NewsSource / Deleted,
         ids: |a: &SourceIds| a.ids.iter().map(|id| id.to_string()).collect(),
+        records: Deletes("a source", "sources", NewsSource),
         // The Feed's bulk commands declare `NewsSource/Deleted` for every id they
         // were handed, and delete only some of them: both this and
         // `mark_not_newsletters` pass over an id that is gone already and the
@@ -1545,6 +1549,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "mark_not_newsletters", scope: News, effect: Destructive,
         change: NewsSource / Deleted,
         ids: |a: &NotNewsletters| a.ids.iter().map(|id| id.to_string()).collect(),
+        records: Deletes("a source", "sources", NewsSource),
         // Deletes only some of the ids it declares: see `unsubscribe_news_sources`.
         unchecked_change: true,
         args: NotNewsletters, returns: "NotNewslettersReport",
@@ -1611,6 +1616,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "import_opml", scope: News, effect: Write,
         change: NewsSource / Created,
+        records: Says("Imported sources into Feed"),
         args: ImportOpml, returns: "OpmlImportReport",
         signature: &[("xml", "string", true)],
         run: import_opml,

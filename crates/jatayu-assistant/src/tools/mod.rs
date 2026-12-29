@@ -124,6 +124,7 @@ macro_rules! tool {
     };
 }
 
+mod activity_line;
 mod boards;
 mod calc;
 mod calendar;
@@ -172,6 +173,7 @@ mod time;
 mod trackers;
 mod trash;
 
+pub use activity_line::{ActivityLine, activity_line};
 pub use jatayu_core::domain::{Domain, PRIVATE_DOMAINS, Sensitivity};
 pub use journals::{READ_OWN_JOURNAL, WRITE_OWN_JOURNAL};
 pub use kits::{

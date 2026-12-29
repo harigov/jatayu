@@ -43,8 +43,10 @@ export const sessionApi = {
    */
   setTrustsLogin: (on: boolean, password: string | null) =>
     invoke<boolean>('set_trusts_login', { on, password }),
-  /** Defers the moment the key is dropped; called on real user interaction. */
-  touch: () => call('touch', {}),
+  /** Defers the moment the key is dropped; called on real user interaction.
+   *  `app` is the section on screen, for Activity, and left out where nobody
+   *  is looking: see `touch` in `state.svelte.ts`. */
+  touch: (app?: string) => call('touch', app ? { app } : {}),
   /** Returns true if the vault has just dropped its key. Polled on a timer. */
   pollAutoLock: () => call('pollAutoLock', {}),
 }

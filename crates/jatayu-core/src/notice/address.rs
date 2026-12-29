@@ -28,6 +28,7 @@
 
 use super::sources::{app_for_key, key_prefix};
 use super::{Notice, Reply};
+use crate::id::NoticeId;
 
 /// The list of recent notifications: where a tap goes when there is nothing
 /// better to open, so that no tap opens the app on nothing.
@@ -78,6 +79,22 @@ pub fn app_address(app: &str) -> String {
 pub fn item_address(app: &str, item: &str) -> String {
     let address = format!("/?app={app}&item={}", encode(item));
     if address.len() > MAX_ADDRESS { app_address(app) } else { address }
+}
+
+/// `address` saying which notice a tap on it came from, so that the page can
+/// say why it opened what it did. Left as it is when it opens the notice or
+/// Activity already, says so already, or would be too long for a phone to
+/// take. An older build ignores the addition.
+pub fn with_from(address: &str, id: NoticeId) -> String {
+    let explains_itself = address.starts_with("/?notice=")
+        || address.starts_with("/?settings=activity")
+        || address.starts_with("/?from=")
+        || address.contains("&from=");
+    if explains_itself || !address.starts_with("/?") {
+        return address.to_string();
+    }
+    let longer = format!("{address}&from={id}");
+    if longer.len() > MAX_ADDRESS { address.to_string() } else { longer }
 }
 
 /// The address of what the notification under `key`, about `domain`, is
@@ -213,6 +230,21 @@ mod tests {
             address_for_key(Some(&format!("event-new:cal:{uid}")), None).as_deref(),
             Some("/?app=calendar")
         );
+    }
+
+    #[test]
+    fn an_address_says_which_notice_it_came_from_where_that_helps() {
+        let id = NoticeId::new();
+        let task = "/?app=todo&item=t1";
+        let said = with_from(task, id);
+        assert_eq!(said, format!("{task}&from={id}"));
+        assert_eq!(with_from(&said, NoticeId::new()), said, "once");
+        let itself = format!("/?notice={id}");
+        for address in [itself.as_str(), RECENT, CHANGES] {
+            assert_eq!(with_from(address, id), address);
+        }
+        let long = format!("/?app=mail&item={}", "x".repeat(470));
+        assert_eq!(with_from(&long, id), long, "too long to send with it");
     }
 
     #[test]

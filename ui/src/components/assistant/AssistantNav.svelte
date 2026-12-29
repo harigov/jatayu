@@ -7,25 +7,18 @@
   // last spoken in, because "the one from yesterday" is how anybody goes
   // looking for one.
   //
-  // The app's four standing pages are under the list, always there: what the
-  // routines did, suggestions waiting for an answer, routines, memory. The
-  // first two are half of the count on the app bar -- pressing Assistant
-  // because of a number has to lead somewhere the number can be cleared.
+  // The app's standing pages are under the list, always there: suggestions
+  // waiting for an answer, routines, memory. What Jatayu did, and what needs
+  // an answer, are in Activity, behind the bell.
   // "Select chats", in the ⋯ of the list's first heading and in every row's
   // menu, turns the rows into checkboxes, to delete many at once.
-  //
-  // "Needs you" is above the list, and only when there is something: the
-  // notices router's questions and decisions from any source, the agents it
-  // follows among them, answered under Settings → Activity.
 
-  import { onMount, type Snippet } from 'svelte'
+  import type { Snippet } from 'svelte'
   import { threadGroups } from '../../lib/assistant/agent'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { assistant, type Pane } from '../../lib/assistant/assistant.svelte'
-  import { jobs } from '../../lib/assistant/jobs.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
   import { offer } from '../../lib/ui/offers'
-  import { notices } from '../../lib/notices/notices.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import type { TopBarAction } from '../../lib/ui/topbar'
   import { panels } from '../../lib/ui/panels.svelte'
@@ -53,13 +46,6 @@
   let deleting = $state<{ remove: (threads: ConversationSummary[]) => void } | null>(null)
   let renaming = $state<ConversationSummary | null>(null)
   let pinning = $state<ConversationSummary | null>(null)
-
-  // The "Needs you" count is kept current while the sidebar is on screen:
-  // notices are polled, not pushed, so something has to be looking.
-  onMount(() => notices.use())
-  // Less the questions on screen right now: a card in front of somebody is
-  // not something they missed.
-  const needsYou = $derived(notices.awayCount)
 
   // The pinned chats and the one Jatayu writes in now have places of their
   // own above the dates, and are not listed twice.
@@ -108,12 +94,6 @@
     if (agent.selecting) agent.stopSelecting()
     else agent.startSelecting()
   }
-
-  /** "What it did", unseen: routine runs and background jobs, which are
-   *  listed together there. Jobs do not need routines to exist. */
-  const didUnseen = $derived(
-    (app.supportsRoutines ? assistant.unseen : 0) + (app.supportsJobs ? jobs.unseen : 0),
-  )
 
   /**
    * A conversation chosen from the list. On a phone it is shown over the list
@@ -328,18 +308,6 @@
     </SideRow>
   {/if}
 
-  {#if needsYou > 0}
-    <!-- Not a pane of this app: its panes are the four at the foot. It opens
-         Settings at the notices that need an answer. -->
-    <SideRow
-      label="Needs you"
-      icon="bell"
-      count={needsYou}
-      strong
-      onclick={() => panels.openSettings('activity', 'needs')}
-    />
-  {/if}
-
   {#if agent.pinned.length > 0}
     <SideHead label="Pinned">{@render more()}</SideHead>
     {#each agent.pinned as thread (thread.id)}
@@ -360,19 +328,8 @@
   {/if}
 </nav>
 
-<!-- The app's standing pages, always in the same place. The first two count
-     what nobody has looked at yet: with "Needs you" they are the app bar's
-     number broken down, and looking is what clears them. -->
+<!-- The app's standing pages, always in the same place. -->
 <footer class="foot">
-  <SideRow
-    label="What Jatayu did"
-    icon="inbox"
-    size={16}
-    selected={assistant.pane === 'runs'}
-    current={assistant.pane === 'runs'}
-    count={didUnseen || null}
-    onclick={() => openPane('runs')}
-  />
   {#if app.supportsProposals}
     <SideRow
       label="Suggestions"

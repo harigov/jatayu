@@ -496,6 +496,834 @@
     "title": "Account",
     "type": "object"
   },
+  "ActivityPage": {
+    "$defs": {
+      "Activity": {
+        "description": "One thing that happened.",
+        "properties": {
+          "about": {
+            "description": "The work a notice is about, on whose row it is drawn once that is\nwritten.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "answer": {
+            "description": "What the person answered.",
+            "type": "string"
+          },
+          "app": {
+            "description": "The app it is about, as the interface names its sections; empty for\nnone.",
+            "type": "string"
+          },
+          "asks": {
+            "description": "It wanted an answer when it was told.",
+            "type": "boolean"
+          },
+          "at": {
+            "description": "When it happened: work, when it ended; use, when it began. Never moved.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "by": {
+            "description": "Who or what did it, by name: \"Nightly review\", \"Claude Code\". Empty\nwhen the kind says it.",
+            "type": "string"
+          },
+          "conversation": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "detail": {
+            "description": "More of it: a notice's line, a run's own words, why it failed.",
+            "type": "string"
+          },
+          "device": {
+            "description": "The device's name then, for what a person did.",
+            "type": "string"
+          },
+          "domain": {
+            "description": "Which domain a notice's words are about, as [`crate::notice::Notice::domain`]\nsays it: a reader kept from that one is not shown the row.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "job": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kind": {
+            "$ref": "#/$defs/ActivityKind",
+            "default": "other"
+          },
+          "more": {
+            "description": "Parts past [`MAX_PARTS`], counted and not kept.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "opens": {
+            "description": "Where it opens: an address of the app's own.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "outcome": {
+            "$ref": "#/$defs/ActivityOutcome",
+            "default": "done"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/$defs/ActivityPart"
+            },
+            "type": "array"
+          },
+          "run": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "A notice's source ([`crate::notice::SOURCES`]), a rule, a tool: what\nneighbours in a list are folded by.",
+            "type": "string"
+          },
+          "text": {
+            "description": "The sentence.",
+            "type": "string"
+          },
+          "told": {
+            "description": "Where they were told.",
+            "items": {
+              "$ref": "#/$defs/ActivityTold"
+            },
+            "type": "array"
+          },
+          "until": {
+            "description": "When the last of it happened, for one that went on.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weighty": {
+            "description": "It sent, deleted, or was urgent: a list never folds it away.",
+            "type": "boolean"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "at",
+          "text"
+        ],
+        "type": "object"
+      },
+      "ActivityCursor": {
+        "description": "Where a reading goes on from: the last row it looked at.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "id"
+        ],
+        "type": "object"
+      },
+      "ActivityKind": {
+        "description": "What sort of thing a row is. In the clear, so a view reads only its own.",
+        "oneOf": [
+          {
+            "const": "notice",
+            "description": "Something the person was told.",
+            "type": "string"
+          },
+          {
+            "const": "work",
+            "description": "A routine's run or a piece of background work, finished; or a change\nJatayu made outside one.",
+            "type": "string"
+          },
+          {
+            "const": "chat",
+            "description": "What one turn of a chat wrote or sent.",
+            "type": "string"
+          },
+          {
+            "const": "tool",
+            "description": "What another AI tool wrote or sent.",
+            "type": "string"
+          },
+          {
+            "const": "mailRule",
+            "description": "Mail a rule moved.",
+            "type": "string"
+          },
+          {
+            "const": "use",
+            "description": "A stretch of somebody using the app on one device.",
+            "type": "string"
+          },
+          {
+            "const": "security",
+            "description": "Something that decides who can get in or what leaves.",
+            "type": "string"
+          },
+          {
+            "const": "other",
+            "description": "A kind a later version writes.",
+            "type": "string"
+          }
+        ]
+      },
+      "ActivityOutcome": {
+        "description": "How it ended.",
+        "oneOf": [
+          {
+            "enum": [
+              "done",
+              "failed",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "stopped",
+            "description": "Stopped by the person, or never started: its reason is in the detail.",
+            "type": "string"
+          }
+        ]
+      },
+      "ActivityPart": {
+        "description": "One thing done within a row. In a [`ActivityKind::Use`] row, one with no\ntext is an app on screen from `at` until `until`.",
+        "properties": {
+          "app": {
+            "description": "The app, as the interface names its sections: `\"mail\"`.",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "change": {
+            "description": "The change it is, while that is kept: what Undo undoes.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ActivityRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "ActivityRecord": {
+        "description": "Which record a part is about, for its Open: a kind as change events spell\nit (`\"task\"`), and its id.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "type": "object"
+      },
+      "ActivityTold": {
+        "description": "Where the person was told, and when.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "channel": {
+            "$ref": "#/$defs/Channel"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "channel",
+          "at",
+          "ok"
+        ],
+        "type": "object"
+      },
+      "Channel": {
+        "description": "Where a notice can reach the person.",
+        "oneOf": [
+          {
+            "const": "thread",
+            "description": "A line in a conversation the assistant keeps: a job's, a voice\nsession's. A record, never counted as \"told\".",
+            "type": "string"
+          },
+          {
+            "const": "desktop",
+            "description": "A desktop notification: a toast or a banner, as the window decides.",
+            "type": "string"
+          },
+          {
+            "const": "panel",
+            "description": "A card on the desktop's panel, with the answers as buttons.",
+            "type": "string"
+          },
+          {
+            "const": "voice",
+            "description": "Said aloud in a voice session that is open, at its next pause.",
+            "type": "string"
+          },
+          {
+            "const": "call",
+            "description": "A call to the person's phone.",
+            "type": "string"
+          },
+          {
+            "const": "email",
+            "description": "A mail to the person's own address.",
+            "type": "string"
+          },
+          {
+            "const": "brief",
+            "description": "Kept for the brief, a batch, or \"while you were out\".",
+            "type": "string"
+          },
+          {
+            "const": "push",
+            "description": "A notification on a phone (or a browser) that has the web app on\nits home screen and asked for Jatayu's notifications: an encrypted\npush through Apple's or Google's push service, or a phone app push.\nLast in the list so the order the rest are stored and shown in is\nunchanged. Stored records that called this channel \"chat\" still read\nas this.",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "A page of rows.",
+    "properties": {
+      "next": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ActivityCursor"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "Where to go on from, when there is more to look through -- which is not\nthe same as more to find."
+      },
+      "rows": {
+        "items": {
+          "$ref": "#/$defs/Activity"
+        },
+        "type": "array"
+      }
+    },
+    "required": [
+      "rows"
+    ],
+    "title": "ActivityPage",
+    "type": "object"
+  },
+  "ActivityQuery": {
+    "$defs": {
+      "ActivityCursor": {
+        "description": "Where a reading goes on from: the last row it looked at.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "id"
+        ],
+        "type": "object"
+      },
+      "ActivityKind": {
+        "description": "What sort of thing a row is. In the clear, so a view reads only its own.",
+        "oneOf": [
+          {
+            "const": "notice",
+            "description": "Something the person was told.",
+            "type": "string"
+          },
+          {
+            "const": "work",
+            "description": "A routine's run or a piece of background work, finished; or a change\nJatayu made outside one.",
+            "type": "string"
+          },
+          {
+            "const": "chat",
+            "description": "What one turn of a chat wrote or sent.",
+            "type": "string"
+          },
+          {
+            "const": "tool",
+            "description": "What another AI tool wrote or sent.",
+            "type": "string"
+          },
+          {
+            "const": "mailRule",
+            "description": "Mail a rule moved.",
+            "type": "string"
+          },
+          {
+            "const": "use",
+            "description": "A stretch of somebody using the app on one device.",
+            "type": "string"
+          },
+          {
+            "const": "security",
+            "description": "Something that decides who can get in or what leaves.",
+            "type": "string"
+          },
+          {
+            "const": "other",
+            "description": "A kind a later version writes.",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Which rows, newest first.",
+    "properties": {
+      "app": {
+        "default": null,
+        "description": "Only one app's.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "cursor": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/ActivityCursor"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "default": null
+      },
+      "failed": {
+        "default": false,
+        "description": "Only what failed.",
+        "type": "boolean"
+      },
+      "kinds": {
+        "default": [],
+        "description": "Only these kinds; empty for every one.",
+        "items": {
+          "$ref": "#/$defs/ActivityKind"
+        },
+        "type": "array"
+      },
+      "limit": {
+        "default": 0,
+        "description": "How many; 0 means 60, and never more than 200.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "main": {
+        "default": false,
+        "description": "Leave out a notice drawn on the row it is about.",
+        "type": "boolean"
+      },
+      "words": {
+        "default": "",
+        "description": "Words that must all be in it.",
+        "type": "string"
+      }
+    },
+    "title": "ActivityQuery",
+    "type": "object"
+  },
+  "ActivityRow": {
+    "$defs": {
+      "ActivityKind": {
+        "description": "What sort of thing a row is. In the clear, so a view reads only its own.",
+        "oneOf": [
+          {
+            "const": "notice",
+            "description": "Something the person was told.",
+            "type": "string"
+          },
+          {
+            "const": "work",
+            "description": "A routine's run or a piece of background work, finished; or a change\nJatayu made outside one.",
+            "type": "string"
+          },
+          {
+            "const": "chat",
+            "description": "What one turn of a chat wrote or sent.",
+            "type": "string"
+          },
+          {
+            "const": "tool",
+            "description": "What another AI tool wrote or sent.",
+            "type": "string"
+          },
+          {
+            "const": "mailRule",
+            "description": "Mail a rule moved.",
+            "type": "string"
+          },
+          {
+            "const": "use",
+            "description": "A stretch of somebody using the app on one device.",
+            "type": "string"
+          },
+          {
+            "const": "security",
+            "description": "Something that decides who can get in or what leaves.",
+            "type": "string"
+          },
+          {
+            "const": "other",
+            "description": "A kind a later version writes.",
+            "type": "string"
+          }
+        ]
+      },
+      "ActivityOutcome": {
+        "description": "How it ended.",
+        "oneOf": [
+          {
+            "enum": [
+              "done",
+              "failed",
+              "other"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "stopped",
+            "description": "Stopped by the person, or never started: its reason is in the detail.",
+            "type": "string"
+          }
+        ]
+      },
+      "ActivityPart": {
+        "description": "One thing done within a row. In a [`ActivityKind::Use`] row, one with no\ntext is an app on screen from `at` until `until`.",
+        "properties": {
+          "app": {
+            "description": "The app, as the interface names its sections: `\"mail\"`.",
+            "type": "string"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "change": {
+            "description": "The change it is, while that is kept: what Undo undoes.",
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "record": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ActivityRecord"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "text": {
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "at"
+        ],
+        "type": "object"
+      },
+      "ActivityRecord": {
+        "description": "Which record a part is about, for its Open: a kind as change events spell\nit (`\"task\"`), and its id.",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id"
+        ],
+        "type": "object"
+      },
+      "ActivityTold": {
+        "description": "Where the person was told, and when.",
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "channel": {
+            "$ref": "#/$defs/Channel"
+          },
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "channel",
+          "at",
+          "ok"
+        ],
+        "type": "object"
+      },
+      "Channel": {
+        "description": "Where a notice can reach the person.",
+        "oneOf": [
+          {
+            "const": "thread",
+            "description": "A line in a conversation the assistant keeps: a job's, a voice\nsession's. A record, never counted as \"told\".",
+            "type": "string"
+          },
+          {
+            "const": "desktop",
+            "description": "A desktop notification: a toast or a banner, as the window decides.",
+            "type": "string"
+          },
+          {
+            "const": "panel",
+            "description": "A card on the desktop's panel, with the answers as buttons.",
+            "type": "string"
+          },
+          {
+            "const": "voice",
+            "description": "Said aloud in a voice session that is open, at its next pause.",
+            "type": "string"
+          },
+          {
+            "const": "call",
+            "description": "A call to the person's phone.",
+            "type": "string"
+          },
+          {
+            "const": "email",
+            "description": "A mail to the person's own address.",
+            "type": "string"
+          },
+          {
+            "const": "brief",
+            "description": "Kept for the brief, a batch, or \"while you were out\".",
+            "type": "string"
+          },
+          {
+            "const": "push",
+            "description": "A notification on a phone (or a browser) that has the web app on\nits home screen and asked for Jatayu's notifications: an encrypted\npush through Apple's or Google's push service, or a phone app push.\nLast in the list so the order the rest are stored and shown in is\nunchanged. Stored records that called this channel \"chat\" still read\nas this.",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "One thing that happened.",
+    "properties": {
+      "about": {
+        "description": "The work a notice is about, on whose row it is drawn once that is\nwritten.",
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "answer": {
+        "description": "What the person answered.",
+        "type": "string"
+      },
+      "app": {
+        "description": "The app it is about, as the interface names its sections; empty for\nnone.",
+        "type": "string"
+      },
+      "asks": {
+        "description": "It wanted an answer when it was told.",
+        "type": "boolean"
+      },
+      "at": {
+        "description": "When it happened: work, when it ended; use, when it began. Never moved.",
+        "format": "date-time",
+        "type": "string"
+      },
+      "by": {
+        "description": "Who or what did it, by name: \"Nightly review\", \"Claude Code\". Empty\nwhen the kind says it.",
+        "type": "string"
+      },
+      "conversation": {
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "detail": {
+        "description": "More of it: a notice's line, a run's own words, why it failed.",
+        "type": "string"
+      },
+      "device": {
+        "description": "The device's name then, for what a person did.",
+        "type": "string"
+      },
+      "domain": {
+        "description": "Which domain a notice's words are about, as [`crate::notice::Notice::domain`]\nsays it: a reader kept from that one is not shown the row.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "id": {
+        "format": "uuid",
+        "type": "string"
+      },
+      "job": {
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "kind": {
+        "$ref": "#/$defs/ActivityKind",
+        "default": "other"
+      },
+      "more": {
+        "description": "Parts past [`MAX_PARTS`], counted and not kept.",
+        "format": "uint32",
+        "minimum": 0,
+        "type": "integer"
+      },
+      "opens": {
+        "description": "Where it opens: an address of the app's own.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "outcome": {
+        "$ref": "#/$defs/ActivityOutcome",
+        "default": "done"
+      },
+      "parts": {
+        "items": {
+          "$ref": "#/$defs/ActivityPart"
+        },
+        "type": "array"
+      },
+      "run": {
+        "format": "uuid",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "source": {
+        "description": "A notice's source ([`crate::notice::SOURCES`]), a rule, a tool: what\nneighbours in a list are folded by.",
+        "type": "string"
+      },
+      "text": {
+        "description": "The sentence.",
+        "type": "string"
+      },
+      "told": {
+        "description": "Where they were told.",
+        "items": {
+          "$ref": "#/$defs/ActivityTold"
+        },
+        "type": "array"
+      },
+      "until": {
+        "description": "When the last of it happened, for one that went on.",
+        "format": "date-time",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "weighty": {
+        "description": "It sent, deleted, or was urgent: a list never folds it away.",
+        "type": "boolean"
+      },
+      "why": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "id",
+      "at",
+      "text"
+    ],
+    "title": "Activity",
+    "type": "object"
+  },
   "AgentMessage": {
     "$defs": {
       "Attachment": {

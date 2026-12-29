@@ -1166,6 +1166,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "import_files", scope: Files, effect: Write,
         change: File / Created,
+        records: Says("Added files"),
         args: ImportFiles, returns: "FileEntry[]",
         signature: &[
             ("paths", "string[]", true),
@@ -1200,6 +1201,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "finish_upload", scope: Files, effect: Write,
         change: File / Created,
+        records: Says("Added a file"),
         args: UploadRef, returns: "FileEntry",
         signature: &[("upload", "string", true)],
         run: finish_upload,
@@ -1223,6 +1225,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "rename_file", scope: Files, effect: Write,
         change: File / Updated,
         id: |a: &RenameFile| Some(a.id.to_string()),
+        records: Saves("a file", "files", File),
         args: RenameFile, returns: "FileEntry",
         signature: &[("id", "string", true), ("name", "string", true)],
         run: rename_file,
@@ -1231,6 +1234,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "move_files", scope: Files, effect: Write,
         change: File / Updated,
         ids: |a: &MoveFiles| a.ids.iter().map(ToString::to_string).collect(),
+        records: Says("Moved files"),
         args: MoveFiles, returns: "FileEntry[]",
         signature: &[("ids", "string[]", true), ("dir", "string", false)],
         run: move_files,
@@ -1238,6 +1242,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "rename_folder", scope: Files, effect: Write,
         change: File / Updated,
+        records: Says("Renamed a folder"),
         args: RenameFolder, returns: "string",
         signature: &[("path", "string", true), ("name", "string", true)],
         run: rename_folder,
@@ -1245,6 +1250,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "move_folder", scope: Files, effect: Write,
         change: File / Updated,
+        records: Says("Moved a folder"),
         args: MoveFolder, returns: "string",
         signature: &[("path", "string", true), ("into", "string", false)],
         run: move_folder,
@@ -1275,6 +1281,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "trash_files", scope: Files, effect: Write,
         change: File / Updated,
         ids: |a: &FileIds| a.ids.iter().map(ToString::to_string).collect(),
+        records: Deletes("a file", "files", File),
         args: FileIds, returns: "FileEntry[]",
         signature: &[("ids", "string[]", true)],
         run: trash_files,
@@ -1282,6 +1289,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "trash_folder", scope: Files, effect: Write,
         change: File / Updated,
+        records: Says("Moved a folder to the trash"),
         args: FolderRef, returns: "number",
         signature: &[("path", "string", true)],
         run: trash_folder,
@@ -1298,6 +1306,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_files_forever", scope: Files, effect: Destructive,
         change: File / Deleted,
         ids: |a: &FileIds| a.ids.iter().map(ToString::to_string).collect(),
+        records: Deletes("a file for good", "files for good", File),
         args: FileIds, returns: "number",
         signature: &[("ids", "string[]", true)],
         run: delete_files_forever,
@@ -1305,6 +1314,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "empty_files_trash", scope: Files, effect: Destructive,
         change: File / Deleted,
+        records: Says("Emptied the files trash"),
         args: Nothing, returns: "number", signature: &[],
         run: empty_files_trash,
     },
@@ -1312,6 +1322,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "forget_missing_files", scope: Files, effect: Destructive,
         change: File / Deleted,
         ids: |a: &FileIds| a.ids.iter().map(ToString::to_string).collect(),
+        records: Says("Took missing files off the list"),
         args: FileIds, returns: "number",
         signature: &[("ids", "string[]", true)],
         run: forget_missing_files,
@@ -1320,6 +1331,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "set_file_encrypted", scope: Files, effect: Write,
         change: File / Updated,
         id: |a: &SetEncrypted| Some(a.id.to_string()),
+        records: Says("Changed whether a file is encrypted"),
         args: SetEncrypted, returns: "FileEntry",
         signature: &[("id", "string", true), ("encrypted", "boolean", true)],
         run: set_file_encrypted,
@@ -1354,6 +1366,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_album", scope: Files, effect: Write,
         change: Album / Updated,
         id: |a: &SaveAlbum| Some(a.album.id.to_string()),
+        records: Saves("an album", "albums", Album),
         args: SaveAlbum, returns: "Album",
         signature: &[("album", "Album", true)],
         run: save_album,
@@ -1362,6 +1375,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_album", scope: Files, effect: Destructive,
         change: Album / Deleted,
         id: |a: &AlbumRef| Some(a.id.to_string()),
+        records: Deletes("an album", "albums", Album),
         args: AlbumRef, returns: "void",
         signature: &[("id", "string", true)],
         run: delete_album,
@@ -1378,6 +1392,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "remove_from_album", scope: Files, effect: Write,
         change: Album / Updated,
         id: |a: &AlbumFiles| Some(a.id.to_string()),
+        records: Says("Took files out of an album"),
         args: AlbumFiles, returns: "void",
         signature: &[("id", "string", true), ("files", "string[]", true)],
         run: remove_from_album,
@@ -1385,6 +1400,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "save_mail_part_to_files", scope: Files, effect: Write,
         change: File / Created,
+        records: Says("Saved an attachment to Files"),
         args: SaveMailPart, returns: "FileEntry",
         signature: &[
             ("messageId", "string", true),
@@ -1397,6 +1413,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "restore_file_from_backup", scope: Files, effect: Write,
         change: File / Updated,
         id: |a: &FileRef| Some(a.id.to_string()),
+        records: Says("Restored a file from a backup"),
         args: FileRef, returns: "FileEntry",
         signature: &[("id", "string", true)],
         run: restore_file_from_backup,
@@ -1415,6 +1432,7 @@ mod tests {
             proved_at: None,
             request_id: None,
             window: None,
+            device_name: None,
             user: None,
         }
     }

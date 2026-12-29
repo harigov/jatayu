@@ -5,6 +5,8 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use jatayu_core::activity::{Activity, ActivityKind, ActivityQuery};
+use jatayu_core::id::RoutineRunId;
 use jatayu_core::notice::{
     Away, Channel, HelperAsk, Notice, NoticeAnswer, NoticeState, Reply, StandingRequest, Until,
     Urgency, chat_address,
@@ -13,6 +15,7 @@ use jatayu_core::{AccountId, AgentSettings, ConversationId, JobId, QuietHours, V
 use jiff::{SignedDuration, Timestamp};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
+use super::channels::push_payload;
 use super::run::{ENDED_TITLE, WHILE_OUT_TITLE, ended_line, pass};
 use super::{QUESTION_ENDED, lock};
 use crate::ctx::Scope;
@@ -300,15 +303,21 @@ async fn a_notification_goes_out_saying_where_a_tap_goes() {
     pass(&svc).await;
 
     let out: Vec<_> = told.notifications.lock().unwrap().iter().map(|n| n.opens.clone()).collect();
-    let open = |address: &str| Some(address.to_string());
+    // Each says which notice it is, for the page to say why it opened.
+    let notices = svc.notices_now();
+    let from = |title: &str, address: &str| {
+        let id = notices.iter().find(|n| n.title == title).unwrap().id;
+        Some(format!("{address}&from={id}"))
+    };
+    let chat_at = chat_address(chat);
     assert_eq!(
         out,
         [
-            open("/?app=mail&item=message%3A42"),
-            open("/?app=health"),
-            Some(chat_address(chat)),
+            from("By its key", "/?app=mail&item=message%3A42"),
+            from("By its app", "/?app=health"),
+            from("By what it says", &chat_at),
             None,
-            Some(chat_address(chat)),
+            from("Watch: CI", &chat_at),
         ]
     );
     // And the log opens the same place.
@@ -568,6 +577,12 @@ async fn while_away_normal_news_is_batched_and_sent_as_one() {
     let batch = notices.iter().find(|n| n.title == "2 updates").expect("one notice for the batch");
     assert!(batch.text.contains("Finished saved filters."), "{}", batch.text);
     assert!(batch.text.contains("Tests pass on the branch."), "{}", batch.text);
+    assert_eq!(batch.about, "2 from Coding tools and helpers");
+    assert_eq!(
+        push_payload(batch).body.as_deref(),
+        Some("2 from Coding tools and helpers"),
+        "where they came from, and none of their words"
+    );
     assert_eq!(told.keys(), [format!("notice:{}", batch.id)], "sent once, as one");
     for id in [first, second] {
         let member = svc.notice_by_id(id).unwrap();
@@ -993,6 +1008,55 @@ fn the_persons_settings_say_when_it_is_quiet_when_a_call_may_go_and_when_the_day
 }
 
 // ---- the log in the vault ---------------------------------------------------
+
+/// The Activity rows of notices in `vault`.
+fn rows(vault: &Vault) -> Vec<Activity> {
+    let query = ActivityQuery { kinds: vec![ActivityKind::Notice], ..ActivityQuery::default() };
+    vault.activities(&query).unwrap().rows
+}
+
+#[tokio::test]
+async fn a_recorded_notification_becomes_a_row_after_a_pass() {
+    let (svc, vault, _told, _dir) = with_vault();
+    svc.events().notify(a_mail("mail:42"));
+    assert!(rows(&vault).is_empty(), "written by the loop");
+    pass(&svc).await;
+    let written = rows(&vault);
+    assert_eq!(written.len(), 1, "{written:?}");
+    assert_eq!(written[0].id.as_uuid(), svc.notices_now()[0].id.as_uuid());
+    assert_eq!(written[0].text, "Sam Lee");
+    assert_eq!(written[0].detail, "Lunch on Friday?");
+}
+
+#[tokio::test]
+async fn answering_a_notice_changes_its_row_and_adds_none() {
+    let (svc, vault, _told, _dir) = with_vault();
+    let id =
+        svc.notice_delivered(a_permission_request(&svc).with_key("ask:1"), &[Channel::Desktop]);
+    pass(&svc).await;
+    assert_eq!(rows(&vault)[0].answer, "");
+
+    assert!(svc.settle_answered("ask:1", "allow", Channel::Desktop));
+    // Not held back by the last write a moment ago.
+    *lock(&svc.router().shared.last_saved) = None;
+    pass(&svc).await;
+    let written = rows(&vault);
+    assert_eq!(written.len(), 1, "{written:?}");
+    assert_eq!(written[0].id.as_uuid(), id.as_uuid());
+    assert_eq!(written[0].answer, "allow");
+}
+
+#[tokio::test]
+async fn a_notice_about_a_run_carries_it_to_its_row() {
+    let (svc, vault, _told, _dir) = with_vault();
+    let run = RoutineRunId::new();
+    svc.events().notify(Notification::new(Level::Info, "Brief is ready").for_user().run(run));
+    assert_eq!(svc.notices_now()[0].run, Some(run));
+    pass(&svc).await;
+    let written = rows(&vault);
+    assert_eq!(written[0].run, Some(run));
+    assert_eq!(written[0].about.map(|id| *id.as_uuid()), Some(*run.as_uuid()));
+}
 
 #[tokio::test]
 async fn the_log_is_saved_and_read_back_after_a_lock() {

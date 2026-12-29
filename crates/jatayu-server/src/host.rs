@@ -39,11 +39,13 @@
 //! owner out from somewhere else.
 
 mod recover;
+pub(crate) use recover::note_signed_out;
 
 use crate::auth::Registry;
 use crate::sse::Broadcaster;
 use crate::wire::{EnrollRequest, Enrolled, LoginRequest, Paired};
 use axum::http::HeaderMap;
+use jatayu_core::activity::SecurityEvent;
 use jatayu_core::id::UserId;
 use jatayu_service::ctx::{Caller, Ctx, Scope};
 use jatayu_service::error::{CommandError, CommandResult, codes};
@@ -763,6 +765,20 @@ impl Host {
         self.registry.clone()
     }
 
+    /// Say in the Activity of `rt`'s person that the device just put on the
+    /// list is connected. Their own vault and nobody else's.
+    pub(crate) fn note_connected(&self, rt: &UserRuntime, device_id: &str) {
+        if let Some(name) = self.registry.device(device_id).map(|d| d.name) {
+            jatayu_service::activity::note_security_on(
+                &rt.service,
+                &name,
+                SecurityEvent::DeviceConnected,
+                &name,
+                true,
+            );
+        }
+    }
+
     pub fn backend(&self) -> Option<Arc<dyn UserBackend>> {
         self.backend.clone()
     }
@@ -1068,6 +1084,7 @@ impl Host {
             proved_at: None,
             request_id: None,
             window: None,
+            device_name: Some("A new device".into()),
             user: owner,
         };
         let outcome =
@@ -1177,6 +1194,7 @@ impl Host {
             proved_at: None,
             request_id: None,
             window: None,
+            device_name: Some(said_name(&request.device_name, "A new device")),
             user: Some(entry.id),
         };
         let command = if sealed { "unlock" } else { "verify_password" };
@@ -1213,6 +1231,7 @@ impl Host {
             request.desktop,
         )?;
         self.prove(&device_id, request.desktop);
+        self.note_connected(&rt, &device_id);
         // This device's last row on this server is dead now that it has a
         // new token; leaving it would pile up a row (and any device-unlock
         // wrap on it) per sign-in. Only the signer's own ordinary device
@@ -1299,8 +1318,11 @@ impl Host {
         self.prove(&device_id, request.desktop);
         // Brought up now, so the first request finds their service ready
         // rather than opening it while the person waits.
-        if let Err(e) = self.runtime_for(&user).await {
-            tracing::warn!(error = %e.message, "a new person's service did not come up");
+        match self.runtime_for(&user).await {
+            Ok(rt) => self.note_connected(&rt, &device_id),
+            Err(e) => {
+                tracing::warn!(error = %e.message, "a new person's service did not come up");
+            }
         }
         Ok(Enrolled {
             paired: Paired { token, device_id, protocol: PROTOCOL, user: Some(handle) },
@@ -1317,6 +1339,15 @@ impl Host {
             Caller::Device(device_id.to_string())
         };
         self.registry.record_proof(&caller);
+    }
+}
+
+/// What a device that is signing in calls itself, for Activity: its own word,
+/// cut short because anybody can send it, or `otherwise` when it says nothing.
+fn said_name(said: &str, otherwise: &str) -> String {
+    match jatayu_core::activity::clip(said, 60) {
+        name if name.is_empty() => otherwise.to_string(),
+        name => name,
     }
 }
 

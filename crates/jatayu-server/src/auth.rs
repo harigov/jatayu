@@ -1026,6 +1026,7 @@ impl Registry {
                 },
                 request_id: None,
                 window: None,
+                device_name: Some(device.name.clone()),
                 user: device.user,
             };
             (ctx, device.user, device.admin, worth_writing)

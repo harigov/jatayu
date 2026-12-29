@@ -15,13 +15,14 @@ use std::sync::Arc;
 use jatayu_core::Vault;
 use jatayu_core::id::{AccountId, MailboxId, ThreadId};
 use jatayu_core::mail::{
-    AttendeeResponse, InviteMethod, MailSorting, MailboxRole, Message, OpKind, Origin,
-    SortCategory, Thread, TidyAction, TidyRun,
+    Address, AttendeeResponse, InviteMethod, MailSorting, MailboxRole, Message, OpKind, OpTarget,
+    Origin, SortCategory, Thread, TidyAction, TidyRun,
 };
 use jatayu_core::store::mail::{SortFilter, ThreadFilter};
 use jiff::{SignedDuration, Timestamp};
 use serde::Serialize;
 
+use crate::mail::activity::{Batch, Did};
 use crate::mail::address::{is_own, own_mailboxes};
 use crate::service::{Service, blocking};
 
@@ -616,6 +617,7 @@ fn apply_selection(
     let origin = Origin::Rule { rule: TIDY_RULE.into() };
     let mut acted = false;
     let mut failed = None;
+    let mut batch = Batch::new(TIDY_RULE);
     for (action, kind) in
         [(TidyAction::Archive, OpKind::Archive), (TidyAction::Trash, OpKind::Trash)]
     {
@@ -624,11 +626,23 @@ fn apply_selection(
         if threads.is_empty() {
             continue;
         }
-        if let Err(e) = vault.apply_thread_ops(&threads, kind, origin.clone()) {
-            failed.get_or_insert(e.to_string());
-            continue;
-        }
+        let ops = match vault.apply_thread_ops(&threads, kind, origin.clone()) {
+            Ok(ops) => ops,
+            Err(e) => {
+                failed.get_or_insert(e.to_string());
+                continue;
+            }
+        };
         acted = true;
+        let did = match action {
+            TidyAction::Trash => Did::Trashed,
+            _ => Did::Archived,
+        };
+        for op in &ops {
+            let OpTarget::Thread(thread) = op.target else { continue };
+            let from = newest_sender(vault, thread).unwrap_or_else(|| Address::new("", ""));
+            batch.add(did, thread, &from.email, &from.name);
+        }
         for (category, action, threads) in groups {
             let mut run = TidyRun::new(now, account, category.clone(), *action, threads.clone());
             if *action == TidyAction::Trash {
@@ -643,7 +657,15 @@ fn apply_selection(
             }
         }
     }
+    batch.write(vault, now);
     (acted, failed)
+}
+
+/// Who the newest message of `thread` that is no draft is from, to name them
+/// in what happened.
+fn newest_sender(vault: &Vault, thread: ThreadId) -> Option<Address> {
+    let (_, messages) = vault.thread(thread).ok()?;
+    messages.into_iter().rev().find(|m| !crate::mail::screener::is_draft(m)).map(|m| m.from)
 }
 
 /// The hourly tidy tick, called from the scheduler's mail passes.
@@ -697,31 +719,32 @@ pub async fn tidy_tick(service: &Arc<Service>) {
 /// Inbox holds it, unless the person starred it or wrote in it, or it has a
 /// follow-up. A thread already elsewhere -- an old invitation a body
 /// backfill sorts, say -- is left alone rather than sent an Archive op.
+/// Answers who it was from when it archived, for what happened.
 pub(crate) fn skip_inbox_if_set(
     vault: &Vault,
     account: AccountId,
     thread: ThreadId,
     category: &SortCategory,
-) -> jatayu_core::Result<bool> {
+) -> jatayu_core::Result<Option<Address>> {
     if !category.settings.skip_inbox {
-        return Ok(false);
+        return Ok(None);
     }
-    let Some(inbox) = vault.mail_inbox(account)? else { return Ok(false) };
+    let Some(inbox) = vault.mail_inbox(account)? else { return Ok(None) };
     let in_inbox = vault
         .mail_thread_filings(&[thread])?
         .into_iter()
         .any(|(_, _, mailbox, _)| mailbox == inbox);
     if !in_inbox {
-        return Ok(false);
+        return Ok(None);
     }
-    let Ok((thread_row, _)) = vault.thread(thread) else { return Ok(false) };
+    let Ok((thread_row, _)) = vault.thread(thread) else { return Ok(None) };
     if thread_row.starred || thread_row.follow_up.is_some() || thread_row.snoozed_until.is_some() {
-        return Ok(false);
+        return Ok(None);
     }
     if vault.is_screener_held(thread).unwrap_or(false) {
-        return Ok(false);
+        return Ok(None);
     }
-    let Ok(account_record) = vault.account(account) else { return Ok(false) };
+    let Ok(account_record) = vault.account(account) else { return Ok(None) };
     let own = own_mailboxes(&account_record);
     let sent: HashSet<_> = vault
         .mailboxes(account)?
@@ -730,12 +753,15 @@ pub(crate) fn skip_inbox_if_set(
         .map(|m| m.id)
         .collect();
     if person_wrote(vault, thread, &own, &sent) {
-        return Ok(false);
+        return Ok(None);
     }
     let ops = vault.apply_thread_ops(
         &[thread],
         OpKind::Archive,
         Origin::Rule { rule: SKIP_INBOX_RULE.into() },
     )?;
-    Ok(!ops.is_empty())
+    if ops.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some(newest_sender(vault, thread).unwrap_or_else(|| Address::new("", ""))))
 }

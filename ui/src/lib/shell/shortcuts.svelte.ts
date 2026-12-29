@@ -274,6 +274,11 @@ function inAnyApp(): boolean {
   return anywhere() && panels.settings === null
 }
 
+/** Where the bar at the top searches: an app, or Activity. */
+function searchable(): boolean {
+  return anywhere() && (panels.settings === null || panels.settings === 'activity')
+}
+
 /**
  * Dev-only: log how long a Mail shortcut takes from key to redrawn screen.
  *
@@ -625,6 +630,28 @@ export const ACTIONS: Row[] = [
     when: () => anywhere() && app.canShow(section),
     run: () => app.setSection(section),
   })),
+  // Not an app, and reached the same way. `v`: `a` is the Assistant's.
+  {
+    id: 'app:activity',
+    keys: 'g v',
+    label: 'Activity',
+    group: 'Go to',
+    keywords: [
+      'history',
+      'undo',
+      'needs you',
+      ...SETTINGS_ENTRIES.filter((e) => e.tab === 'activity').flatMap((e) => [
+        e.label.toLowerCase(),
+        ...(e.words ?? '').split(' '),
+      ]),
+    ],
+    icon: 'bell',
+    when: anywhere,
+    run: (typed) => {
+      const found = typed ? settingOn('activity', typed, settingsEntryShown) : undefined
+      panels.openSettings('activity', found?.part ?? null)
+    },
+  },
   // Slack's, and every browser's: the first nine in the bar. A second
   // spelling of the rows above, so the label is the app's own name, read when
   // it is asked for -- which app is third depends on the vault. Left to the
@@ -692,7 +719,7 @@ export const ACTIONS: Row[] = [
     keys: '/',
     label: 'Search this app',
     group: 'Everywhere',
-    when: inAnyApp,
+    when: searchable,
     run: focusSearch,
   },
   {
@@ -701,7 +728,7 @@ export const ACTIONS: Row[] = [
     label: 'Search this app',
     group: 'Everywhere',
     whileTyping: true,
-    when: inAnyApp,
+    when: searchable,
     run: focusSearch,
   },
   // Only while an Undo is on screen to be pressed. In a field Ctrl/Cmd Z is
@@ -807,7 +834,9 @@ export const ACTIONS: Row[] = [
   },
   {
     keys: 'Escape',
-    label: 'Close settings',
+    get label() {
+      return panels.settings === 'activity' ? 'Close Activity' : 'Close settings'
+    },
     group: 'Everywhere',
     // Deliberately not `whileTyping`: with the caret in the password field or
     // the assistant's instructions box, Escape must do nothing, the same as
@@ -2090,14 +2119,13 @@ export const ACTIONS: Row[] = [
   },
   {
     id: 'assistant:runs',
-    label: 'What Jatayu did',
+    label: 'Background work',
     group: 'Assistant',
-    keywords: ['assistant', 'activity', 'runs', 'log', 'routine', 'brief', 'report'],
+    keywords: ['assistant', 'what jatayu did', 'runs', 'log', 'routine', 'brief', 'report'],
     icon: 'inbox',
     quick: true,
     when: () => app.screen === 'main' && app.supportsAssistant,
-    // Settings rather than the app: the run log is a tab there now, and the
-    // app is the conversation. See `AssistantPanes.svelte`.
+    // Activity's tab rather than the app: the app is the conversation.
     run: () => assistant.setPane('runs'),
   },
   // The three ways in from anywhere in the window. Palette only (no `quick`,
@@ -2276,7 +2304,7 @@ export const ACTIONS: Row[] = [
   // A row for each page of Settings, found by the name of anything on it:
   // "quiet hours" offers Notifications, and opens it at them. Read from the
   // same map as the pages, so a page added there is offered here.
-  ...SETTINGS_PAGES.map((page): Row => ({
+  ...SETTINGS_PAGES.filter((page) => !page.elsewhere).map((page): Row => ({
     label: `Settings: ${page.label}`,
     group: 'Everywhere',
     keywords: SETTINGS_ENTRIES.filter((e) => e.tab === page.id).flatMap((e) => [

@@ -91,10 +91,16 @@ pub(super) async fn pair(
             return Err(CommandError::new("bad_code", "that pairing code is not valid").into());
         };
         let handle = server.host.backend().and_then(|b| b.by_id(&user)).map(|e| e.handle);
+        if let Ok(rt) = server.host.runtime_for(&user).await {
+            server.host.note_connected(&rt, &device_id);
+        }
         return Ok(Json(Paired { token, device_id, protocol: PROTOCOL, user: handle }));
     }
     let (token, device_id, _) =
         server.registry.pair_taken(taken, &body.device_name, body.scopes, throttle)?;
+    if let Some(rt) = server.host.sole() {
+        server.host.note_connected(&rt, &device_id);
+    }
     Ok(Json(Paired { token, device_id, protocol: PROTOCOL, user: None }))
 }
 
@@ -201,11 +207,19 @@ pub(super) async fn recover(
     let taken = held.taken.take().expect("taken above and not yet spent");
     let (token, device_id, _) =
         server.registry.pair_taken(taken, &body.device_name, Vec::new(), None)?;
-    if body.sign_out_others
-        && let Some(rt) = rt
-        && let Err(e) = server.registry.sign_out_others(None, Some(&device_id), &rt.id)
-    {
-        tracing::warn!(error = %e.message, "could not sign the other devices out");
+    if let Some(rt) = rt {
+        server.host.note_connected(&rt, &device_id);
+        if body.sign_out_others {
+            match server.registry.sign_out_others(None, Some(&device_id), &rt.id) {
+                Ok(count) => {
+                    let by = server.registry.device(&device_id).map(|d| d.name);
+                    crate::host::note_signed_out(&rt, by.as_deref().unwrap_or_default(), count);
+                }
+                Err(e) => {
+                    tracing::warn!(error = %e.message, "could not sign the other devices out");
+                }
+            }
+        }
     }
     Ok(Json(crate::wire::Enrolled {
         paired: Paired { token, device_id, protocol: PROTOCOL, user: None },

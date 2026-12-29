@@ -198,6 +198,9 @@ typed_id!(SavedSessionId, "saved_session");
 typed_id!(LessonId, "lesson");
 typed_id!(LearningCaseId, "learning_case");
 
+// One line of the record of what happened. See `crate::activity`.
+typed_id!(ActivityId, "activity");
+
 // The tracking domain. A `TrackerId` names a thing you decided to record --
 // a habit, a supplement, a symptom -- and is a vault record in its own right,
 // not a setting of any one journal; a `ReadingId` names one recorded value. The split matters more here than

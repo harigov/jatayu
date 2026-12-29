@@ -20,6 +20,7 @@ use crate::local::decide;
 use crate::local::files::{self, ModelKind};
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
+use jatayu_core::activity::SecurityEvent;
 use jatayu_core::imagegen::ImageGeneratorConfig;
 use jatayu_core::llm::openrouter;
 use jatayu_core::llm::{LocalDecisionModel, ModelSettings, ModelSlot};
@@ -201,7 +202,7 @@ async fn save_model_settings(
     refuse_unoffered(&args.settings)?;
     let vault = svc.require()?;
     let owner = ctx.require_owner_for_destination(svc.now());
-    let (saved, moved) = blocking(move || {
+    let (saved, moved, now_at) = blocking(move || {
         // Where every model's requests -- and mail and key with them -- go is
         // the owner's to choose: a paired phone or a browser session that
         // could move an endpoint could have the next request, with its key,
@@ -211,6 +212,7 @@ async fn save_model_settings(
         was.sort_unstable();
         will.sort_unstable();
         let moved = was != will;
+        let now_at = will.join(", ");
         if moved {
             owner?;
         }
@@ -220,10 +222,11 @@ async fn save_model_settings(
         // Settings → Accounts never goes on naming endpoints that are no
         // longer the ones configured.
         vault.save_model_settings(&args.settings)?;
-        Ok((model_settings_view(&vault)?, moved))
+        Ok((model_settings_view(&vault)?, moved, now_at))
     })
     .await?;
     if moved {
+        crate::activity::note_security(&svc, &ctx, SecurityEvent::AiKeyChanged, &now_at, true);
         crate::security::say_destination_changed(&svc, &ctx);
     }
 
@@ -258,6 +261,7 @@ async fn set_model_key(
             model_settings_view(vault)
         })
         .await?;
+    crate::activity::note_security(&svc, &ctx, SecurityEvent::AiKeyChanged, "", true);
     crate::security::say_destination_changed(&svc, &ctx);
     Ok(view)
 }
@@ -270,12 +274,24 @@ async fn clear_model_key(
     args: TierRef,
 ) -> CommandResult<ModelSettingsView> {
     ctx.require_owner_for_destination(svc.now())?;
-    let view = svc
+    let (view, gone) = svc
         .on_vault(move |vault| {
+            let before = vault.model_settings_and_keyed()?.1;
             vault.clear_model_key(args.tier)?;
-            model_settings_view(vault)
+            let after = vault.model_settings_and_keyed()?.1;
+            let gone: Vec<String> = before.into_iter().filter(|e| !after.contains(e)).collect();
+            Ok((model_settings_view(vault)?, gone))
         })
         .await?;
+    if !gone.is_empty() {
+        crate::activity::note_security(
+            &svc,
+            &ctx,
+            SecurityEvent::AiKeyRemoved,
+            &gone.join(", "),
+            true,
+        );
+    }
     crate::security::say_destination_changed(&svc, &ctx);
     Ok(view)
 }
@@ -386,6 +402,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "clear_model_key", scope: Agent, effect: Write,
         change: Settings / Updated,
+        unrecorded: "it is a security row",
         args: TierRef, returns: "ModelSettingsView",
         signature: &[("tier", "ModelSlot", true)],
         run: clear_model_key,
@@ -410,6 +427,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "delete_decision_model", scope: Agent, effect: Destructive,
         change: Settings / Deleted,
+        unrecorded: "a downloaded file that can be downloaded again",
         args: ModelRef, returns: "void", signature: MODEL_REF_SIG,
         run: delete_decision_model,
     },

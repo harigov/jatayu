@@ -37,7 +37,7 @@ export function noticeTags(n: Pick<Notice, 'id' | 'key'>): string[] {
   return n.key ? [...tags, n.key] : tags
 }
 
-/** The part of Settings → Activity that opens on one notice. */
+/** The part of Activity that opens on one notice. */
 export const NOTICE_PART = 'notice:'
 
 /** The part that opens Notices at `id`. */
@@ -85,7 +85,8 @@ export function destinationLabel(address: string): string {
   const opened: Opened | null = openedBy(address, 'http://page')
   if (opened?.conversation) return 'Open chat'
   if (opened?.settings) {
-    return opened.settings.part === 'changes' ? 'Open changes' : 'Open settings'
+    if (opened.settings.tab !== 'activity') return 'Open settings'
+    return opened.settings.part === 'changes' ? 'Open changes' : 'Open Activity'
   }
   const words = opened?.app && Object.hasOwn(OPEN_APP, opened.app) ? OPEN_APP[opened.app] : null
   return words ? words[opened?.item ? 1 : 0] : 'Open'

@@ -24,7 +24,7 @@ import { APP_ORDER, type Section, type SidebarSection } from './apps'
 import { pinned } from './shell/appwindow'
 
 /** What is drawn in the stage, or over it, and loaded on first use. */
-export type ViewKey = Section | 'reader' | 'settings' | 'shortcuts' | 'help' | 'video'
+export type ViewKey = Section | 'reader' | 'settings' | 'activity' | 'shortcuts' | 'help' | 'video'
 
 type Loader = () => Promise<{ default: Component }>
 
@@ -45,6 +45,7 @@ const VIEWS: Record<ViewKey, Loader> = {
   journal: () => import('../components/journal/JournalView.svelte'),
   reader: () => import('../components/reader/ReaderView.svelte'),
   settings: () => import('../components/settings/SettingsView.svelte'),
+  activity: () => import('../components/activity/ActivityView.svelte'),
   shortcuts: () => import('../components/shell/ShortcutsHelp.svelte'),
   help: () => import('../components/help/HelpPanel.svelte'),
   video: () => import('../components/help/VideoPlayer.svelte'),

@@ -63,7 +63,8 @@ class PushService : FirebaseMessagingService() {
             if (!Alarms.claim(applicationContext, tag, at)) return
             Alarms.drop(applicationContext, tag, at)
           }
-          Notifications(applicationContext).post(tag, title, body, url, quiet = false)
+          Notifications(applicationContext)
+            .post(tag, title, body ?: Alarms.OPEN_WORDS, url, quiet = false)
         }
       }
     } catch (e: Exception) {

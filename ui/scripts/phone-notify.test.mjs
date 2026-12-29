@@ -145,6 +145,11 @@ assert.deepEqual(
   previewChoices().map((c) => c.value),
   ['full', 'careful', 'hidden'],
 )
+assert.equal(
+  previewChoices().at(-1).label,
+  'Only “Something new in Jatayu”',
+  'the choice names what the phone will say',
+)
 assert.equal(previewShown('careful'), 'careful')
 assert.equal(previewShown('hidden'), 'hidden')
 assert.equal(previewShown(undefined), 'careful', 'an older computer says nothing')

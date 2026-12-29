@@ -21,7 +21,7 @@ When Jatayu has a suggestion or a question, **Needs you** appears above the card
 - The check accepts. The cross opens a menu: **Just dismiss**, **Not now**, **Wrong time** or **Never suggest this**.
 - Select a row to open it in its app.
 - A line marked **Noticed about you. Is it true?** takes a check or a cross.
-- **Show all** opens the rest. **Handled** takes you to [Settings → Activity](settings:activity).
+- **Show all** opens the rest. **Handled** takes you to [Activity](settings:activity).
 
 Suggestions expire after a week at most.
 

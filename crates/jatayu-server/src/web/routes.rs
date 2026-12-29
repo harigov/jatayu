@@ -29,6 +29,7 @@ use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use jatayu_core::activity::SecurityEvent;
 use jatayu_service::ctx::{Caller, Ctx, Scope};
 use jatayu_service::error::{CommandError, CommandResult, codes};
 use serde::Deserialize;
@@ -62,6 +63,10 @@ pub(crate) const USER_HEADER: &str = "x-jatayu-web-user";
 /// as its own, and the other tab never heard about it. Only names an origin
 /// -- it grants nothing, so a client that lies about it fools only itself.
 pub(crate) const TAB_HEADER: &str = "x-jatayu-tab";
+
+/// What a browser signed in here is called where a device's name is shown:
+/// it has none of its own.
+pub(crate) const BROWSER: &str = "A web browser";
 
 /// The origin a request's writes are stamped with and its event stream
 /// skips: the session's id, and the tab's when the page named one.
@@ -545,6 +550,7 @@ async fn login(
         proved_at: None,
         request_id: None,
         window: None,
+        device_name: Some(BROWSER.into()),
         user: None,
     };
     let name = if unlocked { "verify_password" } else { "unlock" };
@@ -554,6 +560,13 @@ async fn login(
     if let Err(e) = outcome {
         return failure(e);
     }
+    jatayu_service::activity::note_security_on(
+        &rt.service,
+        BROWSER,
+        SecurityEvent::BrowserSignedIn,
+        "",
+        true,
+    );
 
     let opened = state.sessions.open(&rt.id, ip, vault.path());
     tracing::info!(%peer, session = %opened.id, "a browser signed in");
@@ -659,6 +672,7 @@ async fn login_known(
         proved_at: None,
         request_id: None,
         window: None,
+        device_name: Some(BROWSER.into()),
         user: Some(rt.id),
     };
     let name = if unlocked { "verify_password" } else { "unlock" };
@@ -672,7 +686,13 @@ async fn login_known(
     host.observe_sign_in(section.elapsed());
     drop(gate);
     match outcome {
-        Ok(_) => {}
+        Ok(_) => jatayu_service::activity::note_security_on(
+            &rt.service,
+            BROWSER,
+            SecurityEvent::BrowserSignedIn,
+            "",
+            true,
+        ),
         // A password that does not check out reads as every other failure.
         Err(e) if e.code == codes::BAD_PASSWORD => return Err(not_right()),
         Err(e) => return Err(e),
@@ -727,6 +747,7 @@ async fn recover(
         code: body.code,
         password: body.password,
         sign_out_others: body.sign_out_others,
+        device_name: BROWSER.into(),
         ..Default::default()
     };
     let allow = state.config.allow_unlock;
@@ -753,10 +774,11 @@ async fn recover(
     };
     tracing::info!(%peer, device = %admitted.device, "a password was reset from a browser");
     // Before the new session is opened, since it ends browsers' sessions too.
-    if request.sign_out_others
-        && let Err(e) = state.registry.sign_out_others(multi.then_some(&rt.id), None, &rt.id)
-    {
-        tracing::warn!(error = %e.message, "could not sign the other devices out");
+    if request.sign_out_others {
+        match state.registry.sign_out_others(multi.then_some(&rt.id), None, &rt.id) {
+            Ok(count) => host::note_signed_out(&rt, BROWSER, count),
+            Err(e) => tracing::warn!(error = %e.message, "could not sign the other devices out"),
+        }
     }
     jatayu_service::security::say_password_reset(&rt.service);
     let mut answer = json!({ "recoveryCode": recovery_code, "mediaToken": null, "status": null });

@@ -498,6 +498,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_stories", scope: News, effect: Destructive,
         change: Story / Deleted,
         ids: |a: &StoryIds| a.ids.iter().map(|id| id.to_string()).collect(),
+        records: Deletes("a story", "stories", Story),
         args: StoryIds, returns: "DeletedStories",
         signature: &[("ids", "StoryId[]", true)],
         run: delete_stories,
@@ -505,6 +506,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "clear_news_stories", scope: News, effect: Destructive,
         change: Story / Deleted,
+        records: Says("Cleared stories from Feed"),
         args: ClearStories, returns: "DeletedStories",
         signature: &[("sources", "NewsSourceId[]", false), ("keepSaved", "boolean", false)],
         run: clear_news_stories,
@@ -513,6 +515,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_news_sources", scope: News, effect: Destructive,
         change: NewsSource / Deleted,
         ids: |a: &SourceIdList| a.ids.iter().map(|id| id.to_string()).collect(),
+        records: Deletes("a source", "sources", NewsSource),
         args: SourceIdList, returns: "void",
         signature: &[("ids", "NewsSourceId[]", true)],
         run: delete_news_sources,

@@ -103,6 +103,17 @@
       "streams": false
     },
     {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "activity_kept",
+      "orScope": null,
+      "returns": "ActivityKept",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [
         {
           "name": "platform",
@@ -2017,6 +2028,17 @@
       "orScope": null,
       "returns": "Calendar[]",
       "scope": "calendars",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "destructive",
+      "name": "clear_activity",
+      "orScope": null,
+      "returns": "number",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },
@@ -5296,6 +5318,23 @@
     {
       "args": [
         {
+          "name": "id",
+          "required": true,
+          "type": "ActivityId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "get_activity",
+      "orScope": null,
+      "returns": "ActivityRow",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "what",
           "required": true,
           "type": "ContentRef"
@@ -6569,6 +6608,23 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "days",
+          "required": false,
+          "type": "number | null"
+        }
+      ],
+      "changes": null,
+      "effect": "destructive",
+      "name": "keep_activity",
+      "orScope": null,
+      "returns": "ActivityKept",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",
@@ -6781,6 +6837,23 @@
       "orScope": null,
       "returns": "AccountView[]",
       "scope": "accounts",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "query",
+          "required": false,
+          "type": "ActivityQuery"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "list_activity",
+      "orScope": null,
+      "returns": "ActivityPage",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },
@@ -16126,7 +16199,13 @@
       "streams": false
     },
     {
-      "args": [],
+      "args": [
+        {
+          "name": "app",
+          "required": false,
+          "type": "string"
+        }
+      ],
       "changes": null,
       "effect": "write",
       "name": "touch",
@@ -17173,5 +17252,5 @@
       "streams": false
     }
   ],
-  "protocol": 6
+  "protocol": 7
 }

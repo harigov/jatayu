@@ -51,6 +51,7 @@ fn holding(scopes: Vec<Scope>) -> Ctx {
         scopes,
         proved_at: None,
         request_id: None,
+        device_name: None,
         window: None,
         user: None,
     }

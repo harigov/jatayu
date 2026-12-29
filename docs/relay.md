@@ -34,9 +34,10 @@ call, the full-screen ringing notification.
 ## What it knows
 
 - **Not what a notification says.** The computer seals it for the phone. A
-  push with readable words in a field of its own is refused. The iPhone shows
-  "You have a new notification." unless the phone opens the sealed one, and
-  Android's data message carries no words but the sealed payload itself.
+  push with readable words in a field of its own is refused. What Apple is
+  given to show is "You have a new notification.", which the iPhone replaces
+  once it has run the app's extension, and Android's data message carries no
+  words but the sealed payload itself.
 - **It does see** the phone's push address, the network address of the
   computer that sends and of a phone that registers, when, how big, how urgent,
   and the `collapse` id, which a computer must therefore hash rather than name
@@ -55,6 +56,18 @@ call, the full-screen ringing notification.
 
 A stolen pass can make a phone show the fixed sentence, at most 60 at once and
 then two a minute, until it expires (180 days).
+
+## When a notification says little
+
+Each general sentence has its own cause, so what a vague notification says is
+where to look. "Something new in Jatayu." means the phone is set to hide the
+words. "Open Jatayu to see what this is." means the push could not be opened
+(on an iPhone, most often not unlocked since a restart) or held nothing sealed;
+a browser says it of a push it cannot read. "You have a new notification." is
+the relay's own, so on a phone it means iOS never ran the app's code, or the
+app there is older than these sentences. "Open Jatayu to read this." is not a
+fault: the words are private and the phone is set to be careful, or there was
+nothing to add to the title.
 
 ## Deploy it
 

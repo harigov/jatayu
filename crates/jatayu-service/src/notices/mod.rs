@@ -43,7 +43,8 @@
 //! With no standing request, nobody away and no new source on, nothing
 //! reaches the person differently: today's paths deliver exactly as they
 //! did, inline, and the router only writes its log -- in memory at once, to
-//! the vault from [`run`]'s loop, raising no change event.
+//! the vault from [`run`]'s loop, raising no change event. The same pass
+//! writes what changed into Activity (`docs/plans/activity.md`).
 
 pub mod channels;
 pub mod relay;
@@ -61,7 +62,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, RwLock};
 use std::time::{Duration, Instant};
 
-use jatayu_core::notice::{Channel, Notice, NoticeLog, NoticeState, PersonNow, Reply, Urgency};
+use jatayu_core::notice::{
+    Channel, MAX_NOTICES_KEPT, Notice, NoticeLog, NoticeState, PersonNow, Reply, Urgency,
+};
 use jatayu_core::{NoticeId, Vault};
 use jiff::{SignedDuration, Timestamp};
 
@@ -69,6 +72,7 @@ use crate::clock::Clock;
 use crate::service::Service;
 
 pub use run::run;
+pub(crate) use run::save_now;
 
 /// How close together the two records of one delivery arrive: the desktop
 /// notification a path raised and the path's own record of it. Both are
@@ -164,6 +168,9 @@ pub(crate) struct Loaded {
     pub(crate) log: NoticeLog,
     /// Changed since it was last saved.
     pub(crate) dirty: bool,
+    /// The notices added or changed since the last save, whose Activity rows
+    /// are written with it. Looking at one is not a change.
+    pub(crate) changed: HashSet<NoticeId>,
     /// The notices recorded in the last [`MERGE_WITHIN`], newest last: what
     /// a second record of the same delivery is merged into.
     pub(crate) recent: VecDeque<Recent>,
@@ -308,6 +315,7 @@ impl Shared {
             if let Some(same) = asking_the_same(&loaded.log, &notice) {
                 if loaded.log.get_mut(same).is_some_and(|older| refresh(older, notice)) {
                     loaded.dirty = true;
+                    loaded.changed.insert(same);
                 }
                 return same;
             }
@@ -322,6 +330,7 @@ impl Shared {
                     // a newer notice, which replaces this one as usual.
                     loaded.recent.retain(|r| r.id != twin);
                     loaded.dirty = true;
+                    loaded.changed.insert(twin);
                     (twin, true)
                 }
                 None => {
@@ -329,6 +338,14 @@ impl Shared {
                     loaded.log.push(notice);
                     loaded.recent.push_back(Recent { id, at, via_sink });
                     loaded.dirty = true;
+                    loaded.changed.insert(id);
+                    // Where nothing is saved (a process that may not write,
+                    // a vault left locked) the ids would only pile up: those
+                    // the log has let go of have no row left to write.
+                    if loaded.changed.len() > MAX_NOTICES_KEPT {
+                        let Loaded { log, changed, .. } = &mut *loaded;
+                        changed.retain(|id| log.get(*id).is_some());
+                    }
                     (id, false)
                 }
             }
@@ -370,6 +387,7 @@ impl Shared {
         let mut loaded = lock(&self.log);
         loaded.log.push(notice.clone());
         loaded.dirty = true;
+        loaded.changed.insert(notice.id);
         notice
     }
 
@@ -377,6 +395,7 @@ impl Shared {
     /// delivers it itself ([`Service::notice_on`]).
     pub(crate) fn add_unrouted(&self, notice: Notice) {
         let mut loaded = lock(&self.log);
+        loaded.changed.insert(notice.id);
         loaded.log.push(notice);
         loaded.dirty = true;
     }
@@ -393,6 +412,7 @@ impl Shared {
         let out = loaded.log.get_mut(id).map(change);
         if out.is_some() {
             loaded.dirty = true;
+            loaded.changed.insert(id);
         }
         out
     }
@@ -449,7 +469,8 @@ impl Shared {
         }
         let withdrawn = withdraw_questions(&mut saved, now);
         let recorded = std::mem::take(&mut loaded.log);
-        let changed = withdrawn > 0 || !recorded.notices.is_empty();
+        let changed = !withdrawn.is_empty() || !recorded.notices.is_empty();
+        loaded.changed.extend(withdrawn);
         loaded.log = saved;
         // The same notice already in the saved log takes its own place (see
         // `NoticeLog::push`): a log read again after an unlock it was not
@@ -459,8 +480,10 @@ impl Shared {
         for notice in recorded.notices {
             match asking_the_same(&loaded.log, &notice) {
                 Some(same) => {
-                    if let Some(older) = loaded.log.get_mut(same) {
-                        refresh(older, notice);
+                    if let Some(older) = loaded.log.get_mut(same)
+                        && refresh(older, notice)
+                    {
+                        loaded.changed.insert(same);
                     }
                 }
                 None => loaded.log.push(notice),
@@ -599,9 +622,9 @@ impl Drop for Sending {
 /// its turn cannot outlive the process or the log in memory, and a
 /// question nobody can answer or dismiss would stay in "Needs you" for
 /// good. One a turn still waits on was recorded since, in memory, and is
-/// kept. How many were withdrawn.
-fn withdraw_questions(saved: &mut NoticeLog, now: Timestamp) -> usize {
-    let mut withdrawn = 0;
+/// kept. The ones withdrawn.
+fn withdraw_questions(saved: &mut NoticeLog, now: Timestamp) -> Vec<NoticeId> {
+    let mut withdrawn = Vec::new();
     let open_questions = saved
         .notices
         .iter_mut()
@@ -610,7 +633,7 @@ fn withdraw_questions(saved: &mut NoticeLog, now: Timestamp) -> usize {
         notice.state = NoticeState::Withdrawn;
         notice.held = false;
         notice.delivered(Channel::Thread, false, QUESTION_ENDED, now);
-        withdrawn += 1;
+        withdrawn.push(notice.id);
     }
     withdrawn
 }
@@ -656,6 +679,8 @@ fn refresh(older: &mut Notice, newer: Notice) -> bool {
     older.deadline = newer.deadline.or(older.deadline);
     older.expires_at = newer.expires_at.or(older.expires_at);
     older.job = older.job.or(newer.job);
+    older.run = older.run.or(newer.run);
+    older.failed = newer.failed;
     older.conversation = older.conversation.or(newer.conversation);
     older.opens = newer.opens.or(older.opens.take());
     if older.domain != newer.domain {
@@ -726,6 +751,8 @@ fn merge(older: &mut Notice, newer: Notice, newer_via_sink: bool) {
     }
     base.urgency = base.urgency.max(other.urgency);
     base.job = base.job.or(other.job);
+    base.run = base.run.or(other.run);
+    base.failed |= other.failed;
     base.conversation = base.conversation.or(other.conversation);
     base.opens = base.opens.or(other.opens);
     base.deadline = base.deadline.or(other.deadline);
@@ -864,6 +891,7 @@ impl Service {
         let now = self.now();
         let mut loaded = lock(&self.notices.shared.log);
         let Some(notice) = loaded.log.open_with_key_mut(key) else { return false };
+        let id = notice.id;
         notice.state = state;
         notice.held = false;
         notice.updated_at = now;
@@ -871,6 +899,7 @@ impl Service {
             notice.delivered(Channel::Thread, false, why.to_string(), now);
         }
         loaded.dirty = true;
+        loaded.changed.insert(id);
         drop(loaded);
         // Saved at the loop's next pass rather than its next tick: an answer
         // that came just before a quit is not to come back as a question.
@@ -898,6 +927,7 @@ impl Service {
         });
         loaded.held.escalating.remove(&id);
         loaded.dirty = true;
+        loaded.changed.insert(id);
         drop(loaded);
         self.notices.shared.wake.notify_one();
         true
@@ -917,18 +947,20 @@ impl Service {
         }
         let now = self.now();
         let mut loaded = lock(&self.notices.shared.log);
+        let Loaded { log, dirty, changed, .. } = &mut *loaded;
         let mut settled = 0;
-        for notice in loaded.log.notices.iter_mut().filter(|n| n.is_open() && n.job == Some(job)) {
+        for notice in log.notices.iter_mut().filter(|n| n.is_open() && n.job == Some(job)) {
             notice.state = state;
             notice.held = false;
             notice.updated_at = now;
             if !why.is_empty() {
                 notice.delivered(Channel::Thread, false, why.to_string(), now);
             }
+            changed.insert(notice.id);
             settled += 1;
         }
         if settled > 0 {
-            loaded.dirty = true;
+            *dirty = true;
         }
         settled
     }
@@ -951,8 +983,13 @@ impl Service {
 
     /// Mark notices as looked at in the interface. Empty marks nothing.
     pub fn mark_notices_seen(&self, ids: &[NoticeId]) {
+        // Not through `update`: looking at one changes nothing in Activity.
+        let mut loaded = lock(&self.notices.shared.log);
         for id in ids {
-            self.notices.shared.update(*id, |n| n.seen = true);
+            if let Some(notice) = loaded.log.get_mut(*id) {
+                notice.seen = true;
+                loaded.dirty = true;
+            }
         }
     }
 

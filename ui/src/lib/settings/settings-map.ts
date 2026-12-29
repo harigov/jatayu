@@ -69,6 +69,9 @@ export interface SettingsPageInfo {
   group: SettingsGroup
   /** Drawn set in under the page before it. */
   sub?: true
+  /** A page of its own, not in the rail: opened and found by name here, drawn
+   *  by `App.svelte` in Settings' place. Activity. */
+  elsewhere?: true
   /** The one line under the page's title on a desktop. */
   about: string
   /** The page's tabs, in order. A page draws the ones it can offer. */
@@ -81,15 +84,16 @@ export const SETTINGS_PAGES: SettingsPageInfo[] = [
   {
     id: 'activity',
     label: 'Activity',
-    icon: 'inbox',
+    icon: 'bell',
     group: 'app',
-    about: 'Questions waiting for you, and what Jatayu did on its own.',
+    elsewhere: true,
+    about: 'What needs you, and what happened.',
     parts: [
-      part('needs', 'Needs you'),
-      part('did', 'What Jatayu did'),
+      part('recent', 'Recent'),
+      part('notifications', 'Notifications'),
       part('changes', 'Changes'),
-      part('mail', 'Mail'),
-      part('recent', 'Recent notifications'),
+      part('work', 'Background work'),
+      part('security', 'Security'),
     ],
   },
   {
@@ -415,17 +419,28 @@ export function isSettingsTarget(raw: string | null | undefined): raw is Setting
   )
 }
 
+/** What Activity's tabs were called when it was a page of Settings. */
+const OLD_ACTIVITY_PARTS: Partial<Record<string, string>> = {
+  needs: 'recent',
+  did: 'work',
+  mail: 'changes',
+}
+
+const activityPart = (part: string | null) =>
+  part === null ? null : (OLD_ACTIVITY_PARTS[part] ?? part)
+
 /** Where a page and a part of it are now, whatever they were called. */
 export function settingsPlace(
   tab: SettingsTarget,
   part: string | null = null,
 ): { tab: SettingsTab; part: string | null } {
-  if (tab === 'runs') return { tab: 'activity', part: part ?? 'did' }
-  if (tab === 'proposals') return { tab: 'activity', part: part ?? 'needs' }
+  if (tab === 'runs') return { tab: 'activity', part: activityPart(part) ?? 'work' }
+  if (tab === 'proposals') return { tab: 'activity', part: activityPart(part) ?? 'recent' }
+  if (tab === 'activity') return { tab, part: activityPart(part) }
   // What the assistant said is Activity's; how it says it is Notifications'.
   if (tab === 'notices') {
     if (part === 'needs' || part === 'recent' || part?.startsWith('notice:'))
-      return { tab: 'activity', part }
+      return { tab: 'activity', part: activityPart(part) }
     if (part === 'standing' || part === 'reach') return { tab, part: 'sources' }
   }
   if (tab === 'vault') {
@@ -742,17 +757,24 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     'update extension folder load unpacked developer mode',
     'desktop',
   ),
+  e('activity', null, null, 'Activity', 'record log feed bell what happened'),
   e(
     'activity',
-    'needs',
+    'recent',
     null,
     'Needs you',
     'waiting for you suggestions proposals questions approve accept dismiss decline',
   ),
-  e('activity', 'did', null, 'What Jatayu did', 'runs history log'),
-  e('activity', 'changes', null, 'Changes it made', 'undo put back'),
-  e('activity', 'mail', null, 'What Jatayu did with mail', 'log archive send'),
-  e('activity', 'recent', null, 'Recent notifications', 'notices history told'),
+  e(
+    'activity',
+    'notifications',
+    null,
+    'Notification history',
+    'notifications recent notices history told',
+  ),
+  e('activity', 'changes', null, 'Changes it made', 'undo put back mail archive send'),
+  e('activity', 'work', null, 'Background work', 'what jatayu did runs history log routines'),
+  e('activity', 'security', null, 'When Jatayu was used', 'security devices unlock password'),
   e(
     'sorting',
     'categories',
@@ -874,6 +896,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     'desktop',
   ),
   e('vault', null, 'Password', 'Change password', 'passphrase'),
+  e('vault', null, 'Activity', 'Keep activity', 'how long record history clear delete log'),
   e('vault', null, 'Recovery code', 'Recovery code', 'forgot password lost key'),
   e('vault', null, 'App lock', 'Face ID or fingerprint', 'touch id passcode biometrics', 'phone'),
   e(

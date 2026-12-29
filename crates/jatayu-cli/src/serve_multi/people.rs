@@ -287,6 +287,7 @@ impl Inner {
             drop(live);
             rt.stop_now();
             if let Some(vault) = rt.service.get() {
+                jatayu_service::activity::keep_before_lock(&rt.service, &vault).await;
                 let _ = vault.flush();
                 vault.lock();
                 rt.service.locked().await;
@@ -569,6 +570,7 @@ impl Inner {
         brought.supervisor.stop_all().await;
         rt.stop_now();
         if let Some(vault) = rt.service.get() {
+            jatayu_service::activity::keep_before_lock(&rt.service, &vault).await;
             let _ = vault.flush();
             vault.lock();
             // What a lock must also do: close their web sessions, and drop
@@ -612,6 +614,7 @@ impl Inner {
         }
         for one in &lives {
             if let Some(vault) = one.rt.service.get() {
+                jatayu_service::activity::keep_before_lock(&one.rt.service, &vault).await;
                 let _ = vault.flush();
                 vault.lock();
                 one.rt.service.locked().await;

@@ -14,6 +14,7 @@ fn paired(device: &str) -> Ctx {
         scopes: vec![Scope::All],
         proved_at: None,
         request_id: None,
+        device_name: None,
         window: None,
         user: None,
     }

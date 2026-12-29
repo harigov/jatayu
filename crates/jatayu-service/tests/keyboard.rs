@@ -186,6 +186,7 @@ fn keyboard() -> Ctx {
         scopes: vec![Scope::Keyboard],
         proved_at: None,
         request_id: None,
+        device_name: None,
         window: None,
         user: None,
     }

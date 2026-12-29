@@ -48,10 +48,15 @@ const place = (tab, part = null) => {
   const at = settingsPlace(tab, part)
   return at.part ? `${at.tab}/${at.part}` : at.tab
 }
-assert.equal(place('runs'), 'activity/did')
-assert.equal(place('proposals'), 'activity/needs')
+assert.equal(place('runs'), 'activity/work')
+assert.equal(place('proposals'), 'activity/recent')
+assert.equal(place('activity', 'needs'), 'activity/recent')
+assert.equal(place('activity', 'did'), 'activity/work')
+assert.equal(place('activity', 'mail'), 'activity/changes')
+assert.equal(place('activity', 'recent'), 'activity/recent')
+assert.equal(place('activity', 'row:a1'), 'activity/row:a1')
 assert.equal(place('notices'), 'notices')
-assert.equal(place('notices', 'needs'), 'activity/needs')
+assert.equal(place('notices', 'needs'), 'activity/recent')
 assert.equal(place('notices', page.noticePart('n1')), 'activity/notice:n1')
 assert.equal(place('notices', 'reach'), 'notices/sources')
 assert.equal(place('vault', 'security'), 'vault')
@@ -112,6 +117,14 @@ for (const [file, text] of src) {
 
 // The words somebody would type.
 const first = (q) => searchSettings(q)[0]
+// Activity is not in the rail, and is still found from Settings.
+assert.deepEqual(
+  SETTINGS_PAGES.filter((p) => p.elsewhere).map((p) => p.id),
+  ['activity'],
+)
+assert.equal(first('activity').tab, 'activity')
+assert.equal(first('notification history').part, 'notifications')
+assert.ok(searchSettings('undo').some((e) => e.part === 'changes'))
 assert.equal(first('web search').tab, 'web')
 assert.equal(first('dark mode').tab, 'appearance')
 assert.equal(first('api key').tab, 'models')

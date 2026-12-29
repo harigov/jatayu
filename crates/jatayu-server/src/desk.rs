@@ -524,7 +524,7 @@ impl Desk for RemoteDesk {
             None => "Your timer is up".to_string(),
         };
         if let Some(service) = self.0.service.upgrade() {
-            service.events().notify(Notification::warning(title).for_user());
+            service.events().notify(Notification::warning(title).nothing_failed().for_user());
         }
     }
 }

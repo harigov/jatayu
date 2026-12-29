@@ -79,7 +79,7 @@ use crate::ctx::Scope;
 use crate::events::{Change, Kind, Level, Notification, Op};
 use crate::reach::Update;
 use crate::service::{Service, blocking};
-use jatayu_core::notice::{Channel, chat_address};
+use jatayu_core::notice::{Channel, chat_address, clip};
 use jatayu_core::{Conversation, ConversationId, Job, JobId, JobKind, JobQuery, JobStatus, Vault};
 use jiff::Timestamp;
 use std::collections::HashSet;
@@ -1229,6 +1229,9 @@ fn job_change(id: JobId) -> Change {
     }
 }
 
+/// The most of what a job is about that its notification's title names.
+const MAX_NAMED_CHARS: usize = 60;
+
 /// Say something about a job that ended, once.
 ///
 /// Keyed on the job, so a restart that says it again replaces rather than
@@ -1244,19 +1247,23 @@ fn job_change(id: JobId) -> Change {
 /// to where the person chose instead, as what the job owes -- see
 /// [`task::deliver`]. A watch says nothing here either: the watch loop tells
 /// the person when it ends. A project is announced as research is: "Project is
-/// ready".
+/// ready: ...".
 fn announce(service: &Arc<Service>, job: &Job) {
     // Nor does a watch, which tells the person what it has to as it goes.
     if task::is_task(job) || job.kind.is_stepped() {
         return;
     }
     let key = format!("job:{}", job.id);
+    // Which one is in the title: the body stays off a phone's lock screen.
+    let named = |what: &str| {
+        let title = clip(&job.title(), MAX_NAMED_CHARS);
+        let what = format!("{} {what}", job.kind.label());
+        if title.is_empty() { what } else { format!("{what}: {title}") }
+    };
     let mut notification = match job.status {
-        JobStatus::Done => Notification::new(Level::Info, format!("{} is ready", job.kind.label()))
-            .body(job.title()),
+        JobStatus::Done => Notification::new(Level::Info, named("is ready")).body(job.title()),
         JobStatus::Failed => {
-            Notification::warning(format!("{} could not finish", job.kind.label()))
-                .body(job.reason.clone())
+            Notification::warning(named("could not finish")).body(job.reason.clone())
         }
         JobStatus::Queued | JobStatus::Running | JobStatus::Waiting | JobStatus::Cancelled => {
             return;
@@ -1264,7 +1271,8 @@ fn announce(service: &Arc<Service>, job: &Job) {
     }
     .domain(Scope::Agent)
     .for_user()
-    .key(key);
+    .key(key)
+    .job(job.id);
     // A job asked for in a chat answers there, so a tap opens the chat.
     if let Some(conversation) = job.asked_in {
         notification = notification.opens(chat_address(conversation));

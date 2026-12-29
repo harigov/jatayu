@@ -10,6 +10,7 @@ use crate::args::{Cli, Command};
 use crate::serve::{self, ServeOptions};
 use crate::verbs;
 use crate::{mcp_pipe, verbs::prompt_password};
+use jatayu_core::activity::SecurityEvent;
 use jatayu_core::{Error, Result};
 
 pub fn run(cli: Cli) -> Result<()> {
@@ -131,7 +132,17 @@ pub fn run(cli: Cli) -> Result<()> {
         if *keychain && !vault.is_unlocked() {
             match jatayu_vault::autounlock::recall(&path).map(|k| vault.unlock_with_key(k.as_str()))
             {
-                Some(Ok(())) => println!("Opened with the key from this machine's keychain."),
+                Some(Ok(())) => {
+                    println!("Opened with the key from this machine's keychain.");
+                    // Nothing serves yet, so the row is written straight to
+                    // the vault, which has just opened.
+                    vault.record_activity(SecurityEvent::UnlockedByItself.row(
+                        &jatayu_service::backup::host_name(),
+                        "",
+                        true,
+                        jiff::Timestamp::now(),
+                    ));
+                }
                 Some(Err(e)) => eprintln!("warning: the key in the keychain did not fit ({e})"),
                 None => {
                     eprintln!("warning: this machine has no key for that vault in its keychain")

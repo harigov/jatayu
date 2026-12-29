@@ -12,6 +12,7 @@
 //! [`other_vaults`] offers those again, and one that was restored and not
 //! opened. The restoring itself is `jatayu_service::backup::bring_back`.
 
+use jatayu_core::activity::{HeldEvent, SecurityEvent};
 use jatayu_core::backup::{Destination, S3Credentials, S3Keys};
 use jatayu_core::vault::{HEADER_FILENAME, VaultHeader};
 use jatayu_core::{Vault, VaultStatus};
@@ -128,11 +129,31 @@ pub async fn restore_backup(
     let back = bring_back::bring_back(&target, ask, &jatayu_vault::restored_dir(), &claim.0)
         .await
         .map_err(backup::failure)?;
+    note_restored(back.path.clone()).await;
     // Before the window hears of it: closed now, it can still be opened later.
     if let Err(e) = jatayu_vault::remember_other_vault(&back.path, false) {
         tracing::warn!(error = %e, "could not record the restored vault");
     }
     Ok(back)
+}
+
+/// Say in the restored vault's own Activity that it was brought back here. It
+/// is not open yet, so the event waits beside it for the first unlock.
+async fn note_restored(path: PathBuf) {
+    let noted = blocking(move || {
+        let vault = jatayu_vault::open_dormant(&path).map_err(CommandError::from)?;
+        vault.hold_event(HeldEvent::new(
+            SecurityEvent::Restored,
+            &crate::device_name::device_name(),
+            true,
+            jiff::Timestamp::now(),
+        ));
+        Ok(())
+    })
+    .await;
+    if let Err(e) = noted {
+        tracing::warn!(error = %e.message, "could not note that the vault was restored");
+    }
 }
 
 /// How far the restore is, or nothing when none is going on.

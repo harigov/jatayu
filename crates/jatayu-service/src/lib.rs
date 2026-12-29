@@ -40,6 +40,7 @@
 //! process. A service is handed a vault; it does not go looking for one.
 
 pub mod accountcal;
+pub mod activity;
 pub mod agent;
 pub mod agentwrite;
 pub mod arrivals;

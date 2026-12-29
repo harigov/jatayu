@@ -325,7 +325,7 @@
         <SwitchRow
           label="Message me first"
           hint="Off: nothing is sent. Jatayu keeps what it would have said."
-          info="Before turning this on, read a few days of what it would have said, under What Jatayu did."
+          info="Before turning this on, read a few days of what it would have said, in Activity, under Background work."
           checked={settings.reachOut ?? false}
           onchange={(reachOut: boolean) => change({ reachOut })}
         />

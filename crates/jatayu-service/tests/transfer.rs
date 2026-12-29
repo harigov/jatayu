@@ -199,6 +199,7 @@ async fn a_client_without_the_run_of_the_vault_cannot_export_it() {
         request_id: None,
         window: None,
         user: None,
+        device_name: None,
     };
     let e =
         svc.call(narrow, "start_export", json!({ "parts": [], "media": false })).await.unwrap_err();

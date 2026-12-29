@@ -423,6 +423,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_routine", scope: Agent, effect: Write,
         change: Routine / Updated,
         id: |a: &SaveRoutine| Some(a.routine.id.to_string()),
+        records: Saves("a routine", "routines", Routine),
         args: SaveRoutine, returns: "Routine",
         signature: &[("routine", "Routine", true)],
         run: save_routine,
@@ -431,6 +432,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_routine", scope: Agent, effect: Destructive,
         change: Routine / Deleted,
         id: |a: &RoutineRef| Some(a.id.to_string()),
+        records: Deletes("a routine", "routines", Routine),
         args: RoutineRef, returns: "void",
         signature: &[("id", "RoutineId", true)],
         run: delete_routine,
@@ -438,6 +440,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "run_routine", scope: Agent, effect: Write,
         change: RoutineRun / Created,
+        records: Says("Ran a routine"),
         // Declares `RoutineRun/Created` unconditionally, but its body refuses to
         // queue a second run behind one that has not finished yet -- "pressing it
         // twice does not pay for two model calls" -- and answers the already-waiting
@@ -470,6 +473,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_run", scope: Agent, effect: Destructive,
         change: RoutineRun / Deleted,
         id: |a: &RunRef| Some(a.id.to_string()),
+        records: Deletes("a routine’s run", "routine runs", RoutineRun),
         args: RunRef, returns: "void",
         signature: &[("id", "RoutineRunId", true)],
         run: delete_run,

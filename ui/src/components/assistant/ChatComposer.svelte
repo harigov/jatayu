@@ -6,6 +6,7 @@
   import { onDestroy, tick, untrack } from 'svelte'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { api, fileUrl, fileVersion } from '../../lib/api'
+  import { panels } from '../../lib/ui/panels.svelte'
   import { APPS } from '../../lib/apps'
   import { growingBoxHeight } from '../../lib/ui/boxsize'
   import { clipboardPicture, mayBePicture } from '../../lib/editor/clipboard-picture'
@@ -62,7 +63,14 @@
     void seenKey
     withScreen = true
   })
-  const appName = $derived(screen.app === 'settings' ? 'Settings' : APPS[screen.app].label)
+  // Activity stands where Settings does, and is reported as it is.
+  const appName = $derived(
+    panels.settings === 'activity'
+      ? 'Activity'
+      : screen.app === 'settings'
+        ? 'Settings'
+        : APPS[screen.app].label,
+  )
   /** What is playing goes with the screen (`player.playingAt`), so the strip
    *  names it too: asked from the player, "this" is the episode. */
   const playingTitle = $derived.by(() => {

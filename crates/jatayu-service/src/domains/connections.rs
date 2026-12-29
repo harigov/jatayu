@@ -22,6 +22,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use jatayu_core::activity::SecurityEvent;
 use jatayu_core::connection::{
     AuthMethod, Connection, ConnectionSecret, ConnectionState, ConnectionStates, Preset,
     SecretsSet, ToolPolicy, Transport, presets,
@@ -342,7 +343,8 @@ async fn add_connection(
     }
     let vault = svc.require_unlocked()?;
     let hub = svc.state.hub.clone();
-    blocking(move || {
+    let name = args.name.trim().to_string();
+    let view = blocking(move || {
         let mut connection = Connection::new(args.name, args.transport, args.auth);
         connection.preset = args.preset;
         let connection = vault.save_connection(connection)?;
@@ -353,7 +355,9 @@ async fn add_connection(
         }
         Ok(one_view(&vault, &hub, connection.id)?)
     })
-    .await
+    .await?;
+    crate::activity::note_security(&svc, &ctx, SecurityEvent::ConnectionAdded, &name, true);
+    Ok(view)
 }
 
 /// Save an edited connection. Drops its live client, so the next use
@@ -371,7 +375,7 @@ async fn update_connection(
     // The token, header values and client secret stored for a connection are
     // sent to wherever it points; moving it is the owner's alone.
     let owner = ctx.require_owner_for_destination(svc.now());
-    let moved = blocking(move || {
+    let (moved, changed) = blocking(move || {
         // `save_connection` adds what it does not know; an edit of one that
         // has been removed meanwhile is an error, not a resurrection.
         let before = writing.connection(id)?;
@@ -414,11 +418,17 @@ async fn update_connection(
         if before.transport != after.transport || auth_changed {
             writing.save_connection_state(id, ConnectionState::default())?;
         }
-        Ok(moved)
+        // A form saved as it was opened changes only the time it was saved.
+        after.updated_at = before.updated_at;
+        after.created_at = before.created_at;
+        Ok((moved, (after != before).then_some(after.name)))
     })
     .await?;
     if moved {
         crate::security::say_destination_changed(&svc, &ctx);
+    }
+    if let Some(name) = changed {
+        crate::activity::note_security(&svc, &ctx, SecurityEvent::ConnectionChanged, &name, true);
     }
     hub.forget(id);
     blocking(move || Ok(one_view(&vault, &hub, id)?)).await
@@ -427,18 +437,24 @@ async fn update_connection(
 /// Forget a connection, its state and its secret.
 async fn remove_connection(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: ConnectionRef,
 ) -> CommandResult<ConnectionsView> {
     let vault = svc.require_unlocked()?;
     let hub = svc.state.hub.clone();
     hub.forget(args.id);
     hub.sign_ins().cancel_connection(args.id);
-    blocking(move || {
+    let (removed, views) = blocking(move || {
+        // Removing one already gone changes nothing and is not said.
+        let removed = vault.connection(args.id).ok().map(|c| c.name);
         vault.remove_connection(args.id)?;
-        Ok(all_views(&vault, &hub)?)
+        Ok((removed, all_views(&vault, &hub)?))
     })
-    .await
+    .await?;
+    if let Some(name) = removed {
+        crate::activity::note_security(&svc, &ctx, SecurityEvent::ConnectionRemoved, &name, true);
+    }
+    Ok(views)
 }
 
 /// Change some of a connection's secrets.
@@ -452,7 +468,7 @@ async fn set_connection_secrets(
     let id = args.id;
     let writing = Arc::clone(&vault);
     let local = may_run_programs(&ctx);
-    blocking(move || {
+    let changed = blocking(move || {
         let connection = writing.connection(id)?;
         // The values a program is started with are part of what it runs: a
         // library to load, a script to run first. They are named by the
@@ -461,6 +477,7 @@ async fn set_connection_secrets(
             return Err(programs_refused());
         }
         let mut secret = writing.connection_secret(id)?;
+        let before = secret.clone();
         apply_patch(&mut secret, args.patch, &connection);
         writing.set_connection_secret(id, &secret)?;
         // What was refused may be mended by what was just given; the next
@@ -471,9 +488,12 @@ async fn set_connection_secrets(
                 state.last_error = None;
             }
         })?;
-        Ok(())
+        Ok((secret != before).then_some(connection.name))
     })
     .await?;
+    if let Some(name) = changed {
+        crate::activity::note_security(&svc, &ctx, SecurityEvent::ConnectionChanged, &name, true);
+    }
     hub.forget(id);
     blocking(move || Ok(one_view(&vault, &hub, id)?)).await
 }
@@ -505,7 +525,7 @@ async fn check_connection(
 /// Set, or with `None` clear, the person's choice for one tool.
 async fn set_connection_tool_policy(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: SetConnectionToolPolicy,
 ) -> CommandResult<ConnectionView> {
     let vault = svc.require_unlocked()?;
@@ -513,8 +533,9 @@ async fn set_connection_tool_policy(
     if args.tool.trim().is_empty() {
         return Err(CommandError::new(codes::INVALID, "which tool?"));
     }
-    blocking(move || {
+    let (changed, view) = blocking(move || {
         let mut connection = vault.connection(args.id)?;
+        let before = connection.policies.clone();
         match args.policy {
             Some(policy) => {
                 connection.policies.insert(args.tool, policy);
@@ -523,10 +544,15 @@ async fn set_connection_tool_policy(
                 connection.policies.remove(&args.tool);
             }
         }
+        let changed = (connection.policies != before).then(|| connection.name.clone());
         vault.save_connection(connection)?;
-        Ok(one_view(&vault, &hub, args.id)?)
+        Ok((changed, one_view(&vault, &hub, args.id)?))
     })
-    .await
+    .await?;
+    if let Some(name) = changed {
+        crate::activity::note_security(&svc, &ctx, SecurityEvent::ConnectionChanged, &name, true);
+    }
+    Ok(view)
 }
 
 /// Start an OAuth sign-in. The interface opens `url` itself (or shows it
@@ -553,7 +579,7 @@ async fn begin_connection_sign_in(
 /// own is needed) or `provider`.
 async fn await_connection_sign_in(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: ConnectionSignInRef,
 ) -> CommandResult<ConnectionView> {
     let vault = svc.require_unlocked()?;
@@ -566,7 +592,15 @@ async fn await_connection_sign_in(
     // The sign-in worked whether or not the first listing does; the state
     // records how that went.
     let _ = hub.refresh(&vault, id).await;
-    blocking(move || Ok(one_view(&vault, &hub, id)?)).await
+    let view = blocking(move || Ok(one_view(&vault, &hub, id)?)).await?;
+    crate::activity::note_security(
+        &svc,
+        &ctx,
+        SecurityEvent::ConnectionChanged,
+        &view.connection.name,
+        true,
+    );
+    Ok(view)
 }
 
 async fn cancel_connection_sign_in(
@@ -581,25 +615,29 @@ async fn cancel_connection_sign_in(
 /// Forget an OAuth grant, keeping the connection.
 async fn sign_out_connection(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: ConnectionRef,
 ) -> CommandResult<ConnectionView> {
     let vault = svc.require_unlocked()?;
     let hub = svc.state.hub.clone();
     let id = args.id;
     let writing = Arc::clone(&vault);
-    blocking(move || {
-        writing.connection(id)?;
+    let signed_out = blocking(move || {
+        let name = writing.connection(id)?.name;
         let mut secret = writing.connection_secret(id)?;
+        let had = secret.grant.is_some();
         secret.grant = None;
         writing.set_connection_secret(id, &secret)?;
         writing.update_connection_state(id, |state| {
             state.needs_sign_in = true;
             state.last_error = None;
         })?;
-        Ok(())
+        Ok(had.then_some(name))
     })
     .await?;
+    if let Some(name) = signed_out {
+        crate::activity::note_security(&svc, &ctx, SecurityEvent::ConnectionChanged, &name, true);
+    }
     hub.forget(id);
     blocking(move || Ok(one_view(&vault, &hub, id)?)).await
 }
@@ -613,6 +651,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "add_connection", scope: All, effect: Write,
         change: Settings / Updated,
+        unrecorded: "it is a security row",
         args: AddConnection, returns: "ConnectionView",
         signature: &[
             ("preset", "string", false),
@@ -626,6 +665,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "update_connection", scope: All, effect: Write,
         change: Settings / Updated,
+        unrecorded: "it is a security row",
         args: UpdateConnection, returns: "ConnectionView",
         signature: &[("connection", "McpConnection", true)],
         run: update_connection,
@@ -633,6 +673,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "remove_connection", scope: All, effect: Write,
         change: Settings / Updated,
+        unrecorded: "it is a security row",
         args: ConnectionRef, returns: "ConnectionsView",
         signature: &[("id", "ConnectionId", true)],
         run: remove_connection,
@@ -640,6 +681,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "set_connection_secrets", scope: All, effect: Write,
         change: Settings / Updated,
+        unrecorded: "it is a security row",
         args: SetConnectionSecrets, returns: "ConnectionView",
         signature: &[
             ("id", "ConnectionId", true),
@@ -660,6 +702,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "set_connection_tool_policy", scope: All, effect: Write,
         change: Settings / Updated,
+        unrecorded: "it is a security row",
         args: SetConnectionToolPolicy, returns: "ConnectionView",
         signature: &[
             ("id", "ConnectionId", true),
@@ -681,6 +724,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "await_connection_sign_in", scope: All, effect: Write,
         change: Settings / Updated,
+        unrecorded: "it is a security row",
         args: ConnectionSignInRef, returns: "ConnectionView",
         signature: &[("signInId", "string", true)],
         run: await_connection_sign_in,
@@ -696,6 +740,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "sign_out_connection", scope: All, effect: Write,
         change: Settings / Updated,
+        unrecorded: "it is a security row",
         args: ConnectionRef, returns: "ConnectionView",
         signature: &[("id", "ConnectionId", true)],
         run: sign_out_connection,

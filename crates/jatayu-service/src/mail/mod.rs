@@ -31,6 +31,7 @@
 //! `outbox` here is the vault's half of sending; `jatayu_mail::outbox` is
 //! the protocol half it calls. Same word, two layers.
 
+pub(crate) mod activity;
 pub(crate) mod address;
 pub mod ai;
 pub mod check;

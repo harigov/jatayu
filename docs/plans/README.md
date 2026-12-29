@@ -47,6 +47,7 @@ line below. When a later note replaces one, say so on both lines.
 | [trash.md](trash.md)                                               | Recently deleted                                                                                    |
 | [templates.md](templates.md)                                       | Templates for the journal, notes and meeting notes                                                  |
 | [updates.md](updates.md)                                           | How the desktop app finds and installs its next version                                             |
+| [activity.md](activity.md)                                         | Built 28 Dec 2026: the bell and one record of what was done, said and used; notifications that always say something, and a tap that explains itself |
 | [within-reach.md](within-reach.md)                                 | Contacts, meals and sessions put where people look, pages centered on a wide screen             |
 | [before-announcing.md](before-announcing.md)                       | What changed before announcing, as rules the code keeps: defaults, sealing, sending, the policy     |
 | [platform-gaps.md](platform-gaps.md)                               | The same app on every device: what each platform could not do, the shared causes, and what is still missing |

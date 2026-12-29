@@ -6,7 +6,7 @@
 // its own beside it (`journal.svelte.ts`, `mail.svelte.ts`, ...), and a
 // component may call `api` directly for what only it needs.
 
-import { tick } from 'svelte'
+import { tick, untrack } from 'svelte'
 import {
   api,
   callCommand,
@@ -91,6 +91,9 @@ const AUTOLOCK_POLL_MS = 5_000
 const IDLE_POLL_MS = 5_000
 /** Floor between "the user is still here" pings to the backend. */
 const TOUCH_MS = 15_000
+/** How long after a key or a press somebody still counts as being at it, when
+ *  what is on screen changes. */
+const ACTIVE_MS = 60_000
 
 /**
  * When somebody last used any window of this app on this machine, kept where
@@ -508,6 +511,52 @@ class AppState {
   /** When this window last saw a person. Drives the screen timeout. */
   #idleSince = Date.now()
   #lastTouch = 0
+  /** When a person last did something here, and the section the computer with
+   *  the vault was last told was on screen. See `touch`. */
+  #seen = 0
+  #seenTold = 0
+  #shown = ''
+
+  constructor() {
+    // Activity says which apps were on screen, so a change of section is told
+    // at once rather than with the next key or press.
+    $effect.root(() => {
+      $effect(() => {
+        if (this.screen !== 'main') return
+        const section = this.#sectionOnScreen()
+        untrack(() => this.#moved(section))
+      })
+    })
+  }
+
+  /** The section on screen, as Activity names it. */
+  #sectionOnScreen(): string {
+    if (panels.settings === null) return this.section
+    return panels.settings === 'activity' ? 'activity' : 'settings'
+  }
+
+  /** `section`, or nothing where nobody can be looking at it. */
+  #inSight(section: string): string | undefined {
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return undefined
+    return appLock.covered ? undefined : section
+  }
+
+  /** Another section came up. Said only while somebody is using this window:
+   *  one opened by a program in front of an empty chair is not use. */
+  #moved(section: string) {
+    const now = Date.now()
+    if (section === this.#shown || now - this.#seen > ACTIVE_MS) return
+    const on = this.#inSight(section)
+    if (on) this.#tell(now, on)
+  }
+
+  /** Tell the computer with the vault somebody is here, and on which section
+   *  if `section` is given. Without one it only keeps the key. */
+  #tell(now: number, section?: string) {
+    this.#lastTouch = now
+    if (section) this.#shown = section
+    void api.touch(section).catch(() => {})
+  }
   #locking = false
   #lastListRefresh = 0
   #listTimer: ReturnType<typeof setTimeout> | null = null
@@ -1748,7 +1797,7 @@ class AppState {
       // tick too when the page has only just been woken from a suspension
       // that began while the phone was locked, and tell the key's clock.
       if (this.keepsAwake()) {
-        this.touch()
+        this.#stayUnlocked()
         return
       }
       // Signing in to this computer is the lock: nothing to hide on a timer.
@@ -1833,13 +1882,33 @@ class AppState {
     // Past the lock screen only. A key pressed at the password box is not the
     // vault being used, and must not defer the timer that forgets its key.
     if (this.screen !== 'main') return
-    this.#idleSince = Date.now()
-    // The backend needs to know the user is alive, not how fast they type.
-    // Unthrottled this was one IPC round trip per keystroke.
     const now = Date.now()
+    // The backend needs to know the user is alive, not how fast they type.
+    // Unthrottled this was one IPC round trip per keystroke. Counted from the
+    // last one a person caused, so that a conversation keeping the key does
+    // not swallow the one that says what is on screen.
+    const due = now - this.#seenTold >= TOUCH_MS
+    this.#idleSince = this.#seen = now
+    if (!due) return
+    this.#seenTold = now
+    this.#tell(now, this.#inSight(this.#sectionOnScreen()))
+    this.#noteActive(now)
+  }
+
+  /** As `touch`, for what counts as being here with nobody pressing anything
+   *  (`keepAwakeWhile`): both lock clocks wait, and nothing is said about what
+   *  is on screen, which is not use. */
+  #stayUnlocked() {
+    if (this.screen !== 'main') return
+    const now = Date.now()
+    this.#idleSince = now
     if (now - this.#lastTouch < TOUCH_MS) return
-    this.#lastTouch = now
-    void api.touch().catch(() => {})
+    this.#tell(now)
+    this.#noteActive(now)
+  }
+
+  /** For this computer's other windows: see `ACTIVE_AT`. */
+  #noteActive(now: number) {
     try {
       localStorage.setItem(ACTIVE_AT, String(now))
     } catch {

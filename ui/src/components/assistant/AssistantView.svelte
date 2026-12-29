@@ -40,7 +40,6 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import SubTabs from '../ui/SubTabs.svelte'
-  import { jobs } from '../../lib/assistant/jobs.svelte'
   import { proposals } from '../../lib/assistant/proposals.svelte'
   import { app } from '../../lib/state.svelte'
 
@@ -60,8 +59,7 @@
   // (see `details` in `lib/phone/phone.svelte.ts`). The app opens on a
   // conversation -- the one on screen last, else the latest, else a new one
   // (`agent.load`) -- because opening the assistant is wanting to talk to it;
-  // back goes to the list, with what happened while you were away at the top
-  // of it (the thing the number on the bar of apps counts), to pick another.
+  // back goes to the list, to pick another.
   // The bird is a small face in the header's row rather than a figure over
   // the thread: the thread is what the screen is for.
   //
@@ -72,8 +70,8 @@
   /** The list, rather than a conversation. */
   const listing = $derived(phone.on && !details.isOpen('assistant'))
   /**
-   * One of the standing tabs (what it did, routines, memory, waiting for you)
-   * is open in place of the conversation. They are tabs of Settings too; from
+   * One of the standing tabs (routines, memory, suggestions) is open in place
+   * of the conversation. They are tabs of Settings too; from
    * the sidebar here they open in this app, so the app and its row stay
    * selected and the way back is one press.
    */
@@ -85,20 +83,17 @@
   /** No model to run on: the fix is under Models, not the Assistant's page. */
   const noModel = $derived(!models.usable('medium'))
 
-  /** The tabs this vault can fill, as Settings offers them. */
+  /** The tabs this vault can fill. What it did is in Activity. */
   const paneTabs = $derived(
     PANES.filter(
       (p) =>
-        (p !== 'proposals' || app.supportsProposals) && (p !== 'routines' || app.supportsRoutines),
+        p !== 'runs' &&
+        (p !== 'proposals' || app.supportsProposals) &&
+        (p !== 'routines' || app.supportsRoutines),
     ).map((id) => ({
       id,
       label: PANE_LABELS[id],
-      count:
-        id === 'runs'
-          ? (app.supportsRoutines ? assistant.unseen : 0) + (app.supportsJobs ? jobs.unseen : 0)
-          : id === 'proposals'
-            ? proposals.unseen
-            : 0,
+      count: id === 'proposals' ? proposals.unseen : 0,
     })),
   )
 

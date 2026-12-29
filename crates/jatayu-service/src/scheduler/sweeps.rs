@@ -9,6 +9,7 @@ use futures::future::BoxFuture;
 use jatayu_core::Vault;
 use jiff::Timestamp;
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 
 /// One pass of the tick's. It answers nothing: each logs its own trouble, so
 /// that one failing does not cost the tick the rest.
@@ -67,12 +68,58 @@ pub(super) const SWEEPS: &[(&str, Sweep)] = &[
     // without a brief, and thought over once a night, beside the tick. See
     // `learning`.
     ("learning", learning),
+    // What happened before Activity was kept, written down once, and what is
+    // past how long it is kept let go of. See `docs/plans/activity.md`.
+    ("activity", activity),
     // Last: started beside the tick, so nothing waits on them.
     ("mail.passes", mail_passes),
 ];
 
 fn learning<'a>(service: &'a Arc<Service>, vault: &'a Arc<Vault>) -> BoxFuture<'a, ()> {
     Box::pin(crate::learning::sweep(service, vault))
+}
+
+/// Neither step needs the assistant. The first time is one call that writes
+/// everything, asked again until it says nothing was left; a lock part way
+/// through fails it, and a later tick begins again.
+fn activity<'a>(service: &'a Arc<Service>, vault: &'a Arc<Vault>) -> BoxFuture<'a, ()> {
+    Box::pin(async move {
+        if !vault.is_unlocked() || !vault.is_writable() {
+            return;
+        }
+        let vault = vault.clone();
+        let service = service.clone();
+        let now = service.now();
+        let _ = blocking(move || {
+            let marks = &service.state.sched;
+            if !marks.activity_begun.load(Ordering::Acquire) {
+                let begun = loop {
+                    match vault.begin_activity(now) {
+                        Ok(true) => {}
+                        Ok(false) => break Ok(()),
+                        Err(e) => break Err(e),
+                    }
+                };
+                match begun {
+                    Ok(()) => marks.activity_begun.store(true, Ordering::Release),
+                    Err(e) => {
+                        tracing::debug!(error = %e, "could not write down what happened before");
+                    }
+                }
+            }
+            if marks.activity_purge_due() {
+                match vault.purge_old_activity(now) {
+                    Ok(0) => {}
+                    Ok(purged) => {
+                        tracing::info!(rows = purged, "let go of activity kept past its time");
+                    }
+                    Err(e) => tracing::warn!(error = %e, "could not let go of old activity"),
+                }
+            }
+            Ok(())
+        })
+        .await;
+    })
 }
 
 fn schedule_told<'a>(service: &'a Arc<Service>, vault: &'a Arc<Vault>) -> BoxFuture<'a, ()> {
@@ -373,6 +420,7 @@ mod tests {
                 "meetings.brief",
                 "schedule.told",
                 "learning",
+                "activity",
                 "mail.passes",
             ]
         );

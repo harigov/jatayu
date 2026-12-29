@@ -33,10 +33,11 @@
 //! that is renamed in Rust shows up as a diff in a committed snapshot rather
 //! than as a client that stopped working.
 
+use crate::activity::Records;
 use crate::ctx::{Caller, Ctx, Scope};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Op};
-use crate::service::Service;
+use crate::service::{Service, blocking};
 use futures::future::BoxFuture;
 use jatayu_assistant::tools::Effect;
 use serde::Serialize;
@@ -163,6 +164,16 @@ pub struct Command {
     ///
     /// [`IDLE_FROM_DEVICES`] adds one more for paired devices alone.
     pub idle: bool,
+    /// What Activity says it did, on the row of the device it came from:
+    /// "Deleted a note, “Trip”". `None` for a read and for what is not worth
+    /// a line -- marking something read, a draft begun. See
+    /// [`crate::activity::Records`]. Not wire.
+    pub records: Option<Records>,
+    /// Why a command that deletes or sends says nothing there. Read by the
+    /// test that asks each of them for one or the other. Not wire.
+    pub unrecorded: Option<&'static str>,
+    /// The `id:` and `ids:` of these arguments, without running anything.
+    pub ids_of: fn(Value) -> (Option<String>, Vec<String>),
     /// A write that names no `change:` on purpose; the entry says why. Read
     /// by the test that keeps live refresh honest. Not wire.
     pub unannounced: bool,
@@ -339,6 +350,20 @@ impl Command {
         {
             vault.touch();
         }
+        // Who did it, and what it is called now: a deleted thing has no name
+        // by the time the command is done.
+        let recorded = match (self.records, svc.get()) {
+            (Some(records), Some(vault)) if ctx.device_key().is_some() && vault.is_unlocked() => {
+                let (id, ids) = (self.ids_of)(args.clone());
+                let ids = if ids.is_empty() { id.into_iter().collect() } else { ids };
+                let (ctx, read) = (ctx.clone(), vault.clone());
+                let before =
+                    blocking(move || Ok(crate::activity::Before::read(&read, records, ids)))
+                        .await?;
+                Some((ctx, vault, before))
+            }
+            _ => None,
+        };
         // See `crate::touched`'s own doc: everything `blocking` does inside
         // `self.run`, however many times it calls it, lands in `touched`
         // here -- collected on whichever blocking-pool thread actually did
@@ -353,6 +378,13 @@ impl Command {
         #[cfg(not(any(debug_assertions, test)))]
         let _ = &touched;
         let out = result?;
+        if let Some((ctx, vault, before)) = recorded {
+            let svc = svc.clone();
+            // Nobody waits for it, and it cannot fail what was done.
+            drop(tokio::task::spawn_blocking(move || {
+                crate::activity::did(&svc, &ctx, &vault, before)
+            }));
+        }
         if let Some((kind, op)) = self.change {
             #[cfg(any(debug_assertions, test))]
             if !self.unchecked_change {
@@ -502,6 +534,8 @@ macro_rules! command {
         $(streams: $streams:literal,)?
         $(secret: $secret:ident,)?
         $(idle: $idle:literal,)?
+        $(records: $records:ident($($recorded:tt)+),)?
+        $(unrecorded: $unrecorded:literal,)?
         $(unannounced: $unannounced:literal,)?
         $(unchecked_change: $unchecked_change:literal,)?
         args: $args:ty,
@@ -533,6 +567,18 @@ macro_rules! command {
         fn check_args(raw: ::serde_json::Value) -> ::std::result::Result<(), ::std::string::String> {
             ::serde_json::from_value::<$args>(raw).map(|_| ()).map_err(|e| e.to_string())
         }
+        fn ids_of(
+            raw: ::serde_json::Value,
+        ) -> (::std::option::Option<::std::string::String>, ::std::vec::Vec<::std::string::String>)
+        {
+            match ::serde_json::from_value::<$args>(raw) {
+                Ok(args) => (
+                    ($crate::command::id_fn!($($idfn)?))(&args),
+                    ($crate::command::ids_fn!($($idsfn)?))(&args),
+                ),
+                Err(_) => (None, ::std::vec::Vec::new()),
+            }
+        }
         $crate::command::Command {
             name: $name,
             scope: $crate::ctx::Scope::$scope,
@@ -543,6 +589,9 @@ macro_rules! command {
             streams: $crate::command::flag!($($streams)?),
             secret: $crate::command::secret!($($secret)?),
             idle: $crate::command::flag!($($idle)?),
+            records: $crate::command::records!($($records($($recorded)+))?),
+            unrecorded: $crate::command::said!($($unrecorded)?),
+            ids_of,
             unannounced: $crate::command::flag!($($unannounced)?),
             unchecked_change: $crate::command::flag!($($unchecked_change)?),
             signature: $crate::command::Signature { args: $sig, returns: $returns },
@@ -550,6 +599,36 @@ macro_rules! command {
             run,
         }
     }};
+}
+
+/// `Deletes("a note", "notes", Note)`, `Saves(…)` the same, `Says("Sent mail")`.
+#[macro_export]
+#[doc(hidden)]
+macro_rules! records {
+    () => {
+        None
+    };
+    (Says($text:literal)) => {
+        Some($crate::activity::Records::Says($text))
+    };
+    ($verb:ident($one:literal, $many:literal, $kind:ident)) => {
+        Some($crate::activity::Records::$verb($crate::activity::Thing {
+            one: $one,
+            many: $many,
+            kind: ::jatayu_core::record::RecordKind::$kind,
+        }))
+    };
+}
+
+#[macro_export]
+#[doc(hidden)]
+macro_rules! said {
+    () => {
+        None
+    };
+    ($why:literal) => {
+        Some($why)
+    };
 }
 
 /// `Some((kind, op))` when the entry named one, `None` when it did not.
@@ -623,7 +702,7 @@ macro_rules! ids_fn {
     };
 }
 
-pub use crate::{change, flag, id_fn, ids_fn, or_scope, secret};
+pub use crate::{change, flag, id_fn, ids_fn, or_scope, records, said, secret};
 
 /// Every command, in the order the domains are listed.
 ///
@@ -686,6 +765,44 @@ mod tests {
                     command.name
                 );
             }
+        }
+    }
+
+    #[test]
+    fn what_deletes_or_sends_says_so_in_activity_or_why_not() {
+        // "Somebody was at my open laptop: what did they do?" is only answered
+        // by commands that say. A name is what tells a `Write` that empties a
+        // mailbox from one that ticks a task.
+        const WORDS: &[&str] = &[
+            "delete",
+            "remove",
+            "clear",
+            "empty",
+            "trash",
+            "forget",
+            "send",
+            "export",
+            "discard",
+            "revoke",
+            "unsubscribe",
+            "block",
+        ];
+        for command in catalog() {
+            let named = command.name.split('_').any(|word| WORDS.contains(&word));
+            let destroys = matches!(command.effect, Effect::Destructive);
+            let must = command.effect.is_write() && (destroys || named);
+            assert!(
+                !must || command.records.is_some() != command.unrecorded.is_some(),
+                "{} deletes or sends: say what with `records:`, or why not with `unrecorded:`",
+                command.name
+            );
+            let takes_ids =
+                matches!(command.records, Some(Records::Deletes(_) | Records::Saves(_)));
+            assert!(
+                command.effect.is_write() || command.records.is_none() || !takes_ids,
+                "{} is a read and says it changed something",
+                command.name
+            );
         }
     }
 

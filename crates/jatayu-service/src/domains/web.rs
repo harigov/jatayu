@@ -15,6 +15,7 @@ use crate::service::{Service, blocking};
 use crate::websearch;
 use jatayu_core::ItemId;
 use jatayu_core::KindId;
+use jatayu_core::activity::SecurityEvent;
 use jatayu_core::agent::LinkCard;
 use jatayu_core::library::Item;
 use jatayu_core::websearch::engine::{Engine, WebSearchChange, WebSearchInfo};
@@ -136,11 +137,33 @@ async fn web_search_info(
 /// is, and a key is never answered.
 async fn save_web_search(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: ChangeWebSearch,
 ) -> CommandResult<WebSearchInfo> {
     let change = WebSearchChange::from(args);
-    svc.on_vault(move |vault| vault.change_web_search(&change)).await
+    let (info, changed) = svc
+        .on_vault(move |vault| {
+            let before = vault.web_search_info()?;
+            let info = vault.change_web_search(&change)?;
+            // A key typed again may end as the last one did, so it counts
+            // whatever the hints say.
+            let typed = [&change.brave_key, &change.exa_key]
+                .into_iter()
+                .any(|key| key.as_deref().is_some_and(|key| !key.trim().is_empty()));
+            let changed = typed || info != before;
+            Ok((info, changed))
+        })
+        .await?;
+    if changed {
+        crate::activity::note_security(
+            &svc,
+            &ctx,
+            SecurityEvent::ConnectionChanged,
+            "Web search",
+            true,
+        );
+    }
+    Ok(info)
 }
 
 /// Make one search as `save_web_search` would leave things, with no other

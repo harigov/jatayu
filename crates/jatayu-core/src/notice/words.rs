@@ -102,6 +102,22 @@ pub fn away_digest(log: &NoticeLog, since: Timestamp) -> Option<String> {
     Some(out.trim().to_string())
 }
 
+/// "2 from Mail, 1 from Routines and briefs": where several notices came
+/// from, in our words alone, so that a lock screen may say it of a roundup.
+/// Sources in the order they first appear.
+pub fn from_where<'a>(notices: impl IntoIterator<Item = &'a Notice>) -> String {
+    let mut counts: Vec<(&str, usize)> = Vec::new();
+    for n in notices {
+        let name = source(&n.source).map_or("Everything else", |s| s.name);
+        match counts.iter_mut().find(|(k, _)| *k == name) {
+            Some((_, c)) => *c += 1,
+            None => counts.push((name, 1)),
+        }
+    }
+    let parts: Vec<String> = counts.iter().map(|(k, c)| format!("{c} from {k}")).collect();
+    parts.join(", ")
+}
+
 /// Lower-case words with punctuation taken out and spaces squeezed: the form
 /// [`own_words`], [`matching_request`] and [`Notice::answer_named`] compare.
 ///
@@ -403,6 +419,21 @@ mod tests {
             away_digest(&log, now()).unwrap(),
             "1 needs you: wants to run migrations (Paseo · brave chipmunk). Also: Mail: 2, Calendar: 1."
         );
+    }
+
+    #[test]
+    fn a_roundup_says_where_its_notices_came_from_and_none_of_their_words() {
+        let notices = [
+            notice("mail", Normal),
+            notice("routines", Normal),
+            notice("mail", Normal),
+            notice("no such source", Normal),
+        ];
+        assert_eq!(
+            from_where(&notices),
+            "2 from Mail, 1 from Routines and briefs, 1 from Everything else"
+        );
+        assert_eq!(from_where([]), "");
     }
 
     #[test]

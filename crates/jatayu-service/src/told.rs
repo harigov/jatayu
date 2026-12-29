@@ -152,7 +152,7 @@ fn telling(run: RoutineRunId, made: &[Change], now: Timestamp) -> Notice {
     if made.len() > LISTED {
         lines.push(format!("- and {} more", made.len() - LISTED));
     }
-    Notice::new(
+    let mut notice = Notice::new(
         "schedule",
         title,
         format!("{}. Tell Jatayu if another time is better.", text.trim_end_matches('.')),
@@ -162,7 +162,9 @@ fn telling(run: RoutineRunId, made: &[Change], now: Timestamp) -> Notice {
     .with_detail(lines.join("\n"))
     .with_key(key(run))
     .with_domain(Some(domain(made)))
-    .with_opens(opens)
+    .with_opens(opens);
+    notice.run = Some(run);
+    notice
 }
 
 #[cfg(test)]
@@ -227,6 +229,7 @@ mod tests {
         assert!(n.text.ends_with("Tell Jatayu if another time is better."), "{}", n.text);
         assert!(n.detail.contains("three sessions a week"), "{}", n.detail);
         assert_eq!(n.key, Some(format!("schedule:{run}")));
+        assert_eq!(n.run, Some(run));
         assert_eq!(n.domain.as_deref(), Some("tasks"));
         assert_eq!(n.address(), item_address("calendar", &format!("block:{block}")));
     }

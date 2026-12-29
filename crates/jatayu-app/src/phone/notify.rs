@@ -8,7 +8,7 @@
 //! plugin or the computer, are `notify_shell`. See
 //! `docs/plans/phone-notifications.md`.
 
-use jatayu_core::notice::{RECENT, address_for_key};
+use jatayu_core::notice::{LOCK_WORDS, RECENT, address_for_key};
 use jatayu_service::push::relay::Pass;
 use jatayu_service::push::{HIDDEN_TITLE, HIDDEN_WORDS, HeldReminder, MAX_TOLD, Preview};
 use jiff::Timestamp;
@@ -286,12 +286,14 @@ pub(crate) fn clean_url(url: &str) -> Option<String> {
 }
 
 /// `title` and `body` as a phone with `preview` shows what it posts itself:
-/// both, the title alone where the words are `private` and its person asked
-/// for care, or only that there is something.
+/// both, the title and [`LOCK_WORDS`] where the words are `private` and its
+/// person asked for care or there are none, or only that there is something.
+/// The body is never empty.
 pub(crate) fn words(preview: Preview, title: &str, body: &str, private: bool) -> (String, String) {
     match preview {
         Preview::Hidden => (HIDDEN_TITLE.into(), HIDDEN_WORDS.into()),
-        Preview::Careful if private => (title.into(), String::new()),
+        Preview::Careful if private => (title.into(), LOCK_WORDS.into()),
+        _ if body.trim().is_empty() => (title.into(), LOCK_WORDS.into()),
         Preview::Full | Preview::Careful => (title.into(), body.into()),
     }
 }
@@ -311,13 +313,15 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_private_notification_shows_its_title_only_under_the_careful_setting() {
+    fn a_private_notification_keeps_its_words_back_under_the_careful_setting() {
         let shown = |preview, private| words(preview, "Dr. Rao", "Your results are in.", private);
         let whole = ("Dr. Rao".to_string(), "Your results are in.".to_string());
-        assert_eq!(shown(Preview::Careful, true), ("Dr. Rao".to_string(), String::new()));
+        assert_eq!(shown(Preview::Careful, true), ("Dr. Rao".to_string(), LOCK_WORDS.into()));
         assert_eq!(shown(Preview::Careful, false), whole);
         assert_eq!(shown(Preview::Full, true), whole);
         assert_eq!(shown(Preview::Hidden, false), (HIDDEN_TITLE.into(), HIDDEN_WORDS.into()));
+        let none = words(Preview::Full, "Dr. Rao", " ", false);
+        assert_eq!(none, ("Dr. Rao".to_string(), LOCK_WORDS.into()), "never an empty body");
     }
 
     #[test]

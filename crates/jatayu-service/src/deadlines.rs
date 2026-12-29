@@ -142,6 +142,7 @@ fn notice(
     // A warning, not the plain info of an ordinary reminder: this is a
     // deadline that cannot move.
     Notification::new(Level::Warning, task.title.trim())
+        .nothing_failed()
         .domain(Scope::Tasks)
         .for_user()
         .key(format!("deadline:{}", task.id))

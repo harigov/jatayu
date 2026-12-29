@@ -236,7 +236,7 @@ pub struct ChangeQuery {
 /// How long a change is kept, and so how long it can be undone.
 pub const CHANGE_DAYS: i64 = 30;
 
-/// The most changes one listing returns.
+/// The most changes one listing returns to whoever asks the vault.
 pub const MAX_CHANGES_LISTED: u32 = 300;
 
 /// The longest a change's summary may be.

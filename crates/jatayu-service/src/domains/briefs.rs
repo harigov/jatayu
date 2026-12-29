@@ -136,6 +136,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "set_brief", scope: Agent, effect: Write,
         change: Routine / Updated,
+        records: Says("Turned a brief on or off"),
         args: SetBrief, returns: "Routine",
         signature: &[
             ("kind", "BriefKind", true),

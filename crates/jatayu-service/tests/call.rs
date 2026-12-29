@@ -107,6 +107,7 @@ async fn a_scope_the_caller_lacks_is_refused_before_the_body_runs() {
         request_id: None,
         window: None,
         user: None,
+        device_name: None,
     };
     let e = svc.call(shelf_only.clone(), "list_journals", json!({})).await.unwrap_err();
     assert_eq!(e.code, "forbidden");
@@ -131,6 +132,7 @@ async fn a_narrow_token_reaches_the_tools_of_its_own_domain_and_no_others() {
         request_id: None,
         window: None,
         user: None,
+        device_name: None,
     };
 
     // A tool in the domain it holds: reached, and actually run.
@@ -182,6 +184,7 @@ async fn a_caller_holding_nothing_at_all_is_not_somebody() {
         request_id: None,
         window: None,
         user: None,
+        device_name: None,
     };
     assert_eq!(
         svc.call(nobody.clone(), "list_tools", json!({})).await.unwrap_err().code,
@@ -256,6 +259,7 @@ async fn a_retried_save_is_answered_from_the_first_attempt() {
         request_id: Some("save-1".into()),
         window: None,
         user: None,
+        device_name: None,
     };
     svc.call(ctx.clone(), "save_entry", args.clone()).await.expect("the first save");
 
@@ -302,6 +306,7 @@ async fn a_read_is_never_answered_from_the_retry_record() {
         request_id: Some("read-1".into()),
         window: None,
         user: None,
+        device_name: None,
     };
     let before = svc.call(ctx.clone(), "list_journals", json!({})).await.unwrap();
     assert_eq!(before.as_array().unwrap().len(), 1);
@@ -363,6 +368,7 @@ async fn a_cancelled_request_does_not_park_its_retry() {
         request_id: Some("save-1".into()),
         window: None,
         user: None,
+        device_name: None,
     };
 
     let journals = call(&svc, "list_journals", json!({})).await;

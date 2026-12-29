@@ -15,6 +15,7 @@
 // that is the shell's own -- this computer's, answered locked or not -- is in
 // its `*_SHELL_COMMANDS`.
 
+import { MOCK_ACTIVITY_COMMANDS, mockActivity } from './mock-activity'
 import { MOCK_ADMIN_SHELL_COMMANDS, mockAdmin } from './mock-admin'
 import { MOCK_BOARD_COMMANDS, mockBoards } from './mock-boards'
 import { MOCK_BACKUP_COMMANDS, MOCK_BACKUP_SHELL_COMMANDS, mockBackup } from './mock-backup'
@@ -110,6 +111,7 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_LEARNED_COMMANDS, NONE, mockLearned),
   domain(MOCK_PLANS_COMMANDS, NONE, mockPlanCommands),
   domain(MOCK_NOTICE_COMMANDS, NONE, mockNotices),
+  domain(MOCK_ACTIVITY_COMMANDS, NONE, mockActivity),
   domain(MOCK_SETUP_COMMANDS, MOCK_SETUP_SHELL_COMMANDS, mockSetup),
   domain(MOCK_MONEY_COMMANDS, NONE, mockMoney),
   domain(MOCK_PRACTICE_COMMANDS, NONE, mockPractice),

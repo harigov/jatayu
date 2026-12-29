@@ -197,6 +197,7 @@ async fn what_the_journal_said_is_kept_from_a_client_without_the_journal() {
         request_id: None,
         window: None,
         user: None,
+        device_name: None,
     };
     let theirs = svc.call(shelf_only.clone(), "list_people_due", json!({})).await.unwrap();
     assert_eq!(theirs[0]["lastNote"], "", "{theirs}");

@@ -33,6 +33,7 @@ impl Vault {
         job.validate()?;
         self.with_jobs(|j| j.put_job(job))?;
         self.wrote(RecordKind::Job, job.id);
+        self.record_job(job);
         Ok(())
     }
 

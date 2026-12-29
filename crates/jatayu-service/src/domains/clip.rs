@@ -329,6 +329,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "clip_link", scope: Clip, effect: Write,
         change: Item / Created,
+        records: Says("Saved a link from the browser"),
         args: ClipLink, returns: "ClippedLink",
         signature: &[
             ("url", "string", true),
@@ -342,6 +343,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "clip_page", scope: Clip, effect: Write,
         change: Note / Created,
+        records: Says("Saved a page from the browser"),
         args: ClipPage, returns: "ClippedPage",
         signature: &[
             ("url", "string", true),

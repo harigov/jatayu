@@ -190,7 +190,8 @@ pub(super) fn announce(service: &Arc<Service>, routine: &Routine, run: &RoutineR
     }
     .domain(Scope::Agent)
     .for_user()
-    .key(key.clone());
+    .key(key.clone())
+    .run(run.id);
     // What it found is in its chat, which is where its record opens too.
     if let Some(conversation) = run.conversation_id {
         notification = notification.opens(jatayu_core::notice::chat_address(conversation));
@@ -248,6 +249,7 @@ fn record_result(service: &Arc<Service>, run: &RoutineRun, name: &str, key: Stri
         .with_detail(detail)
         .with_conversation(run.conversation_id)
         .with_domain(Some(Scope::Agent.as_str()));
+    notice.run = Some(run.id);
     let mut channels = Vec::new();
     for delivered in &run.delivered {
         let channel = crate::delivery::channel_of(delivered);
@@ -337,6 +339,7 @@ mod tests {
         assert_eq!(notice.source, "routines");
         assert_eq!(notice.title, "Morning brief");
         assert_eq!(notice.about, "Morning brief");
+        assert_eq!(notice.run, Some(run.id));
         assert_eq!(notice.text, "A light day", "the first thing it said");
         assert_eq!(notice.key.as_deref(), Some(key.as_str()));
         assert_eq!(notice.domain.as_deref(), Some("agent"));

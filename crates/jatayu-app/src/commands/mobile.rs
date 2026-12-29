@@ -20,8 +20,12 @@ use crate::state::AppState;
 pub(super) const MOBILE: bool = true;
 
 /// A phone has one window, and it is the main one.
+/// It says what the phone is, for Activity: the host name the service would
+/// use otherwise is "localhost" on most phones.
 pub(super) fn ctx_for(_label: &str) -> jatayu_service::Ctx {
-    jatayu_service::Ctx::local()
+    static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let name = NAME.get_or_init(crate::device_name::device_name).clone();
+    jatayu_service::Ctx { device_name: Some(name), ..jatayu_service::Ctx::local() }
 }
 
 /// A phone has no panel for the assistant's questions to go on.

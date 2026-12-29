@@ -2,6 +2,8 @@
 //! this user only.
 
 use super::{Answering, Pairing, Request};
+use jatayu_core::activity::SecurityEvent;
+use jatayu_service::ctx::{Caller, Ctx};
 use jatayu_service::error::{CommandError, CommandResult};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -29,8 +31,23 @@ impl Pairing {
             }
             Request::RemoveDevice { id } => {
                 self.one_persons()?;
+                let name = self.server.registry.device(&id).map(|d| d.name);
                 match self.server.registry.remove_own(None, &id) {
-                    Ok(true) => Ok(Value::Null),
+                    Ok(true) => {
+                        if let Some(rt) = self.server.host.sole() {
+                            let ctx = Ctx { caller: Caller::Socket, ..Ctx::local() };
+                            let name = name.unwrap_or_default();
+                            let event = SecurityEvent::DeviceRemoved;
+                            jatayu_service::activity::note_security(
+                                &rt.service,
+                                &ctx,
+                                event,
+                                &name,
+                                true,
+                            );
+                        }
+                        Ok(Value::Null)
+                    }
                     Ok(false) => Err("there is no such device".into()),
                     Err(e) => Err(e.message),
                 }

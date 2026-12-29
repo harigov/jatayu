@@ -60,6 +60,8 @@ pub(crate) struct UserState {
     pub pass_nudge: Arc<tokio::sync::Notify>,
     /// The backup running for this person, its wake and what was said.
     pub backup: Arc<crate::backup::BackupSlot>,
+    /// Who is using Jatayu, a stretch a device. See [`crate::activity`].
+    pub uses: Arc<crate::activity::Uses>,
     /// Decrypted, scaled copies of pictures. See [`crate::covers::Covers`].
     pub covers: crate::covers::Covers,
     /// Remote pictures being fetched for mail bodies, and their write-back.

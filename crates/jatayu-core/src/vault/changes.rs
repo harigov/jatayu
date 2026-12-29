@@ -5,8 +5,8 @@ use super::Vault;
 use super::topics::quoted;
 use crate::agent::Memory;
 use crate::agent::changes::{
-    Before, CHANGE_DAYS, Change, ChangeDraft, ChangeQuery, MAX_CHANGE_SUMMARY_CHARS, RecordRef,
-    Stamp,
+    Before, CHANGE_DAYS, Change, ChangeDraft, ChangeQuery, MAX_CHANGE_SUMMARY_CHARS,
+    MAX_CHANGES_LISTED, RecordRef, Stamp,
 };
 use crate::agent::topics::{self as topic_tree, MemoryTopic};
 use crate::error::{Error, Result};
@@ -65,12 +65,23 @@ impl Vault {
         };
         self.with_agent(|a| a.put_change(&change))?;
         self.wrote(RecordKind::Change, change.id);
+        self.record_own_change(&change);
         Ok(change)
     }
 
     /// Changes, newest first.
     pub fn changes(&self, query: &ChangeQuery) -> Result<Vec<Change>> {
-        self.with_agent(|a| a.list_changes(query))
+        let limit = match query.limit {
+            0 => MAX_CHANGES_LISTED,
+            n => n.min(MAX_CHANGES_LISTED),
+        };
+        self.with_agent(|a| a.list_changes(&ChangeQuery { limit, ..query.clone() }))
+    }
+
+    /// All that is kept, undone ones too, for [`Vault::begin_activity`].
+    pub(super) fn every_change(&self) -> Result<Vec<Change>> {
+        let query = ChangeQuery { include_undone: true, limit: u32::MAX, ..ChangeQuery::default() };
+        self.with_agent(|a| a.list_changes(&query))
     }
 
     /// One change.

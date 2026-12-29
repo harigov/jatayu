@@ -4115,7 +4115,7 @@ export async function mockMailCommands(
       mockStopSortingOlderMail(args.account as string | null | undefined)
       return mailSortingView()
 
-    // ── What an agent did with mail -- Settings → Activity and the
+    // ── What an agent did with mail -- Activity and the
     //    assistant's own settings ───────────────────────────────────────
 
     case 'mail_actions_by_origin':

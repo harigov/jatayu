@@ -275,6 +275,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "delete_speech_model", scope: Meetings, effect: Destructive,
         change: Settings / Deleted,
+        unrecorded: "a downloaded file that can be downloaded again",
         args: ModelRef, returns: "void", signature: MODEL_REF_SIG,
         run: delete_speech_model,
     },

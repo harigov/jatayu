@@ -22,7 +22,7 @@ Jatayu uses one word for one thing. Here they are, with a link to read more.
 - **Needs you**: the list of everything waiting on your answer ([Assistant](help:assistant)).
 - **Suggestion**: something Jatayu proposes, which you **Accept** or **Dismiss** ([Assistant](help:assistant)).
 - **Question**: something Jatayu has to know to go on ([Assistant](help:assistant)).
-- **What Jatayu did**: the list of what it did on its own ([Assistant](help:assistant)).
+- **Activity**: what needs your answer and the record of what happened, behind the bell ([Assistant](help:assistant)).
 - **Undo**: takes back a change Jatayu made ([Assistant](help:assistant)).
 - **Initiative**: how much Jatayu does without being asked ([Assistant](help:assistant)).
 - **Personality**: how you want Jatayu to be with you ([Assistant](help:assistant)).

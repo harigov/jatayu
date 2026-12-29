@@ -51,6 +51,7 @@ fn strangers() -> Vec<Ctx> {
             request_id: None,
             window: None,
             user: None,
+            device_name: None,
         })
         .collect()
 }

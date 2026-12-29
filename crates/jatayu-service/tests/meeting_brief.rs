@@ -497,6 +497,7 @@ async fn a_brief_is_not_for_a_token_that_holds_only_the_meetings() {
         request_id: None,
         window: None,
         user: None,
+        device_name: None,
     };
     let ask = json!({ "calendarId": calendar.id, "uid": event.uid });
     let prepare = json!({ "eventId": event.id });

@@ -609,6 +609,12 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         effort,
         spoken_confidence,
     } = turn;
+    // When it began, and whether somebody asked for it: what such a turn
+    // writes or sends is one row of the record of what happened. A routine's
+    // and a job's are on the run's row and the job's, and the turn that
+    // brings a job's answer back was asked for by nobody.
+    let began = service.now();
+    let asked_by_them = unattended.is_none() && job.is_none() && follow_up.is_none();
     // A turn that carries a page only reads, whatever its caller asked for:
     // the page is a stranger's words, and nothing it says may be acted on.
     // `Service::send_message` already says so; this is for a caller that
@@ -1347,6 +1353,13 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // failed after deleting a project must still show the deletion.
     let ran = std::mem::take(&mut *ledger.lock().unwrap());
     let wrote = written_in_turn(&ran, &site_trusted);
+    if asked_by_them
+        && let Some(row) = activity::chat_row(&ran, conversation, spoken, began, service.now())
+    {
+        let vault = vault.clone();
+        // Cannot fail the turn: see `record_activity`.
+        let _ = tokio::task::spawn_blocking(move || vault.record_activity(row)).await;
+    }
     // What the calls that worked leave to be done once the turn is over --
     // see `follow_ups`. What needs the network is not waited for.
     for follow_up in AT_TURN_END {

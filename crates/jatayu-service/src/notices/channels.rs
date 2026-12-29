@@ -27,7 +27,7 @@
 use std::sync::Arc;
 
 use jatayu_core::Message;
-use jatayu_core::notice::{Channel, Notice, Urgency, mail_text, spoken_line};
+use jatayu_core::notice::{Channel, Notice, Urgency, mail_text, spoken_line, with_from};
 
 use crate::asking::DeskAsk;
 use crate::ctx::Scope;
@@ -85,14 +85,24 @@ pub(crate) fn notification_for(notice: &Notice) -> Notification {
     let mut notification = Notification::new(Level::Info, notice.title.clone())
         .for_user()
         .key(format!("{}{}", super::sink::OWN_KEY_PREFIX, notice.id))
-        .opens(notice.address());
+        .opens(with_from(&notice.address(), notice.id));
     if may_show_words(notice.domain.as_deref()) {
         notification = notification.body(notice.text.clone());
+    } else if let Some(line) = roundup_line(notice) {
+        notification = notification.body(line);
     }
     if let Some(scope) = notice.domain.as_deref().and_then(Scope::parse) {
         notification = notification.domain(scope);
     }
     notification
+}
+
+/// Of a roundup the router made, where its notices came from: our words, so
+/// they may be shown where the notices' own may not. Only of the router's own
+/// note: somebody else's title may read like a roundup's.
+fn roundup_line(notice: &Notice) -> Option<&str> {
+    let roundup = super::is_own_note(notice) && super::run::is_roundup(&notice.title);
+    (roundup && !notice.about.is_empty()).then_some(notice.about.as_str())
 }
 
 fn desktop(service: &Arc<Service>, notice: &Notice) -> (bool, String) {
@@ -165,29 +175,29 @@ fn panel(service: &Arc<Service>, notice: &Notice, quiet: bool) -> (bool, String)
 const PUSH_TTL_SECONDS: u32 = 6 * 60 * 60;
 
 /// The push a notice is: its title, its line where a lock screen may show
-/// it (the rule the desktop's own notification keeps), tagged with its key
-/// so a newer one replaces it on the phone -- and so the page's own
-/// notification for the same thing, when the app is open in the background,
-/// is the same notification rather than a second.
+/// it (the rule the desktop's own notification keeps) and a phrase of ours
+/// ([`Notice::lock_words`]) where it may not, so that no push has an empty
+/// body; tagged with its key so a newer one replaces it on the phone -- and so
+/// the page's own notification for the same thing, when the app is open in the
+/// background, is the same notification rather than a second.
 ///
 /// A tap opens [`Notice::address`]: the question, what the notice says it
-/// opens, its chat, the record its key names, or itself. What takes an answer
-/// says so even where its words may not be shown; anything else with no body
-/// has to say what happened in its title, which is the raiser's to do.
+/// opens, its chat, the record its key names, or itself -- saying which
+/// notice it came from ([`with_from`]).
 pub(crate) fn push_payload(notice: &Notice) -> crate::push::Payload {
     let says_more = !notice.text.trim().is_empty() && notice.text.trim() != notice.title.trim();
     let words = says_more && may_show_words(notice.domain.as_deref());
     let body = if words {
-        Some(notice.text.clone())
+        notice.text.clone()
     } else {
-        notice.asks().then(|| "Needs your answer.".to_string())
+        roundup_line(notice).unwrap_or_else(|| notice.lock_words()).to_string()
     };
     crate::push::Payload {
         kind: crate::push::PayloadKind::Notice,
         title: notice.title.clone(),
-        body,
+        body: Some(body),
         tag: notice.key.clone().unwrap_or_else(|| format!("notice-{}", notice.id)),
-        url: notice.address(),
+        url: with_from(&notice.address(), notice.id),
         call: None,
         token: None,
         conversation: notice.conversation,
@@ -410,15 +420,20 @@ mod tests {
         // Nothing to answer, and a conversation to carry on: that opens.
         let conversation = jatayu_core::ConversationId::new();
         let talk = notice("calendars", None).with_conversation(Some(conversation));
-        assert_eq!(push_payload(&talk).url, format!("/?conversation={conversation}"));
+        assert_eq!(
+            push_payload(&talk).url,
+            format!("/?conversation={conversation}&from={}", talk.id)
+        );
         // Neither: the record its key names, or the app it is about, and for
         // one about neither, itself.
-        assert_eq!(
-            push_payload(&notice("mail", Some("mail:42"))).url,
-            "/?app=mail&item=message%3A42"
-        );
-        assert_eq!(push_payload(&notice("mail", Some("mail-new:1"))).url, "/?app=mail");
-        assert_eq!(push_payload(&notice("tasks", Some("reminder:t1"))).url, "/?app=todo&item=t1");
+        for (domain, key, address) in [
+            ("mail", "mail:42", "/?app=mail&item=message%3A42"),
+            ("mail", "mail-new:1", "/?app=mail"),
+            ("tasks", "reminder:t1", "/?app=todo&item=t1"),
+        ] {
+            let told = notice(domain, Some(key));
+            assert_eq!(push_payload(&told).url, format!("{address}&from={}", told.id));
+        }
         let other = notice("all", None);
         assert_eq!(push_payload(&other).url, format!("/?notice={}", other.id));
     }
@@ -427,12 +442,21 @@ mod tests {
     fn a_push_keeps_private_words_off_the_lock_screen_as_the_desktop_does() {
         let mail = push_payload(&notice("mail", Some("mail:42")));
         assert_eq!(mail.title, "Ana Costa");
-        assert_eq!(mail.body, None, "a mail's words never go on a lock screen");
+        assert_eq!(
+            mail.body.as_deref(),
+            Some("New message."),
+            "a mail's words never go on a lock screen"
+        );
         assert_eq!(mail.tag, "mail:42", "tagged by its key, as the page's own notification is");
         let calendar = push_payload(&notice("calendars", None));
         assert_eq!(calendar.body.as_deref(), Some("Lunch on Friday?"));
         assert!(calendar.tag.starts_with("notice-"));
         // Nobody classified it: no words either.
-        assert_eq!(push_payload(&notice("all", None)).body, None);
+        assert_eq!(push_payload(&notice("all", None)).body.as_deref(), Some("New message."));
+        // Nothing more than the title to say: still not an empty body.
+        let mut bare = notice("calendars", None);
+        bare.source = "calendar".into();
+        bare.text = bare.title.clone();
+        assert_eq!(push_payload(&bare).body.as_deref(), Some(jatayu_core::notice::LOCK_WORDS));
     }
 }

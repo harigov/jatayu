@@ -46,6 +46,29 @@ enum Sealed {
     case keychain(OSStatus)
   }
 
+  // ---- what is said in place of words ---------------------------------------------
+
+  // No notification is left with an empty body, which iOS may answer by showing
+  // the relay's own sentence. Each of these has one cause, so that a vague
+  // notification says which it was (docs/relay.md).
+
+  /// The title where the words are not shown.
+  static let plainTitle = "Jatayu"
+  /// The phone is set to hide the words.
+  static let hiddenWords = "Something new in Jatayu."
+  /// The words are private, or there were none.
+  static let openWords = "Open Jatayu to read this."
+  /// What was sealed could not be opened, or nothing was.
+  static let unreadableWords = "Open Jatayu to see what this is."
+
+  /// `body` as it is shown: itself, or where to read it when it is blank.
+  static func shownBody(_ body: String?) -> String {
+    guard let body, !body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+      return openWords
+    }
+    return body
+  }
+
   // ---- what the person chose ------------------------------------------------------
 
   /// Show only that there is something. The computer leaves the words out too

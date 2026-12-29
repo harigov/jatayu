@@ -16,7 +16,9 @@
 //!   or another -- and neither do today's deliveries (`docs/plans/notices.md`).
 //! - **The vault is written from here only**, at most every [`SAVE_EVERY`],
 //!   with no change event: the log is bookkeeping, and a process that may
-//!   not write (a read-only command line) keeps it in memory.
+//!   not write (a read-only command line) keeps it in memory. Each notice
+//!   added or changed since the last write has its Activity row written with
+//!   it.
 //! - **A standing request ends once, and says so once**: the end is saved
 //!   first, and the person is told only after the save went through, so a
 //!   process that cannot write never tells them about an end it could not
@@ -34,10 +36,11 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use jatayu_core::activity::Activity;
 use jatayu_core::notice::{
     BATCH_EVERY, Channel, ESCALATE_AFTER, HelperAsk, Hold, Notice, NoticeAnswered, NoticeSettings,
-    NoticeState, PersonNow, Reply, StandingRequest, Urgency, auto_channel, away_digest,
-    matching_request, next_escalation, plan, request_ends, urgency_of,
+    NoticeState, PersonNow, Reply, StandingRequest, Urgency, auto_channel, away_digest, from_where,
+    matching_request, next_escalation, plan, request_ends, source, urgency_of,
 };
 use jatayu_core::{NoticeId, Vault};
 use jiff::Timestamp;
@@ -281,8 +284,9 @@ fn hold_back(
     now: Timestamp,
 ) {
     let mut loaded = lock(&shared.log);
-    let Loaded { log, held, dirty, .. } = &mut *loaded;
+    let Loaded { log, held, dirty, changed, .. } = &mut *loaded;
     let Some(notice) = log.get_mut(id) else { return };
+    changed.insert(id);
     notice.held = true;
     // A batch's members are known again after a restart by this word in
     // their log (see `Shared::ensure_loaded`), so it is always there.
@@ -468,8 +472,16 @@ fn flush_batch(
     }))
 }
 
+/// Whether `title` is one [`batch_notice`] or "while you were out" goes by:
+/// what the router made of several, whose `about` says where they came from.
+pub(crate) fn is_roundup(title: &str) -> bool {
+    let count = title.strip_suffix(" updates").or_else(|| title.strip_suffix(" update"));
+    title == WHILE_OUT_TITLE || count.is_some_and(|n| n.parse::<usize>().is_ok())
+}
+
 /// One notice for a batch of held ones: "3 updates", each one's line with
-/// who it is from, the source of the first, normal. Seen only by a reader
+/// who it is from, the source of the first, normal, and where they came from
+/// for a lock screen. Seen only by a reader
 /// holding every scope when the batch mixes domains.
 pub(crate) fn batch_notice(members: &[Notice], now: Timestamp) -> Notice {
     let count = members.len();
@@ -482,6 +494,7 @@ pub(crate) fn batch_notice(members: &[Notice], now: Timestamp) -> Notice {
     let source = first.map_or("other", |f| f.source.as_str());
     Notice::new(source, title, lines.join("; "), Urgency::Normal, now)
         .with_detail(lines.join("\n"))
+        .with_about(from_where(members))
         .with_domain(domain.as_deref())
 }
 
@@ -745,9 +758,15 @@ fn tell_while_out(
     came_in.notices.retain(|n| !is_own_note(n));
     let digest = away_digest(&came_in, since)?;
     // It mixes every source: no domain, so only a reader holding every
-    // scope sees it, and no words on a lock screen.
+    // scope sees it, and no words on a lock screen beyond where they came
+    // from, counted as the digest counts them.
+    let counted = came_in
+        .notices
+        .iter()
+        .filter(|n| n.created_at >= since && !source(&n.source).is_some_and(|s| s.own_action));
     let note = shared.keep(
         Notice::new("assistant", WHILE_OUT_TITLE, digest.clone(), Urgency::Normal, now)
+            .with_about(from_where(counted))
             .with_detail(digest),
     );
     let channel = if person.at_desk {
@@ -811,16 +830,23 @@ fn due_escalations(shared: &Shared, now: Timestamp) -> Vec<Notice> {
         .collect()
 }
 
-/// Write the log to the vault when it changed: at most every
-/// [`SAVE_EVERY`] unless `force`, never in a process that may not write,
-/// and never a log that was loaded for another vault. A failure is a debug
-/// line and another try next pass; it raises no change and never panics.
+/// Write what is not written yet, now: the vault is about to lock or close.
+pub(crate) async fn save_now(service: &Service, vault: &Arc<Vault>) {
+    let shared = service.router().shared.clone();
+    save(&shared, vault, true).await;
+}
+
+/// Write the log to the vault when it changed, and the Activity row of each
+/// notice that did: at most every [`SAVE_EVERY`] unless `force`, never in a
+/// process that may not write, and never a log that was loaded for another
+/// vault. A failure is a debug line and another try next pass; it raises no
+/// change and never panics.
 async fn save(shared: &Arc<Shared>, vault: &Arc<Vault>, force: bool) {
     if !vault.is_unlocked() || !vault.is_writable() {
         return;
     }
     let mark = VaultMark::of(vault);
-    let log = {
+    let (log, ids, rows) = {
         let mut loaded = lock(&shared.log);
         if !loaded.dirty || loaded.vault.as_ref() != Some(&mark) {
             return;
@@ -829,16 +855,28 @@ async fn save(shared: &Arc<Shared>, vault: &Arc<Vault>, force: bool) {
             return;
         }
         loaded.dirty = false;
-        loaded.log.clone()
+        let ids = std::mem::take(&mut loaded.changed);
+        let rows: Vec<Activity> =
+            ids.iter().filter_map(|id| loaded.log.get(*id)).map(Activity::of_notice).collect();
+        (loaded.log.clone(), ids, rows)
     };
     *lock(&shared.last_saved) = Some(Instant::now());
     let saved = {
         let vault = vault.clone();
-        blocking(move || Ok(vault.save_notice_log(&log)?)).await
+        blocking(move || {
+            vault.save_notice_log(&log)?;
+            for row in rows {
+                vault.record_activity(row);
+            }
+            Ok(())
+        })
+        .await
     };
     if let Err(e) = saved {
         tracing::debug!(error = %e.message, "the notices log was not saved");
-        lock(&shared.log).dirty = true;
+        let mut loaded = lock(&shared.log);
+        loaded.dirty = true;
+        loaded.changed.extend(ids);
     }
 }
 
@@ -909,6 +947,7 @@ pub(crate) async fn answer(
             settled.updated_at = now;
             loaded.held.escalating.remove(&id);
             loaded.dirty = true;
+            loaded.changed.insert(id);
         }
         if let Ok(outcome) = &outcome {
             if let Some(answered) = loaded.log.get_mut(id) {
@@ -924,6 +963,7 @@ pub(crate) async fn answer(
             }
             loaded.held.escalating.remove(&id);
             loaded.dirty = true;
+            loaded.changed.insert(id);
         }
     }
     if outcome.is_ok()

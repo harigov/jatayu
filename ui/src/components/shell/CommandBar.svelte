@@ -124,7 +124,13 @@
   const commanding = $derived(mode === 'command' || search === null)
   const value = $derived(commanding ? (mode === null ? '' : text) : search!.query)
   const needle = $derived(value.trim())
-  const appName = $derived(panels.settings !== null ? 'Settings' : APPS[app.section].label)
+  const appName = $derived(
+    panels.settings === 'activity'
+      ? 'Activity'
+      : panels.settings !== null
+        ? 'Settings'
+        : APPS[app.section].label,
+  )
 
   /**
    * Ask, at the field's end. Not while it is being typed in, when the words
@@ -319,7 +325,7 @@
   // `before` belongs to the app it was read from. Changing app while the bar
   // is in use -- Ctrl/Cmd+J from inside it -- re-reads it, or choosing a
   // command afterwards would put the first app's search into the second's.
-  const where = $derived(panels.settings !== null ? 'settings' : app.section)
+  const where = $derived(panels.settings ?? app.section)
   $effect(() => {
     void where
     untrack(() => {

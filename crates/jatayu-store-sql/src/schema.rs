@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 20;
+pub const SCHEMA_VERSION: i64 = 21;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -64,6 +64,7 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (19, Vec::new()),
         // Warm-up sets, stretches and what a workout is lifted in.
         (20, Vec::new()),
+        (21, activity(d)),
     ]
 }
 
@@ -551,6 +552,32 @@ fn learning(d: Dialect) -> Vec<String> {
         ),
         "CREATE INDEX IF NOT EXISTS idx_learning_cases_prompt ON learning_cases (prompt, at_us)"
             .to_string(),
+    ]
+}
+
+/// Version 21: what happened, a sealed row each -- `jatayu_core::activity`.
+/// When, what sort of thing and whether it failed are in the clear, so a view
+/// reads its own rows a page at a time however many years there are.
+fn activity(d: Dialect) -> Vec<String> {
+    let (blob, int, boolean) = (d.blob(), d.int(), d.boolean());
+    vec![
+        format!(
+            "CREATE TABLE IF NOT EXISTS activity (
+                 id         TEXT PRIMARY KEY NOT NULL,
+                 at_us      {int} NOT NULL,
+                 kind       TEXT NOT NULL,
+                 failed     {boolean} NOT NULL,
+                 data       {blob} NOT NULL
+             )"
+        ),
+        "CREATE INDEX IF NOT EXISTS idx_activity_at ON activity (at_us, id)".to_string(),
+        "CREATE INDEX IF NOT EXISTS idx_activity_kind ON activity (kind, at_us, id)".to_string(),
+        format!(
+            "CREATE TABLE IF NOT EXISTS activity_book (
+                 id         {int} PRIMARY KEY CHECK (id = 1),
+                 data       {blob} NOT NULL
+             )"
+        ),
     ]
 }
 

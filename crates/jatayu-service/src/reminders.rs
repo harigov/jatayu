@@ -239,7 +239,9 @@ fn notice(task: &Task, detail: &str, at: Timestamp) -> Notification {
         .for_user()
         .key(format!("reminder:{}", task.id))
         .at(at);
-    if detail.is_empty() { notice } else { notice.body(detail) }
+    // Nothing to add to its title: say what it is, so no phone shows an empty
+    // line under it.
+    notice.body(if detail.is_empty() { "Reminder." } else { detail })
 }
 
 /// What the one asking for the phone's list may see.
@@ -266,7 +268,8 @@ pub struct PhoneReminder {
     pub body: Option<String>,
     /// Where a tap goes in the app.
     pub url: String,
-    /// Its words are private: a phone that hides those shows the title alone.
+    /// Its words are private: a phone that hides those shows the title and a
+    /// phrase of ours.
     pub private: bool,
     /// Its moment is in their quiet hours: shown without a sound.
     pub quiet: bool,
@@ -280,10 +283,12 @@ impl PhoneReminder {
             key: payload.tag,
             at,
             title: payload.title,
-            private: payload.full.is_some(),
+            private: !crate::notices::channels::may_show_words(notice.domain.as_deref()),
             quiet: false,
             body: payload.full.or(payload.body),
-            url: payload.url,
+            // Its own address: what a phone shows by itself has no notice
+            // for the page to look up.
+            url: notice.address(),
         }
     }
 }

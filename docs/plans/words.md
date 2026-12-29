@@ -69,7 +69,9 @@ Calm, plain, warm, exact: a thoughtful person explaining something once.
 | Needs you | the list of everything waiting on your answer. Only ever that list: in a sentence, "what's waiting on you" | Needs attention, Waiting for you, Pending |
 | suggestion: Accept, Dismiss | something Jatayu proposes | proposal, decline, reject |
 | question: Answer | something Jatayu has to know to go on | |
-| What Jatayu did | the list of what it did on its own | What it did, activity log |
+| Activity | the page behind the bell: what needs you and the record of what happened | What Jatayu did, activity log, history, notification center |
+| Recent, Notifications, Changes, Background work, Security | Activity’s views | Feed, Log |
+| Show in Activity | the button on the message that says why a tapped notification opened what it did | |
 | Undo; Restore | take back a change Jatayu made; bring back something deleted | put back, revert |
 | brief | the morning, evening or weekly summary | digest, briefing, report |
 | routine | something Jatayu does on a schedule | automation, cron |
@@ -137,6 +139,14 @@ Calm, plain, warm, exact: a thoughtful person explaining something once.
 | check, uncheck; select | a checkbox; picking rows to act on | tick |
 | turn on, turn off; sign in | switches; accounts | enable, disable; log in |
 | add; connect | an account, a calendar, a source; a phone, a provider, an outside service | link, pair, subscribe |
+
+## What a notification says when it says little
+
+Each has one cause, so keep them apart (`docs/relay.md`): “New message.”,
+“Reminder.”, “Needs your answer.” and “Open Jatayu to read this.” where the
+words are not shown; “Something new in Jatayu.” where the phone hides them;
+“Open Jatayu to see what this is.” where it could not be opened. “You have a new
+notification.” is the relay’s, and is never ours to say.
 
 ## Changing a word
 

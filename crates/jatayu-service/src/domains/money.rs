@@ -40,6 +40,7 @@ use crate::money::link::{self, LinkCheck, LinkStart};
 use crate::money::plaid::Plaid;
 use crate::money::{SyncReport, refresh, subscriptions};
 use crate::service::{Service, blocking};
+use jatayu_core::activity::SecurityEvent;
 use jatayu_core::money::recurring::Recurring;
 use jatayu_core::money::report::{self, CashFlowMonth, MonthSummary, NetWorthPoint};
 use jatayu_core::money::text::{NO_CRYPTO, is_crypto};
@@ -252,23 +253,37 @@ async fn plaid_setup(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandRes
 /// at here.
 async fn save_plaid_credentials(
     svc: Arc<Service>,
-    _ctx: Ctx,
+    ctx: Ctx,
     args: PlaidKeys,
 ) -> CommandResult<PlaidSetup> {
     let PlaidKeys { client_id, secret, environment } = args;
-    svc.on_vault(move |vault| {
-        vault.set_plaid_credentials(&PlaidCredentials { client_id, secret, environment })?;
-        vault.plaid_setup()
-    })
-    .await
+    let (had, setup) = svc
+        .on_vault(move |vault| {
+            let had = vault.plaid_setup()?.configured;
+            vault.set_plaid_credentials(&PlaidCredentials { client_id, secret, environment })?;
+            Ok((had, vault.plaid_setup()?))
+        })
+        .await?;
+    let event = match had {
+        true => SecurityEvent::ConnectionChanged,
+        false => SecurityEvent::ConnectionAdded,
+    };
+    crate::activity::note_security(&svc, &ctx, event, "Plaid", true);
+    Ok(setup)
 }
 
-async fn clear_plaid_credentials(
-    svc: Arc<Service>,
-    _ctx: Ctx,
-    _args: Nothing,
-) -> CommandResult<()> {
-    svc.on_vault(|vault| vault.clear_plaid_credentials()).await
+async fn clear_plaid_credentials(svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandResult<()> {
+    let had = svc
+        .on_vault(|vault| {
+            let had = vault.plaid_setup()?.configured;
+            vault.clear_plaid_credentials()?;
+            Ok(had)
+        })
+        .await?;
+    if had {
+        crate::activity::note_security(&svc, &ctx, SecurityEvent::ConnectionRemoved, "Plaid", true);
+    }
+    Ok(())
 }
 
 // ---- links -----------------------------------------------------------------
@@ -309,8 +324,24 @@ async fn check_bank_link(
 ) -> CommandResult<LinkCheck> {
     let session = session_id(&args.session)?;
     let vault = svc.require_unlocked()?;
+    // Signing in to a bank again ends the same way as linking a new one.
+    let before = {
+        let vault = vault.clone();
+        blocking(move || Ok(vault.bank_links()?)).await?
+    };
     let answer = link::check(&svc, &vault, session).await?;
     if let LinkCheck::Done { link_id } = &answer {
+        let id = *link_id;
+        let known = before.iter().any(|link| link.id == id);
+        let event = match known {
+            true => SecurityEvent::AccountChanged,
+            false => SecurityEvent::AccountAdded,
+        };
+        let name = {
+            let vault = vault.clone();
+            blocking(move || Ok(vault.bank_link(id).map(|l| l.name).unwrap_or_default())).await?
+        };
+        crate::activity::note_security(&svc, &ctx, event, &name, true);
         let origin = ctx.origin();
         svc.events().changed(Change {
             kind: Kind::BankLink,
@@ -363,7 +394,7 @@ async fn save_bank_link(svc: Arc<Service>, _ctx: Ctx, args: SaveLink) -> Command
 ///
 /// The link's sync turn is held throughout, so a sync already in flight
 /// finishes first rather than writing a state for a link that has just gone.
-async fn delete_bank_link(svc: Arc<Service>, _ctx: Ctx, args: DeleteLink) -> CommandResult<()> {
+async fn delete_bank_link(svc: Arc<Service>, ctx: Ctx, args: DeleteLink) -> CommandResult<()> {
     let vault = svc.require_unlocked()?;
     // Before Plaid is told anything: a copy of the app that may not write
     // would otherwise remove the item at Plaid and then fail to forget it
@@ -411,7 +442,9 @@ async fn delete_bank_link(svc: Arc<Service>, _ctx: Ctx, args: DeleteLink) -> Com
         }
     }
 
-    blocking(move || Ok(vault.delete_bank_link(id, keep_history)?)).await
+    blocking(move || Ok(vault.delete_bank_link(id, keep_history)?)).await?;
+    crate::activity::note_security(&svc, &ctx, SecurityEvent::AccountRemoved, &link.name, true);
+    Ok(())
 }
 
 /// Sync one link now, or every link -- "Sync now". Never fails over a bank:
@@ -849,6 +882,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "clear_plaid_credentials", scope: All, effect: Destructive,
         change: Settings / Updated,
         sensitive: true,
+        unrecorded: "it is a security row",
         args: Nothing, returns: "void", signature: &[],
         run: clear_plaid_credentials,
     },
@@ -898,6 +932,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_bank_link", scope: Money, effect: Destructive,
         change: BankLink / Deleted,
         id: |a: &DeleteLink| Some(a.id.to_string()),
+        unrecorded: "it is a security row",
         args: DeleteLink, returns: "void",
         signature: &[("id", "BankLinkId", true), ("keepHistory", "boolean", false)],
         run: delete_bank_link,
@@ -926,6 +961,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_bank_account", scope: Money, effect: Write,
         change: BankAccount / Updated,
         id: |a: &SaveAccount| Some(a.account.id.to_string()),
+        records: Saves("a money account", "money accounts", BankAccount),
         args: SaveAccount, returns: "void",
         signature: &[("account", "BankAccount", true)],
         run: save_bank_account,
@@ -933,6 +969,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "create_manual_account", scope: Money, effect: Write,
         change: BankAccount / Created,
+        records: Says("Added a money account"),
         args: NewAccount, returns: "BankAccount",
         signature: &[
             ("name", "string", true),
@@ -945,6 +982,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_bank_account", scope: Money, effect: Destructive,
         change: BankAccount / Deleted,
         id: |a: &AccountRef| Some(a.id.to_string()),
+        records: Deletes("a money account", "money accounts", BankAccount),
         args: AccountRef, returns: "void",
         signature: &[("id", "BankAccountId", true)],
         run: delete_bank_account,
@@ -966,6 +1004,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "update_transactions", scope: Money, effect: Write,
         change: Txn / Updated,
         ids: |a: &UpdateTxns| a.ids.iter().map(|id| id.to_string()).collect(),
+        records: Saves("a transaction", "transactions", Txn),
         // Money's batch writes declare what they were *asked* to change, and the
         // vault records what actually did: `Vault::update_transactions` skips a
         // transaction already in the state asked for (re-applying the category it
@@ -981,6 +1020,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "add_manual_transaction", scope: Money, effect: Write,
         change: Txn / Created,
+        records: Says("Added a transaction"),
         args: AddTxn, returns: "Txn",
         signature: &[("txn", "NewTxn", true)],
         run: add_manual_transaction,
@@ -989,6 +1029,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_transactions", scope: Money, effect: Destructive,
         change: Txn / Deleted,
         ids: |a: &TxnIds| a.ids.iter().map(|id| id.to_string()).collect(),
+        records: Deletes("a transaction", "transactions", Txn),
         // The declared ids can be a superset of the touched ones: see
         // `update_transactions`.
         unchecked_change: true,
@@ -1009,6 +1050,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "import_transactions", scope: Money, effect: Write,
         change: Txn / Created,
+        records: Says("Imported transactions"),
         // May find nothing to do: see `sync_bank_links`.
         unchecked_change: true,
         args: ImportTxns, returns: "MoneyImportReport",
@@ -1030,6 +1072,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_money_category", scope: Money, effect: Write,
         change: MoneyCategory / Updated,
         id: |a: &SaveCategory| Some(a.category.id.to_string()),
+        records: Saves("a money category", "money categories", MoneyCategory),
         args: SaveCategory, returns: "void",
         signature: &[("category", "MoneyCategory", true)],
         run: save_money_category,
@@ -1038,6 +1081,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_money_category", scope: Money, effect: Destructive,
         change: MoneyCategory / Deleted,
         id: |a: &CategoryRef| Some(a.id.to_string()),
+        records: Deletes("a money category", "money categories", MoneyCategory),
         args: CategoryRef, returns: "void",
         signature: &[("id", "MoneyCategoryId", true)],
         run: delete_money_category,
@@ -1051,6 +1095,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_money_rule", scope: Money, effect: Write,
         change: MoneyRule / Updated,
         id: |a: &SaveRule| Some(a.rule.id.to_string()),
+        records: Saves("a money rule", "money rules", MoneyRule),
         args: SaveRule, returns: "void",
         signature: &[("rule", "MoneyRule", true)],
         run: save_money_rule,
@@ -1059,6 +1104,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_money_rule", scope: Money, effect: Destructive,
         change: MoneyRule / Deleted,
         id: |a: &RuleRef| Some(a.id.to_string()),
+        records: Deletes("a money rule", "money rules", MoneyRule),
         args: RuleRef, returns: "void",
         signature: &[("id", "MoneyRuleId", true)],
         run: delete_money_rule,

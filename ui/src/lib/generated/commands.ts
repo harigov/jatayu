@@ -12,6 +12,11 @@ import type {
   AccountKind,
   AccountView,
   ActivityDay,
+  ActivityId,
+  ActivityKept,
+  ActivityPage,
+  ActivityQuery,
+  ActivityRow,
   AddedItem,
   Adherence,
   AgentCallerKind,
@@ -568,7 +573,7 @@ import type {
 } from '../types'
 
 /** The command surface this build of the interface was generated against. */
-export const PROTOCOL = 6
+export const PROTOCOL = 7
 
 /** What each command takes and gives back. */
 export interface Commands {
@@ -580,6 +585,7 @@ export interface Commands {
   accountPresets: { args: Record<string, never>; result: MailProviderInfo[] }
   actOnSitting: { args: { id: SittingId; acts: StampedAct[] }; result: Sitting }
   activeRecording: { args: Record<string, never>; result: Recording | null }
+  activityKept: { args: Record<string, never>; result: ActivityKept }
   addAppPhone: {
     args: {
       platform?: string
@@ -797,6 +803,7 @@ export interface Commands {
     result: number
   }
   choosePhoneCalendars: { args: { calendars: PhoneCalendar[] }; result: Calendar[] }
+  clearActivity: { args: Record<string, never>; result: number }
   clearApplePushKey: { args: Record<string, never>; result: void }
   clearBackupKeys: { args: Record<string, never>; result: BackupView }
   clearHealthKeys: { args: Record<string, never>; result: void }
@@ -1020,6 +1027,7 @@ export interface Commands {
   forgetScreenItem: { args: { key: string }; result: number }
   generateImage: { args: { prompt: string; shape?: ImageShape | null }; result: GeneratedImage }
   getAccount: { args: { id: AccountId }; result: AccountView }
+  getActivity: { args: { id: ActivityId }; result: ActivityRow }
   getConsumption: { args: { what: ContentRef }; result: Consumption | null }
   getEntry: { args: { id: EntryId }; result: Entry }
   getEvent: { args: { id: EventId }; result: CalendarEvent }
@@ -1136,6 +1144,7 @@ export interface Commands {
     result: InboxSender[]
   }
   karma: { args: { from: string; to: string }; result: KarmaReport }
+  keepActivity: { args: { days?: number | null }; result: ActivityKept }
   keepInTouchStatus: { args: Record<string, never>; result: KeepInTouchStatus }
   keepPracticeCard: {
     args: {
@@ -1157,6 +1166,7 @@ export interface Commands {
   lintTemplate: { args: { template: Template }; result: string[] }
   listAccountCalendars: { args: { account: AccountId }; result: RemoteCalendarInfo[] }
   listAccounts: { args: Record<string, never>; result: AccountView[] }
+  listActivity: { args: { query?: ActivityQuery }; result: ActivityPage }
   listAlbums: { args: Record<string, never>; result: AlbumView[] }
   listAllergies: { args: Record<string, never>; result: Allergy[] }
   listAreas: { args: Record<string, never>; result: AreaInfo[] }
@@ -1884,7 +1894,7 @@ export interface Commands {
   tidyRuns: { args: { since?: string | null }; result: TidyRunView[] }
   timeByPurpose: { args: { from: string; to: string }; result: BalanceReport }
   topPodcasts: { args: { genre?: number | null; limit?: number | null }; result: PodcastHit[] }
-  touch: { args: Record<string, never>; result: void }
+  touch: { args: { app?: string }; result: void }
   trackerDays: { args: { query: ReadingQuery }; result: TrackerDay[] }
   trainingSummary: { args: { from: string; to: string }; result: TrainingSummary }
   transcribeEpisode: { args: { id: StoryId }; result: void }
@@ -1960,6 +1970,7 @@ export const COMMAND_NAMES = {
   accountPresets: 'account_presets',
   actOnSitting: 'act_on_sitting',
   activeRecording: 'active_recording',
+  activityKept: 'activity_kept',
   addAppPhone: 'add_app_phone',
   addConnection: 'add_connection',
   addHealthDocument: 'add_health_document',
@@ -2042,6 +2053,7 @@ export const COMMAND_NAMES = {
   checkSending: 'check_sending',
   checkWebSearch: 'check_web_search',
   choosePhoneCalendars: 'choose_phone_calendars',
+  clearActivity: 'clear_activity',
   clearApplePushKey: 'clear_apple_push_key',
   clearBackupKeys: 'clear_backup_keys',
   clearHealthKeys: 'clear_health_keys',
@@ -2201,6 +2213,7 @@ export const COMMAND_NAMES = {
   forgetScreenItem: 'forget_screen_item',
   generateImage: 'generate_image',
   getAccount: 'get_account',
+  getActivity: 'get_activity',
   getConsumption: 'get_consumption',
   getEntry: 'get_entry',
   getEvent: 'get_event',
@@ -2261,6 +2274,7 @@ export const COMMAND_NAMES = {
   inProgress: 'in_progress',
   inboxSenders: 'inbox_senders',
   karma: 'karma',
+  keepActivity: 'keep_activity',
   keepInTouchStatus: 'keep_in_touch_status',
   keepPracticeCard: 'keep_practice_card',
   labTrends: 'lab_trends',
@@ -2273,6 +2287,7 @@ export const COMMAND_NAMES = {
   lintTemplate: 'lint_template',
   listAccountCalendars: 'list_account_calendars',
   listAccounts: 'list_accounts',
+  listActivity: 'list_activity',
   listAlbums: 'list_albums',
   listAllergies: 'list_allergies',
   listAreas: 'list_areas',
@@ -2819,6 +2834,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'account_presets',
   'act_on_sitting',
   'active_recording',
+  'activity_kept',
   'add_app_phone',
   'add_connection',
   'add_health_document',
@@ -2901,6 +2917,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'check_sending',
   'check_web_search',
   'choose_phone_calendars',
+  'clear_activity',
   'clear_apple_push_key',
   'clear_backup_keys',
   'clear_health_keys',
@@ -3060,6 +3077,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'forget_screen_item',
   'generate_image',
   'get_account',
+  'get_activity',
   'get_consumption',
   'get_entry',
   'get_event',
@@ -3120,6 +3138,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'in_progress',
   'inbox_senders',
   'karma',
+  'keep_activity',
   'keep_in_touch_status',
   'keep_practice_card',
   'lab_trends',
@@ -3132,6 +3151,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'lint_template',
   'list_account_calendars',
   'list_accounts',
+  'list_activity',
   'list_albums',
   'list_allergies',
   'list_areas',
@@ -3729,6 +3749,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'check_receiving',
   'check_sending',
   'choose_phone_calendars',
+  'clear_activity',
   'clear_apple_push_key',
   'clear_backup_keys',
   'clear_health_keys',
@@ -3868,6 +3889,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'import_practice_chapter',
   'import_practice_text',
   'import_transactions',
+  'keep_activity',
   'keep_practice_card',
   'label',
   'learn_now',

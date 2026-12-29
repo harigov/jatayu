@@ -25,9 +25,10 @@
 //!    [`Service::call_owner`]. When no phone could ring, or the call was
 //!    declined, it falls through to the notification.
 //! 4. **A notification.** On this computer, when neither a voice session nor
-//!    a call took it. With no body: it may be drawn over a lock screen, the
-//!    rule `scheduler::announce` keeps. The notices router may carry it on to
-//!    the phone app or by email.
+//!    a call took it. Its body says where the news is from, in our words and
+//!    none of its own: it may be drawn over a lock screen, the rule
+//!    `scheduler::announce` keeps. The notices router may carry it on to the
+//!    phone app or by email.
 //!
 //! # Things decided here
 //!
@@ -37,7 +38,7 @@
 //!   what would have been *said*; the thread and the notification are never
 //!   held.
 //! - **A held update is not "voice".** Nothing has been said, so the
-//!   notification is raised: silent, and without a body. So
+//!   notification is raised: silent, and without the news in it. So
 //!   [`Delivered::sent_to`] is never empty -- whatever else, something is
 //!   always in it, which is what the jobs' worker needs to mark an update
 //!   delivered rather than send it again.
@@ -207,8 +208,13 @@ impl Service {
                 .domain(Scope::Agent)
                 .for_user()
                 .key(format!("update:{whose}"));
+            if let Some(job) = update.job {
+                notification = notification.job(job);
+            }
             // Its words are in the chat it was asked for in, when they went in.
-            if let Some(conversation) = update.conversation.filter(|_| thread) {
+            let chat = update.conversation.filter(|_| thread);
+            notification = notification.body(if chat.is_some() { IN_CHAT } else { IN_WORK });
+            if let Some(conversation) = chat {
                 notification = notification.opens(chat_address(conversation));
             }
             self.events().notify(notification);
@@ -511,6 +517,11 @@ pub(crate) fn update_channel(way: &str) -> Option<Channel> {
     }
 }
 
+/// What an update's notification says under its title: where the news is from,
+/// never the news. The first where it went into the chat it was asked for in.
+const IN_CHAT: &str = "From your chat. Open Jatayu to read it.";
+const IN_WORK: &str = "From background work. Open Jatayu to read it.";
+
 /// What an update's notification is headed. Its words stay off a lock
 /// screen, so the title has to say that there is news, not only from whom.
 fn update_title(from: &str) -> String {
@@ -692,7 +703,7 @@ mod tests {
     // ---- delivering ---------------------------------------------------------
 
     #[tokio::test]
-    async fn an_update_with_nowhere_to_go_is_a_notification_with_no_body() {
+    async fn an_update_with_nowhere_to_go_is_a_notification_saying_where_it_is_from() {
         let (svc, told) = service();
         let update = update("Watch: CI on PR 412", "It passed.");
         let job = update.job.unwrap();
@@ -703,7 +714,11 @@ mod tests {
         let notices = told.notifications.lock().unwrap();
         assert_eq!(notices.len(), 1);
         assert_eq!(notices[0].title, "News from Watch: CI on PR 412");
-        assert_eq!(notices[0].body, None, "what it says may be drawn over a lock screen");
+        assert_eq!(
+            notices[0].body.as_deref(),
+            Some("From background work. Open Jatayu to read it."),
+            "what it says may be drawn over a lock screen"
+        );
         assert_eq!(notices[0].key, Some(format!("update:{job}")));
         assert!(matches!(notices[0].reach, Reach::User));
     }

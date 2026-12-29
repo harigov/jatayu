@@ -1059,6 +1059,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_calendar", scope: Calendars, effect: Write,
         change: Calendar / Updated,
         id: |a: &SaveCalendar| Some(a.calendar.id.to_string()),
+        records: Saves("a calendar", "calendars", Calendar),
         args: SaveCalendar, returns: "void",
         signature: &[("calendar", "Calendar", true)],
         run: save_calendar,
@@ -1067,6 +1068,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_calendar", scope: Calendars, effect: Destructive,
         change: Calendar / Deleted,
         id: |a: &CalendarRef| Some(a.id.to_string()),
+        records: Deletes("a calendar", "calendars", Calendar),
         args: CalendarRef, returns: "void",
         signature: &[("id", "CalendarId", true)],
         run: delete_calendar,
@@ -1089,6 +1091,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "create_event", scope: Calendars, effect: Write,
         change: Event / Created,
+        records: Says("Added an event"),
         args: CreateEvent, returns: "CalendarEvent | null",
         signature: &[("calendarId", "CalendarId", true), ("draft", "EventDraft", true)],
         run: create_event,
@@ -1103,6 +1106,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "update_event", scope: Calendars, effect: Write,
         change: Event / Updated,
         id: |a: &UpdateEvent| Some(a.id.to_string()),
+        records: Saves("an event", "events", Event),
         args: UpdateEvent, returns: "void",
         signature: &[
             ("id", "EventId", true),
@@ -1115,6 +1119,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_event", scope: Calendars, effect: Destructive,
         change: Event / Deleted,
         id: |a: &DeleteEvent| Some(a.id.to_string()),
+        records: Deletes("an event", "events", Event),
         args: DeleteEvent, returns: "void",
         signature: &[("id", "EventId", true), ("scope", "EventScope", false)],
         run: delete_event,
@@ -1154,6 +1159,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "subscribe_calendar", scope: Calendars, effect: Write,
         change: Calendar / Created,
+        records: Says("Subscribed to a calendar"),
         args: Subscribe, returns: "CalendarInfo",
         signature: &[("name", "string", true), ("url", "string", true), ("color", "string", true)],
         run: subscribe_calendar,
@@ -1161,6 +1167,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "import_calendar", scope: Calendars, effect: Write,
         change: Calendar / Created,
+        records: Says("Imported a calendar"),
         args: Import, returns: "CalendarInfo",
         signature: &[
             ("name", "string", true),
@@ -1184,6 +1191,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "subscribe_account_calendar", scope: Calendars, effect: Write,
         change: Calendar / Created,
+        records: Says("Added a calendar from an account"),
         args: SubscribeAccountCalendar, returns: "CalendarInfo",
         signature: &[("account", "AccountId", true), ("remoteId", "string", true)],
         run: subscribe_account_calendar,

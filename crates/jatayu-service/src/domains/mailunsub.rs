@@ -111,6 +111,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "unsubscribe", scope: Mail, effect: Write,
         change: Thread/Updated,
+        records: Says("Unsubscribed from mail"),
         args: UnsubscribeArgs, returns: "UnsubscribeOutcome[]",
         signature: &[("threads", "ThreadId[]", true), ("senders", "string[] | null", false)],
         run: unsubscribe,

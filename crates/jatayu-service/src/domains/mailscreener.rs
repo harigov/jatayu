@@ -763,6 +763,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "screen_sender", scope: Mail, effect: Write,
         change: Settings/Updated,
+        records: Says("Screened a sender"),
         args: ScreenSenderArgs, returns: "void",
         signature: &[
             ("account", "AccountId", true),
@@ -777,6 +778,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "block_senders", scope: Mail, effect: Write,
         change: Settings/Updated,
+        records: Says("Blocked a sender"),
         args: BlockSendersArgs, returns: "Op[]",
         signature: &[
             ("addresses", "string[]", false),
@@ -789,6 +791,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "unblock_senders", scope: Mail, effect: Write,
         change: Settings/Updated,
+        records: Says("Unblocked a sender"),
         args: UnblockSendersArgs, returns: "void",
         signature: &[
             ("addresses", "string[]", false),

@@ -115,7 +115,7 @@ comes from and everywhere it is used, in the same commit.
 | An HTTP request | the clients in `crates/jatayu-service-base/src/http.rs`, and `read_capped` |
 | Background work | a row in `SWEEPS`, or `worker::ensure`; never a bare `tokio::spawn` loop. Say what it does while locked |
 | Telling the person something unasked | the router in `crates/jatayu-service/src/notices`, with an address that opens its subject |
-| A delete | `keep_deleted` first, so it is in Recently deleted |
+| A delete | `keep_deleted` first, so it is in Recently deleted. Not Activity: cleared is cleared |
 | A setting for one computer only | `machine_config`; anything that follows the person is in the vault |
 | Something that should learn from what the person keeps, changes or dismisses | a row in `LEARNABLES`, `Vault::keep_case` for the evidence, `Vault::learned_section(..).render(..)` in the prompt; see *A prompt that learns* in `docs/plans/adding-things.md` |
 

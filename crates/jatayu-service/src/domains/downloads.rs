@@ -80,6 +80,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "remove_episode_download", scope: News, effect: Write,
         change: Story / Updated,
         id: |a: &EpisodeRef| Some(a.id.to_string()),
+        records: Says("Removed a downloaded episode"),
         args: EpisodeRef, returns: "void",
         signature: &[("id", "StoryId", true)],
         run: remove_episode_download,

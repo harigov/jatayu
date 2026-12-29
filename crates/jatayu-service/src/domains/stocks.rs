@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 
+use jatayu_core::activity::SecurityEvent;
 use jatayu_core::id::StockId;
 use jatayu_core::money::stocks::{
     DayPrice, Portfolio, PortfolioPoint, PricesSetup, Stock, StockInput,
@@ -141,22 +142,44 @@ async fn prices_setup(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandRe
     svc.on_vault(|vault| vault.prices_setup()).await
 }
 
-async fn save_prices_key(svc: Arc<Service>, _ctx: Ctx, args: Key) -> CommandResult<PricesSetup> {
+async fn save_prices_key(svc: Arc<Service>, ctx: Ctx, args: Key) -> CommandResult<PricesSetup> {
     if args.key.len() > MAX_KEY {
         return Err(CommandError::new(codes::INVALID, "that does not look like a key"));
     }
-    let setup = svc
+    let (had, setup) = svc
         .on_vault(move |vault| {
+            let had = vault.prices_setup()?.configured;
             vault.set_prices_key(&args.key)?;
-            vault.prices_setup()
+            Ok((had, vault.prices_setup()?))
         })
         .await?;
+    let event = match had {
+        true => SecurityEvent::ConnectionChanged,
+        false => SecurityEvent::ConnectionAdded,
+    };
+    crate::activity::note_security(&svc, &ctx, event, "Twelve Data", true);
     money::stocks::wake(&svc);
     Ok(setup)
 }
 
-async fn clear_prices_key(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<()> {
-    svc.on_vault(|vault| vault.clear_prices_key()).await
+async fn clear_prices_key(svc: Arc<Service>, ctx: Ctx, _args: Nothing) -> CommandResult<()> {
+    let had = svc
+        .on_vault(|vault| {
+            let had = vault.prices_setup()?.configured;
+            vault.clear_prices_key()?;
+            Ok(had)
+        })
+        .await?;
+    if had {
+        crate::activity::note_security(
+            &svc,
+            &ctx,
+            SecurityEvent::ConnectionRemoved,
+            "Twelve Data",
+            true,
+        );
+    }
+    Ok(())
 }
 
 async fn results_contact(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> CommandResult<String> {
@@ -201,6 +224,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_stock", scope: Money, effect: Destructive,
         change: Stock / Deleted,
         id: |a: &StockRef| Some(a.id.to_string()),
+        records: Says("Removed a stock"),
         args: StockRef, returns: "void",
         signature: &[("id", "StockId", true)],
         run: delete_stock,
@@ -248,6 +272,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "clear_prices_key", scope: All, effect: Destructive,
         change: Settings / Updated,
         sensitive: true,
+        unrecorded: "it is a security row",
         args: Nothing, returns: "void", signature: &[],
         run: clear_prices_key,
     },

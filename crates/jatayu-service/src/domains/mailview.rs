@@ -166,6 +166,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     command! {
         name: "revoke_remote_image_allowance", scope: Mail, effect: Write,
         change: Settings / Updated,
+        unrecorded: "a setting about which pictures load, of small consequence",
         args: RevokeRemoteImageAllowance, returns: "void",
         signature: &[
             ("sender", "string | null", false),

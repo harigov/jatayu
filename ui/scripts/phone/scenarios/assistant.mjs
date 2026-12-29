@@ -176,7 +176,6 @@ export default {
 
     // What the rows above the list lead to: the tabs for what it did, what is
     // waiting, and its routines and memory, in the app.
-    { name: 'runs', run: pane('What Jatayu did') },
     { name: 'proposals', run: pane('Suggestions') },
     { name: 'routines', run: pane('Routines') },
     { name: 'memory', run: pane('Routines', 'Memory') },
@@ -184,7 +183,7 @@ export default {
       // The standing tabs, which the title of a tab opens on a phone.
       name: 'pane-views',
       run: async (ctx) => {
-        await pane('What Jatayu did')(ctx)
+        await pane('Suggestions')(ctx)
         if (!globalThis.PHONE_CHECK_DESKTOP)
           await press(ctx.page.locator('header.strip .names-button'))
         await ctx.settle()

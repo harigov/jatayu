@@ -8,6 +8,7 @@
 
 use super::{DB_FILENAME, MEDIA_DIRNAME, SqliteFactory, SqliteStore};
 use jatayu_core::TrashId;
+use jatayu_core::activity::{Activity, ActivityKind};
 use jatayu_core::board::custom::CustomCard;
 use jatayu_core::brief::{BriefBook, BriefTap};
 use jatayu_core::calendar::Event;
@@ -457,7 +458,7 @@ fn a_fresh_database_opens_at_the_baseline_and_reopening_keeps_it() {
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
-        assert_eq!(v, 20);
+        assert_eq!(v, 21);
     }
 }
 
@@ -839,6 +840,31 @@ fn a_version_17_database_steps_up_and_gains_what_prompts_learn() {
     let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
     assert_eq!(store.learned(Learnable::DayPlan).unwrap(), Some(learned));
     assert_eq!(store.learning_cases(Learnable::DayPlan, None).unwrap(), [case]);
+}
+
+#[test]
+fn a_version_19_database_steps_up_and_gains_what_happened() {
+    // A vault made by a build before it was written down: every table but its.
+    let dir = tempfile::tempdir().unwrap();
+    drop(SqliteStore::open(ctx(dir.path(), true)).unwrap());
+    {
+        let db = raw(dir.path());
+        db.execute_batch("DROP TABLE activity; DROP TABLE activity_book;").unwrap();
+        db.pragma_update(None, "user_version", 19i64).unwrap();
+    }
+
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    let v =
+        raw(dir.path()).pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(v, SCHEMA_VERSION);
+    let at = "2026-12-28T02:04:00Z".parse().unwrap();
+    let row = Activity::new(ActivityKind::Work, at, "Nightly review: 3 changes");
+    store.put_activity(&row).unwrap();
+    drop(store);
+
+    // Opening it again is not another step.
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    assert_eq!(store.activities(&[], false, None, 10).unwrap(), [row]);
 }
 
 #[test]

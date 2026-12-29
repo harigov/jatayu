@@ -318,18 +318,19 @@ pub(crate) fn is_task(job: &Job) -> bool {
 /// own words about the task, and is what says which one it was.
 fn notification(job: &Job) -> Notification {
     let key = format!("job:{}", job.id);
-    match job.status {
+    let said = match job.status {
         JobStatus::Failed => Notification::warning(format!("Could not finish: {}", job.title()))
             .body(job.reason.clone())
             .domain(Scope::Agent)
             .for_user()
             .key(key),
         _ => Notification::new(Level::Success, format!("Done: {}", job.title()))
-            .body("The result is in the Assistant app.")
+            .body("The result is in Activity.")
             .domain(Scope::Agent)
             .for_user()
             .key(key),
-    }
+    };
+    said.job(job.id)
 }
 
 #[cfg(test)]

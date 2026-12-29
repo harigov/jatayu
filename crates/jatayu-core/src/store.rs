@@ -1202,6 +1202,50 @@ pub trait JournalStore: Send + Sync {
         Ok(0)
     }
 
+    /// Rows of what happened of these kinds (every kind for none), newest
+    /// first, after `after`.
+    fn activities(
+        &self,
+        kinds: &[crate::activity::ActivityKind],
+        failed: bool,
+        after: Option<crate::activity::ActivityCursor>,
+        limit: u32,
+    ) -> Result<Vec<crate::activity::Activity>> {
+        let _ = (kinds, failed, after, limit);
+        Ok(Vec::new())
+    }
+
+    /// One row, or `None` for one that is not kept.
+    fn activity(&self, id: crate::id::ActivityId) -> Result<Option<crate::activity::Activity>> {
+        let _ = id;
+        Ok(None)
+    }
+
+    fn put_activity(&self, row: &crate::activity::Activity) -> Result<()> {
+        let _ = row;
+        Err(Error::Unsupported("keeping activity"))
+    }
+
+    /// Delete every row from before `before`, or every row, except those of
+    /// kind `spare`; and say how many went.
+    fn purge_activity(
+        &self,
+        before: Option<jiff::Timestamp>,
+        spare: Option<crate::activity::ActivityKind>,
+    ) -> Result<u64> {
+        let _ = (before, spare);
+        Ok(0)
+    }
+
+    fn activity_book(&self) -> Result<crate::activity::ActivityBook> {
+        Ok(Default::default())
+    }
+
+    fn put_activity_book(&self, book: &crate::activity::ActivityBook) -> Result<()> {
+        let _ = book;
+        Err(Error::Unsupported("keeping activity"))
+    }
+
     /// What a backup needs from this store, as a job to run *outside* the
     /// vault's lock -- see [`crate::backup::settings::BackupJob`].
     ///

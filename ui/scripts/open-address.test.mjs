@@ -38,6 +38,27 @@ assert.equal(openedBy('/', BASE), null)
 assert.equal(openedBy('/?other=1', BASE), null)
 assert.equal(openedBy('/?notice=', BASE), null)
 
+// The notice the notification was about rides beside what is opened, when it
+// is shaped like an id, and opens nothing by itself.
+assert.deepEqual(openedBy('/?app=todo&item=t1&from=n_1', BASE), {
+  app: 'todo',
+  item: 't1',
+  from: 'n_1',
+})
+assert.deepEqual(openedBy('/?conversation=c_1&from=n1', BASE), {
+  conversation: 'c_1',
+  from: 'n1',
+})
+assert.deepEqual(openedBy('/?settings=money&from=n1', BASE), {
+  settings: { tab: 'money', part: null },
+  from: 'n1',
+})
+assert.deepEqual(openedBy('/?app=mail&from=a/b', BASE), { app: 'mail' })
+assert.deepEqual(openedBy('/?app=mail&from=', BASE), { app: 'mail' })
+assert.equal(openedBy('/?from=n1', BASE), null)
+assert.equal(withoutOpening('?app=todo&item=t&from=n1&mobile=1'), '?mobile=1')
+assert.ok(!hasOpening('?from=n1'))
+
 // Only this page's own: never another site, scheme or host.
 assert.equal(openedBy('https://evil.example/?notice=n1', WEB), null)
 assert.equal(openedBy('//evil.example/?notice=n1', WEB), null)
@@ -92,6 +113,10 @@ assert.deepEqual(openedBy(`/?app=todo&item=${'x'.repeat(301)}`, BASE), { app: 't
 
 // A page of Settings, and only one there is.
 assert.deepEqual(openedBy(RECENT, BASE), { settings: { tab: 'activity', part: 'recent' } })
+for (const part of ['row:a1', 'notice:n1'])
+  assert.deepEqual(openedBy(`/?settings=activity&part=${part}`, BASE), {
+    settings: { tab: 'activity', part },
+  })
 assert.deepEqual(openedBy('/?settings=money', BASE), { settings: { tab: 'money', part: null } })
 assert.deepEqual(openedBy('/?settings=money&part=a/b', BASE), {
   settings: { tab: 'money', part: null },

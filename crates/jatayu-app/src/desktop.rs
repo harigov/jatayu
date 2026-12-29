@@ -301,6 +301,9 @@ fn desktop_window_event(window: &tauri::Window, event: &WindowEvent) {
                     && let Some(service) = state.local_service()
                     && let Some(vault) = service.get()
                 {
+                    tauri::async_runtime::block_on(jatayu_service::activity::keep_before_lock(
+                        &service, &vault,
+                    ));
                     vault.lock();
                 }
                 let _ = window.destroy();
@@ -315,6 +318,9 @@ fn desktop_window_event(window: &tauri::Window, event: &WindowEvent) {
             && let Some(service) = state.local_service()
             && let Some(vault) = service.get()
         {
+            tauri::async_runtime::block_on(jatayu_service::activity::keep_before_lock(
+                &service, &vault,
+            ));
             vault.lock();
         }
     }

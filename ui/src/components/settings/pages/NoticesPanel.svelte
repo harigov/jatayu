@@ -277,7 +277,6 @@
       <SwitchRow
         label="Waiting in Assistant"
         hint="Results and suggestions you haven’t seen."
-        info="The same number as on the Assistant button."
         checked={badge.sources.assistant}
         onchange={(assistant: boolean) => badge.set({ assistant })}
       />

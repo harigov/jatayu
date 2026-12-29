@@ -47,6 +47,7 @@ impl AgentHook for ConfirmGate {
             mail_link: None,
             files: Vec::new(),
             links: Vec::new(),
+            did: None,
         });
 
         // The dream's one note. Checked before anything else -- a call over
@@ -1021,9 +1022,15 @@ impl ConfirmGate {
                 && event.raw_result.output().as_json().is_some_and(|json| {
                     json.get("changes").and_then(Value::as_array).is_some_and(|c| !c.is_empty())
                 });
+            // And the record of what happened: a notice's words are a mail's
+            // sender's, and a run's lines were written from what it read.
+            let is_activity = event.tool_name == LIST_ACTIVITY
+                && event.raw_result.output().as_json().is_some_and(|json| {
+                    json.get("count").and_then(Value::as_u64).is_some_and(|n| n > 0)
+                });
             // The line kept in the thread says so, since it is all the thread
             // keeps of the answer -- see `thread_heard_strangers`.
-            if is_saved_words || is_run_changes {
+            if is_saved_words || is_run_changes || is_activity {
                 summary = marked_as_saved_words(&summary);
             }
             if is_mail_read
@@ -1035,6 +1042,7 @@ impl ConfirmGate {
                 || is_mail_retold
                 || is_saved_words
                 || is_run_changes
+                || is_activity
             {
                 self.mail_read_this_turn.store(true, Ordering::Release);
             }
@@ -1078,6 +1086,10 @@ impl ConfirmGate {
                     ran.mail_link = mail_link.clone();
                     ran.files = files.clone();
                     ran.links = links.clone();
+                    ran.did = event.raw_result.output().as_json().and_then(|json| {
+                        let (name, args) = (event.tool_name, &ran.call.arguments);
+                        activity::did(&self.vault, name, args, json, self.service.now())
+                    });
                 }
             }
         }

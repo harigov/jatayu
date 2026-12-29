@@ -223,6 +223,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "save_custom_card", scope: All, effect: Write,
         change: CustomCard / Updated,
         id: |a: &SaveCustomCardArgs| a.id.map(|id| id.to_string()),
+        records: Says("Saved a custom card"),
         args: SaveCustomCardArgs, returns: "CustomCardDrawn",
         signature: &[
             ("id", "CustomCardId | null", false),
@@ -236,6 +237,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
         name: "delete_custom_card", scope: All, effect: Destructive,
         change: CustomCard / Deleted,
         id: |a: &CustomCardRef| Some(a.id.to_string()),
+        records: Deletes("a custom card", "custom cards", CustomCard),
         args: CustomCardRef, returns: "void",
         signature: &[("id", "CustomCardId", true)],
         run: delete_custom_card,

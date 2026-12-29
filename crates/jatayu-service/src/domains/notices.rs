@@ -538,6 +538,7 @@ pub static COMMANDS: &[crate::command::Command] = &[
     },
     command! {
         name: "answer_notice", scope: Agent, effect: Write,
+        records: Says("Answered a question from Jatayu"),
         // Answering a notice and marking notices seen write only the router's log,
         // which is bookkeeping about how the person was reached and raises no change
         // (see `jatayu_core::vault::notices`). What an answer sets off -- a helper

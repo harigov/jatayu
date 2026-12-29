@@ -111,6 +111,7 @@ pub(crate) fn socket_ctx() -> Ctx {
         proved_at: None,
         request_id: None,
         window: None,
+        device_name: None,
         user: None,
     }
 }
@@ -273,6 +274,7 @@ fn web_session(server: &Arc<Server>, headers: &HeaderMap, media: bool) -> Result
             proved_at: Some(session.proved_at),
             request_id: None,
             window: None,
+            device_name: Some(crate::web::routes::BROWSER.into()),
             user,
         },
         rt,
