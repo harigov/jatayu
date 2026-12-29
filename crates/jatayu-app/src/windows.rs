@@ -385,32 +385,46 @@ pub fn any_seen(app: &AppHandle) -> bool {
     any_window(app, |w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
 }
 
-/// The window a call rings in: the main one if it is showing, else the app
-/// window in use or any open one (`apps`: label, and whether it has the
-/// keyboard), else the main one.
-fn rings_in<'a>(main_showing: bool, apps: &[(&'a str, bool)]) -> &'a str {
-    if main_showing {
-        return MAIN;
+/// How near the person a window is, the nearest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Near {
+    /// It has the keyboard.
+    InUse,
+    Showing,
+    Minimised,
+}
+
+/// The window a call rings in, of the main one (`main`, unless it is hidden)
+/// and those of the apps: the nearest, the main one of two as near. With none
+/// but a hidden main one, that.
+fn rings_in<'a>(main: Option<Near>, apps: &[(&'a str, Near)]) -> &'a str {
+    let nearest = apps.iter().map(|&(label, near)| (near, label)).min();
+    match nearest {
+        Some((near, label)) if main.is_none_or(|main| near < main) => label,
+        _ => MAIN,
     }
-    apps.iter()
-        .find(|(_, focused)| *focused)
-        .or_else(|| apps.iter().min())
-        .map_or(MAIN, |&(label, _)| label)
 }
 
 /// [`rings_in`] with the windows there are.
 pub fn ring_window(app: &AppHandle) -> String {
-    let showing = app
-        .get_webview_window(MAIN)
-        .is_some_and(|w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false));
+    let near = |window: &WebviewWindow| {
+        if window.is_minimized().unwrap_or(false) || !window.is_visible().unwrap_or(false) {
+            Near::Minimised
+        } else if window.is_focused().unwrap_or(false) {
+            Near::InUse
+        } else {
+            Near::Showing
+        }
+    };
     let state = app.state::<AppWindows>();
     let windows = app.webview_windows();
-    let apps: Vec<(&str, bool)> = windows
+    let main = windows.get(MAIN).filter(|window| crate::desktop::shows(window)).map(near);
+    let apps: Vec<(&str, Near)> = windows
         .iter()
         .filter(|(label, _)| is_app_window(label) && !state.is_closing(label))
-        .map(|(label, window)| (label.as_str(), window.is_focused().unwrap_or(false)))
+        .map(|(label, window)| (label.as_str(), near(window)))
         .collect();
-    rings_in(showing, &apps).to_string()
+    rings_in(main, &apps).to_string()
 }
 
 /// Whether one of these is open, and not on its way out.
@@ -634,11 +648,16 @@ mod tests {
 
     #[test]
     fn a_call_rings_in_one_window() {
-        let apps = [("app-todo", false), ("app-mail", true)];
-        assert_eq!(rings_in(true, &apps), MAIN);
-        assert_eq!(rings_in(false, &apps), "app-mail", "the one in use");
-        assert_eq!(rings_in(false, &[("app-todo", false), ("app-notes", false)]), "app-notes");
-        assert_eq!(rings_in(false, &[]), MAIN);
+        use Near::{InUse, Minimised, Showing};
+        let apps = [("app-mail", Minimised), ("app-notes", Showing), ("app-todo", InUse)];
+        assert_eq!(rings_in(Some(Showing), &apps), "app-todo", "the main one is behind it");
+        assert_eq!(rings_in(None, &apps), "app-todo", "the one in use");
+        assert_eq!(rings_in(None, &apps[..2]), "app-notes", "not one that is minimised");
+        assert_eq!(rings_in(Some(Showing), &apps[..2]), MAIN);
+        assert_eq!(rings_in(Some(Minimised), &apps[..2]), "app-notes");
+        assert_eq!(rings_in(Some(Minimised), &apps[..1]), MAIN);
+        assert_eq!(rings_in(None, &apps[..1]), "app-mail", "it can be had back");
+        assert_eq!(rings_in(None, &[]), MAIN);
     }
 
     #[test]

@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use jatayu_core::VaultStatus;
 use jatayu_phone::PhoneExt;
 use jatayu_service::agent::AgentEvent;
 use jatayu_service::error::CommandResult;
@@ -58,7 +59,11 @@ pub(super) async fn connecting() -> Option<tokio::sync::MutexGuard<'static, ()>>
 }
 
 /// A phone has no lock over windows: its app lock guards the screen.
-pub(super) async fn windows_locked(_app: &tauri::AppHandle, _state: &AppState) -> bool {
+pub(super) fn windows_locked(
+    _app: &tauri::AppHandle,
+    _state: &AppState,
+    _status: Option<&VaultStatus>,
+) -> bool {
     false
 }
 

@@ -11,6 +11,7 @@ pub(super) use vault::bootstrap_local;
 
 use std::sync::Arc;
 
+use jatayu_core::VaultStatus;
 use jatayu_service::error::{CommandError, CommandResult};
 use serde_json::Value;
 use tauri::Manager;
@@ -66,8 +67,12 @@ pub(super) async fn connecting() -> Option<tokio::sync::MutexGuard<'static, ()>>
 }
 
 /// See `Bootstrap::windows_locked`.
-pub(super) async fn windows_locked(app: &tauri::AppHandle, state: &AppState) -> bool {
-    windowlock::is_locked(state, &app.state::<WindowLock>()).await
+pub(super) fn windows_locked(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    status: Option<&VaultStatus>,
+) -> bool {
+    windowlock::is_locked_for(state, &app.state::<WindowLock>(), status)
 }
 
 /// A command that was given the password or the recovery code has succeeded:

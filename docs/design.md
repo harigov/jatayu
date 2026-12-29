@@ -4147,7 +4147,9 @@ quitting does not get past it. A vault with no password has none, and there
 `Ctrl/Cmd L` hides only the window it was pressed in. The Lock button drops the
 key as well, so it first waits, for three seconds at most, until every other
 window has written what it was still saving. The shell lifts the lock only when
-it has itself seen the password or the recovery code accepted. It hides windows
+it has itself seen the password or the recovery code accepted. A recovery code
+being shown stays on screen, or it would be lost, and its window locks as the
+person leaves it. It hides windows
 and no more: commands are not refused under it, and mail cards and the tray's
 next meeting go on.
 
@@ -4166,7 +4168,8 @@ keychain, stays hidden.
 followed from another app's window goes to that app's own window if it is open,
 and to the main one otherwise. Settings, and anything that names no app, goes
 to the main window. Nothing opens a window by being followed. A call rings in
-one window: the main one if it shows, else an app window.
+one window: the one with the keyboard, else one that shows, the main one first,
+else one that is minimised.
 
 ## One vault, many windows
 

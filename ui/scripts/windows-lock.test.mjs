@@ -12,7 +12,6 @@ stubBrowser({
     innerWidth: 1440,
     matchMedia: () => ({ matches: false, addEventListener: () => {} }),
   },
-  localStorage: true,
   matchMedia: true,
   document: {
     visibilityState: 'visible',
@@ -28,6 +27,12 @@ stubBrowser({
   },
   location: { search: '?unlocked', href: 'http://localhost/' },
 })
+const stored = new Map()
+globalThis.localStorage = {
+  getItem: (key) => stored.get(key) ?? null,
+  setItem: (key, value) => void stored.set(key, String(value)),
+  removeItem: (key) => void stored.delete(key),
+}
 Object.defineProperty(globalThis, 'navigator', {
   value: { userAgent: 'node', language: 'en-GB' },
   configurable: true,
@@ -99,6 +104,54 @@ assert.equal(app.screen, 'locked')
 assert.equal(await windowsLocked(), false)
 await app.unlock('jatayu')
 api.lockWindows = lockWindows
+
+// A recovery code on screen stays, or it would be lost, and the lock takes hold
+// when the person is done with it.
+let went = 0
+const show = () => app.showRecovery('CODE', async () => void (went++, (app.screen = 'main')))
+show()
+await api.lockWindows(false)
+await app.onWindowsLocked(true)
+assert.equal(app.screen, 'recovery')
+assert.equal(app.recovery.code, 'CODE')
+await Promise.all([app.finishRecovery(), app.finishRecovery()])
+assert.equal(app.screen, 'locked', 'not into the vault')
+assert.equal(app.screenOnly, true)
+assert.equal(app.recovery, null)
+assert.equal(went, 0)
+await app.unlock('jatayu')
+assert.equal(app.screen, 'main')
+
+// Unless it was lifted meanwhile, or was never set.
+show()
+await app.onWindowsLocked(true)
+await app.finishRecovery()
+assert.equal(app.screen, 'main')
+show()
+await app.finishRecovery()
+assert.equal(app.screen, 'main')
+assert.equal(went, 2)
+
+// Setting up is covered as the apps are.
+app.screen = 'onboarding'
+await app.onWindowsLocked(true)
+assert.equal(app.screen, 'locked')
+await app.unlock('jatayu')
+
+// Opening by itself is every window's to know, since one window's timer locks
+// them all: what another was told last counts, and not what this one was.
+app.noteOpensItself(true)
+assert.equal(localStorage.getItem('jatayu.opensItself'), 'here')
+app.status = { ...app.status, autoLockSeconds: 1 }
+const idle = new Date(Date.now() + 3_600_000).getTime()
+const { now } = Date
+Date.now = () => idle
+app.opensItself = false
+assert.equal(app.wheelWanted(), false, 'another window turned it on')
+localStorage.setItem('jatayu.opensItself', '')
+app.opensItself = true
+assert.equal(app.wheelWanted(), true, 'and off again')
+Date.now = now
 
 // Another window locking the vault waits for this one, which answers when it
 // has written what was typed in it and not before.

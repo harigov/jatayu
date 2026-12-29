@@ -384,7 +384,9 @@ pub(in crate::commands) async fn bootstrap_local(
         return Ok(remote_bootstrap(&app, &state).await);
     }
 
+    let status = service.get().map(|v| v.status());
     Ok(Bootstrap {
+        windows_locked: super::windows_locked(&app, &state, status.as_ref()),
         vault_exists: jatayu_vault::exists(&path),
         opens_itself: match recalled {
             Some(found) => found,
@@ -395,12 +397,11 @@ pub(in crate::commands) async fn bootstrap_local(
         },
         default_path: path,
         backends,
-        status: service.get().map(|v| v.status()),
+        status,
         protocol: jatayu_service::PROTOCOL,
         remotes: remotes::list(),
         remote: None,
         trusts_login: false,
-        windows_locked: super::windows_locked(&app, &state).await,
         mobile: false,
         local: true,
         own_vault_aside: false,

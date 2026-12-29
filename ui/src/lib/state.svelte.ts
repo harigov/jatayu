@@ -133,12 +133,28 @@ function activeElsewhere(): number {
  */
 const TRUSTS_LOGIN = 'jatayu.trustsLogin'
 
+/** The same for `opensItself`, by connection or `HERE`: one window's timer
+ *  locks them all, so it cannot go by what was true when it opened. */
+const OPENS_ITSELF = 'jatayu.opensItself'
+
+/** The vault on this computer, where a connection is known by its id. */
+const HERE = 'here'
+
 /** What every window was last told, or `null` when storage cannot say. */
-function sharedTrustsLogin(): string | null {
+function shared(key: string): string | null {
   try {
-    return localStorage.getItem(TRUSTS_LOGIN)
+    return localStorage.getItem(key)
   } catch {
     return null
+  }
+}
+
+/** Tell every window. Storage refused, each goes by what it was told itself. */
+function share(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // As above.
   }
 }
 /**
@@ -351,11 +367,19 @@ class AppState {
   /** Record what the shell says about `trustsLogin`, for every window. */
   noteTrustsLogin(on: boolean) {
     this.trustsLogin = on
-    try {
-      localStorage.setItem(TRUSTS_LOGIN, on && this.remote ? this.remote.id : '')
-    } catch {
-      // Storage refused: each window then goes by what it was told itself.
-    }
+    share(TRUSTS_LOGIN, on && this.remote ? this.remote.id : '')
+  }
+
+  /** The same for `opensItself`. */
+  noteOpensItself(on: boolean) {
+    this.opensItself = on
+    share(OPENS_ITSELF, on ? (this.remote?.id ?? HERE) : '')
+  }
+
+  /** `opensItself` as of now, whichever window changed it. */
+  private opensItselfNow(): boolean {
+    const told = shared(OPENS_ITSELF)
+    return told === null ? this.opensItself : told === (this.remote?.id ?? HERE)
   }
 
   /**
@@ -366,8 +390,8 @@ class AppState {
    */
   private trustsLoginNow(): boolean {
     if (!this.remote) return false
-    const shared = sharedTrustsLogin()
-    return shared === null ? this.trustsLogin : shared === this.remote.id
+    const told = shared(TRUSTS_LOGIN)
+    return told === null ? this.trustsLogin : told === this.remote.id
   }
   /** Servers this copy has paired with, for the picker. */
   remotes = $state<Connection[]>([])
@@ -391,6 +415,8 @@ class AppState {
     code: string
     then: () => Promise<void>
     without?: () => Promise<void>
+    /** The windows' lock as this began. See `finishRecovery`. */
+    shut: number
   } | null>(null)
   /** Disconnected on purpose: a phone does not go straight back. */
   private stayAway = false
@@ -671,7 +697,7 @@ class AppState {
       this.status = boot.status
       this.remote = boot.remote
       this.remotes = boot.remotes
-      this.opensItself = boot.opensItself
+      this.noteOpensItself(boot.opensItself)
       this.noteTrustsLogin(boot.trustsLogin)
       this.error = null
       if (mobileShell) this.pairedNow = localStorage.getItem(PAIRED_NOW)
@@ -713,7 +739,7 @@ class AppState {
         await this.enterMain(shut)
       } else {
         if (WINDOWS_LOCK) {
-          if (this.screen === 'main') this.#teardown()
+          if (this.screen === 'main' || this.screen === 'onboarding') this.#teardown()
           // An open vault behind a locked window asks only who is there.
           this.screenOnly = boot.status?.unlocked === true
         }
@@ -846,15 +872,32 @@ class AppState {
    * Given `without`, the page also offers to do without one, which undoes it.
    */
   showRecovery(code: string, then: () => Promise<void>, without?: () => Promise<void>) {
-    this.recovery = { code, then, without }
+    this.recovery = { code, then, without, shut: this.#shut }
     this.screen = 'recovery'
   }
 
-  /** The person has written the code down: drop it, and go on. */
+  /** The person has written the code down: drop it, and go on. The windows'
+   *  lock leaves this page up, or the code would be lost, and takes hold as it
+   *  goes. */
   async finishRecovery() {
     const held = this.recovery
+    if (!held) return
+    const locked = held.shut !== this.#shut && (await this.#stillLocked())
+    // Pressed twice.
+    if (this.recovery !== held) return
     this.recovery = null
-    if (held) await held.then()
+    if (locked) await this.#hide()
+    else await held.then()
+  }
+
+  /** Whether the windows are under their lock now, or cannot say. */
+  async #stillLocked(): Promise<boolean> {
+    if (!WINDOWS_LOCK) return false
+    try {
+      return (await api.bootstrap()).windowsLocked === true
+    } catch {
+      return true
+    }
   }
 
   /** They would rather have none: take it back off the vault, and go on. */
@@ -989,7 +1032,7 @@ class AppState {
     try {
       const boot = await api.bootstrap()
       windowsLocked = WINDOWS_LOCK && boot.windowsLocked === true
-      this.opensItself = boot.opensItself
+      this.noteOpensItself(boot.opensItself)
       this.noteTrustsLogin(boot.trustsLogin)
       // Where the vault is and what that machine can do are the computer's
       // now, not the answer the phone gave about itself as it started:
@@ -1592,7 +1635,7 @@ class AppState {
       if (!this.status?.unlocked) return await this.start()
       // Whether it opens by itself is about this vault, not the one before.
       this.boot = await api.bootstrap()
-      this.opensItself = this.boot.opensItself
+      this.noteOpensItself(this.boot.opensItself)
       if (made) this.showRecovery(made, () => this.enterMain())
       else if (WINDOWS_LOCK && this.boot.windowsLocked) await this.start()
       else await this.enterMain()
@@ -1733,7 +1776,10 @@ class AppState {
     }
     this.#shut++
     try {
-      if (this.#locking || this.screen !== 'main') return await this.#hiding
+      // Setting up shows what is in the vault too, and starts again where it
+      // was. A recovery code stays: see `finishRecovery`.
+      const open = this.screen === 'main' || this.screen === 'onboarding'
+      if (this.#locking || !open) return await this.#hiding
       this.#locking = true
       try {
         await this.#hide()
@@ -1925,7 +1971,7 @@ class AppState {
     this.#idleSince = Date.now()
     this.#screenTimer = setInterval(() => {
       const seconds = this.status?.autoLockSeconds ?? 0
-      if (seconds <= 0 || this.opensItself || this.screen !== 'main') return
+      if (seconds <= 0 || this.opensItselfNow() || this.screen !== 'main') return
       // Behind the app lock's cover already, or about to hear whether to be:
       // this tick was due while the app was away, and the shell decides what
       // being away comes to. The clock starts again as the cover comes down
@@ -2066,7 +2112,7 @@ class AppState {
    */
   wheelWanted(): boolean {
     const seconds = this.status?.autoLockSeconds ?? 0
-    if (seconds <= 0 || this.opensItself || this.screen !== 'main') return false
+    if (seconds <= 0 || this.opensItselfNow() || this.screen !== 'main') return false
     return Date.now() - Math.max(this.#idleSince, activeElsewhere()) >= (seconds * 1000) / 2
   }
 

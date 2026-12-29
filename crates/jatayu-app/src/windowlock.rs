@@ -13,11 +13,12 @@
 //! The shell lifts it, when it has itself seen a password or recovery code
 //! accepted ([`proves`]), and never on a page's word.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
+use jatayu_core::VaultStatus;
 use jatayu_service::error::CommandResult;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State, Window};
@@ -42,6 +43,9 @@ pub struct WindowLock {
     /// Read from the disk the first time it is wanted, and held while it is
     /// written, so that the two never part.
     locked: Mutex<Option<Locked>>,
+    /// Whether each vault has a password, as it last said, for when it is too
+    /// slow to say again.
+    passwords: Mutex<BTreeMap<String, bool>>,
     /// The windows a lock is waiting for, by label. See [`window_hidden`].
     writing: Mutex<BTreeSet<String>>,
 }
@@ -67,6 +71,16 @@ impl WindowLock {
             tracing::warn!(error = %e, "could not write down the windows’ lock");
         }
         changed
+    }
+
+    /// Whether the vault `key` has a password: what it says now, or else what it
+    /// last said.
+    fn has_password(&self, key: &str, says: Option<bool>) -> Option<bool> {
+        let mut known = self.passwords.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(says) = says {
+            known.insert(key.to_string(), says);
+        }
+        known.get(key).copied()
     }
 
     fn writing(&self) -> MutexGuard<'_, BTreeSet<String>> {
@@ -104,18 +118,33 @@ fn holds(locked: &Locked, key: &str, encrypted: Option<bool>) -> bool {
 const ANSWERS_IN: Duration = Duration::from_millis(300);
 
 /// The key of the vault now looked at, and whether it has a password.
-async fn looking_at(state: &AppState) -> Option<(String, Option<bool>)> {
+async fn looking_at(state: &AppState, lock: &WindowLock) -> Option<(String, Option<bool>)> {
     let session = state.session().as_session();
-    let connection = session.connection();
-    let status = match &connection {
+    let status = match session.connection() {
         Some(_) => tokio::time::timeout(ANSWERS_IN, session.status()).await.ok().flatten(),
         None => session.status().await,
     };
-    let key = key_for(
-        connection.as_ref().map(|c| c.id.as_str()),
-        status.as_ref().map(|s| s.path.as_path()),
-    )?;
-    Some((key, status.map(|s| s.encrypted)))
+    looked(state, lock, status.as_ref())
+}
+
+/// [`looking_at`], given what the vault says of itself.
+fn looked(
+    state: &AppState,
+    lock: &WindowLock,
+    status: Option<&VaultStatus>,
+) -> Option<(String, Option<bool>)> {
+    let connection = state.session().as_session().connection();
+    let key =
+        key_for(connection.as_ref().map(|c| c.id.as_str()), status.map(|s| s.path.as_path()))?;
+    let encrypted = lock.has_password(&key, status.map(|s| s.encrypted));
+    Some((key, encrypted))
+}
+
+/// [`is_locked`] for a page that is starting, which has the vault's `status`
+/// already. What it says of its password is kept for [`lock_windows`].
+pub fn is_locked_for(state: &AppState, lock: &WindowLock, status: Option<&VaultStatus>) -> bool {
+    looked(state, lock, status)
+        .is_some_and(|(key, encrypted)| lock.read(|locked| holds(locked, &key, encrypted)))
 }
 
 /// Whether the windows are locked, for the vault now looked at.
@@ -124,7 +153,7 @@ pub async fn is_locked(state: &AppState, lock: &WindowLock) -> bool {
     if lock.read(Locked::is_empty) {
         return false;
     }
-    match looking_at(state).await {
+    match looking_at(state, lock).await {
         Some((key, encrypted)) => lock.read(|locked| holds(locked, &key, encrypted)),
         None => false,
     }
@@ -142,7 +171,7 @@ pub async fn lock_windows(
     wait: bool,
 ) -> CommandResult<bool> {
     let app = window.app_handle();
-    let Some((key, encrypted)) = looking_at(&state).await else { return Ok(false) };
+    let Some((key, encrypted)) = looking_at(&state, &lock).await else { return Ok(false) };
     if !lockable(encrypted) {
         return Ok(false);
     }
@@ -188,7 +217,7 @@ pub async fn lift(app: &AppHandle) {
         return;
     }
     let state = app.state::<AppState>();
-    let Some((key, _)) = looking_at(&state).await else { return };
+    let Some((key, _)) = looking_at(&state, &lock).await else { return };
     if lock.set(&key, false) {
         tell(app, false);
     }
@@ -243,6 +272,17 @@ mod tests {
         let locked = Locked::from([here("/a")]);
         assert!(!holds(&locked, &here("/a"), Some(false)));
         assert!(holds(&locked, &here("/a"), None));
+    }
+
+    #[test]
+    fn a_vault_too_slow_to_say_goes_by_what_it_last_said() {
+        let lock = WindowLock::default();
+        assert_eq!(lock.has_password("remote:a", None), None);
+        assert_eq!(lock.has_password("remote:a", Some(false)), Some(false));
+        assert_eq!(lock.has_password("remote:a", None), Some(false));
+        assert_eq!(lock.has_password("remote:b", None), None, "another's is its own");
+        assert_eq!(lock.has_password("remote:a", Some(true)), Some(true));
+        assert_eq!(lock.has_password("remote:a", None), Some(true));
     }
 
     #[test]

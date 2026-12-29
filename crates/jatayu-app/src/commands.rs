@@ -171,11 +171,13 @@ pub async fn bootstrap(
 /// [`bootstrap`] for a window already looking at a vault on another computer.
 async fn remote_bootstrap(app: &tauri::AppHandle, state: &AppState) -> Bootstrap {
     let session = state.session().as_session();
+    let status = session.status().await;
     Bootstrap {
+        windows_locked: shell::windows_locked(app, state, status.as_ref()),
         vault_exists: true,
         default_path: jatayu_vault::default_vault_dir(),
         backends: jatayu_vault::available_backends(),
-        status: session.status().await,
+        status,
         protocol: jatayu_service::PROTOCOL,
         remotes: remotes::list(),
         remote: session.connection(),
@@ -192,7 +194,6 @@ async fn remote_bootstrap(app: &tauri::AppHandle, state: &AppState) -> Bootstrap
         // A phone has the app lock for this instead, and never offers it.
         trusts_login: !shell::MOBILE
             && session.connection().is_some_and(|c| remotes::trusts_login(&c.id)),
-        windows_locked: shell::windows_locked(app, state).await,
         mobile: shell::MOBILE,
         local: false,
         own_vault_aside: false,

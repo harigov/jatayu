@@ -277,7 +277,8 @@ told apart, the macOS bundles and new windows for links.
 - **The three readers of `GIO_LAUNCHED_DESKTOP_FILE`** take the launching file
   unless it is an app's own. Only notifications then look for an installed one
   of Jatayu's; the badge and the portals keep their own lists.
-- **A call rings in the main window if it shows**, else in an app window.
+- **A call rings in the window with the keyboard**, else in one that shows, the
+  main one first, else in one that is minimised.
 - **The Lock button waits.** It drops the key, so it lets every other window
   finish writing first, for three seconds at most (`windowlock::window_hidden`).
 - **A vault with no password** has no lock over the windows, so there Ctrl+L

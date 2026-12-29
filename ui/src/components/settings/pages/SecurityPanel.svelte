@@ -84,7 +84,7 @@
     }
     try {
       opensItself = await api.setOpensItself(false, null)
-      app.opensItself = opensItself
+      app.noteOpensItself(opensItself)
       notice = 'Jatayu will ask for your password again.'
     } catch (err) {
       notice = err instanceof Error ? err.message : String(err)
@@ -95,7 +95,7 @@
     e.preventDefault()
     try {
       opensItself = await api.setOpensItself(true, keyPassword)
-      app.opensItself = opensItself
+      app.noteOpensItself(opensItself)
       notice = 'This computer now keeps the key.'
     } catch (err) {
       notice = err instanceof Error ? err.message : String(err)
@@ -162,7 +162,7 @@
     }
     try {
       remoteUnlock = await api.disableRemoteUnlock()
-      app.opensItself = remoteUnlock
+      app.noteOpensItself(remoteUnlock)
       notice = 'Jatayu will ask for your password again after the server restarts.'
     } catch (err) {
       notice = err instanceof Error ? err.message : String(err)
@@ -173,7 +173,7 @@
     e.preventDefault()
     try {
       remoteUnlock = await api.enableRemoteUnlock(keyPassword)
-      app.opensItself = remoteUnlock
+      app.noteOpensItself(remoteUnlock)
       notice = 'This device now helps open your vault.'
     } catch (err) {
       notice = err instanceof Error ? err.message : String(err)
