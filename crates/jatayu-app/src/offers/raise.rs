@@ -336,6 +336,8 @@ pub(super) fn raise_notice(app: &AppHandle, key: &str, text: &NoticeText) {
     });
 }
 
+/// The main window alone, not an app's: what matters is whether the offer's
+/// banner, drawn there, can be seen.
 fn window_in_front(app: &AppHandle) -> bool {
     app.get_webview_window(crate::MAIN_WINDOW)
         .is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))

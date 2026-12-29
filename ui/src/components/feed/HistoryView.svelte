@@ -42,6 +42,7 @@
   import Loading from '../ui/Loading.svelte'
   import PaneHeader from '../ui/PaneHeader.svelte'
   import MediaRow from './MediaRow.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   // While this page is on screen a `consumption` change reads it again; the
   // first read is the Feed's own, made when the sidebar selected it.
@@ -94,10 +95,13 @@
       if (await feed.openInSource(what.id)) return
       gone = { text: `“${titleOf(record)}” is no longer in the Feed.`, url: record.url }
     } else if (what.type === 'item') {
+      if (handedOver('library', `item:${what.id}`)) return
       if (await app.goTo('library')) await library.open(what.id)
     } else if (record.mode === 'read') {
       // A document is read where the assistant is, not in a viewer of its own.
       void files.read(what.id)
+    } else if (handedOver('files', `open:${what.id}`)) {
+      return
     } else if (await app.goTo('files')) {
       files.open(what.id)
     }

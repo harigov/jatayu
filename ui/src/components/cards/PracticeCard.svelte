@@ -7,9 +7,11 @@
   import { rowLine, sessionLine } from '../../lib/practice/practice'
   import { practice } from '../../lib/practice/practice.svelte'
   import Loading from '../ui/Loading.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   /** The same Start as the Practice page's own, on the page it starts. */
   async function startPractice() {
+    if (handedOver('practice', 'start:')) return
     if (await app.goTo('practice')) await practice.startSession(null)
   }
 </script>

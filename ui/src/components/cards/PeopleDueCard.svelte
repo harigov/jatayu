@@ -8,10 +8,12 @@
   import { library } from '../../lib/library/library.svelte'
   import type { Widget } from '../../lib/boards/dashboard'
   import Avatar from '../ui/Avatar.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   const { widget }: { widget: Widget } = $props()
 
   async function openItem(id: string) {
+    if (handedOver('library', `item:${id}`)) return
     if (!(await app.goTo('library'))) return
     await library.open(id)
   }

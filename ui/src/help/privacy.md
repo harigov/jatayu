@@ -192,8 +192,8 @@ Without the password or the code, nobody can open your vault, including us. If y
 
 - **Lock** in the app bar (under **More** on a phone) locks your vault until you type your password.
 - On a phone with **App lock** on, **Lock** covers the app only, and your fingerprint, face or passcode opens it.
-- **Ctrl+L** (**⌘L** on a Mac) covers the window only. Briefs, mail and routines go on behind it. In a browser, locking also signs that browser out.
-- Choose how soon the window locks by itself in [Settings → Security](settings:vault). **Forget the key after**, if you set it there, locks the vault too.
+- **Ctrl+L** (**⌘L** on a Mac) covers Jatayu’s windows only. On a computer it covers every one of them, including [apps opened from their own icons](help:appearance#apps-with-their-own-icon), and they stay covered if you quit and open Jatayu again. Briefs, mail and routines go on behind it. In a browser, locking also signs that browser out.
+- Choose how soon Jatayu locks its windows by itself in [Settings → Security](settings:vault). **Forget the key after**, if you set it there, locks the vault too.
 - When your computer’s own screen is locked, nobody can talk to Jatayu. It doesn’t listen for its name, and a conversation going on ends.
 - While your vault is locked, nothing in it can be read, so briefs, mail and routines wait until you unlock it.
 

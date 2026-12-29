@@ -1112,6 +1112,13 @@ fn lookup(table: &'static [(&'static str, &'static str)], key: &str) -> Option<&
     table.iter().find(|(k, _)| *k == key).map(|(_, v)| *v)
 }
 
+/// Is this the window of one of Jatayu's own apps? Each one with an icon of
+/// its own is an application to the desktop (`app.jatayu.Jatayu.todo`), and
+/// its time is Jatayu's, not that of a program nobody has filed.
+pub fn is_own_window(app: &str) -> bool {
+    app_ids(app).any(|id| id.starts_with("app.jatayu.jatayu."))
+}
+
 /// The starter category (its `builtin` key) suggested for an item key
 /// (`app:org.gnome.ptyxis`, `site:youtube.com`), if any.
 ///
@@ -1270,6 +1277,15 @@ mod tests {
             assert_eq!(suggest(&format!("app:{id}")), Some("utilities"), "{id}");
             assert_eq!(friendly_name(id), Some("Jatayu"), "{id}");
         }
+    }
+
+    #[test]
+    fn an_apps_own_window_is_jatayu() {
+        assert!(is_own_window("app.jatayu.Jatayu.todo"));
+        assert!(is_own_window("app.jatayu.jatayu.notes.desktop"));
+        assert!(!is_own_window("app.jatayu.Jatayu"));
+        assert!(!is_own_window("app.jatayu.Jatayuother"));
+        assert!(!is_own_window("jatayu"));
     }
 
     /// The phone app reports Android packages and iOS bundle ids as the

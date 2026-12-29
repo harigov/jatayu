@@ -35,6 +35,7 @@ import { attachMockMemories } from './mock-memory-topics'
 import { connectMockGoals } from './mock-plans'
 import { mockMeasuresInit } from './mock-measures'
 import { mockFreshVault } from './mock-setup'
+import { mockWindows } from './mock-shell'
 import { noAccounts } from './mock-accounts'
 import { isMockFilesCommand, mockFilesInvoke, mockMadePicture } from './mock-files'
 import { mockProducts, mockVideo, mockVideos } from './mock-links'
@@ -552,6 +553,7 @@ export const mockInvoke = async <T>(
         // two idle timers' controls for and what stops this window's own
         // screen timer.
         opensItself: new URLSearchParams(location.search).has('keychain') || mockRemoteUnlock,
+        windowsLocked: mockWindows.locked,
         trustsLogin: mockTrustsLogin,
         // The mock holds its vault itself. In the phone's mode (`?mobile`) it
         // answers as a phone that keeps its own vault: nothing a phone cannot
@@ -584,6 +586,7 @@ export const mockInvoke = async <T>(
       if (args.password !== mockPassword) throw new VaultError('bad_password', 'incorrect password')
       refuseForVersion()
       unlocked = true
+      mockWindows.locked = false
       return status() as T
 
     case 'create_vault':
@@ -743,6 +746,7 @@ export const mockInvoke = async <T>(
 
     case 'verify_password':
       if (args.password !== mockPassword) throw new VaultError('bad_password', 'incorrect password')
+      mockWindows.locked = false
       return undefined as T
 
     case 'set_auto_lock':

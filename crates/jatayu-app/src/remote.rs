@@ -615,7 +615,7 @@ fn restarted_title(name: &str) -> String {
     }
 }
 
-/// Whether the person can see the window.
+/// Whether the person can see one of the windows.
 async fn window_seen(app: &tauri::AppHandle) -> bool {
     #[cfg(mobile)]
     {
@@ -623,10 +623,7 @@ async fn window_seen(app: &tauri::AppHandle) -> bool {
     }
     #[cfg(desktop)]
     {
-        use tauri::Manager;
-        app.get_webview_window(crate::MAIN_WINDOW).is_some_and(|window| {
-            window.is_visible().unwrap_or(false) && !window.is_minimized().unwrap_or(false)
-        })
+        crate::windows::any_seen(app)
     }
 }
 

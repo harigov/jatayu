@@ -45,7 +45,8 @@ fn announce(native: &Native, app: &AppHandle, count: u64) {
 
     let info = app.package_info();
     let launched = std::env::var("GIO_LAUNCHED_DESKTOP_FILE").ok();
-    for id in desktop_ids(launched.as_deref(), &info.name, info.crate_name) {
+    let launched = crate::notice::freedesktop::launched_by(launched.as_deref());
+    for id in desktop_ids(launched, &info.name, info.crate_name) {
         let properties: HashMap<&str, Value> = HashMap::from([
             ("count", Value::from(i64::try_from(count).unwrap_or(i64::MAX))),
             ("count-visible", Value::from(count > 0)),

@@ -138,16 +138,19 @@ pub(crate) async fn post_from_shell(
 #[cfg(desktop)]
 const OPENED_EVENT: &str = "jatayu://notification-opened";
 
-/// A notification was clicked: bring the window forward and, when the notice
-/// said where it goes, have the page go there. `token` is the desktop's proof
-/// of the click, which is what lets a window take focus on Wayland.
+/// A notification was clicked: bring a window forward and, when the notice
+/// said where it goes, have the page go there -- the window of the app the
+/// address names, if it is open, else the main one. `token` is the desktop's
+/// proof of the click, which is what lets a window take focus on Wayland.
 #[cfg(desktop)]
 pub(crate) fn clicked(app: &AppHandle, address: Option<&str>, token: Option<String>) {
     use tauri::Emitter;
 
-    crate::hotkey::raise_main(app, token);
+    let section = address.and_then(jatayu_core::notice::app_of_address);
+    let label = crate::windows::window_for(app, section);
+    crate::windows::front::bring(app, &label, token);
     if let Some(address) = address
-        && let Err(e) = app.emit_to(crate::MAIN_WINDOW, OPENED_EVENT, address)
+        && let Err(e) = app.emit_to(label.as_str(), OPENED_EVENT, address)
     {
         tracing::debug!(error = %e, "a notification’s subject could not be opened");
     }
@@ -191,9 +194,10 @@ pub fn withdraw(app: &AppHandle, key: &str) {
 /// own toast so that a click is heard, a Mac goes through the plugin, and a
 /// phone through its own plugin. What only the freedesktop service has -- how
 /// loudly to ask, the markup it reads -- is in `freedesktop`, which `linux`
-/// uses and which is tested everywhere.
+/// uses and which is tested everywhere. Which desktop file launched Jatayu is
+/// there too, for the portals and the badge as well.
 #[cfg(any(target_os = "linux", test))]
-mod freedesktop;
+pub(crate) mod freedesktop;
 #[cfg(target_os = "linux")]
 mod linux;
 #[cfg(target_os = "linux")]

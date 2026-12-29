@@ -23,7 +23,7 @@ TAURI := npm --prefix $(CURDIR)/$(UI_DIR) exec --no -- tauri
 ARGS ?=
 
 .DEFAULT_GOAL := help
-.PHONY: help setup app-deps run dev ui build dist test test-speech test-postgres test-imap test-smtp test-mail test-caldav lint check fix fmt cli icons extension desktop-entry undesktop-entry clean distclean
+.PHONY: help setup app-deps run dev ui build dist test test-speech test-postgres test-imap test-smtp test-mail test-caldav lint check fix fmt cli icons app-icons extension desktop-entry undesktop-entry clean distclean
 
 help: ## Show this help
 	@echo "Jatayu -- make <target>"
@@ -424,6 +424,17 @@ icons: ## Regenerate every icon from the masters in crates/jatayu-app/icons
 	else \
 		echo "iOS icons not regenerated: that needs a Mac (scripts/flatten-png.swift)"; \
 	fi
+
+app-icons: ## Draw each app's own icon again, from its symbol and its colour
+	@# The .svg is what Linux is given, the .ico what Windows is. Needs a Node
+	@# that reads TypeScript (24): the symbols are the interface's own. The
+	@# other sizes the Tauri CLI makes stay in target/app-icons.
+	node scripts/app-icons.mjs
+	for svg in $(CURDIR)/$(APP_DIR)/icons/apps/*.svg; do \
+		out=$(CURDIR)/target/app-icons/$$(basename $$svg .svg) && mkdir -p $$out && \
+		(cd $(APP_DIR) && $(TAURI) icon $$svg -o $$out >/dev/null) && \
+		cp $$out/icon.ico $${svg%.svg}.ico || exit 1; \
+	done
 
 # Wayland hands the compositor an app id, not an icon, and GNOME resolves it
 # to an icon through the .desktop file that claims that id. A binary run

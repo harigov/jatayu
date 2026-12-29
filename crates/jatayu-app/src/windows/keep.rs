@@ -13,7 +13,8 @@
 //!
 //! *Read* as each window is built, the main one at startup, and the apps' once
 //! the vault is open ([`reopen_app_windows`]), so that starting the app is one
-//! lock screen and not five.
+//! lock screen and not five. After an update of a Jatayu whose main window was
+//! not showing, they do not wait for it to be seen ([`reopen_after_update`]).
 //!
 //! # Who knows where a window is
 //!
@@ -33,9 +34,10 @@ use jatayu_service::error::CommandResult;
 use tauri::{AppHandle, Manager, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent};
 
 use super::places::{Bounds, Kept, Monitors, Put, Seen, Strays};
-use super::{MAIN, PREFIX, app_named, is_app_window};
+use super::{MAIN, Open, PREFIX, app_named, is_app_window};
 use crate::machine_config;
 use crate::state::AppState;
+use crate::windowlock::{self, WindowLock};
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -100,7 +102,7 @@ impl Default for Keeper {
             strays: Mutex::default(),
             due: AtomicBool::new(false),
             reopened: AtomicBool::new(false),
-            unseen: Mutex::new(crate::login::started_hidden().then(Unseen::default)),
+            unseen: Mutex::new(crate::launch::starts_hidden().then(Unseen::default)),
         }
     }
 }
@@ -338,17 +340,63 @@ pub fn leaving(app: &AppHandle) {
     tauri::async_runtime::spawn(async move { look(&app).await });
 }
 
+/// Whether the windows of last time are wanted back now, though no main window
+/// shows: an update closed them. Not for a vault on another computer, which
+/// only the main window connects to.
+fn at_once() -> bool {
+    crate::launch::after_update() && !windowlock::last_was_remote()
+}
+
+/// Open again what an update closed, without waiting for the main window to be
+/// seen, or for its vault to be unlocked: each opens on its lock screen. Asked
+/// once the main page has started. Under the windows' lock they wait, as ever.
+pub(super) async fn reopen_after_update(app: &AppHandle) {
+    if !at_once() {
+        return;
+    }
+    let state = app.state::<AppState>();
+    if windowlock::is_locked(&state, &app.state::<WindowLock>()).await {
+        return;
+    }
+    let keeper = app.state::<Keeper>();
+    if keeper.reopened.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    let open = keeper.kept().open.clone();
+    for section in open {
+        if app_named(&section).is_ok()
+            && let Err(e) = super::open(app, &section, Open { focus: false, token: None }).await
+        {
+            tracing::warn!(error = %e.message, section, "an app’s window could not be opened again");
+        }
+    }
+}
+
 /// Open the apps that had a window of their own when the app last ran, and
 /// are among `apps`: the ones the interface can show, an app switched off
 /// since staying shut. Asked by the main window once the vault is open; every
-/// time but the first does nothing. After a start that showed no window, they
-/// wait for the main one to be brought up.
+/// time but the first that goes ahead does nothing. After a start that showed
+/// no window, they wait for the main one to be brought up, unless an update
+/// is why it shows none.
 #[tauri::command]
 pub async fn reopen_app_windows(app: AppHandle, apps: Vec<String>) -> CommandResult<()> {
     let keeper = app.state::<Keeper>();
-    if let Some(unseen) = keeper.unseen().as_mut() {
+    if !at_once()
+        && let Some(unseen) = keeper.unseen().as_mut()
+    {
         unseen.apps = Some(apps);
         return Ok(());
+    }
+    // Under the windows' lock they wait, and the page asks again once it is
+    // lifted.
+    let state = app.state::<AppState>();
+    if windowlock::is_locked(&state, &app.state::<WindowLock>()).await {
+        return Ok(());
+    }
+    // The person has the main window up with a vault open in it, and here is
+    // where that is seen for one that opened without a password typed.
+    if !state.is_remote() {
+        windowlock::looked_at(false);
     }
     if keeper.reopened.swap(true, Ordering::SeqCst) {
         return Ok(());
@@ -357,7 +405,8 @@ pub async fn reopen_app_windows(app: AppHandle, apps: Vec<String>) -> CommandRes
     for section in open {
         if app_named(&section).is_err() || !apps.contains(&section) {
             keeper.change(|kept| kept.set_open(&section, false));
-        } else if let Err(e) = super::open(&app, &section, false).await {
+        } else if let Err(e) = super::open(&app, &section, Open { focus: false, token: None }).await
+        {
             tracing::warn!(error = %e.message, section, "an app's window could not be opened again");
         }
     }

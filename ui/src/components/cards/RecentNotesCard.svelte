@@ -5,10 +5,10 @@
   import { overview } from '../../lib/overview/overview.svelte'
   import { app } from '../../lib/state.svelte'
   import { notes as noteStore } from '../../lib/notes/notes.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   function openNote(id: string) {
-    // Not in a window of the Overview alone, which hands Notes to the main
-    // window: the note would be opened in a store nothing here draws.
+    if (handedOver('notes', `note:${id}`)) return
     void app.goTo('notes').then((went) => {
       if (went) void noteStore.openNote(id)
     })

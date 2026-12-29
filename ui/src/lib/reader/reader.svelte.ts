@@ -63,6 +63,8 @@ import type {
   ReaderSelection,
 } from '../types'
 import { MAX_SELECTION_QUOTE, VaultError } from '../types'
+import { pinned } from '../shell/appwindow'
+import { handedOver } from '../shell/handed-over'
 
 /** Which pane is open beside the document. */
 export type ReaderPanel = 'outline' | 'search' | null
@@ -224,6 +226,10 @@ class ReaderState {
    *  the file already open, which is a jump: a citation pressed in the rail
    *  should take them there, not draw the whole book again. */
   async openFile(id: FileId, options: ReaderOpenOptions = {}): Promise<void> {
+    // A window of an app that does not draw the reader has Files open it.
+    if (pinned && !HOSTS.includes(pinned)) {
+      if (handedOver('files', `read:${JSON.stringify({ id, ...options })}`)) return
+    }
     if (this.open && this.outline && this.file?.id === id) {
       if (options.item !== undefined) this.item = options.item
       this.goTo(options)

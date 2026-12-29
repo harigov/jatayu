@@ -574,6 +574,8 @@ impl<'a> Lookup<'a> {
         let own = self.by_key.get(key.as_str()).copied();
         let governing = self.governing(&key);
         let default_name = match span.kind {
+            // The window calls itself by its app’s name too.
+            SpanKind::App if defaults::is_own_window(&span.app) => "Jatayu".to_string(),
             SpanKind::App => default_name_for(&key, &span.name),
             SpanKind::Site => key_text(&key).to_string(),
         };

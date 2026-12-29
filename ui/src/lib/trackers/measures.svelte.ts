@@ -13,6 +13,7 @@ import { quietly } from '../errors'
 import { app } from '../state.svelte'
 import { latest } from '../store/latest'
 import type { MeasureEntry, Origin, Point } from '../types'
+import { handedOver } from '../shell/handed-over'
 
 const DAY_MS = 86_400_000
 
@@ -117,6 +118,7 @@ class Measures {
     try {
       const note = await api.transcriptNote(origin.id)
       if (!note) nothing('Its note is gone.')
+      else if (handedOver('notes', `note:${note}`)) return
       else if (await app.goTo('notes')) await notes.openNote(note)
     } catch (e) {
       await quietly(e)

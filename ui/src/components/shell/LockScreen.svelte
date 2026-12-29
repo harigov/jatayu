@@ -9,6 +9,7 @@
   import { otherVaultNote } from '../../lib/settings/backup'
   import { VaultError, type OtherVault } from '../../lib/types'
   import { skyAt } from '../../lib/boards/scenes'
+  import { pinned } from '../../lib/shell/appwindow'
   import { greetingAt, windowSky } from '../../lib/shell/window-sky.svelte'
   import Icon from '../ui/Icon.svelte'
   import Logo from '../ui/Logo.svelte'
@@ -74,10 +75,13 @@
   // The other vaults on this computer: a restore leaves one behind, and the
   // way back must not be only in Settings, behind a password somebody may not
   // have. Each still asks for its own.
+  // None of this in a window of one app: opening or leaving a vault is the main
+  // window's, and the shell refuses it from any other.
   let others = $state<OtherVault[]>([])
   let listed = $state(false)
   onMount(async () => {
-    if (!isWeb && !app.remote && !app.screenOnly) others = await api.otherVaults().catch(() => [])
+    if (!pinned && !isWeb && !app.remote && !app.screenOnly)
+      others = await api.otherVaults().catch(() => [])
   })
 
   async function reset(e: Event) {
@@ -281,7 +285,7 @@
           }}>Forgot your password?</button
         >
       {/if}
-      {#if (app.remote && !isWeb) || app.boot?.ownVaultAside}
+      {#if !pinned && ((app.remote && !isWeb) || app.boot?.ownVaultAside)}
         <button class="forgot" type="button" disabled={busy} onclick={() => void leave()}
           >{app.boot?.ownVaultAside
             ? 'Go back to this phone’s own vault'

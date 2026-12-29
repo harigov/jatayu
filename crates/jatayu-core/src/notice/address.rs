@@ -168,6 +168,17 @@ pub fn address_for_key(key: Option<&str>, domain: Option<&str>) -> Option<String
     app_for_key(key, domain).map(app_address)
 }
 
+/// The app an address opens something in: the other way round from
+/// [`address_for_key`] and [`app_address`]. `None` for one that names no app
+/// -- a chat, a notification, a page of Settings.
+pub fn app_of_address(address: &str) -> Option<&str> {
+    address
+        .strip_prefix("/?")?
+        .split('&')
+        .find_map(|part| part.strip_prefix("app="))
+        .filter(|app| !app.is_empty())
+}
+
 impl Notice {
     /// Whether it takes an answer where it is read, rather than only telling.
     pub fn asks(&self) -> bool {
@@ -220,6 +231,32 @@ mod tests {
                 row.key,
                 row.domain
             );
+        }
+    }
+
+    #[test]
+    fn the_app_is_read_back_from_every_address_in_the_table() {
+        let rows: Vec<Row> =
+            serde_json::from_str(include_str!("../../tests/fixtures/notice_addresses.json"))
+                .unwrap();
+        for address in rows.into_iter().filter_map(|row| row.address) {
+            match app_of_address(&address) {
+                Some(app) => {
+                    let opens = app_address(app);
+                    assert!(
+                        address == opens || address.starts_with(&format!("{opens}&")),
+                        "{address}"
+                    );
+                }
+                None => assert!(!address.starts_with("/?app="), "{address}"),
+            }
+        }
+        let told = with_from("/?app=todo&item=t1", NoticeId::new());
+        assert_eq!(app_of_address(&told), Some("todo"));
+        assert_eq!(app_of_address(&item_address("mail", "message:a&app=x")), Some("mail"));
+        let chat = chat_address(crate::ConversationId::new());
+        for none in [chat.as_str(), RECENT, CHANGES, "/?notice=n1", "/?app=", "app=todo", ""] {
+            assert_eq!(app_of_address(none), None, "{none}");
         }
     }
 

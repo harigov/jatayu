@@ -20,6 +20,7 @@
   import { isOpen, type Task } from '../../lib/types'
   import { openGoalPage } from '../goals/goalpage.svelte'
   import Icon from '../ui/Icon.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   let { task }: { task: Task } = $props()
 
@@ -75,6 +76,7 @@
   async function openWorkout() {
     const id = session?.workoutId
     if (!id) return
+    if (handedOver('health', `workout:${id}`)) return
     if (await app.goTo('health')) health.openWorkout(id)
   }
 </script>

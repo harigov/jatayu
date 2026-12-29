@@ -54,6 +54,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import InfoTip from '../ui/InfoTip.svelte'
   import Sheet from '../ui/Sheet.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   let { journal, onclose }: { journal: Journal; onclose: () => void } = $props()
 
@@ -99,6 +100,7 @@
 
   async function openGoal(id: string) {
     onclose()
+    if (handedOver('todo', `goal:${id}`)) return
     if (await app.goTo('todo')) await openGoalPage(id)
   }
 

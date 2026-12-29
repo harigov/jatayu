@@ -343,26 +343,6 @@ pub async fn choose(app: &AppHandle, binding: Binding, accelerator: &str) -> Com
     }
 }
 
-/// Raise the main window, passing a portal's activation token on so the
-/// desktop lets it take focus.
-pub fn raise_main(app: &AppHandle, token: Option<String>) {
-    if let Some(token) = token
-        && let Some(window) = app.get_webview_window(crate::MAIN_WINDOW)
-    {
-        let _ = app.run_on_main_thread(move || {
-            use gtk::prelude::GtkWindowExt;
-            if let Ok(gtk_window) = window.gtk_window() {
-                gtk_window.set_startup_id(&token);
-            }
-            let _ = window.unminimize();
-            let _ = window.show();
-            let _ = window.set_focus();
-        });
-        return;
-    }
-    crate::tray::raise_window(app);
-}
-
 /// On Wayland, claim the keys through the portal; true when that is
 /// under way, and nothing is left to do here.
 pub fn install(

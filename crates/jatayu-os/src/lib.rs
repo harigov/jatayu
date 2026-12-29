@@ -12,6 +12,7 @@
 //! - [`process`]: how a child is started and ended, whether a process is
 //!   still running, what this one is;
 //! - [`login`]: what is started when the person signs in;
+//! - [`appicon`]: an icon of its own for one app of a program;
 //! - [`machine`]: what the computer has;
 //! - [`account`]: who is signed in to it;
 //! - [`screen_recording`]: whether this process may see the screen.
@@ -27,6 +28,7 @@
 //! ours, so that every crate can use it.
 
 pub mod account;
+pub mod appicon;
 pub mod file;
 pub mod login;
 pub mod machine;

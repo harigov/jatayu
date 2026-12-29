@@ -798,7 +798,7 @@ fn take_back(app: &AppHandle, binding: Binding, at: Instant) {
 /// Raise the main window, passing a portal's activation token on so the
 /// desktop lets it take focus.
 pub(crate) fn raise_main(app: &AppHandle, token: Option<String>) {
-    platform::raise_main(app, token);
+    crate::windows::front::bring(app, crate::MAIN_WINDOW, token);
 }
 
 /// Decide how keys are claimed on this desktop, and claim the ones wanted at

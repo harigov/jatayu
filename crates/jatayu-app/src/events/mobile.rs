@@ -1,10 +1,10 @@
 //! A phone's windows: no panel, no tray, and its own badge.
 
 use jatayu_core::meeting::brief::MeetingBrief;
-use jatayu_service::events::{Kind, MeetingOffer, Notification, Reach};
+use jatayu_service::events::{Kind, MeetingOffer, Notification, Reach, Ring};
 use tauri::Manager;
 
-use super::{WindowSink, badge_counts};
+use super::{RING_EVENT, WindowSink, badge_counts};
 
 impl WindowSink {
     /// A phone has no panel. But a notice for the person, raised while the
@@ -50,6 +50,11 @@ impl WindowSink {
             crate::handoff::sweep(std::time::Duration::ZERO);
         }
         crate::phone::badge::schedule_refresh(&self.app);
+    }
+
+    /// A phone has one window.
+    pub(super) fn on_ring(&self, ring: Ring) {
+        self.emit(RING_EVENT, ring);
     }
 
     /// A phone is never offered to take notes: it records nothing. See

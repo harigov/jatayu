@@ -6,6 +6,7 @@ import { mail } from './mail.svelte'
 import { notify } from '../ui/notify.svelte'
 import { app, handle } from '../state.svelte'
 import type { DraftAttachment, MailAddress } from '../types'
+import { handedOver } from '../shell/handed-over'
 
 export interface MailContent {
   to?: MailAddress[]
@@ -24,6 +25,7 @@ export function canSendByMail(): boolean {
 /** Open Mail on a new message holding `content`. */
 export async function sendByMail(content: MailContent): Promise<void> {
   try {
+    if (handedOver('mail', `compose:${JSON.stringify(content)}`)) return
     if (!(await app.goTo('mail'))) return
     if (await mail.composeWith(content)) return
     notify.info('Add a mail account first in Settings → Accounts.', { key: 'send-by-mail' })

@@ -40,7 +40,8 @@ mod route;
 mod sources;
 mod words;
 pub use address::{
-    CHANGES, RECENT, address_for_key, app_address, chat_address, item_address, with_from,
+    CHANGES, RECENT, address_for_key, app_address, app_of_address, chat_address, item_address,
+    with_from,
 };
 pub use asking::{ask_title, question_title};
 pub use route::{

@@ -11,11 +11,14 @@ pub(super) use vault::bootstrap_local;
 
 use std::sync::Arc;
 
+use jatayu_core::VaultStatus;
 use jatayu_service::error::{CommandError, CommandResult};
 use serde_json::Value;
+use tauri::Manager;
 
 use crate::remote::Remote;
 use crate::state::AppState;
+use crate::windowlock::{self, WindowLock};
 
 /// Not the phone's shell. See `Bootstrap::mobile`.
 pub(super) const MOBILE: bool = false;
@@ -45,10 +48,49 @@ pub(super) async fn close_app_windows(app: &tauri::AppHandle) {
     crate::windows::settle(app, crate::CLOSE_GRACE / 2).await;
 }
 
-/// Nothing: on a computer only the page opens or makes a vault, one command
-/// at a time.
+/// See [`opening`].
+static OPENING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Held while a vault is put in place here: by `bootstrap_local`,
+/// `create_vault`, `open_at` and `attach`, each once, since it cannot be taken
+/// twice. Every window of Jatayu here has a page that may start at once with
+/// another's, and two opens of one folder in one process would leave the
+/// second read-only, and perhaps be the one kept. Whoever waited looks again
+/// at what is open.
 pub(super) async fn opening() -> Option<tokio::sync::MutexGuard<'static, ()>> {
-    None
+    Some(OPENING.lock().await)
+}
+
+/// [`opening`], for `attach`.
+pub(super) async fn connecting() -> Option<tokio::sync::MutexGuard<'static, ()>> {
+    opening().await
+}
+
+/// See `Bootstrap::windows_locked`.
+pub(super) fn windows_locked(
+    app: &tauri::AppHandle,
+    state: &AppState,
+    status: Option<&VaultStatus>,
+) -> bool {
+    windowlock::is_locked_for(state, &app.state::<WindowLock>(), status)
+}
+
+/// A command that was given the password or the recovery code has succeeded:
+/// the person is here, and the windows' lock is lifted. A password for a vault
+/// on this computer is also that vault being looked at.
+pub(super) async fn proved(app: &tauri::AppHandle, state: &AppState, name: &str) {
+    if !windowlock::proves(name) {
+        return;
+    }
+    if !state.is_remote() {
+        windowlock::looked_at(false);
+    }
+    windowlock::lift(app).await;
+}
+
+/// Note it for a start from an app's icon. See `windowlock::looked_at`.
+pub(super) fn back_here() {
+    windowlock::looked_at(false);
 }
 
 /// Nothing: a desktop has no notification registration to take down before it
@@ -132,26 +174,31 @@ pub(super) fn attached(_app: &tauri::AppHandle, _remote: &Arc<Remote>) -> bool {
     false
 }
 
-/// Nothing: see [`attached`].
-pub(super) fn connected(_app: &tauri::AppHandle, _leaving_own: bool) {}
+/// Note that it is another computer's vault being looked at now. See
+/// `windowlock::looked_at`.
+pub(super) fn connected(_app: &tauri::AppHandle, _leaving_own: bool) {
+    windowlock::looked_at(true);
+}
 
 /// A computer's vault is never set aside for another's.
 pub(super) fn own_vault_aside(_app: &tauri::AppHandle) -> bool {
     false
 }
 
-/// Nothing: a computer's key is kept only when the person turns on "opens
-/// itself" (`vault::set_opens_itself`).
+/// A vault here is the one looked at. Its key is kept only when the person
+/// turns on "opens itself" (`vault::set_opens_itself`).
 pub(super) async fn vault_created(
     _app: &tauri::AppHandle,
     _vault: &std::sync::Arc<jatayu_core::Vault>,
     _password: Option<&str>,
 ) {
+    windowlock::looked_at(false);
 }
 
-/// Nothing: see [`vault_created`].
+/// A vault here is the one looked at.
 pub(super) async fn vault_opened(
     _app: &tauri::AppHandle,
     _vault: &std::sync::Arc<jatayu_core::Vault>,
 ) {
+    windowlock::looked_at(false);
 }

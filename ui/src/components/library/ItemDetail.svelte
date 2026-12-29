@@ -88,6 +88,7 @@
   import PurposeField from '../goals/PurposeField.svelte'
   import Rating from '../ui/Rating.svelte'
   import Suggestions from '../ui/Suggestions.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   let {
     item,
@@ -433,6 +434,7 @@
 
   /** Show it in Files, where a missing or trashed file can be put back. */
   async function showInFiles(id: FileId) {
+    if (handedOver('files', `show:${id}`)) return
     if (!(await app.goTo('files'))) return
     await files.start()
     files.focus(id)

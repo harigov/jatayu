@@ -20,6 +20,7 @@ import type {
   ThreadId,
   UnsubscribeOutcome,
 } from '../types'
+import { handedOver } from '../shell/handed-over'
 
 class MailHomeState {
   #card = new CardRead<MailHome>({
@@ -130,6 +131,7 @@ class MailHomeState {
   /** Open the Inbox (the unified row when there is one), optionally narrowed
    *  to unread mail. */
   async openInbox(onlyUnread: boolean) {
+    if (handedOver('mail', onlyUnread ? 'inbox:unread' : 'inbox:')) return
     if (!(await app.goTo('mail'))) return
     // A fresh session has no mailboxes until Mail has started.
     await mail.start()
@@ -148,6 +150,7 @@ class MailHomeState {
 
   /** Show the Screener's waiting senders in the list column. */
   async openScreener() {
+    if (handedOver('mail', 'screener:')) return
     if (!(await app.goTo('mail'))) return
     screener.show()
   }
@@ -158,6 +161,7 @@ class MailHomeState {
    *  mailbox to sit behind the results and no Screener or list of sends over
    *  them, and then puts the query in the field the top bar draws. */
   async showMail(query: string) {
+    if (handedOver('mail', `search:${query}`)) return
     if (!(await app.goTo('mail'))) return
     await mail.start()
     screener.close()

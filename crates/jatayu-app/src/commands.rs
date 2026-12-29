@@ -57,6 +57,12 @@ use jatayu_server::wire::RecoverRequest;
 // * `close_app_windows`, closing the windows of apps before this shell looks
 //   at a different vault;
 // * `refuse_own_click`, a confirmation the assistant's own hand pressed;
+// * `windows_locked`, `Bootstrap::windows_locked`, and `proved`, which lifts
+//   that lock after a command that was given the password or recovery code.
+//   A phone has no such lock. See `windowlock`;
+// * `opening`, held while a vault is put in place in this process, and
+//   `connecting`, the same lock for `attach` to hold while it makes a
+//   connection, which a phone does not take;
 // * `password_to_keep` and `unlocked_with`, the password that unlocked a
 //   vault in this process, which a phone keeps the key for;
 // * `locking`, the person's own Lock, on which a phone forgets that key,
@@ -70,6 +76,8 @@ use jatayu_server::wire::RecoverRequest;
 //   `connected`, what goes with a connection being made, in that order;
 // * `own_vault_aside`, `Bootstrap::own_vault_aside` for a window on another
 //   computer;
+// * `back_here`, the window looking at this process again after another
+//   computer's vault;
 // * `vault_created` and `vault_opened`, what the shell does once a vault in
 //   this process is made or opened: a phone keeps its key (`phone::local`).
 //
@@ -116,6 +124,10 @@ pub struct Bootstrap {
     /// itself when left alone. Always false for a vault on this computer,
     /// whose own switch is `opens_itself`. See `remotes::trusts_login`.
     pub trusts_login: bool,
+    /// Whether Jatayu's windows here are locked, so that a page starting now
+    /// shows the lock screen first. Always false on a phone, which has the app
+    /// lock. See `windowlock`.
+    pub windows_locked: bool,
     /// The phone shell: always a remote client, so the setup screen offers
     /// the vaults it has paired with and a pairing link, and never a vault of
     /// its own. Also what tells the interface to lay itself out for a phone
@@ -142,27 +154,30 @@ pub struct Bootstrap {
 
 #[tauri::command]
 pub async fn bootstrap(
-    app: tauri::AppHandle,
+    window: tauri::Window,
     state: State<'_, AppState>,
 ) -> CommandResult<Bootstrap> {
+    let app = window.app_handle().clone();
     // A window already looking at another machine's vault is not one that
     // should quietly open a local one underneath it.
     if state.is_remote() {
-        let mut boot = remote_bootstrap(&state).await;
+        let mut boot = remote_bootstrap(&app, &state).await;
         boot.own_vault_aside = shell::own_vault_aside(&app);
         return Ok(boot);
     }
-    shell::bootstrap_local(app, state).await
+    shell::bootstrap_local(window, state).await
 }
 
 /// [`bootstrap`] for a window already looking at a vault on another computer.
-async fn remote_bootstrap(state: &AppState) -> Bootstrap {
+async fn remote_bootstrap(app: &tauri::AppHandle, state: &AppState) -> Bootstrap {
     let session = state.session().as_session();
+    let status = session.status().await;
     Bootstrap {
+        windows_locked: shell::windows_locked(app, state, status.as_ref()),
         vault_exists: true,
         default_path: jatayu_vault::default_vault_dir(),
         backends: jatayu_vault::available_backends(),
-        status: session.status().await,
+        status,
         protocol: jatayu_service::PROTOCOL,
         remotes: remotes::list(),
         remote: session.connection(),
@@ -233,6 +248,10 @@ pub async fn call(
     let answer = session.call(ctx, &name, args).await;
     if answer.is_ok() && password.is_some() {
         shell::unlocked_with(webview.app_handle(), &state, password).await;
+    }
+    // Only ever on the service's own yes, never on a page's word.
+    if answer.is_ok() {
+        shell::proved(webview.app_handle(), &state, &name).await;
     }
     answer
 }
@@ -653,6 +672,7 @@ pub async fn disconnect_remote(
     };
     shell::close_app_windows(&app).await;
     state.disconnect();
+    shell::back_here();
     shell::disconnected(&app).await;
     Ok(())
 }
@@ -669,6 +689,7 @@ pub async fn forget_remote(
     if state.session().as_session().connection().is_some_and(|c| c.id == id) {
         shell::close_app_windows(&app).await;
         state.disconnect();
+        shell::back_here();
     }
     shell::forgotten(&app, &id);
     let forgot = remotes::forget(&id);
@@ -697,10 +718,14 @@ pub(crate) async fn attach(
         let _ = remote::open_with_device_key(&client).await;
         shell::unlocked_on_attach(app);
     }
+    // Not beside an opening of the vault here, which `connect` closes. Not
+    // held over the calls to the other computer, before or after.
+    let connecting = shell::connecting().await;
     let remote = Remote::start(client, sink, app);
     let leaving_own = shell::attached(app, &remote);
     state.connect(remote).await;
     shell::connected(app, leaving_own);
+    drop(connecting);
     let status =
         state.session().as_session().status().await.ok_or_else(|| {
             CommandError::new("network", "that computer didn’t say what it holds")

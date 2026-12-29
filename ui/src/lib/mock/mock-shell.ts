@@ -60,6 +60,18 @@ let panelSettings: PanelSettings = {
 /** Whether this "computer" starts Jatayu at sign-in. */
 let startsAtLogin = false
 
+/** The lock over this "computer's" windows, which `mock.ts` reads and lifts. */
+export const mockWindows = { locked: false }
+
+/** The apps with an icon of their own here. `?icons=none` is a computer that
+ *  has none to give, as a Mac is. */
+let appIconsAdded: string[] = []
+
+function mockAppIcons() {
+  const none = new URLSearchParams(location.search).get('icons') === 'none'
+  return { place: none ? null : 'applications', added: [...appIconsAdded], problem: null }
+}
+
 export const MOCK_SHELL_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'set_tray_meeting',
   'start_at_login',
@@ -68,6 +80,11 @@ export const MOCK_SHELL_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'open_app_window',
   'show_in_main',
   'reopen_app_windows',
+  'lock_windows',
+  'window_hidden',
+  'page_ready',
+  'app_icons',
+  'set_app_icon',
   'update_status',
   'update_check',
   'set_update_settings',
@@ -124,7 +141,21 @@ export function mockShell(cmd: string, args: Record<string, unknown>): unknown {
 
     case 'show_in_main':
     case 'reopen_app_windows':
+    case 'page_ready':
+    case 'window_hidden':
       return undefined
+
+    case 'lock_windows':
+      mockWindows.locked = true
+      return true
+
+    case 'app_icons':
+      return mockAppIcons()
+
+    case 'set_app_icon':
+      appIconsAdded = appIconsAdded.filter((s) => s !== args.section)
+      if (args.on === true) appIconsAdded.push(str(args.section))
+      return mockAppIcons()
 
     case 'update_status':
       return structuredClone(mockUpdate)

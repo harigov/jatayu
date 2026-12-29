@@ -1099,7 +1099,8 @@ pub fn on_panel_action(app: &AppHandle, action: &str, text: Option<String>) {
             tauri::async_runtime::spawn(async move {
                 let assistant = Some("assistant".to_string());
                 let shown =
-                    crate::windows::show_in_main(app, assistant, None, None, None, None).await;
+                    crate::windows::show_in_main(app, assistant, None, None, None, None, None)
+                        .await;
                 if let Err(e) = shown {
                     tracing::debug!(error = %e, "the assistant could not be shown from the talk card");
                 }

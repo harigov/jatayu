@@ -54,6 +54,7 @@
   import Loading from '../ui/Loading.svelte'
   import PaneHeader from '../ui/PaneHeader.svelte'
   import MediaRow from './MediaRow.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   // Loaded when the page opens: the sidebar's count is read from the same
   // list, and a change made on another device lands through `live`, but a
@@ -194,8 +195,10 @@
       await feed.select({ kind: 'source', id: item.story.sourceId })
       await feed.open(item.story.id)
     } else if (item.item) {
+      if (handedOver('library', `item:${item.item.id}`)) return
       if (await app.goTo('library')) await library.open(item.item.id)
     } else if (what.type === 'file' && modeOf(item) === 'read') {
+      if (handedOver('files', `open:${what.id}`)) return
       if (await app.goTo('files')) files.open(what.id)
     } else {
       void player.playItem(item)

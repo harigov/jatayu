@@ -211,6 +211,11 @@ export interface Bootstrap {
    */
   trustsLogin: boolean
   /**
+   * The windows here are locked (`windowlock.rs`) though the vault may be
+   * open. Always false on a phone, absent in a browser.
+   */
+  windowsLocked?: boolean
+  /**
    * The phone shell: always a remote client, so setup offers pairing and
    * never a vault of its own. Absent from a browser on web access.
    */

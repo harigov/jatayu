@@ -9,11 +9,13 @@
   import { notes } from '../../lib/notes/notes.svelte'
   import { app } from '../../lib/state.svelte'
   import SettingsSection from '../settings/SettingsSection.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   const picture = $derived(assistantDay.view?.picture ?? null)
 
   /** The note is another app's; opening it switches to Notes. */
   async function openNote(id: string) {
+    if (handedOver('notes', `note:${id}`)) return
     if (await app.goTo('notes')) await notes.openNote(id)
   }
 </script>

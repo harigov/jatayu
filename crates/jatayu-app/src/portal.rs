@@ -69,13 +69,13 @@ pub async fn register() {
 }
 
 /// The ids Jatayu might be installed under: whatever desktop file
-/// launched it, then the bundle identifier. `jatayu-app` and `Jatayu`,
+/// launched it (not an app's own icon), then the bundle identifier. `jatayu-app` and `Jatayu`,
 /// the other two names its desktop files go by, are not valid ids.
 fn app_ids() -> Vec<String> {
-    let launched = std::env::var("GIO_LAUNCHED_DESKTOP_FILE").ok().and_then(|path| {
-        let name = std::path::Path::new(&path).file_name()?.to_str()?.to_string();
-        name.strip_suffix(".desktop").map(str::to_string)
-    });
+    let file = std::env::var("GIO_LAUNCHED_DESKTOP_FILE").ok();
+    let launched = crate::notice::freedesktop::launched_by(file.as_deref())
+        .and_then(|name| name.strip_suffix(".desktop"))
+        .map(str::to_string);
     launched.into_iter().chain(std::iter::once("app.jatayu.Jatayu".to_string())).collect()
 }
 

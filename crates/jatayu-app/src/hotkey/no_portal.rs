@@ -37,11 +37,6 @@ pub async fn choose(_: &AppHandle, _: Binding, _: &str) -> CommandResult<()> {
     Err(CommandError::new("unsupported", "this system keeps no shortcuts of its own"))
 }
 
-pub fn raise_main(app: &AppHandle, token: Option<String>) {
-    let _ = token;
-    crate::tray::raise_window(app);
-}
-
 pub fn install(
     _: &AppHandle,
     _: Option<Shortcut>,

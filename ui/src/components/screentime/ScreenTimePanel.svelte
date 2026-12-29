@@ -47,6 +47,7 @@
   } from '../../lib/screentime/screentime.svelte'
   import { screentimeHome } from '../../lib/screentime/screentimehome.svelte'
   import { app } from '../../lib/state.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
   import { startOfDay, todayIso } from '../../lib/time'
   import { currentDay } from '../../lib/today.svelte'
   import type { ScreenCategoryId, ScreenItem } from '../../lib/types'
@@ -89,25 +90,34 @@
 
   /** On the page already, or gone there: the app first, so its view is there
    *  to take the choice, and nothing if leaving this page was refused. */
-  async function there(run: () => void): Promise<void> {
-    if (!onPage && !(await app.goTo('screentime'))) return
+  async function there(item: string, run: () => void): Promise<void> {
+    if (!onPage) {
+      if (handedOver('screentime', item)) return
+      if (!(await app.goTo('screentime'))) return
+    }
     run()
   }
 
   function pickCategory(category: ScreenCategoryId | null) {
     if (onPage) screentime.setCategory(category)
-    else void there(() => screentime.showSummary({ category }))
+    else {
+      const to = { category }
+      void there(`summary:${JSON.stringify(to)}`, () => screentime.showSummary(to))
+    }
   }
 
   function pickDevice(device: string) {
     if (onPage) screentime.setDevices([device])
-    else void there(() => screentime.showSummary({ devices: [device] }))
+    else {
+      const to = { devices: [device] }
+      void there(`summary:${JSON.stringify(to)}`, () => screentime.showSummary(to))
+    }
   }
 
   /** Off the page the card is about every device, so the day it opens is too. */
   const openDay = (date: string) =>
-    void there(() => screentime.openTimeline(date, onPage ? undefined : []))
-  const openPane = (view: ScreenView) => void there(() => screentime.setView(view))
+    void there(`day:${date}`, () => screentime.openTimeline(date, onPage ? undefined : []))
+  const openPane = (view: ScreenView) => void there(`view:${view}`, () => screentime.setView(view))
 
   const relabel = (item: ScreenItem, patch: LabelPatch) =>
     void screentime.saveLabel(item.key, item.kind, patch)

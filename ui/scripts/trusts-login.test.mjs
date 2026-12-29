@@ -78,9 +78,11 @@ async function until(condition, ms = 2000) {
 // The mock vault's screen lock: fifteen minutes.
 const LOCK = 900
 
-/** Open the window afresh, as starting the app does. */
+/** Open the window afresh, as starting the app does, with the password where
+ *  it was left locked: starting again does not get past that. */
 async function open() {
   await app.start()
+  if (app.screen === 'locked') await app.unlock('jatayu')
   assert.equal(app.screen, 'main', 'the vault on the other computer is open')
   assert.equal(app.status.autoLockSeconds, LOCK)
 }
@@ -135,7 +137,7 @@ await idle(LOCK + 1, { locks: true })
 assert.equal(app.screen, 'locked', 'off in another window: this one locks itself too')
 // Another connection's choice is not this one's, even where this window was
 // itself told it is on.
-await app.start()
+await open()
 assert.equal(app.trustsLogin, true)
 localStorage.setItem(SHARED, 'some-other-computer')
 await idle(LOCK + 1, { locks: true })

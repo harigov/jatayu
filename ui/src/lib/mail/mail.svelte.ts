@@ -110,6 +110,7 @@ import type {
   UnsubscribeOffer,
   UnsubscribeOutcome,
 } from '../types'
+import { handedOver } from '../shell/handed-over'
 
 /** How long an unread recount waits after the last optimistic action before
  *  it actually asks the backend, per Bug 9: `openThreadById`'s auto-`markRead`
@@ -1415,6 +1416,7 @@ class MailState {
    * of opening a thread.
    */
   async openFromElsewhere(id: ThreadId) {
+    if (handedOver('mail', `thread:${id}`)) return
     if (!(await app.goTo('mail'))) return
     await this.openThreadById(id)
   }
@@ -1425,6 +1427,7 @@ class MailState {
    * to say so about.
    */
   async openMessage(id: MailMessageId) {
+    if (handedOver('mail', `message:${id}`)) return
     if (!this.openThread?.messages.some((m) => m.id === id)) {
       await this.openFromElsewhere(await mailApi.threadOfMessage(id))
     } else await app.goTo('mail')
@@ -1436,6 +1439,7 @@ class MailState {
    * one already sent or thrown away can be told so.
    */
   async openSavedDraft(id: DraftId): Promise<'shown' | 'sent' | 'gone'> {
+    if (handedOver('mail', `draft:${id}`)) return 'shown'
     if (!(await app.goTo('mail'))) return 'shown'
     for (const account of await this.#everyAccount()) {
       const draft = (await mailApi.listDrafts(account)).find((d) => d.id === id)

@@ -25,6 +25,7 @@
   import { specOf, type Widget } from '../../lib/boards/dashboard'
   import { health, type HealthView } from '../../lib/health/health.svelte'
   import { app } from '../../lib/state.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
   import {
     activityName,
     durationText,
@@ -87,10 +88,16 @@
   // The links and tiles change what Health shows, which is only seen on
   // Health's page: from the Overview, go there first, and stop if the app
   // refuses (a vault that cannot show Health, a window of another app).
-  async function inHealth(act: () => void) {
-    if (board.section !== 'health' && !(await app.goTo('health'))) return
+  async function inHealth(item: string, act: () => void) {
+    if (board.section !== 'health') {
+      if (handedOver('health', item)) return
+      if (!(await app.goTo('health'))) return
+    }
     act()
   }
+  const showView = (view: Parameters<typeof health.setView>[0]) =>
+    void inHealth(`view:${view}`, () => health.setView(view))
+  const showWorkout = (id: string) => void inHealth(`workout:${id}`, () => health.openWorkout(id))
 
   // Each measure's own colour, drawn at the theme's lightness and chroma so
   // none is louder than another and all of them sit on every theme.
@@ -556,7 +563,7 @@
               aria-label={score != null
                 ? `Readiness: ${score} out of 100`
                 : 'Readiness: not enough data'}
-              onclick={() => inHealth(() => health.setView('training'))}
+              onclick={() => showView('training')}
             >
               <Gauge
                 size={124}
@@ -576,7 +583,7 @@
                   value={tile.value}
                   units={tile.key !== 'mood'}
                   note={tile.note}
-                  onpick={tile.pick ?? (() => inHealth(() => health.setView(tile.view)))}
+                  onpick={tile.pick ?? (() => showView(tile.view))}
                 />
               </div>
             {/each}
@@ -646,9 +653,7 @@
         <p class="quiet">No doses are due.</p>
       {/if}
       <div class="links">
-        <button class="card-link" onclick={() => inHealth(() => health.setView('medications'))}
-          >All medications</button
-        >
+        <button class="card-link" onclick={() => showView('medications')}>All medications</button>
       </div>
     {:else if type === 'healthActivity'}
       {#if hasActivity(act) && act}
@@ -660,7 +665,7 @@
                 <button
                   class="goal"
                   title={m.share !== null ? `${m.name}: ${pct(m.share)}% of the goal` : m.name}
-                  onclick={() => inHealth(() => health.setView('activity'))}
+                  onclick={() => showView('activity')}
                 >
                   <span class="goal-name">
                     <span class="dot" style="background: {m.color}"></span>{m.name}
@@ -679,9 +684,7 @@
         <p class="quiet">No movement is recorded for this day.</p>
       {/if}
       <div class="links">
-        <button class="card-link" onclick={() => inHealth(() => health.setView('activity'))}
-          >Activity details</button
-        >
+        <button class="card-link" onclick={() => showView('activity')}>Activity details</button>
       </div>
     {:else if type === 'healthSleep'}
       {#if night}
@@ -714,9 +717,7 @@
         <p class="quiet">No sleep is recorded for this night.</p>
       {/if}
       <div class="links">
-        <button class="card-link" onclick={() => inHealth(() => health.setView('sleep'))}
-          >Sleep details</button
-        >
+        <button class="card-link" onclick={() => showView('sleep')}>Sleep details</button>
       </div>
     {:else if type === 'healthVitals'}
       {#if vitals.length > 0}
@@ -749,9 +750,7 @@
         <p class="quiet">No readings yet.</p>
       {/if}
       <div class="links">
-        <button class="card-link" onclick={() => inHealth(() => health.setView('vitals'))}
-          >All readings</button
-        >
+        <button class="card-link" onclick={() => showView('vitals')}>All readings</button>
       </div>
     {:else if type === 'healthFood'}
       {#if showFood && energy}
@@ -760,7 +759,7 @@
             <button
               class="instrument"
               aria-label={energy.words}
-              onclick={() => inHealth(() => health.setView('nutrition'))}
+              onclick={() => showView('nutrition')}
             >
               <Gauge
                 size={132}
@@ -780,7 +779,7 @@
                   value={f.value / f.target}
                   color={FOOD}
                   note="{health.display(f.metric, f.value)} of {health.display(f.metric, f.target)}"
-                  onpick={() => inHealth(() => health.setView('nutrition'))}
+                  onpick={() => showView('nutrition')}
                 />
               {:else}
                 <StatTile label={f.label} runs={health.figure(f.metric, f.value)} />
@@ -802,9 +801,7 @@
         <button class="card-link log" onclick={() => logMeal({ day: day.date })}>
           <Icon name="plus" size={13} />Log a meal
         </button>
-        <button class="card-link" onclick={() => inHealth(() => health.setView('nutrition'))}
-          >Nutrition</button
-        >
+        <button class="card-link" onclick={() => showView('nutrition')}>Nutrition</button>
       </div>
     {:else if type === 'healthGlucose'}
       {#if glucose}
@@ -866,9 +863,7 @@
         <p class="quiet">No tests are coming due.</p>
       {/if}
       <div class="links">
-        <button class="card-link" onclick={() => inHealth(() => health.setView('records'))}
-          >Records</button
-        >
+        <button class="card-link" onclick={() => showView('records')}>Records</button>
       </div>
     {:else if type === 'healthWorkouts'}
       {#if workouts.length > 0}
@@ -876,10 +871,7 @@
           <ul class="rows">
             {#each workouts as w (w.id)}
               <li>
-                <button
-                  class="list-row workout"
-                  onclick={() => inHealth(() => health.openWorkout(w.id))}
-                >
+                <button class="list-row workout" onclick={() => showWorkout(w.id)}>
                   <span class="what">
                     <span class="name">{w.name || activityName(w.activity)}</span>
                     <span class="when">{workoutDay(w.start)} · {formatInstantTime(w.start)}</span>
@@ -908,9 +900,7 @@
         <p class="quiet">No workouts for this day.</p>
       {/if}
       <div class="links">
-        <button class="card-link" onclick={() => inHealth(() => health.setView('activity'))}
-          >All workouts</button
-        >
+        <button class="card-link" onclick={() => showView('activity')}>All workouts</button>
       </div>
     {/if}
   {/if}

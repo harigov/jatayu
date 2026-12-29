@@ -3,7 +3,8 @@
 //!
 //! The system's own list is the only record (`jatayu_os::login`). What it
 //! writes there ends in [`HIDDEN_ARG`], so that such a start shows no window:
-//! the app is in the tray, where routines run once the vault is open.
+//! the app is in the tray, where routines run once the vault is open. What
+//! else starts that way is `launch`'s to say.
 
 use std::io;
 use std::path::PathBuf;
@@ -16,6 +17,7 @@ use tauri::{AppHandle, Manager};
 
 use crate::tray::Tray;
 use crate::updates::program_to_start;
+use crate::windows;
 
 /// Start with the main window not shown. Only the login item passes it.
 pub const HIDDEN_ARG: &str = "--hidden";
@@ -30,10 +32,6 @@ pub struct LoginStart {
     on: bool,
     /// Why the last change was not made.
     problem: Option<String>,
-}
-
-pub fn started_hidden() -> bool {
-    std::env::args_os().any(|arg| arg == HIDDEN_ARG)
 }
 
 /// Do `f` with the login item for `program`.
@@ -83,17 +81,63 @@ pub fn refresh() {
     });
 }
 
-/// After a hidden start: if there is still no window and no tray icon -- the
-/// icon switched off, nowhere to put one, a page that failed -- show the
-/// window minimised, so that Jatayu is never running out of reach.
+/// What a hidden start does with its main window once it has had its time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Settled {
+    Leave,
+    Minimised,
+    Shown,
+}
+
+/// A main page that never asked to start is one nothing is routed through, and
+/// is shown whatever else is open. Otherwise the window stays hidden while there
+/// is a way to Jatayu: the tray icon, or an app's window.
+fn settled(visible: bool, began: bool, tray: bool, app_open: bool) -> Settled {
+    if visible {
+        Settled::Leave
+    } else if !began {
+        Settled::Shown
+    } else if !tray && !app_open {
+        Settled::Minimised
+    } else {
+        Settled::Leave
+    }
+}
+
+/// After a hidden start, so that Jatayu is never running out of reach: see
+/// [`settled`].
 pub fn settle(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(SETTLE).await;
         let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) else { return };
-        if !window.is_visible().unwrap_or(true) && !app.state::<Tray>().is_showing() {
-            let _ = window.minimize();
-            let _ = window.show();
+        let how = settled(
+            window.is_visible().unwrap_or(true),
+            windows::page_has_begun(&app),
+            app.state::<Tray>().is_showing(),
+            windows::any_open(&app),
+        );
+        match how {
+            Settled::Leave => {}
+            Settled::Minimised => {
+                let _ = window.minimize();
+                let _ = window.show();
+            }
+            Settled::Shown => windows::front::bring(&app, crate::MAIN_WINDOW, None),
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_hidden_start_is_never_out_of_reach() {
+        assert_eq!(settled(true, false, false, false), Settled::Leave);
+        assert_eq!(settled(false, true, true, false), Settled::Leave);
+        assert_eq!(settled(false, true, false, true), Settled::Leave);
+        assert_eq!(settled(false, true, false, false), Settled::Minimised);
+        assert_eq!(settled(false, false, true, true), Settled::Shown);
+    }
 }

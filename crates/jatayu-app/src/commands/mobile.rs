@@ -5,6 +5,7 @@
 
 use std::sync::Arc;
 
+use jatayu_core::VaultStatus;
 use jatayu_phone::PhoneExt;
 use jatayu_service::agent::AgentEvent;
 use jatayu_service::error::CommandResult;
@@ -50,6 +51,27 @@ pub(super) async fn close_app_windows(_app: &tauri::AppHandle) {}
 pub(super) async fn opening() -> Option<tokio::sync::MutexGuard<'static, ()>> {
     Some(crate::phone::local::hold_opening().await)
 }
+
+/// None: a phone's callers of `attach` may hold that lock already, and it
+/// cannot be taken twice.
+pub(super) async fn connecting() -> Option<tokio::sync::MutexGuard<'static, ()>> {
+    None
+}
+
+/// A phone has no lock over windows: its app lock guards the screen.
+pub(super) fn windows_locked(
+    _app: &tauri::AppHandle,
+    _state: &AppState,
+    _status: Option<&VaultStatus>,
+) -> bool {
+    false
+}
+
+/// Nothing: see [`windows_locked`].
+pub(super) async fn proved(_app: &tauri::AppHandle, _state: &AppState, _name: &str) {}
+
+/// Nothing: a phone has no icons of apps to start from.
+pub(super) fn back_here() {}
 
 /// Before this phone stops looking at computer `id`: drop the keyboard's
 /// connection to it, and take the phone off that computer's list, so it does
@@ -206,9 +228,10 @@ pub(super) fn own_vault_aside(app: &tauri::AppHandle) -> bool {
 }
 
 pub(super) async fn bootstrap_local(
-    app: tauri::AppHandle,
+    window: tauri::Window,
     state: State<'_, AppState>,
 ) -> CommandResult<Bootstrap> {
+    let app = window.app_handle().clone();
     // Opened in `setup` already (`phone::local::open_at_start`), unless that
     // is still under way or there was nothing yet; asking again is safe.
     crate::phone::local::open(&app).await;
@@ -232,6 +255,7 @@ pub(super) async fn bootstrap_local(
         // no switch for it, and the app lock guards the screen instead.
         opens_itself: false,
         trusts_login: false,
+        windows_locked: false,
         mobile: true,
         local: !aside,
         own_vault_aside: aside,

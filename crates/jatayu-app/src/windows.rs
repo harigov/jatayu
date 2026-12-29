@@ -25,35 +25,50 @@
 //! is closed first, after saving (`commands::desktop::close_app_windows`), so
 //! none is left drawing the old vault's stores.
 //!
-//! What stays the main window's alone: the tray, the badge, notifications,
-//! the palette's hotkey, meeting offers, Settings. Each is one thing per
-//! process, and two webviews each pushing a tray menu or posting the same
-//! notification is two of it. A window here asks the main window to show
-//! anything that is not its own app -- see [`show_in_main`] -- and, where it
-//! can say which, the thing in it to open: a mail thread, a note (see
-//! [`OpenItem`]). The panel's cards hand things over the same way
-//! ([`open_item`]): "Open" on a new message is that thread in the main
-//! window.
+//! What stays the main window's alone: the tray, the badge, posting
+//! notifications, the palette's hotkey, meeting offers, Settings. Each is one
+//! thing per process, and two webviews each pushing a tray menu or posting the
+//! same notification is two of it. A window here hands over anything that is
+//! not its own app -- see [`show_in_main`] -- and, where it can say which, the
+//! thing in it to open: a mail thread, a note (see [`OpenItem`]). It goes to
+//! that app's own window if one is open, and to the main window otherwise; a
+//! link never opens a window. The panel's cards hand things over the same way
+//! ([`open_item`]), as does a click on a notification, and a call rings in one
+//! window ([`ring_window`]).
 //!
 //! Closing one of these closes it, never the application: it saves first,
 //! through the same handshake as the main window's, and nothing is locked
-//! or hidden. Closing the main window hides it when it can (see `desktop.rs`'s
-//! close handler: with the tray up, or with work to do and the hotkey to
-//! come back by), and these stay. When the application quits instead --
-//! from the tray, or because closing the main window had to -- these close
-//! too, after they have saved; see `commands::desktop::furniture::ready_to_close`.
+//! or hidden. Closing the main window hides it when it can ([`main_hides`]:
+//! with the tray up, with one of these open, or with work to do and the hotkey
+//! to come back by), and these stay. Closing the last of these quits only when
+//! nothing else is left to reach Jatayu by ([`quits_after_last`]). When the
+//! application quits -- from the tray, or because closing the main window had
+//! to -- these close too, after they have saved; see
+//! `commands::desktop::furniture::ready_to_close`.
+//!
+//! An app that has an icon of its own on this computer is, to the desktop, an
+//! application of its own ([`identity`]); the icon starts straight into its
+//! window (`launch`).
 
 use std::collections::HashSet;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use jatayu_service::ctx::Ctx;
 use jatayu_service::error::{CommandError, CommandResult};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Window, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window,
+    WindowEvent,
+};
 
-use crate::SAVE_AND_CLOSE;
+use crate::state::AppState;
+use crate::tray::Tray;
+use crate::{SAVE_AND_CLOSE, appicons};
 
+pub mod front;
+pub mod identity;
 pub mod keep;
 mod places;
 
@@ -63,7 +78,7 @@ const PREFIX: &str = "app-";
 /// The main window's label, from `tauri.conf.json`.
 pub(crate) use crate::MAIN_WINDOW as MAIN;
 
-/// Asks the main window to show an app, or Settings. Its other half is
+/// Asks a window to show an app, or Settings. Its other half is
 /// `onShowInMain` in `ui/src/lib/api.ts`.
 pub const SHOW_IN_MAIN_EVENT: &str = "jatayu://show-in-main";
 
@@ -72,7 +87,7 @@ pub const SHOW_IN_MAIN_EVENT: &str = "jatayu://show-in-main";
 /// The interface's `APP_ORDER` in `ui/src/lib/apps.ts`, copied rather than
 /// trusted: a label -- and so a window -- is never made from whatever string
 /// arrived.
-const APPS: &[(&str, &str)] = &[
+pub(crate) const APPS: &[(&str, &str)] = &[
     ("overview", "Home"),
     ("notes", "Notes"),
     ("todo", "Tasks"),
@@ -91,7 +106,7 @@ const APPS: &[(&str, &str)] = &[
 
 /// The app called `section`, with its name -- or a refusal, for a name
 /// that is not one.
-fn app_named(section: &str) -> CommandResult<(&'static str, &'static str)> {
+pub(crate) fn app_named(section: &str) -> CommandResult<(&'static str, &'static str)> {
     APPS.iter()
         .find(|(s, _)| *s == section)
         .copied()
@@ -118,6 +133,13 @@ pub fn ctx_for(label: &str) -> Ctx {
 #[derive(Default)]
 pub struct AppWindows {
     closing: Mutex<HashSet<String>>,
+    /// Those of them the person is closing: not the ones asked to by
+    /// [`close_all`].
+    by_hand: Mutex<HashSet<String>>,
+    /// The main page runs, and has asked to start.
+    began: AtomicBool,
+    /// The main page has said it has started.
+    ready: AtomicBool,
 }
 
 impl AppWindows {
@@ -125,8 +147,10 @@ impl AppWindows {
         self.closing.lock().unwrap().insert(label.to_string())
     }
 
-    fn closed(&self, label: &str) {
+    /// The window has gone. Whether it was closed by hand.
+    fn closed(&self, label: &str) -> bool {
         self.closing.lock().unwrap().remove(label);
+        self.by_hand.lock().unwrap().remove(label)
     }
 
     fn is_closing(&self, label: &str) -> bool {
@@ -138,12 +162,20 @@ impl AppWindows {
 /// showing it.
 #[tauri::command]
 pub async fn open_app_window(app: AppHandle, section: String) -> CommandResult<()> {
-    open(&app, &section, true).await
+    open(&app, &section, Open { focus: true, token: None }).await
 }
 
-/// [`open_app_window`], and the same for a window opened again at startup,
-/// which is not to take the keyboard from the main one (`focus`).
-async fn open(app: &AppHandle, section: &str, focus: bool) -> CommandResult<()> {
+/// How [`open`] is to leave the keyboard.
+pub(crate) struct Open {
+    /// Whether the window takes it. A window opened again at startup does not,
+    /// and one already open is then left alone.
+    pub focus: bool,
+    /// The desktop's proof of a press, where there was one. See `front`.
+    pub token: Option<String>,
+}
+
+/// [`open_app_window`], for whoever else opens one.
+pub(crate) async fn open(app: &AppHandle, section: &str, how: Open) -> CommandResult<()> {
     let (section, name) = app_named(section)?;
     let label = format!("{PREFIX}{section}");
     // One that was closed a moment ago may still be saving, and is going
@@ -157,10 +189,10 @@ async fn open(app: &AppHandle, section: &str, focus: bool) -> CommandResult<()> 
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     }
-    if let Some(window) = app.get_webview_window(&label) {
-        let _ = window.unminimize();
-        let _ = window.show();
-        let _ = window.set_focus();
+    if app.get_webview_window(&label).is_some() {
+        if how.focus {
+            front::bring(app, &label, how.token);
+        }
         return Ok(());
     }
 
@@ -172,11 +204,15 @@ async fn open(app: &AppHandle, section: &str, focus: bool) -> CommandResult<()> 
     // main window's, though: every app's layout was made to fit that, and
     // without an app bar beside it there is only a little more room.
     let builder = WebviewWindowBuilder::new(app, &label, WebviewUrl::App("index.html".into()))
-        .title(format!("{name} · Jatayu"))
+        .title(format!("Jatayu {name}"))
         .inner_size(960.0, 720.0)
         .min_inner_size(720.0, 520.0)
         .resizable(true)
-        .focused(focus)
+        .focused(how.focus)
+        // Shown once the desktop has been told what it is. Where there is
+        // nothing to tell it, one that is not to take the keyboard is built
+        // showing: on a Mac, showing it afterwards gives it the keyboard.
+        .visible(!how.focus && !identity::TOLD)
         // The main window's `dragDropEnabled: false`: a picture dropped on a
         // message is the interface's to take, not the webview's to open.
         .disable_drag_drop_handler()
@@ -187,6 +223,14 @@ async fn open(app: &AppHandle, section: &str, focus: bool) -> CommandResult<()> 
     let window = crate::webview_locks::window(builder)
         .build()
         .map_err(|e| CommandError::new("window_failed", e.to_string()))?;
+    if appicons::has(section) {
+        identity::give(&window, section);
+    }
+    if how.focus {
+        front::bring(app, &label, how.token);
+    } else if identity::TOLD {
+        let _ = window.show();
+    }
     keep::built(app, &window, put.as_ref());
     keep::opened(app, section);
     Ok(())
@@ -233,14 +277,16 @@ fn section_for(kind: &str) -> Option<&'static str> {
     }
 }
 
-/// Bring the main window forward showing `section`, or Settings at the tab
-/// named `settings` -- and, with `open`, a thing in it.
+/// Show `section`, or Settings at the tab named `settings` -- and, with
+/// `open`, a thing in it: in that app's own window if it is open, else in the
+/// main one. See [`label_for`].
 ///
 /// What a window of one app does with anything that is not that app: a
 /// link to an event from a task, "Go to Mail" from the palette, the key for
 /// Settings. It cannot show them itself without becoming a second main
 /// window, so it hands them over. With `open` and no `section`, the app is
-/// the one the thing is opened in.
+/// the one the thing is opened in. `main` asks for the main window whatever
+/// else is open.
 #[tauri::command]
 pub async fn show_in_main(
     app: AppHandle,
@@ -249,19 +295,20 @@ pub async fn show_in_main(
     part: Option<String>,
     heading: Option<String>,
     open: Option<OpenItem>,
+    main: Option<bool>,
 ) -> CommandResult<()> {
     let section = match section {
         Some(asked) => Some(app_named(&asked)?.0),
         None => open.as_ref().and_then(|item| section_for(&item.kind)),
     };
-    raise_main(&app, ShowInMain { section, settings, part, heading, open })
+    raise(&app, ShowInMain { section, settings, part, heading, open }, main.unwrap_or(false))
 }
 
-/// Bring the main window forward with the thing of `kind` (`thread`, `note`,
-/// `task`, `event`) called `id` open in its app: what "Open" does on a card
-/// on the panel, which has no interface of its own to open anything in.
+/// Bring a window forward with the thing of `kind` (`thread`, `note`, `task`,
+/// `event`) called `id` open in its app: what "Open" does on a card on the
+/// panel, which has no interface of its own to open anything in.
 pub fn open_item(app: &AppHandle, kind: &str, id: &str) -> CommandResult<()> {
-    raise_main(
+    raise(
         app,
         ShowInMain {
             section: section_for(kind),
@@ -270,10 +317,11 @@ pub fn open_item(app: &AppHandle, kind: &str, id: &str) -> CommandResult<()> {
             heading: None,
             open: Some(OpenItem { kind: kind.to_string(), id: id.to_string() }),
         },
+        false,
     )
 }
 
-/// Bring the main window forward showing the app called `section`: what
+/// Bring a window forward showing the app called `section`: what
 /// [`show_in_main`] does for a window of one app, for the assistant opening
 /// "Mail" or "Files" for somebody at this computer (`crate::desk`).
 ///
@@ -281,7 +329,7 @@ pub fn open_item(app: &AppHandle, kind: &str, id: &str) -> CommandResult<()> {
 /// supplies is checked here and not trusted.
 pub fn show_section(app: &AppHandle, section: &str) -> CommandResult<()> {
     let (section, _) = app_named(section)?;
-    raise_main(
+    raise(
         app,
         ShowInMain {
             section: Some(section),
@@ -290,15 +338,187 @@ pub fn show_section(app: &AppHandle, section: &str) -> CommandResult<()> {
             heading: None,
             open: None,
         },
+        false,
     )
 }
 
-/// The two halves of showing something in the main window: lift it, and
-/// tell its interface what to switch to.
-fn raise_main(app: &AppHandle, show: ShowInMain) -> CommandResult<()> {
-    crate::tray::raise_window(app);
-    app.emit_to(MAIN, SHOW_IN_MAIN_EVENT, show)
+/// The window that shows something of the app `section`: that app's own if
+/// `open` says it has one, else the main one. `main` is when only the main one
+/// will do.
+fn label_for(section: Option<&str>, main: bool, open: impl Fn(&str) -> bool) -> String {
+    match section {
+        Some(section) if !main && open(section) => format!("{PREFIX}{section}"),
+        _ => MAIN.to_string(),
+    }
+}
+
+/// [`label_for`] with the windows there are.
+pub fn window_for(app: &AppHandle, section: Option<&str>) -> String {
+    label_for(section, false, |section| is_open(app, section))
+}
+
+/// The two halves of showing something in a window: lift it, and tell its
+/// interface what to switch to. Settings is the main window's alone.
+fn raise(app: &AppHandle, show: ShowInMain, main: bool) -> CommandResult<()> {
+    let settings = show.settings.is_some() || show.part.is_some() || show.heading.is_some();
+    let label = label_for(show.section, main || settings, |section| is_open(app, section));
+    front::bring(app, &label, None);
+    app.emit_to(label.as_str(), SHOW_IN_MAIN_EVENT, show)
         .map_err(|e| CommandError::new("internal", e.to_string()))
+}
+
+/// Is one of Jatayu's own windows, the main one or an app's, as `what` asks?
+/// The popups over other applications are not Jatayu to look at.
+fn any_window(app: &AppHandle, what: impl Fn(&WebviewWindow) -> bool) -> bool {
+    app.webview_windows()
+        .iter()
+        .any(|(label, window)| (label.as_str() == MAIN || is_app_window(label)) && what(window))
+}
+
+/// Whether one of Jatayu's windows is in front and has the keyboard.
+pub fn any_focused(app: &AppHandle) -> bool {
+    any_window(app, |w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))
+}
+
+/// Whether one of Jatayu's windows is where it can be seen.
+pub fn any_seen(app: &AppHandle) -> bool {
+    any_window(app, |w| w.is_visible().unwrap_or(false) && !w.is_minimized().unwrap_or(false))
+}
+
+/// How near the person a window is, the nearest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Near {
+    /// It has the keyboard.
+    InUse,
+    Showing,
+    Minimised,
+}
+
+/// The window a call rings in, of the main one (`main`, unless it is hidden)
+/// and those of the apps: the nearest, the main one of two as near. With none
+/// but a hidden main one, that.
+fn rings_in<'a>(main: Option<Near>, apps: &[(&'a str, Near)]) -> &'a str {
+    let nearest = apps.iter().map(|&(label, near)| (near, label)).min();
+    match nearest {
+        Some((near, label)) if main.is_none_or(|main| near < main) => label,
+        _ => MAIN,
+    }
+}
+
+/// [`rings_in`] with the windows there are.
+pub fn ring_window(app: &AppHandle) -> String {
+    let near = |window: &WebviewWindow| {
+        if window.is_minimized().unwrap_or(false) || !window.is_visible().unwrap_or(false) {
+            Near::Minimised
+        } else if window.is_focused().unwrap_or(false) {
+            Near::InUse
+        } else {
+            Near::Showing
+        }
+    };
+    let state = app.state::<AppWindows>();
+    let windows = app.webview_windows();
+    let main = windows.get(MAIN).filter(|window| crate::desktop::shows(window)).map(near);
+    let apps: Vec<(&str, Near)> = windows
+        .iter()
+        .filter(|(label, _)| is_app_window(label) && !state.is_closing(label))
+        .map(|(label, window)| (label.as_str(), near(window)))
+        .collect();
+    rings_in(main, &apps).to_string()
+}
+
+/// Whether one of these is open, and not on its way out.
+pub fn any_open(app: &AppHandle) -> bool {
+    let windows = app.state::<AppWindows>();
+    app.webview_windows().keys().any(|label| is_app_window(label) && !windows.is_closing(label))
+}
+
+/// Whether the app called `section` has its window open, and not on its way
+/// out.
+pub fn is_open(app: &AppHandle, section: &str) -> bool {
+    let label = format!("{PREFIX}{section}");
+    app.get_webview_window(&label).is_some() && !app.state::<AppWindows>().is_closing(&label)
+}
+
+/// A page has asked to start. The main one works, then, however long it goes
+/// on to wait for the keychain. See `login::settle`.
+pub fn page_began(window: &Window) {
+    if window.label() == MAIN {
+        window.state::<AppWindows>().began.store(true, Ordering::SeqCst);
+    }
+}
+
+pub fn page_has_begun(app: &AppHandle) -> bool {
+    app.state::<AppWindows>().began.load(Ordering::SeqCst)
+}
+
+/// The main page has started, whatever screen it shows.
+#[tauri::command]
+pub async fn page_ready(window: tauri::Window) -> CommandResult<()> {
+    if window.label() == MAIN {
+        window.state::<AppWindows>().ready.store(true, Ordering::SeqCst);
+        // By now the page has opened the vault, or found it locked.
+        let app = window.app_handle().clone();
+        tauri::async_runtime::spawn(async move { keep::reopen_after_update(&app).await });
+    }
+    Ok(())
+}
+
+pub fn page_is_ready(app: &AppHandle) -> bool {
+    app.state::<AppWindows>().ready.load(Ordering::SeqCst)
+}
+
+/// The windows with the interface in them that can answer: the main one once
+/// its page has started, and those of the apps.
+pub fn with_pages(app: &AppHandle) -> impl Iterator<Item = String> + use<> {
+    let main = page_is_ready(app);
+    let open = app.webview_windows().into_keys();
+    open.filter(move |label| is_app_window(label) || (main && label == MAIN))
+}
+
+/// Whether closing the main window hides it, so long as nobody has said to
+/// quit: the tray icon is up, where Quit is; one of the app windows is open; or
+/// there is work that needs no window and the hotkey is a way back to it.
+pub fn main_hides(quitting: bool, tray: bool, app_open: bool, resident: bool) -> bool {
+    !quitting && (tray || app_open || resident)
+}
+
+/// Whether the person closing an app window leaves nothing to reach Jatayu by,
+/// so that it is to quit: no other app window, the main one hidden, no tray
+/// icon, and no work to stay for. Not while it is already going.
+fn quits_after_last(
+    going: bool,
+    main_hidden: bool,
+    others: bool,
+    tray: bool,
+    resident: bool,
+) -> bool {
+    !going && main_hidden && !others && !tray && !resident
+}
+
+/// Whether the main window is on screen or minimised, and not hidden.
+pub fn main_shows(app: &AppHandle) -> bool {
+    app.get_webview_window(MAIN).is_some_and(|window| crate::desktop::shows(&window))
+}
+
+/// The app window `label`, closed by hand, has gone: see [`quits_after_last`].
+fn gone(app: &AppHandle, label: &str) {
+    let main_hidden = app.get_webview_window(MAIN).is_some() && !main_shows(app);
+    let others = app.webview_windows().keys().any(|l| is_app_window(l) && l != label);
+    let state = app.state::<AppState>();
+    let quits = quits_after_last(
+        state.is_going(),
+        main_hidden,
+        others,
+        app.state::<Tray>().is_showing(),
+        crate::hotkey::is_registered(app) && state.stays_resident(),
+    );
+    if quits {
+        // Said now: `keep::closed_by_hand` would take the quit for one that
+        // closed it, and open it again next time.
+        keep::closed(app, label);
+        crate::tray::quit(app);
+    }
 }
 
 /// An app window's own events: the save before it closes, and forgetting it
@@ -309,11 +529,17 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
         WindowEvent::CloseRequested { api, .. } => {
             if windows.begin_closing(window.label()) {
                 api.prevent_close();
+                windows.by_hand.lock().unwrap().insert(window.label().to_string());
                 keep::closed_by_hand(window.app_handle(), window.label());
                 ask_to_close(window);
             }
         }
-        WindowEvent::Destroyed => windows.closed(window.label()),
+        WindowEvent::Destroyed => {
+            let by_hand = windows.closed(window.label());
+            if by_hand {
+                gone(window.app_handle(), window.label());
+            }
+        }
         _ => {}
     }
 }
@@ -412,6 +638,29 @@ mod tests {
     }
 
     #[test]
+    fn what_is_shown_goes_to_the_apps_own_window_if_it_is_open() {
+        let open = |section: &str| section == "mail";
+        assert_eq!(label_for(Some("mail"), false, open), "app-mail");
+        assert_eq!(label_for(Some("todo"), false, open), MAIN, "never opens one");
+        assert_eq!(label_for(Some("mail"), true, open), MAIN, "asked of the main one");
+        assert_eq!(label_for(None, false, open), MAIN);
+    }
+
+    #[test]
+    fn a_call_rings_in_one_window() {
+        use Near::{InUse, Minimised, Showing};
+        let apps = [("app-mail", Minimised), ("app-notes", Showing), ("app-todo", InUse)];
+        assert_eq!(rings_in(Some(Showing), &apps), "app-todo", "the main one is behind it");
+        assert_eq!(rings_in(None, &apps), "app-todo", "the one in use");
+        assert_eq!(rings_in(None, &apps[..2]), "app-notes", "not one that is minimised");
+        assert_eq!(rings_in(Some(Showing), &apps[..2]), MAIN);
+        assert_eq!(rings_in(Some(Minimised), &apps[..2]), "app-notes");
+        assert_eq!(rings_in(Some(Minimised), &apps[..1]), MAIN);
+        assert_eq!(rings_in(None, &apps[..1]), "app-mail", "it can be had back");
+        assert_eq!(rings_in(None, &[]), MAIN);
+    }
+
+    #[test]
     fn what_the_main_window_is_told_to_open_uses_the_names_it_reads() {
         let show = ShowInMain {
             section: Some("mail"),
@@ -436,6 +685,25 @@ mod tests {
         let read: OpenItem =
             serde_json::from_value(serde_json::json!({ "kind": "note", "id": "n" })).unwrap();
         assert_eq!(read, OpenItem { kind: "note".into(), id: "n".into() });
+    }
+
+    #[test]
+    fn what_keeps_a_closed_main_window_hidden() {
+        assert!(main_hides(false, true, false, false));
+        assert!(main_hides(false, false, true, false));
+        assert!(main_hides(false, false, false, true));
+        assert!(!main_hides(false, false, false, false));
+        assert!(!main_hides(true, true, true, true), "Quit does not hide");
+    }
+
+    #[test]
+    fn the_last_app_window_quits_only_with_nothing_left_to_reach_jatayu_by() {
+        assert!(quits_after_last(false, true, false, false, false));
+        assert!(!quits_after_last(true, true, false, false, false), "already going");
+        assert!(!quits_after_last(false, false, false, false, false), "the main one shows");
+        assert!(!quits_after_last(false, true, true, false, false), "another is open");
+        assert!(!quits_after_last(false, true, false, true, false), "the tray has Quit");
+        assert!(!quits_after_last(false, true, false, false, true), "work to stay for");
     }
 
     #[test]

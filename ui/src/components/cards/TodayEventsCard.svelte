@@ -13,6 +13,7 @@
   import { rowsInList } from '../../lib/cards/rows'
   import { calendarOf } from '../../lib/cards/calendars'
   import { shownColor } from '../../lib/ui/shown-color'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   const { widget }: { widget: Widget } = $props()
 
@@ -68,6 +69,7 @@
 
   /** Open the Calendar on today, with the event picked out in its rail. */
   async function openEvent(id: string) {
+    if (handedOver('calendar', `event:${id}`)) return
     if (!(await app.goTo('calendar'))) return
     calendar.goToday()
     calendar.selection = { kind: 'event', id }

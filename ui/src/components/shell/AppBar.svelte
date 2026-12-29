@@ -17,6 +17,8 @@
   import { app, type Section } from '../../lib/state.svelte'
   import { api } from '../../lib/api'
   import { canOpenWindows } from '../../lib/shell/appwindow'
+  import { addIconLabel, removeIconLabel } from '../../lib/shell/app-icons'
+  import { appIcons } from '../../lib/shell/app-icons.svelte'
   import { APPS as APP_REGISTRY, BAR_ORDER, DAILY_APPS } from '../../lib/apps'
   import { mail } from '../../lib/mail/mail.svelte'
   import { meetings } from '../../lib/meetings/meetings.svelte'
@@ -106,6 +108,21 @@
     }
   }
 
+  // Asked now, so that it is known by the time a menu is opened.
+  void appIcons.load()
+
+  /** Give the app an icon of its own on this computer, or take it away. */
+  function iconItem(section: Section): MenuItem | false {
+    const place = appIcons.place
+    if (place === null || !appIcons.offered(section)) return false
+    const on = !appIcons.has(section)
+    return {
+      label: on ? addIconLabel(place) : removeIconLabel(place),
+      icon: on ? 'plus' : 'close',
+      run: () => void appIcons.set(section, on),
+    }
+  }
+
   /** Go there, and whatever that app can start from a standing stop. */
   function appMenu(entry: AppEntry): MenuItem[] {
     return tidyMenu([
@@ -126,6 +143,7 @@
         icon: 'restore',
         run: () => void api.openAppWindow(entry.id).catch(() => {}),
       },
+      iconItem(entry.id),
       SEP,
       ...tray.entriesFor(entry.label).map(toItem),
     ])

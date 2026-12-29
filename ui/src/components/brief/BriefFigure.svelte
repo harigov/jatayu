@@ -34,6 +34,7 @@
   } from '../../lib/types'
   import Avatar from '../ui/Avatar.svelte'
   import Icon from '../ui/Icon.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   let { section, digest }: { section: BriefSection; digest: BriefDigest } = $props()
 
@@ -111,6 +112,7 @@
   /** Open a task in Todo, in the list it is in today: due by now, or later. */
   async function openTask(t: BriefTask) {
     const later = t.due != null && dayOf(t.due) > todayIso()
+    if (handedOver('todo', t.id)) return
     if (!(await app.goTo('todo'))) return
     await todo.setScope(later ? { kind: 'upcoming' } : { kind: 'today' })
     await todo.open(t.id)
@@ -252,6 +254,7 @@
   // ── Reading ──────────────────────────────────────────────────────────
 
   async function openStory(id: StoryId) {
+    if (handedOver('feed', `story:${id}`)) return
     if (!(await app.goTo('feed'))) return
     await feed.open(id)
   }

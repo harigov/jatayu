@@ -11,6 +11,7 @@
   import RankTable from '../ui/RankTable.svelte'
   import StatTile from '../ui/StatTile.svelte'
   import { rowsInRank } from '../../lib/cards/rows'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   const { widget }: { widget: Widget } = $props()
 
@@ -62,12 +63,14 @@
   }
 
   async function openFeedFolder(name: string) {
+    if (handedOver('feed', `scope:${JSON.stringify({ kind: 'folder', name })}`)) return
     if (!(await app.goTo('feed'))) return
     await feed.select({ kind: 'folder', name })
   }
 
   /** Open the Feed on a story. The view starts its store as it mounts. */
   async function openStory(id: string) {
+    if (handedOver('feed', `story:${id}`)) return
     if (!(await app.goTo('feed'))) return
     await feed.open(id)
   }

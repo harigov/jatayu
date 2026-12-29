@@ -28,7 +28,9 @@
 //!    own. That declares it.
 //! 2. Grant `allow-<name>` to every window whose page calls it: always to
 //!    `capabilities/default.json` (the main window and the app windows get
-//!    every command), and to the narrow windows' files
+//!    every command in it) -- or, for one that sets up, opens or replaces the
+//!    vault, to `capabilities/main.json` (the main window alone) -- and to the
+//!    narrow windows' files
 //!    (`capabilities/writing.json`, `voice-typing.json`, `panel.json`) only
 //!    if their own page calls it. A command nobody grants is refused for
 //!    everyone, which shows up as "Command ... not allowed by ACL" in the

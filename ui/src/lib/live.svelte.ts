@@ -25,12 +25,13 @@ import {
   onShowInMain,
   onStream,
   onTalk,
-  type OpenItem,
+  onWindowsLocked,
   type ShowInMain,
 } from './api'
 import { untrack } from 'svelte'
-import type { Section } from './apps'
+import { APPS, type Section } from './apps'
 import { ownOrigin, pinned } from './shell/appwindow'
+import { handedRecord } from './shell/handover'
 import { openRecord } from './shell/open-record'
 import { accounts } from './accounts/accounts.svelte'
 import { agent } from './assistant/agent.svelte'
@@ -56,6 +57,7 @@ import { notes } from './notes/notes.svelte'
 import { boards } from './boards/boards.svelte'
 import { customCards } from './boards/custom-cards.svelte'
 import { notices } from './notices/notices.svelte'
+import { notify } from './ui/notify.svelte'
 import { overview } from './overview/overview.svelte'
 import { practice } from './practice/practice.svelte'
 import { proposals } from './assistant/proposals.svelte'
@@ -501,30 +503,6 @@ const TARGET_FEEDING: ReadonlySet<Routed> = new Set<Routed>([
 ])
 
 /**
- * Which app each kind of record `ShowInMain.open` can name opens in.
- *
- * The shell's words for them (`windows::open_item`): a card on the panel asks
- * the main window to open the thread it is about, the note its meeting
- * produced, the task or event it made. A kind not here has no way to be
- * opened by id in this window, and the section the shell sent with it is
- * shown instead.
- */
-export const OPENS_IN: Readonly<Record<string, Section>> = {
-  thread: 'mail',
-  note: 'notes',
-  task: 'todo',
-  event: 'calendar',
-  entry: 'journal',
-}
-
-/** The app `open` is opened in, or `null` for a kind this window cannot open
- *  by id. Own properties only, so `constructor` is not a kind. */
-export function appForItem(open: OpenItem | null | undefined): Section | null {
-  if (!open || !Object.hasOwn(OPENS_IN, open.kind)) return null
-  return OPENS_IN[open.kind] ?? null
-}
-
-/**
  * A kind of change this window routes. `observation` is one the service raises
  * and no command declares, so the generated `ChangeKind` does not name it.
  */
@@ -947,25 +925,27 @@ class Live {
           if (app.screen === 'main' && document.visibilityState === 'visible') voice.shareScreen()
         } else player.resumeAfterVoice()
       })
-      // A window of one app handing over what is not its app -- see
-      // `appwindow.ts`. Past the lock screen only, for the palette's reason,
-      // but kept until then rather than dropped: this window going to its
-      // lock screen while somebody works in the other is the ordinary case,
-      // and after the password it should show what was asked for, not
-      // whatever it was last left on.
-      onShowInMain((asked) => {
-        if (app.screen === 'main') this.#show(asked)
-        else this.#asked = asked
-      })
-      $effect.root(() => {
-        $effect(() => {
-          if (app.screen !== 'main' || !this.#asked) return
-          const asked = this.#asked
-          this.#asked = null
-          this.#show(asked)
-        })
-      })
     }
+    // A window of one app handing over what is not its app, or the shell
+    // handing a window of one app what belongs to it -- see `appwindow.ts`.
+    // Past the lock screen only, for the palette's reason, but kept until then
+    // rather than dropped: a window going to its lock screen while somebody
+    // works in another is the ordinary case, and after the password it should
+    // show what was asked for, not whatever it was last left on.
+    onShowInMain((asked) => {
+      if (app.screen === 'main') this.#show(asked)
+      else this.#asked = asked
+    })
+    $effect.root(() => {
+      $effect(() => {
+        if (app.screen !== 'main' || !this.#asked) return
+        const asked = this.#asked
+        this.#asked = null
+        this.#show(asked)
+      })
+    })
+    // Locked or unlocked from any window here: every one of them follows.
+    onWindowsLocked((locked) => void app.onWindowsLocked(locked))
     onLockState((locked: boolean) => {
       // Not a list to reload: every screen has to leave. A vault that locked
       // itself on the machine holding it locks for everybody looking at it.
@@ -982,18 +962,19 @@ class Live {
     })
   }
 
-  /** What a window of one app asked the main window to show while it was on
-   *  its lock screen -- the latest only, which is the one still wanted. */
+  /** What this window was asked to show while it was on its lock screen --
+   *  the latest only, which is the one still wanted. */
   #asked: ShowInMain | null = null
 
   #show({ section, settings, part, heading, open }: ShowInMain) {
-    const into = appForItem(open)
-    // As a link to it inside this window would be. A task is named by its id
-    // alone; the rest say what they are.
-    if (open && into)
-      void openRecord(into, open.kind === 'task' ? open.id : `${open.kind}:${open.id}`)
-    else if (section) app.setSection(section)
-    else if (isSettingsTab(settings)) panels.openSettings(settings, part ?? null, heading ?? null)
+    // As a link to it inside this window would be.
+    const record = handedRecord(open)
+    if (record) void openRecord(record.section, record.item)
+    else if (section) {
+      if (app.canShow(section)) return app.setSection(section)
+      notify.info(`${APPS[section].label} is turned off. You can turn it on here.`)
+      panels.openSettings('general')
+    } else if (isSettingsTab(settings)) panels.openSettings(settings, part ?? null, heading ?? null)
   }
 
   #note(change: ChangeEvent) {

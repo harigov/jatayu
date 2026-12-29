@@ -634,6 +634,8 @@ async fn update(app: &AppHandle, skip_backup: bool) -> CommandResult<()> {
     }
     updates(app).with(|u| u.finish = Some(finish));
     step(app, Step::Restarting);
+    // While the main window can still be asked whether it is showing.
+    crate::launch::updating(app);
     crate::tray::quit(app);
     Ok(())
 }

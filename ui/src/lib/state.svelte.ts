@@ -133,14 +133,37 @@ function activeElsewhere(): number {
  */
 const TRUSTS_LOGIN = 'jatayu.trustsLogin'
 
+/** The same for `opensItself`, by connection or `HERE`: one window's timer
+ *  locks them all, so it cannot go by what was true when it opened. */
+const OPENS_ITSELF = 'jatayu.opensItself'
+
+/** The vault on this computer, where a connection is known by its id. */
+const HERE = 'here'
+
 /** What every window was last told, or `null` when storage cannot say. */
-function sharedTrustsLogin(): string | null {
+function shared(key: string): string | null {
   try {
-    return localStorage.getItem(TRUSTS_LOGIN)
+    return localStorage.getItem(key)
   } catch {
     return null
   }
 }
+
+/** Tell every window. Storage refused, each goes by what it was told itself. */
+function share(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value)
+  } catch {
+    // As above.
+  }
+}
+/**
+ * Whether the lock over the screen is the shell's here, one for every window on
+ * this computer (`windowlock.rs`), rather than each page's own: a desktop, and
+ * the mock standing in for one. A phone and a browser tab have one page.
+ */
+const WINDOWS_LOCK = !isWeb && !mobileShell && (hasShell || isMock)
+
 /** Floor between list refreshes asked for by a change made elsewhere. */
 const LIST_REFRESH_MS = 4_000
 /**
@@ -344,11 +367,19 @@ class AppState {
   /** Record what the shell says about `trustsLogin`, for every window. */
   noteTrustsLogin(on: boolean) {
     this.trustsLogin = on
-    try {
-      localStorage.setItem(TRUSTS_LOGIN, on && this.remote ? this.remote.id : '')
-    } catch {
-      // Storage refused: each window then goes by what it was told itself.
-    }
+    share(TRUSTS_LOGIN, on && this.remote ? this.remote.id : '')
+  }
+
+  /** The same for `opensItself`. */
+  noteOpensItself(on: boolean) {
+    this.opensItself = on
+    share(OPENS_ITSELF, on ? (this.remote?.id ?? HERE) : '')
+  }
+
+  /** `opensItself` as of now, whichever window changed it. */
+  private opensItselfNow(): boolean {
+    const told = shared(OPENS_ITSELF)
+    return told === null ? this.opensItself : told === (this.remote?.id ?? HERE)
   }
 
   /**
@@ -359,8 +390,8 @@ class AppState {
    */
   private trustsLoginNow(): boolean {
     if (!this.remote) return false
-    const shared = sharedTrustsLogin()
-    return shared === null ? this.trustsLogin : shared === this.remote.id
+    const told = shared(TRUSTS_LOGIN)
+    return told === null ? this.trustsLogin : told === this.remote.id
   }
   /** Servers this copy has paired with, for the picker. */
   remotes = $state<Connection[]>([])
@@ -384,6 +415,8 @@ class AppState {
     code: string
     then: () => Promise<void>
     without?: () => Promise<void>
+    /** The windows' lock as this began. See `finishRecovery`. */
+    shut: number
   } | null>(null)
   /** Disconnected on purpose: a phone does not go straight back. */
   private stayAway = false
@@ -558,6 +591,15 @@ class AppState {
     void api.touch(section).catch(() => {})
   }
   #locking = false
+  /** Each `start` is numbered, so one answered late changes nothing. */
+  #starts = 0
+  /** This window going to its lock screen: done once all it held is written. */
+  #hiding: Promise<void> | null = null
+  /** Times these windows have been locked: what was on its way in when one
+   *  happened does not go on. */
+  #shut = 0
+  /** Whether the shell has been told this page started. */
+  #saidReady = false
   #lastListRefresh = 0
   #listTimer: ReturnType<typeof setTimeout> | null = null
   /** When the first autosave the queued list refresh is catching up with landed. */
@@ -616,6 +658,22 @@ class AppState {
   // ── lifecycle ────────────────────────────────────────────────────────
 
   async start() {
+    try {
+      await this.#start()
+    } finally {
+      this.#sayReady()
+    }
+  }
+
+  /** The shell hides the main window and still needs it to work, so it is told
+   *  once that the page did start, whatever screen it got to. */
+  #sayReady() {
+    if (this.#saidReady || pinned || !WINDOWS_LOCK) return
+    this.#saidReady = true
+    void api.pageReady().catch(() => {})
+  }
+
+  async #start(): Promise<void> {
     // A mock build accepts `?theme=` so the interface can be reviewed in a
     // fixed theme without clicking through to Settings first.
     const forced = isMock ? new URLSearchParams(location.search).get('theme') : null
@@ -628,13 +686,18 @@ class AppState {
     // left on. See `appwindow.ts`.
     const section = pinned ?? parseSection(asked ?? localStorage.getItem('jatayu.section'))
     if (section) this.section = section
+    const start = ++this.#starts
+    const shut = this.#shut
     try {
       const boot = await api.bootstrap()
+      if (start !== this.#starts) return
+      // Locked while this was being asked: the answer may be from before.
+      if (shut !== this.#shut) return await this.#start()
       this.boot = boot
       this.status = boot.status
       this.remote = boot.remote
       this.remotes = boot.remotes
-      this.opensItself = boot.opensItself
+      this.noteOpensItself(boot.opensItself)
       this.noteTrustsLogin(boot.trustsLogin)
       this.error = null
       if (mobileShell) this.pairedNow = localStorage.getItem(PAIRED_NOW)
@@ -667,10 +730,25 @@ class AppState {
         }
         return
       }
-      if (!boot.vaultExists && !boot.remote) this.screen = 'setup'
-      else if (boot.status?.unlocked) await this.enterMain()
-      else this.screen = 'locked'
+      if (!boot.vaultExists && !boot.remote) {
+        // Setting a vault up is the main window's to do.
+        if (pinned) await this.#handOver()
+        else this.screen = 'setup'
+      } else if (boot.status?.unlocked && !boot.windowsLocked) {
+        if (WINDOWS_LOCK) this.screenOnly = false
+        await this.enterMain(shut)
+      } else {
+        if (WINDOWS_LOCK) {
+          if (this.screen === 'main' || this.screen === 'onboarding') this.#teardown()
+          // An open vault behind a locked window asks only who is there.
+          this.screenOnly = boot.status?.unlocked === true
+        }
+        this.screen = 'locked'
+      }
     } catch (e) {
+      if (start !== this.#starts) return
+      // The main window says what went wrong, and has the ways out of it.
+      if (pinned) return await this.#handOver()
       // Deliberately NOT the setup screen. "Create a journal" in response to
       // a backend failure invites the user to make a second vault while the
       // first one is sitting there intact but unreachable -- and it reads as
@@ -794,15 +872,32 @@ class AppState {
    * Given `without`, the page also offers to do without one, which undoes it.
    */
   showRecovery(code: string, then: () => Promise<void>, without?: () => Promise<void>) {
-    this.recovery = { code, then, without }
+    this.recovery = { code, then, without, shut: this.#shut }
     this.screen = 'recovery'
   }
 
-  /** The person has written the code down: drop it, and go on. */
+  /** The person has written the code down: drop it, and go on. The windows'
+   *  lock leaves this page up, or the code would be lost, and takes hold as it
+   *  goes. */
   async finishRecovery() {
     const held = this.recovery
+    if (!held) return
+    const locked = held.shut !== this.#shut && (await this.#stillLocked())
+    // Pressed twice.
+    if (this.recovery !== held) return
     this.recovery = null
-    if (held) await held.then()
+    if (locked) await this.#hide()
+    else await held.then()
+  }
+
+  /** Whether the windows are under their lock now, or cannot say. */
+  async #stillLocked(): Promise<boolean> {
+    if (!WINDOWS_LOCK) return false
+    try {
+      return (await api.bootstrap()).windowsLocked === true
+    } catch {
+      return true
+    }
   }
 
   /** They would rather have none: take it back off the vault, and go on. */
@@ -845,28 +940,36 @@ class AppState {
   async resetWithRecovery(code: string, next: string, signOutOthers = false, user?: string) {
     this.error = null
     if (isWeb) return this.#resetInBrowser(code, next, signOutOthers, user)
-    let made: { code: string }
+    // Held as `unlock` holds it: the shell lifts its lock over the windows for
+    // this, and that must not start the page again under the new code.
+    this.unlocking = true
+    this.#starts++
     try {
-      made = await api.resetPasswordWithRecovery(code, next)
-    } catch (e) {
-      if (gapOf(e)) this.fail(e)
-      throw e
+      let made: { code: string }
+      try {
+        made = await api.resetPasswordWithRecovery(code, next)
+      } catch (e) {
+        if (gapOf(e)) this.fail(e)
+        throw e
+      }
+      // The password is changed by now and the new code has to be shown, so
+      // nothing that fails after this may lose it.
+      let failed: string | null = null
+      try {
+        this.status = await api.unlock(next)
+      } catch (e) {
+        failed = errorMessage(e)
+      }
+      if (signOutOthers) await this.signOutOtherDevices()
+      this.screenOnly = false
+      this.showRecovery(made.code, async () => {
+        if (failed === null) return this.enterMain()
+        this.screen = 'locked'
+        this.error = failed
+      })
+    } finally {
+      this.unlocking = false
     }
-    // The password is changed by now and the new code has to be shown, so
-    // nothing that fails after this may lose it.
-    let failed: string | null = null
-    try {
-      this.status = await api.unlock(next)
-    } catch (e) {
-      failed = errorMessage(e)
-    }
-    if (signOutOthers) await this.signOutOtherDevices()
-    this.screenOnly = false
-    this.showRecovery(made.code, async () => {
-      if (failed === null) return this.enterMain()
-      this.screen = 'locked'
-      this.error = failed
-    })
   }
 
   /** A browser that is not signed in: the server does all of it at once, and
@@ -925,9 +1028,11 @@ class AppState {
     // that connects from inside Settings never bootstraps again, so it asks
     // here -- otherwise the unlock switch and the auto-lock gate would read
     // the vault this window had before.
+    let windowsLocked = false
     try {
       const boot = await api.bootstrap()
-      this.opensItself = boot.opensItself
+      windowsLocked = WINDOWS_LOCK && boot.windowsLocked === true
+      this.noteOpensItself(boot.opensItself)
       this.noteTrustsLogin(boot.trustsLogin)
       // Where the vault is and what that machine can do are the computer's
       // now, not the answer the phone gave about itself as it started:
@@ -943,8 +1048,11 @@ class AppState {
     this.failedRemote = null
     this.error = null
     const carryOn = async () => {
-      if (status.unlocked) await this.enterMain()
-      else this.screen = 'locked'
+      if (status.unlocked && !windowsLocked) await this.enterMain()
+      else {
+        if (status.unlocked && windowsLocked) this.screenOnly = true
+        this.screen = 'locked'
+      }
     }
     if (recoveryCode) this.showRecovery(recoveryCode, carryOn)
     else await carryOn()
@@ -1527,8 +1635,9 @@ class AppState {
       if (!this.status?.unlocked) return await this.start()
       // Whether it opens by itself is about this vault, not the one before.
       this.boot = await api.bootstrap()
-      this.opensItself = this.boot.opensItself
+      this.noteOpensItself(this.boot.opensItself)
       if (made) this.showRecovery(made, () => this.enterMain())
+      else if (WINDOWS_LOCK && this.boot.windowsLocked) await this.start()
       else await this.enterMain()
     } catch (e) {
       const carryOn = async () => {
@@ -1575,15 +1684,21 @@ class AppState {
     // lock-state event for this unlock, and the live router must not answer it
     // by starting a second load of the same lists beside this one.
     this.unlocking = true
+    // A start still being answered was asked before this password.
+    this.#starts++
+    const shut = this.#shut
     try {
-      if (this.screenOnly) {
+      // Asked now where the windows lock together: since this screen came up
+      // the vault may have been locked from elsewhere, or opened from a phone.
+      const open = WINDOWS_LOCK ? (await api.status()).unlocked : this.screenOnly
+      if (open) {
         await api.verifyPassword(password)
         this.status = await api.status()
       } else {
         this.status = await api.unlock(password, user)
       }
       this.screenOnly = false
-      await this.enterMain()
+      await this.enterMain(shut)
     } catch (e) {
       this.fail(e)
       throw e
@@ -1615,17 +1730,65 @@ class AppState {
     if (this.#locking || this.screen !== 'main') return
     this.#locking = true
     try {
-      await this.flushAll()
-      this.#teardown()
-      // In a browser on web access, a dark screen is a signed-out session
-      // too: the cookie that could have carried on reading is ended on the
-      // server, so coming back needs the password whoever is holding the
-      // phone. `verify_password` then opens a fresh one -- see `web.ts`.
-      if (isWeb) await signOut()
-      this.screenOnly = true
-      this.screen = 'locked'
+      // A vault with no password has nothing to prove anybody by, so only
+      // this window hides.
+      if (WINDOWS_LOCK && (await this.#lockWindows(false))) this.#shut++
+      await this.#hide()
     } finally {
       this.#locking = false
+    }
+  }
+
+  #hide(): Promise<void> {
+    return (this.#hiding = this.#hideNow())
+  }
+
+  async #hideNow() {
+    await this.flushAll()
+    this.#teardown()
+    // In a browser on web access, a dark screen is a signed-out session
+    // too: the cookie that could have carried on reading is ended on the
+    // server, so coming back needs the password whoever is holding the
+    // phone. `verify_password` then opens a fresh one -- see `web.ts`.
+    if (isWeb) await signOut()
+    this.screenOnly = true
+    this.screen = 'locked'
+  }
+
+  /** Lock every window here, and with `wait` let the others finish writing.
+   *  False for a vault with no password, which has no lock. A shell that
+   *  cannot be asked leaves this window to lock itself. */
+  async #lockWindows(wait: boolean): Promise<boolean> {
+    try {
+      return await api.lockWindows(wait)
+    } catch {
+      return true
+    }
+  }
+
+  /** The shell's word that the windows here were locked, from whichever of
+   *  them or by this one, or that the lock was lifted. */
+  async onWindowsLocked(locked: boolean) {
+    if (!WINDOWS_LOCK) return
+    if (!locked) {
+      if (this.screen === 'locked' && !this.unlocking) await this.start()
+      return
+    }
+    this.#shut++
+    try {
+      // Setting up shows what is in the vault too, and starts again where it
+      // was. A recovery code stays: see `finishRecovery`.
+      const open = this.screen === 'main' || this.screen === 'onboarding'
+      if (this.#locking || !open) return await this.#hiding
+      this.#locking = true
+      try {
+        await this.#hide()
+      } finally {
+        this.#locking = false
+      }
+    } finally {
+      // The one that locked them may be waiting to close the vault.
+      void api.windowHidden().catch(() => {})
     }
   }
 
@@ -1655,6 +1818,12 @@ class AppState {
   }
 
   async #lock(byHand: boolean) {
+    // The person's own press locks the windows too, and first: the others
+    // write out what they hold while the vault still takes it.
+    if (byHand && WINDOWS_LOCK) {
+      await this.#lockWindows(true)
+      this.#shut++
+    }
     // Write before dropping anything, or a lock taken within the autosave
     // window throws away whatever was typed in it. *Everything*, not just the
     // open entry: `#teardown` below blanks every app's store, so a note or a
@@ -1709,7 +1878,16 @@ class AppState {
     this.selectedEntry = null
   }
 
-  private async enterMain() {
+  /** A window of one app has nothing of its own to show for this: the main
+   *  window comes forward, on the app's switch if `off` names it, and this one
+   *  closes through the same save as any other close. */
+  async #handOver(off?: Section) {
+    this.screen = 'loading'
+    await api.showInMain({ main: true, section: off }).catch(() => {})
+    windowControls.close()
+  }
+
+  private async enterMain(shut = this.#shut) {
     // A shared server says what its computer can do only to somebody signed
     // in, so a browser that started at the lock screen asks again now.
     if (isWeb && this.boot && !this.boot.capabilities) {
@@ -1728,19 +1906,25 @@ class AppState {
     } else {
       await this.loadSetup()
     }
+    // Locked meanwhile: the lock screen stays, or the start is made again.
+    if (shut !== this.#shut) {
+      if (this.screen === 'loading') await this.start()
+      return
+    }
+    if (pinned) {
+      if (this.setup && !this.setup.finished) return this.#handOver()
+      if (!this.canShow(pinned)) return this.#handOver(pinned)
+    }
     this.screen = this.setupPending ? 'onboarding' : 'main'
     // A vault opened on a backend that stores journals only cannot show the
     // section the last one left us in.
-    if (!this.canShow(this.section)) {
-      // A window of one app has nothing else to show: it closes, through
-      // the same save as any other close.
-      if (pinned) {
-        windowControls.close()
-        return
-      }
-      this.section = 'journal'
-    }
+    if (!this.canShow(this.section)) this.section = 'journal'
     await this.refreshJournals()
+    // Locked while they were being read: they go again.
+    if (shut !== this.#shut) {
+      this.journals = []
+      return
+    }
     this.startLockTimers()
     // The journal's list and its newest page: read now if the journal is
     // what is showing, and otherwise once the window is idle, so it is
@@ -1787,7 +1971,7 @@ class AppState {
     this.#idleSince = Date.now()
     this.#screenTimer = setInterval(() => {
       const seconds = this.status?.autoLockSeconds ?? 0
-      if (seconds <= 0 || this.opensItself || this.screen !== 'main') return
+      if (seconds <= 0 || this.opensItselfNow() || this.screen !== 'main') return
       // Behind the app lock's cover already, or about to hear whether to be:
       // this tick was due while the app was away, and the shell decides what
       // being away comes to. The clock starts again as the cover comes down
@@ -1928,7 +2112,7 @@ class AppState {
    */
   wheelWanted(): boolean {
     const seconds = this.status?.autoLockSeconds ?? 0
-    if (seconds <= 0 || this.opensItself || this.screen !== 'main') return false
+    if (seconds <= 0 || this.opensItselfNow() || this.screen !== 'main') return false
     return Date.now() - Math.max(this.#idleSince, activeElsewhere()) >= (seconds * 1000) / 2
   }
 

@@ -47,10 +47,8 @@ pub struct DeskPresence {
 
 impl Presence for DeskPresence {
     fn desk(&self) -> DeskNow {
-        let window_focused = self
-            .app
-            .get_webview_window(crate::MAIN_WINDOW)
-            .is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false));
+        // The person is at Jatayu in any of its windows.
+        let window_focused = crate::windows::any_focused(&self.app);
         let (idle_seconds, locked) =
             self.app.try_state::<ScreenTime>().and_then(|s| s.input_now()).unwrap_or((None, false));
         DeskNow {

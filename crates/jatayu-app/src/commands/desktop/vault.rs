@@ -6,7 +6,7 @@ use jatayu_server::client::RemoteClient;
 use jatayu_service::error::{CommandError, CommandResult};
 use jatayu_service::service::blocking;
 use std::sync::Arc;
-use tauri::State;
+use tauri::{Manager, State};
 
 use crate::commands::{Bootstrap, Connected, attach, remote_bootstrap};
 use crate::remotes;
@@ -242,10 +242,22 @@ async fn person_name() -> Option<String> {
 /// opened, unlock it if this machine holds its key, and resume serving it
 /// wherever that was on.
 pub(in crate::commands) async fn bootstrap_local(
-    app: tauri::AppHandle,
+    window: tauri::Window,
     state: State<'_, AppState>,
 ) -> CommandResult<Bootstrap> {
+    crate::windows::page_began(&window);
+    let app = window.app_handle().clone();
     let service = state.service();
+    // Every window's page asks this as it starts, and two may at once: one
+    // opening at a time, held until the vault is the service's and unlocked.
+    // See `shell::opening`.
+    let opening = super::opening().await;
+    // A connection made while this waited closed the vault here, which is not
+    // this window's to open again.
+    if state.is_remote() {
+        drop(opening);
+        return Ok(remote_bootstrap(&app, &state).await);
+    }
     // Prefer the vault this user last had open. Only fall back to the default
     // location when nothing was recorded or what was recorded is gone -- an
     // external disk that is not plugged in should show the setup screen, not an
@@ -344,6 +356,8 @@ pub(in crate::commands) async fn bootstrap_local(
             Err(e) => tracing::warn!(error = %e, "could not open the vault at startup"),
         }
     }
+    // Before what follows: `force_remote` reaches `attach`, which takes it.
+    drop(opening);
 
     // A machine that was sharing when it was shut down is sharing when it
     // comes back, and the same is true of MCP. Done here rather than in
@@ -352,6 +366,57 @@ pub(in crate::commands) async fn bootstrap_local(
     // dialog: a port already taken, or a network that is not up yet, should
     // not stop somebody reading their journal, and each pane says what
     // happened when somebody goes looking.
+    //
+    // By one window's page: another's, started beside it, would find each not
+    // running yet and start it twice. It does not wait for them either.
+    if let Ok(_resuming) = RESUMING.try_lock() {
+        resume_listeners(&app, &state).await;
+    }
+
+    // Test mode: look at this very vault through the network path. See
+    // `force_remote`. After everything above, so the vault is open and, where
+    // this machine holds its key, unlocked, exactly as a person would find it.
+    if force_remote_wanted() && service.get().is_some() {
+        let _one_at_a_time = FORCE_REMOTE.lock().await;
+        if !state.is_remote() {
+            force_remote(&app, &state).await?;
+        }
+        return Ok(remote_bootstrap(&app, &state).await);
+    }
+
+    let status = service.get().map(|v| v.status());
+    Ok(Bootstrap {
+        windows_locked: super::windows_locked(&app, &state, status.as_ref()),
+        vault_exists: jatayu_vault::exists(&path),
+        opens_itself: match recalled {
+            Some(found) => found,
+            None => {
+                let at = path.clone();
+                blocking(move || Ok(jatayu_vault::autounlock::enabled(&at))).await?
+            }
+        },
+        default_path: path,
+        backends,
+        status,
+        protocol: jatayu_service::PROTOCOL,
+        remotes: remotes::list(),
+        remote: None,
+        trusts_login: false,
+        mobile: false,
+        local: true,
+        own_vault_aside: false,
+        capabilities: jatayu_service::host::capabilities(),
+        person_name: person_name().await,
+    })
+}
+
+/// Held by the page that is starting the listeners again.
+static RESUMING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Sharing, MCP and web access, each if it was on when the process last
+/// stopped.
+async fn resume_listeners(app: &tauri::AppHandle, state: &AppState) {
+    let service = state.service();
     let sharing_config = crate::sharing::Sharing::config();
     resume_listener(
         sharing_config.enabled
@@ -395,47 +460,13 @@ pub(in crate::commands) async fn bootstrap_local(
             let registry = state.registry()?;
             state
                 .web()
-                .start(service.clone(), registry, crate::web::assets(&app), web_config, false)
+                .start(service.clone(), registry, crate::web::assets(app), web_config, false)
                 .await?;
             state.recompose_events();
             Ok(())
         },
     )
     .await;
-
-    // Test mode: look at this very vault through the network path. See
-    // `force_remote`. After everything above, so the vault is open and, where
-    // this machine holds its key, unlocked, exactly as a person would find it.
-    if force_remote_wanted() && service.get().is_some() {
-        let _one_at_a_time = FORCE_REMOTE.lock().await;
-        if !state.is_remote() {
-            force_remote(&app, &state).await?;
-        }
-        return Ok(remote_bootstrap(&state).await);
-    }
-
-    Ok(Bootstrap {
-        vault_exists: jatayu_vault::exists(&path),
-        opens_itself: match recalled {
-            Some(found) => found,
-            None => {
-                let at = path.clone();
-                blocking(move || Ok(jatayu_vault::autounlock::enabled(&at))).await?
-            }
-        },
-        default_path: path,
-        backends,
-        status: service.get().map(|v| v.status()),
-        protocol: jatayu_service::PROTOCOL,
-        remotes: remotes::list(),
-        remote: None,
-        trusts_login: false,
-        mobile: false,
-        local: true,
-        own_vault_aside: false,
-        capabilities: jatayu_service::host::capabilities(),
-        person_name: person_name().await,
-    })
 }
 
 /// Start a listener again on the way up, if it was on when the process last

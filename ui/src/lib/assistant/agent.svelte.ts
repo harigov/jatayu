@@ -41,6 +41,7 @@ import { plural } from '../format'
 import { registerApply } from '../live-apply'
 import { models } from '../models/models.svelte'
 import { pref } from '../prefs'
+import { pinned } from '../shell/appwindow'
 import { deviceHour24 } from '../time'
 import { app, handle, isLocked, quietly } from '../state.svelte'
 import { latest } from '../store/latest'
@@ -173,7 +174,8 @@ class AgentState {
 
   async toggle() {
     this.open = !this.open
-    openPref.set(this.open)
+    // Only the main window's choice is remembered: see `restore`.
+    if (!pinned) openPref.set(this.open)
     if (this.open) await this.load()
   }
 

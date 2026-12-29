@@ -69,6 +69,9 @@ mod browserext;
 // The assistant's questions on the panel. See `askcard`.
 #[cfg(desktop)]
 mod askcard;
+// Each app's own icon on this computer. See `appicons`.
+#[cfg(desktop)]
+mod appicons;
 // Who is holding this phone, asked before anything is shown. What it decides
 // is in the desktop's tests too, as `phone`'s pure parts are. See `applock`.
 #[cfg(any(mobile, test))]
@@ -81,6 +84,9 @@ mod handoff;
 mod health;
 #[cfg(desktop)]
 mod hotkey;
+// How this process was started, and what a second start asks. See `launch`.
+#[cfg(desktop)]
+mod launch;
 #[cfg_attr(mobile, allow(dead_code))]
 mod listen;
 #[cfg(desktop)]
@@ -176,6 +182,9 @@ mod wake;
 mod web;
 // What no page in any window may do. See `webview_locks`.
 mod webview_locks;
+// The lock over Jatayu's windows on this computer. See `windowlock`.
+#[cfg(desktop)]
+mod windowlock;
 #[cfg(desktop)]
 mod windows;
 #[cfg(desktop)]

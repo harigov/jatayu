@@ -18,6 +18,7 @@ import { debounce } from '../store/debounce'
 import { latest } from '../store/latest'
 import { upnext } from './upnext.svelte'
 import type { ContentRef, InProgress, NewsSourceId, Story } from '../types'
+import { handedOver } from '../shell/handed-over'
 
 /** How many entries are asked for: the most the service gives. */
 const LIMIT = 200
@@ -135,6 +136,7 @@ class InProgressStore {
       return
     }
     if (what.type === 'item') {
+      if (handedOver('library', `item:${what.id}`)) return
       if (await app.goTo('library')) await library.open(what.id)
       return
     }
@@ -146,9 +148,9 @@ class InProgressStore {
     try {
       const detail = await api.getFile(what.id)
       const at = entry.consumption?.positionMs ?? 0
-      if (!(await player.playFileAt(detail.file, at)) && (await app.goTo('files'))) {
-        files.open(what.id)
-      }
+      if (await player.playFileAt(detail.file, at)) return
+      if (handedOver('files', `open:${what.id}`)) return
+      if (await app.goTo('files')) files.open(what.id)
     } catch (e) {
       await handle(e)
     }

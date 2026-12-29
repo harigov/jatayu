@@ -29,6 +29,7 @@
   import InfoTip from '../ui/InfoTip.svelte'
   import OutboxAlert from '../mail/OutboxAlert.svelte'
   import ProposalGhost from '../assistant/ProposalGhost.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   // Fresh every time the Overview opens: a proposal a dream made overnight
   // is what this is for, and a list loaded yesterday would not have it. Only
@@ -136,6 +137,7 @@
   /** A catch-up's person, on the Contacts shelf, once there is one to open. */
   async function openPerson(p: Proposal) {
     const value = recordAs(p, 'log')
+    if (value && !value.newContact && handedOver('library', `item:${value.log.itemId}`)) return
     if (!(await app.goTo('library'))) return
     if (value && !value.newContact) await library.open(value.log.itemId)
   }

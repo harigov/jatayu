@@ -1,5 +1,5 @@
 import { invoke, type OpenItem } from './transport'
-import type { BadgeSources, LoginStart, TrayMenuItem } from '../types'
+import type { AppIcons, BadgeSources, LoginStart, TrayMenuItem } from '../types'
 import type { Section } from '../apps'
 
 export const windowApi = {
@@ -42,6 +42,19 @@ export const windowApi = {
   startAtLogin: () => invoke<LoginStart>('start_at_login'),
   setStartAtLogin: (on: boolean) => invoke<LoginStart>('set_start_at_login', { on }),
 
+  /** Lock every window of Jatayu on this computer. False, and nothing locked,
+   *  for a vault with no password. `wait` answers once the others have written
+   *  out what was typed in them. A desktop only. */
+  lockWindows: (wait: boolean) => invoke<boolean>('lock_windows', { wait }),
+  /** This page is on its lock screen with nothing left to write. */
+  windowHidden: () => invoke<void>('window_hidden'),
+  /** The main page says it has started, on whatever screen. A desktop only. */
+  pageReady: () => invoke<void>('page_ready'),
+
+  /** Which apps have an icon of their own on this computer. */
+  appIcons: () => invoke<AppIcons>('app_icons'),
+  setAppIcon: (section: Section, on: boolean) => invoke<AppIcons>('set_app_icon', { section, on }),
+
   /**
    * Open an app in a window of its own, or bring forward the one already
    * showing it. See `lib/shell/appwindow.ts`.
@@ -55,7 +68,8 @@ export const windowApi = {
   reopenAppWindows: (apps: Section[]) => invoke<void>('reopen_app_windows', { apps }),
   /**
    * From a window of one app: bring the main window forward showing another
-   * app, or Settings at a tab.
+   * app, or Settings at a tab. `main` means the main window even for an app
+   * that has a window open.
    */
   showInMain: (asked: {
     section?: Section
@@ -63,6 +77,7 @@ export const windowApi = {
     part?: string | null
     heading?: string | null
     open?: OpenItem
+    main?: boolean
   }) =>
     invoke<void>('show_in_main', {
       section: asked.section ?? null,
@@ -70,6 +85,7 @@ export const windowApi = {
       part: asked.part ?? null,
       heading: asked.heading ?? null,
       open: asked.open ?? null,
+      main: asked.main ?? null,
     }),
   /**
    * Choose what the number on the application's icon counts; nothing chosen

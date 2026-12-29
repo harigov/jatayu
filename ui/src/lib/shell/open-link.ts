@@ -6,15 +6,13 @@ import { mail } from '../mail/mail.svelte'
 import { mailtoContent } from '../mail/mailto'
 import { sendByMail } from '../mail/send-by-mail'
 import { app } from '../state.svelte'
-import { pinned } from './appwindow'
 import { openExternal } from './open-external'
 
 /** Open `url`. Answers whether anything did. */
 export async function openLink(url: string): Promise<boolean> {
   const content = mailtoContent(url)
-  // A window of one app other than Mail cannot carry a message over to the
-  // main window, so its addresses go to the system.
-  if (content && app.canShow('mail') && (!pinned || pinned === 'mail')) {
+  // From a window of another app, `sendByMail` carries it over to Mail.
+  if (content && app.canShow('mail')) {
     if (await mail.canCompose().catch(() => false)) {
       await sendByMail(content)
       return true

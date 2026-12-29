@@ -42,6 +42,7 @@
   import { untrack } from 'svelte'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { APPS } from '../../lib/apps'
+  import { appIcons } from '../../lib/shell/app-icons.svelte'
   import { calendar } from '../../lib/calendar/calendar.svelte'
   import {
     gathered,
@@ -71,7 +72,6 @@
   import Icon from '../ui/Icon.svelte'
   import Kbd from '../ui/Kbd.svelte'
   import Symbol from '../ui/Symbol.svelte'
-  import { pinned } from '../../lib/shell/appwindow'
 
   /**
    * On a phone the bar is a round button at the end of the top bar until it
@@ -139,7 +139,6 @@
    */
   const asks = $derived(
     !phone.on &&
-      !pinned &&
       mode === null &&
       agent.supported &&
       app.section !== 'assistant' &&
@@ -338,6 +337,12 @@
   // long before the calendar app ever has been. One read per unlock.
   $effect(() => {
     if (open && app.canShow('calendar')) void calendar.loadCalendars()
+  })
+
+  // Whether the open app can be added to this computer's applications, for
+  // the rows that say so. A window of one app has no app bar to have asked.
+  $effect(() => {
+    if (open) void appIcons.load()
   })
 
   // Keep the highlight inside the list as it shortens under typing; without

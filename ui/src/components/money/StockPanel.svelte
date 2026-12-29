@@ -36,6 +36,7 @@
   import Sparkline from '../ui/charts/Sparkline.svelte'
   import Loading from '../ui/Loading.svelte'
   import ShareBar from '../ui/ShareBar.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   const { widget, board }: { widget: Widget; board: Board } = $props()
 
@@ -91,17 +92,20 @@
   })
 
   async function list() {
+    if (handedOver('money', 'view:stocks')) return
     await app.goTo('money')
     money.setView('stocks')
   }
 
   async function open(id: StockId) {
+    if (handedOver('money', `stock:${id}`)) return
     await app.goTo('money')
     money.setView('stocks')
     money.openStock(id)
   }
 
   async function add() {
+    if (handedOver('money', 'add:')) return
     await app.goTo('money')
     money.setView('stocks')
     money.addStock()

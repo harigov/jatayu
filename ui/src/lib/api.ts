@@ -60,6 +60,7 @@ export {
   onPhoneCallVoice,
   onChange,
   onLockState,
+  onWindowsLocked,
   onStream,
   onPalette,
   onShortcutPressed,
