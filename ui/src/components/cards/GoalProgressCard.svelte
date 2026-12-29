@@ -8,6 +8,7 @@
   import Meter from '../ui/Meter.svelte'
   import { openGoal } from '../../lib/cards/open'
   import { shownColor } from '../../lib/ui/shown-color'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   /** Open goals, freshest first, with how far through their tasks they are. */
   const goalRows = $derived(
@@ -31,6 +32,7 @@
 
   /** The Todo app's goals page, for a card that has none to show. */
   async function openGoals() {
+    if (handedOver('todo', 'scope:goals')) return
     if (!(await app.goTo('todo'))) return
     await todo.setScope({ kind: 'goals' })
   }

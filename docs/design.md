@@ -2406,8 +2406,9 @@ through the web Notification API, so the routing above can be exercised while
 the interface is being designed. Where the plugin cannot say that a
 notification was clicked, the shell posts it itself (`jatayu-app/src/notice/`):
 on Linux and Windows a click opens what it is about while Jatayu is running,
-falling back to the plugin if the Windows toast cannot be raised. On a Mac a
-click brings Jatayu forward.
+falling back to the plugin if the Windows toast cannot be raised. It goes to
+the window of the app it is about, if that is open. On a Mac a click brings
+Jatayu forward.
 
 **A timed reminder is told ahead of time.** It is a `Notification` that carries
 its moment (`at`), built by the same function when the moment comes and for the
@@ -4055,7 +4056,9 @@ kept, coming back three times — never time spent in the application.
 An app can have a window of its own. The ones open when Jatayu quits, updates
 itself or crashes are opened again at the next start, once the vault is
 unlocked, each on the monitor and at the place and size it had; closing one
-yourself is what makes it stay closed. This is kept per computer
+yourself is what makes it stay closed. After a start that shows no main window
+they wait for it to be brought up, unless an update is why it shows none, and
+under the windows' lock they wait for the password. This is kept per computer
 (`windows.json` beside the other settings, not in the vault), and per
 arrangement of monitors: a window moved to what is left when a monitor goes
 keeps its place for when Jatayu next starts with that monitor there.
@@ -4068,6 +4071,101 @@ keeps its place for when Jatayu next starts with that monitor there.
 
 `crates/jatayu-app/src/windows/keep.rs` watches and restores;
 `windows/places.rs` is the arithmetic.
+
+## Each app as an application of its own
+
+On Linux and Windows an app can have its own icon among the computer's
+applications or in the Start menu, "Jatayu Tasks". It opens a window on that
+app, which the desktop counts as a separate application, with its own place in
+the dock, the taskbar and the switcher. It is added from the app's right-click
+menu in the app bar, or from the command bar, and Settings → General → This
+computer lists what is added. Home is Jatayu itself and the Assistant's mark is
+Jatayu's own, so neither has one. A Mac has none: Jatayu's Dock menu lists the
+apps, each opening in a window of its own. The plan and its reviews are in
+[plans/separate-apps.md](plans/separate-apps.md).
+
+**One process.** Only one process may write a vault, and the workers, the tray
+and the keys are already in one. A process for each app would have to reach an
+unlocked vault over a local connection that does not exist and would need
+guarding. So an app window is another webview of the same process, and only its
+identity to the desktop differs. A crash takes every app with it, and the
+desktop's notification and sound settings know one Jatayu. Screen time folds
+the apps' ids back into Jatayu.
+
+**The disk is the only record.** Linux gets a desktop entry and an SVG in the
+person's data folder, with `TryExec` so that the entry vanishes with the
+program; Windows a shortcut in their own Start menu and an `.ico` in their
+local app data (`jatayu_os::appicon`). Nothing beside them says what was added,
+so an icon deleted by hand stays deleted. At start an icon naming a program
+that is gone, or written by an older version, is written again; one that
+belongs to another copy still there is left alone. No administrator is needed.
+Both Windows installers (`crates/jatayu-app/windows`) remove the shortcuts and
+pictures of whoever uninstalls, and leave them through an update. With the
+first icon Linux also gets a hidden `app.jatayu.Jatayu.desktop`, where no
+package installed one, because the portals ask for it; it goes with the last.
+
+**An identity per window.** The id is `app.jatayu.Jatayu.<section>`, the
+section because labels change. Only an app with an icon gets one, since a
+desktop draws a blank icon for an id it has no entry for
+(`windows/identity/`):
+
+| System | How |
+|---|---|
+| Wayland | the app id, said each time the window is mapped, since it is forgotten when the window is hidden |
+| X11 | `WM_CLASS`, set before the window is first shown |
+| Windows | `System.AppUserModel.ID` and the app's picture on the window, cleared before it goes; the shortcut carries the same id |
+
+The process keeps one identity for notifications, portals and the badge,
+whichever icon started it.
+
+**Starting.** An icon runs `jatayu-app --app <section>`. The arguments are read
+by one parser (`launch.rs`), which accepts only a known app and never takes an
+address or an item from there. With Jatayu running, the second process hands its
+arguments over and exits, and the running one opens or raises that window.
+Otherwise it is a hidden start, in the tray, with the app's window beside it. A
+desktop lets a window come forward only with the token its launcher gave, and a
+second start passes on arguments and not the environment, so on Linux the
+program first runs itself again with the token among them (`--activation`).
+The raise goes through GTK, since Tauri's `set_focus` does nothing for a window
+not yet shown.
+
+Three things are kept from going wrong at such a start. Every window's page may
+start at once, so one lock is held over each way a vault is opened, or the
+second opening would leave it read-only. Setting up, opening, connecting to or
+replacing a vault is the main window's alone: an app window hands over to it,
+and `capabilities/main.json` grants those commands to the main window only, so
+the shell refuses them whatever the page does. And if the vault last looked at
+was another computer's, the main window opens instead, since that is where it
+is connected to.
+
+**One lock over the windows.** An icon is a way into an open vault from
+outside, so the screen lock belongs to the shell and not to a page
+(`windowlock.rs`). `Ctrl/Cmd L`, the idle timer and the Lock button set it,
+every window covers itself, and a window opened under it starts on the lock
+screen. It is written to `window-lock.json` with the vault it is for, so
+quitting does not get past it. A vault with no password has none, and there
+`Ctrl/Cmd L` hides only the window it was pressed in. The Lock button drops the
+key as well, so it first waits, for three seconds at most, until every other
+window has written what it was still saving. The shell lifts the lock only when
+it has itself seen the password or the recovery code accepted. It hides windows
+and no more: commands are not refused under it, and mail cards and the tray's
+next meeting go on.
+
+**Staying and going.** Closing an app window saves and closes that window.
+Closing the main window hides it while the tray icon is up, an app window is
+open, or there is work to stay for and a hotkey to come back by. Closing the
+last app window quits Jatayu only when the main one is hidden and there is
+neither a tray icon nor such work. Quit, in the tray, closes everything. The
+first app window closed with the main one hidden says once that Jatayu is still
+running. The hidden main window still routes the tray, the badge and
+notifications, so its page tells the shell when it has started, and a hidden
+start that has not heard from it within twenty seconds shows the window.
+
+**Where things go.** A notification clicked, a card on the panel, or a link
+followed from another app's window goes to that app's own window if it is open,
+and to the main one otherwise. Settings, and anything that names no app, goes
+to the main window. Nothing opens a window by being followed. A call rings in
+one window: the main one if it shows, else an app window.
 
 ## One vault, many windows
 
@@ -4284,8 +4382,8 @@ So there are two.
 
 | | Screen lock | Vault lock |
 |---|---|---|
-| What it does | This window hides what it is showing | The key is dropped; every client goes back to a password |
-| Who it is for | Each client, itself | Everybody |
+| What it does | Windows hide what they are showing: on a computer every Jatayu window there, on a phone or in a browser that one | The key is dropped; every client goes back to a password |
+| Who it is for | Each computer, phone or browser, itself | Everybody |
 | How | `Ctrl/Cmd L`, the idle timeout | The app bar's Lock button, "Lock the vault everywhere", quitting, or the *forget the key* timer |
 | Coming back | Prove who you are | Open the vault |
 | The assistant | keeps working | stops until somebody types the password |
@@ -5101,7 +5199,9 @@ The parts of the design that exist only to keep data:
   and `backup` all still work and only the writes are refused. The lock is
   the kernel's, held on an open file handle, so a crash releases it; a
   leftover lock file is never an obstacle. On the desktop a second launch
-  raises the window you already have instead of opening another.
+  starts no second copy: the running one raises its main window, or the app the
+  launch asked for (see [Each app as an application of its
+  own](#each-app-as-an-application-of-its-own)).
 
 * **Saves check what they are replacing.** Every entry save carries the
   `updatedAt` it loaded, and the store writes only if that is still what is
@@ -5554,14 +5654,15 @@ On Linux the icon needs a StatusNotifier host -- GNOME wants the AppIndicator
 extension -- or, on X11, an old-style XEmbed tray (i3bar, tint2), and the
 `libayatana-appindicator3-1` package the `.deb` depends on. Where there is
 neither (`tray::host`), Settings says so rather than leaving a switch
-that appears to do nothing, and closing the window does not hide Jatayu there.
+that appears to do nothing, and closing the window does not hide Jatayu there
+unless an app is open in a window of its own, or there is work to stay for.
 
 **Start at sign-in** is a switch in Settings → General, off by default. The
 system's own list is the only record of it: an autostart entry, a launch agent
 or a `Run` key (`jatayu_os::login`), starting the app with `--hidden`, so it
 comes up in the tray with no window. If no tray icon has appeared after twenty
-seconds it shows the window minimised instead, so it is never running out of
-reach. Windows of single apps that were open last time come back when the main
+seconds, and no app's window is open, it shows the window minimised instead,
+so it is never running out of reach. Windows of single apps that were open last time come back when the main
 window is first brought up, not at sign-in.
 
 ## A number on the icon

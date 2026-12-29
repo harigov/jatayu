@@ -18,6 +18,7 @@
   import FactRow from '../FactRow.svelte'
   import SettingsSection from '../SettingsSection.svelte'
   import SwitchRow from '../SwitchRow.svelte'
+  import AppIconRows from '../parts/AppIconRows.svelte'
   import UpdatesSection from '../parts/UpdatesSection.svelte'
 
   if (agent.supported) void agent.load()
@@ -155,6 +156,7 @@
       />
       {#if login.problem}<p class="set-pad set-problem" role="alert">{login.problem}</p>{/if}
     {/if}
+    <AppIconRows />
   </SettingsSection>
 {/if}
 

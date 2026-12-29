@@ -70,6 +70,7 @@
   import ThingRow from '../settings/ThingRow.svelte'
   import TextRow from '../settings/TextRow.svelte'
   import TimeField from '../ui/TimeField.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   let {
     pane,
@@ -389,6 +390,7 @@
       case 'log': {
         panels.closeSettings()
         const value = recordAs(p, 'log')
+        if (value && !value.newContact && handedOver('library', `item:${value.log.itemId}`)) break
         void app.goTo('library').then((went) => {
           if (went && value && !value.newContact) void library.open(value.log.itemId)
         })

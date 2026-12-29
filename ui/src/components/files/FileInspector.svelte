@@ -106,6 +106,7 @@
   import DateField from '../ui/DateField.svelte'
   import Prop from '../ui/Prop.svelte'
   import { stackSize } from '../../lib/files/photos'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   interface Props {
     /** Closes the panel; absent, closing stops describing the file. */
@@ -560,6 +561,8 @@
    *  screen holds. The everything view holds it already. */
   async function openItem(id: ItemId, shelf: KindId | null): Promise<void> {
     leave()
+    const at = shelf ? `shelved:${JSON.stringify({ item: id, shelf })}` : `item:${id}`
+    if (handedOver('library', at)) return
     if (!(await app.goTo('library'))) return
     if (shelf && library.shelf !== null && library.shelf !== shelf) {
       await library.selectShelf(shelf)

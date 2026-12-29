@@ -49,6 +49,7 @@ import type {
   PracticeTurn,
 } from '../types'
 import { VaultError } from '../types'
+import { handedOver } from '../shell/handed-over'
 
 /** What Practice tints the window with: the theme's own Practice hue. */
 const PRACTICE_ACCENT = 'var(--app-practice)'
@@ -401,6 +402,7 @@ class PracticeState {
 
   /** Show an item a notice or a link named, whatever kind it is. */
   async reveal(id: PracticeItemId): Promise<void> {
+    if (handedOver('practice', id)) return
     if (!(await app.goTo('practice'))) return
     try {
       const item = await api.practiceItem(id)
@@ -496,6 +498,7 @@ class PracticeState {
   }
 
   async #editKept(id: PracticeItemId): Promise<void> {
+    if (handedOver('practice', `edit:${id}`)) return
     if (await app.goTo('practice')) await this.editCard(id)
   }
 

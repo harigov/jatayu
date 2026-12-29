@@ -183,6 +183,12 @@ export let onChange: (handler: (change: ChangeEvent) => void) => void = () => {}
 export let onLockState: (handler: (locked: boolean) => void) => void = () => {}
 
 /**
+ * Register the handler for the lock over this computer's windows being set or
+ * lifted (`windowlock.rs`). The vault stays as it was: see `onLockState`.
+ */
+export let onWindowsLocked: (handler: (locked: boolean) => void) => void = () => {}
+
+/**
  * Register the handler for the stream of changes from another computer: it
  * cannot be reached, it carries on, or something was missed. See
  * `lib/live.svelte.ts`. A window with its vault on this computer hears nothing.
@@ -244,9 +250,10 @@ export interface OpenItem {
 }
 
 /**
- * Register the main window's handler for a window of one app asking it to
- * show something that is not that app: another app, or Settings. The shell
- * has raised the main window already. See `lib/shell/appwindow.ts`.
+ * Register this window's handler for being asked to show something: the main
+ * window by a window of one app, for what is not that app, and a window of one
+ * app by the shell, for what is. The shell has raised the window already. See
+ * `lib/shell/appwindow.ts`.
  */
 export let onShowInMain: (handler: (asked: ShowInMain) => void) => void = () => {}
 
@@ -479,7 +486,8 @@ if (SHELL) {
     void listen<boolean>('jatayu://tray-host', (e) => handler(e.payload))
   }
   onRing = (handler) => {
-    void listen<Ring>('jatayu://ring', (e) => handler(e.payload))
+    // On this window: the shell picks the one to ring.
+    void getCurrentWebviewWindow().listen<Ring>('jatayu://ring', (e) => handler(e.payload))
   }
   onPhoneCall = (handler) => {
     void listen<PhoneCall>('phone-call', (e) => handler(e.payload))
@@ -494,14 +502,24 @@ if (SHELL) {
     void listen<VoiceEvent>('phone-call-voice', (e) => handler(e.payload))
   }
   onNotificationOpened = (handler) => {
-    const from = MOBILE_SHELL ? 'phone' : 'jatayu'
-    void listen<string>(`${from}://notification-opened`, (e) => handler(e.payload))
+    if (MOBILE_SHELL) {
+      void listen<string>('phone://notification-opened', (e) => handler(e.payload))
+      return
+    }
+    // On this window: the shell names the one the subject belongs to, and
+    // `listen` alone would hear what it says to any.
+    void getCurrentWebviewWindow().listen<string>('jatayu://notification-opened', (e) =>
+      handler(e.payload),
+    )
   }
   onChange = (handler) => {
     void listen<ChangeEvent>('jatayu://changed', (e) => handler(e.payload))
   }
   onLockState = (handler) => {
     void listen<boolean>('jatayu://lock-state', (e) => handler(e.payload))
+  }
+  onWindowsLocked = (handler) => {
+    void listen<boolean>('jatayu://windows-locked', (e) => handler(e.payload))
   }
   onStream = (handler) => {
     void listen<StreamState>('jatayu://stream', (e) => handler(e.payload))
@@ -524,7 +542,10 @@ if (SHELL) {
     void getCurrentWebviewWindow().listen<string>('jatayu://mail-link', (e) => handler(e.payload))
   }
   onShowInMain = (handler) => {
-    void listen<ShowInMain>('jatayu://show-in-main', (e) => handler(e.payload))
+    // On this window, as `onNotificationOpened` is.
+    void getCurrentWebviewWindow().listen<ShowInMain>('jatayu://show-in-main', (e) =>
+      handler(e.payload),
+    )
   }
   onTalk = (handler) => {
     void listen<boolean>('jatayu://talk', (e) => handler(e.payload))

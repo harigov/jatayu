@@ -10,7 +10,7 @@
 // own label (`app-todo`), so every module can read it as a constant rather
 // than wait for a store. What follows from it:
 //
-//   - the app bar, the assistant's rail and the meeting banner are not drawn;
+//   - the app bar and the meeting banner are not drawn;
 //   - the tray, the badge, shell notifications and the palette's hotkey are
 //     the main window's alone -- one of each per process;
 //   - anything that is not this window's app -- "Go to Mail", Settings, a

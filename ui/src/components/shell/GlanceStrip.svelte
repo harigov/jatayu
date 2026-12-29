@@ -15,6 +15,7 @@
   // then the last-chosen counts, one by one, until the rest fit.
 
   import { app } from '../../lib/state.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
   import { calendar } from '../../lib/calendar/calendar.svelte'
   import { formatGlance, glanceKind, type GlanceReading } from '../../lib/shell/glance'
   import { glance } from '../../lib/shell/glance.svelte'
@@ -75,8 +76,36 @@
 
   const HINT = 'Right-click to choose what shows here'
 
+  /** What `go` shows, for a window that has to hand it to another app's. Null
+   *  where the app alone is all there is to show. */
+  function linked(stat: GlanceStat): string | null {
+    switch (stat) {
+      case 'tasksToday':
+      case 'overdue':
+        return 'scope:today'
+      case 'inboxTasks':
+        return 'scope:inbox'
+      case 'goalProgress':
+        return 'scope:goals'
+      case 'timeSensitive':
+        return glance.data?.timeSensitive?.next?.id ?? 'scope:all'
+      case 'nextEvent': {
+        const ev = glance.data?.nextEvent
+        return ev ? `event:${ev.id}` : null
+      }
+      case 'unreadMail':
+      case 'needsYou':
+        return 'inbox:'
+      case 'karmaToday':
+      case 'karmaWeek':
+        return null
+    }
+  }
+
   /** Open the app a count is about, on the list it counts. */
   async function go(stat: GlanceStat) {
+    const at = linked(stat)
+    if (at !== null && handedOver(glanceKind(stat).app, at)) return
     if (!(await app.goTo(glanceKind(stat).app))) return
     switch (stat) {
       case 'tasksToday':

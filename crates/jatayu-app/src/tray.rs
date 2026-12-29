@@ -39,6 +39,23 @@ use jatayu_service::error::{CommandError, CommandResult};
 
 pub(crate) mod host;
 
+// What this system calls the place the icon is in: the interface's words for
+// it (`ui/src/lib/platform.ts`), a file a system.
+#[cfg(target_os = "linux")]
+mod linux;
+#[cfg(target_os = "linux")]
+use linux as platform;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+use macos as platform;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+mod other;
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
+use other as platform;
+
+pub(crate) use platform::PLACE;
+
 /// Emitted with the id of the menu item that was chosen.
 pub const TRAY_ACTION: &str = "jatayu://tray-action";
 
@@ -680,18 +697,10 @@ fn build(
     Ok(built)
 }
 
-/// Raise the main window: undo a minimise, undo a hide, and take focus.
-///
-/// All three, in that order, because "the window is not in front of me" has
-/// three different causes and only doing one of them fixes one of them. Also
-/// what a second launch does -- see the single-instance plugin in `desktop.rs`.
+/// Raise the main window: see [`crate::windows::front::bring`], which every
+/// window is raised with.
 pub fn raise_window(app: &AppHandle) {
-    let Some(window) = app.get_webview_window(crate::MAIN_WINDOW) else {
-        return;
-    };
-    let _ = window.unminimize();
-    let _ = window.show();
-    let _ = window.set_focus();
+    crate::windows::front::bring(app, crate::MAIN_WINDOW, None);
 }
 
 pub fn on_menu_event(app: &AppHandle, event: tauri::menu::MenuEvent) {

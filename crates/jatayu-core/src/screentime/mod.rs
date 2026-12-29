@@ -686,6 +686,8 @@ pub struct ScreenDevice {
 /// its registrable domain, or its host when `split` says so.
 pub fn item_key(kind: SpanKind, app: &str, host: &str, split: &dyn Fn(&str) -> bool) -> String {
     match kind {
+        // The id Jatayu's packages are installed under.
+        SpanKind::App if defaults::is_own_window(app) => "app:jatayu".to_string(),
         SpanKind::App => format!("app:{}", app.trim().to_lowercase()),
         SpanKind::Site => {
             let host = domain::normalize_host(host);

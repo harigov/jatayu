@@ -112,6 +112,8 @@
   import PaneResizer from '../ui/PaneResizer.svelte'
   import UnsubscribeResults from './UnsubscribeResults.svelte'
   import VirtualList from '../ui/VirtualList.svelte'
+  import { pinned } from '../../lib/shell/appwindow'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   void mail.start()
   // What arrived in the open thread while nobody could see it is read once
@@ -1479,6 +1481,7 @@
             action: {
               label: 'Open',
               run: () => {
+                if (handedOver('todo', task.id)) return
                 void app.goTo('todo').then((went) => {
                   if (went) void todo.open(task.id)
                 })
@@ -1491,14 +1494,16 @@
         label: 'Add to calendar',
         icon: 'calendar',
         run: async () => {
-          if (!(await app.goTo('calendar'))) return
-          await calendar.newEvent({
+          const event = {
             day: todayIso(),
             // The next whole hour, kept inside today.
             startMinutes: Math.min((new Date().getHours() + 1) * 60, 23 * 60),
             minutes: 60,
             title: subject,
-          })
+          }
+          if (handedOver('calendar', `new:${JSON.stringify(event)}`)) return
+          if (!(await app.goTo('calendar'))) return
+          await calendar.newEvent(event)
         },
       },
       app.canShow('notes') && {
@@ -1521,6 +1526,11 @@
               })),
             }
             notes.edited()
+          }
+          // Written before another window is asked to read it.
+          if (pinned && pinned !== 'notes' && notes.open) {
+            await notes.flush()
+            if (handedOver('notes', `note:${notes.open.id}`)) return
           }
           await app.goTo('notes')
         },

@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The Start menu shortcuts and icons Jatayu writes for the apps the person adds
+  (crates/jatayu-os/src/appicon/windows.rs), which go when it is uninstalled.
+  The names are those of crates/jatayu-app/src/appicons.rs.
+
+  The folders are properties set only for a real uninstall. A property that was
+  never set removes nothing, so an upgrade, which uninstalls the old version
+  first, leaves the shortcuts where they are.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Fragment>
+    <SetProperty Id="JatayuStartMenu" Value="[AppDataFolder]Microsoft\Windows\Start Menu\Programs\"
+                 Before="CostInitialize" Sequence="execute">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</SetProperty>
+    <SetProperty Id="JatayuAppIconFolder" Value="[LocalAppDataFolder]app.jatayu.Jatayu\app-icons\"
+                 After="SetJatayuStartMenu" Sequence="execute">REMOVE="ALL" AND NOT UPGRADINGPRODUCTCODE</SetProperty>
+
+    <DirectoryRef Id="TARGETDIR">
+      <Component Id="JatayuAppIconCleanup" Guid="f168ecf0-e419-4704-803a-b90dba61c624">
+        <RegistryValue Root="HKCU" Key="Software\app.jatayu.Jatayu" Name="AppIconCleanup"
+                       Type="integer" Value="1" KeyPath="yes" />
+        <RemoveFile Id="JatayuShortcutNotes" Property="JatayuStartMenu" Name="Jatayu Notes.lnk" On="uninstall" />
+        <RemoveFile Id="JatayuShortcutTasks" Property="JatayuStartMenu" Name="Jatayu Tasks.lnk" On="uninstall" />
+        <RemoveFile Id="JatayuShortcutCalendar" Property="JatayuStartMenu" Name="Jatayu Calendar.lnk" On="uninstall" />
+        <RemoveFile Id="JatayuShortcutLibrary" Property="JatayuStartMenu" Name="Jatayu Library.lnk" On="uninstall" />
+        <RemoveFile Id="JatayuShortcutMail" Property="JatayuStartMenu" Name="Jatayu Mail.lnk" On="uninstall" />
+        <RemoveFile Id="JatayuShortcutFeed" Property="JatayuStartMenu" Name="Jatayu Feed.lnk" On="uninstall" />
+        <RemoveFile Id="JatayuShortcutMoney" Property="JatayuStartMenu" Name="Jatayu Money.lnk" On="uninstall" />
+        <RemoveFile Id="JatayuShortcutScreenTime" Property="JatayuStartMenu" Name="Jatayu Screen time.lnk" On="uninstall" />
+        <RemoveFile Id="JatayuShortcutFiles" Property="JatayuStartMenu" Name="Jatayu Files.lnk" On="uninstall" />
+        <RemoveFile Id="JatayuShortcutHealth" Property="JatayuStartMenu" Name="Jatayu Health.lnk" On="uninstall" />
+        <RemoveFile Id="JatayuShortcutPractice" Property="JatayuStartMenu" Name="Jatayu Practice.lnk" On="uninstall" />
+        <RemoveFile Id="JatayuShortcutJournal" Property="JatayuStartMenu" Name="Jatayu Journal.lnk" On="uninstall" />
+        <RemoveFile Id="JatayuAppIconFiles" Property="JatayuAppIconFolder" Name="*.ico" On="uninstall" />
+        <RemoveFolder Id="JatayuAppIconDirectory" Property="JatayuAppIconFolder" On="uninstall" />
+      </Component>
+    </DirectoryRef>
+
+    <ComponentGroup Id="JatayuAppIcons">
+      <ComponentRef Id="JatayuAppIconCleanup" />
+    </ComponentGroup>
+  </Fragment>
+</Wix>

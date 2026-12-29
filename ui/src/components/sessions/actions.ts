@@ -7,6 +7,7 @@ import { app, handle } from '../../lib/state.svelte'
 import { todo } from '../../lib/todo/todo.svelte'
 import type { SittingFrom } from '../../lib/types'
 import { notify } from '../../lib/ui/notify.svelte'
+import { handedOver } from '../../lib/shell/handed-over'
 
 /** A task that starts it, to be given a day where tasks are. */
 export async function addToTasks(name: string, from: SittingFrom) {
@@ -27,5 +28,6 @@ export async function addToTasks(name: string, from: SittingFrom) {
 export async function editInHealth() {
   sessions.close()
   health.setView('training')
+  if (handedOver('health', 'view:training')) return
   await app.goTo('health')
 }

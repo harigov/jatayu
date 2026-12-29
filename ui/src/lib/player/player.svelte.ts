@@ -87,6 +87,7 @@ import {
   type Story,
 } from '../types'
 import { refKey, upnext } from '../feed/upnext.svelte'
+import { handedOver } from '../shell/handed-over'
 
 /** The speeds the player offers. */
 export const PLAYER_SPEEDS = [0.8, 1, 1.2, 1.5, 1.75, 2, 2.5] as const
@@ -872,10 +873,12 @@ class Player {
     // What is to be read, not played: opened, and the queue stops there.
     if (what.type === 'file' && item.file) {
       if (isReadable(item.file)) await reader.openFile(item.file.id)
+      else if (handedOver('files', `show:${item.file.id}`)) return
       else if (await app.goTo('files')) notify.info('Open Files to find it.')
       return
     }
     if (what.type === 'item') {
+      if (handedOver('library', `item:${what.id}`)) return
       if (!(await app.goTo('library'))) return
       await library.open(what.id)
     }
@@ -1948,6 +1951,7 @@ class Player {
     if (what.type !== 'story') return
     if (!listening.available) {
       // Nowhere to say it aloud: it can still be read.
+      if (handedOver('feed', `story:${what.id}`)) return
       if (await app.goTo('feed')) await feed.open(what.id)
       return
     }

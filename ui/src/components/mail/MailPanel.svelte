@@ -55,6 +55,7 @@
   import Loading from '../ui/Loading.svelte'
   import MailRemoveAll from './MailRemoveAll.svelte'
   import UnsubscribeResults from './UnsubscribeResults.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   const { widget, board }: { widget: Widget; board: Board } = $props()
 
@@ -383,6 +384,7 @@
    *  means going there first, so the thread is not opened out of sight. */
   async function openLook(id: ThreadId) {
     if (elsewhere) {
+      if (handedOver('mail', `thread:${id}`)) return
       if (!(await app.goTo('mail'))) return
       await mail.start()
     }

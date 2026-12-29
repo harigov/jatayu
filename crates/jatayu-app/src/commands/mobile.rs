@@ -51,6 +51,23 @@ pub(super) async fn opening() -> Option<tokio::sync::MutexGuard<'static, ()>> {
     Some(crate::phone::local::hold_opening().await)
 }
 
+/// None: a phone's callers of `attach` may hold that lock already, and it
+/// cannot be taken twice.
+pub(super) async fn connecting() -> Option<tokio::sync::MutexGuard<'static, ()>> {
+    None
+}
+
+/// A phone has no lock over windows: its app lock guards the screen.
+pub(super) async fn windows_locked(_app: &tauri::AppHandle, _state: &AppState) -> bool {
+    false
+}
+
+/// Nothing: see [`windows_locked`].
+pub(super) async fn proved(_app: &tauri::AppHandle, _state: &AppState, _name: &str) {}
+
+/// Nothing: a phone has no icons of apps to start from.
+pub(super) fn back_here() {}
+
 /// Before this phone stops looking at computer `id`: drop the keyboard's
 /// connection to it, and take the phone off that computer's list, so it does
 /// not go on pushing to one that no longer shows it. The answer is held until
@@ -232,6 +249,7 @@ pub(super) async fn bootstrap_local(
         // no switch for it, and the app lock guards the screen instead.
         opens_itself: false,
         trusts_login: false,
+        windows_locked: false,
         mobile: true,
         local: !aside,
         own_vault_aside: aside,

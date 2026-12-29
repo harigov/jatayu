@@ -9,10 +9,11 @@ use crate::state::AppState;
 use crate::tray::Tray;
 use crate::{MAIN_WINDOW, talk};
 use crate::{
-    askcard, browserext, capture, clipboard, commands, desk, device_speech, dictation, events,
-    files, frame, handoff, health, hotkey, listen, login, meeting, microphone, micwatch, mirror,
-    navigation, notice, oauth_catch, offers, overlay, panel, player, protocol, remote, screenlock,
-    screentime, transfer, tray, updates, voice, voicetyping, wake, webview_locks, windows, writing,
+    appicons, askcard, browserext, capture, clipboard, commands, desk, device_speech, dictation,
+    events, files, frame, handoff, health, hotkey, launch, listen, login, machine_config, meeting,
+    microphone, micwatch, mirror, navigation, notice, oauth_catch, offers, overlay, panel, player,
+    protocol, remote, screenlock, screentime, transfer, tray, updates, voice, voicetyping, wake,
+    webview_locks, windowlock, windows, writing,
 };
 
 mod os;
@@ -35,6 +36,8 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // to go without the system's title bar everywhere but macOS. See
     // `frame`.
     let handle = app.handle().clone();
+    // Before any window: what the process is to the desktop.
+    windows::identity::process();
     // Which kind of desktop this is, which is asked of GDK and so only here:
     // where a window goes depends on it.
     writing::detect(&handle);
@@ -49,8 +52,9 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // Where it was when the app last ran. See `windows::keep`.
     let put = tauri::async_runtime::block_on(windows::keep::place_for(&handle, MAIN_WINDOW));
     config.center &= !windows::keep::places(put.as_ref(), &handle);
-    // Started at sign-in: in the tray, with no window until one is asked for.
-    let hidden = login::started_hidden();
+    // Started at sign-in, or by an app's own icon: no main window until it is
+    // asked for. See `launch`.
+    let hidden = launch::starts_hidden();
     config.visible &= !hidden;
     let builder =
         webview_locks::window(tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?);
@@ -67,11 +71,14 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     } else {
         windows::keep::built(&handle, &main, put.as_ref());
     }
+    launch::forget_update();
     // Whether anything will draw a tray icon, which closing the window and
     // starting hidden both count on. See `tray::host`.
     tray::host::watch(&handle);
-    // A login item left naming a program that has since moved.
+    // A login item left naming a program that has since moved, and the same
+    // for the apps' own icons.
     login::refresh();
+    tauri::async_runtime::spawn_blocking(appicons::refresh);
 
     // Whatever a crash left of another computer's files, made to open here.
     remote::copies::wipe_all();
@@ -153,7 +160,41 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
             windows::keep::tick(&tray_handle);
         }
     });
+    // Started by an app's own icon: that app, once all of the above is in
+    // place.
+    if let Some(section) = launch::app_to_open() {
+        let app = handle.clone();
+        tauri::async_runtime::spawn(async move {
+            let how = windows::Open { focus: true, token: launch::asked().token.clone() };
+            if let Err(e) = windows::open(&app, section, how).await {
+                tracing::warn!(error = %e.message, section, "an app’s window could not open");
+            }
+        });
+    }
     Ok(())
+}
+
+/// Where it is noted that the person has been told Jatayu goes on.
+const STILL_RUNNING: &str = "still-running.json";
+
+/// The first time an app's window is closed with the main one not showing:
+/// say once that Jatayu is still running, and where Quit is. Only while the
+/// tray icon is up, which is where.
+fn say_still_running(app: &tauri::AppHandle) {
+    let going = app.state::<AppState>().is_going();
+    let main_showing =
+        app.get_webview_window(MAIN_WINDOW).is_none_or(|w| w.is_visible().unwrap_or(true));
+    if going || main_showing || !app.state::<Tray>().is_showing() {
+        return;
+    }
+    if machine_config::load::<bool>(STILL_RUNNING) {
+        return;
+    }
+    if let Err(e) = machine_config::save(STILL_RUNNING, &true) {
+        tracing::warn!(error = %e, "could not note that it was said");
+    }
+    let body = format!("To quit, use Jatayu’s icon in the {}.", tray::PLACE);
+    notice::show(app, "still-running", "Jatayu is still running", &body, &[]);
 }
 
 /// What closing or destroying a window means here: the small popups hide, an app window
@@ -191,6 +232,9 @@ fn desktop_window_event(window: &tauri::Window, event: &WindowEvent) {
     // An app in a window of its own is not the application either:
     // closing it saves and closes that window and nothing else.
     if windows::is_app_window(window.label()) {
+        if matches!(event, WindowEvent::CloseRequested { .. }) {
+            say_still_running(window.app_handle());
+        }
         windows::on_window_event(window, event);
         return;
     }
@@ -233,8 +277,10 @@ fn desktop_window_event(window: &tauri::Window, event: &WindowEvent) {
         // toast lives in the interface, and a destroyed webview cannot
         // run it. See `events.rs`.
         // ...but only while the tray icon is up, because that is
-        // where Quit is -- or, failing that, while there is work here
-        // that needs no window and the hotkey is a way back to it.
+        // where Quit is -- or while an app is open in a window of its
+        // own, whose closing sees to the rest (`windows`) -- or,
+        // failing both, while there is work here that needs no window
+        // and the hotkey is a way back to it.
         //
         // The hotkey brings a hidden window back but cannot quit it,
         // and the window has no Quit of its own -- its close button is
@@ -246,15 +292,18 @@ fn desktop_window_event(window: &tauri::Window, event: &WindowEvent) {
         // says. A vault with a routine due, or being served, is the
         // exception it always was (see `AppState::stays_resident`):
         // stopping that is not what closing a window asks for. With
-        // neither tray nor hotkey, nothing hides.
+        // no tray, app window or hotkey, nothing hides.
         //
         // And never for the tray's Quit, which arrives here as this
         // same close request: hiding is what it is asking not to do.
         let handle = window.app_handle();
         let hides = window.try_state::<AppState>().is_some_and(|s| {
-            !s.is_quitting()
-                && (handle.state::<Tray>().is_showing()
-                    || (hotkey::is_registered(handle) && s.stays_resident()))
+            windows::main_hides(
+                s.is_quitting(),
+                handle.state::<Tray>().is_showing(),
+                windows::any_open(handle),
+                hotkey::is_registered(handle) && s.stays_resident(),
+            )
         });
         if hides {
             api.prevent_close();
@@ -346,12 +395,8 @@ pub fn run() {
         // read-only -- but a read-only second window is a confusing thing to
         // be handed when what you wanted was the window you already had. So
         // the second launch raises the first and exits.
-        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
-            // A second start at sign-in asks for no window either.
-            if !argv.iter().any(|arg| arg == login::HIDDEN_ARG) {
-                tray::raise_window(app);
-            }
-        }))
+        // What the second asked for is opened or raised here: see `launch`.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| launch::second(app, argv)))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         // Every frame of every window. See `webview_locks`.
@@ -380,6 +425,8 @@ pub fn run() {
         // Apps opened in windows of their own, while they close -- see
         // `windows`.
         .manage(windows::AppWindows::default())
+        // The lock over all of them, and the main window -- see `windowlock`.
+        .manage(windowlock::WindowLock::default())
         // Offers to take notes, from the calendar or the microphone -- see
         // `offers` and `micwatch`.
         .manage(offers::Offers::default())
@@ -579,6 +626,14 @@ pub fn run() {
             windows::open_app_window,
             windows::keep::reopen_app_windows,
             windows::show_in_main,
+            // The main page saying it has started.
+            windows::page_ready,
+            // The lock over Jatayu's windows here. See `windowlock`.
+            windowlock::lock_windows,
+            windowlock::window_hidden,
+            // Each app's own icon on this computer. See `appicons`.
+            appicons::app_icons,
+            appicons::set_app_icon,
             // Meeting notes: hearing a call. See `capture/` and
             // `meeting.rs`.
             meeting::meeting_start,

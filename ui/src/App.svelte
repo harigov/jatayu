@@ -147,8 +147,9 @@
   if (!pinned && isWeb) startCallsAndNotifications(() => push.register())
   // The phone app: its notifications, and the one a tap opened it on.
   if (!pinned && mobileShell) phoneNotify.start()
-  // The desktop app: a clicked notification opens what it is about.
-  if (!pinned && inShell && !mobileShell) {
+  // The desktop app: a clicked notification opens what it is about. A window
+  // of one app hears those about its app: the shell picks the window.
+  if (inShell && !mobileShell) {
     onNotificationOpened((address) => calls.openAddress(address))
   }
   // A toast can be quoting an entry title or a project name, which are
@@ -456,9 +457,14 @@
 
   // What the window is called, for the task switcher and for telling the
   // windows of one app apart from the main one and from each other.
+  // A window of one app keeps the name its icon has, whatever it shows.
   $effect(() => {
     const open = panels.settings !== null ? panelName : APPS[app.section].label
-    document.title = app.screen === 'main' ? `${open} · Jatayu` : 'Jatayu'
+    document.title = pinned
+      ? `Jatayu ${APPS[pinned].label}`
+      : app.screen === 'main'
+        ? `${open} · Jatayu`
+        : 'Jatayu'
   })
 
   // A rough guess at the first-run wait: past a few seconds on the boot
@@ -830,7 +836,7 @@
              where the conversation already has the whole window -- the rail
              there would be the same thread again, narrower. Whether it was
              open is kept, so leaving the Assistant app brings it back. -->
-        {#if !pinned && agent.open && agent.supported && app.section !== 'assistant'}
+        {#if agent.open && agent.supported && app.section !== 'assistant'}
           <ChatPanel />
         {/if}
 

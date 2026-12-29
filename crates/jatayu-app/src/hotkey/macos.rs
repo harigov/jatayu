@@ -2,7 +2,7 @@
 //! with the Mac's glyphs. No portal.
 
 pub use super::no_portal::{
-    Portal, answer, choose, install, plan, raise_main, reports_releases, status, through_plugin,
+    Portal, answer, choose, install, plan, reports_releases, status, through_plugin,
 };
 
 mod fn_key;

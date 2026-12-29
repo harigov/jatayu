@@ -51,6 +51,7 @@ import type {
   TimeBlock,
   Tracker,
 } from '../types'
+import { handedOver } from './handed-over'
 
 /**
  * The palette, as a submenu.
@@ -755,8 +756,7 @@ export function calendarTaskMenu(task: Task): MenuItem[] {
       label: 'Open in Tasks',
       icon: 'check',
       run: async () => {
-        // Stops in a window of one app, which hands the todo app to the main
-        // window: this task is to be opened there, not here.
+        if (handedOver('todo', task.id)) return
         if (!(await app.goTo('todo'))) return
         await todo.setScope(
           task.projectId ? { kind: 'project', id: task.projectId } : { kind: 'all' },
@@ -847,6 +847,7 @@ export function readingMenu(reading: Reading, tracker: Tracker): MenuItem[] {
       label: 'Open its journal entry',
       icon: 'quote',
       run: async () => {
+        if (handedOver('journal', `entry:${reading.entryId}`)) return
         if (!(await app.goTo('journal'))) return
         // The journal first: opening an entry the list is not showing leaves
         // the list pointing at some other day's row.

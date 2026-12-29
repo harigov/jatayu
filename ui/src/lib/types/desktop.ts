@@ -1,3 +1,4 @@
+import type { Section } from '../apps'
 import type { LocalModelInfo } from './meetings'
 
 // ── Keys, voice typing, updates and the panel ────────────────────────────
@@ -33,6 +34,15 @@ export interface KeyStatus {
 /** Whether Jatayu starts when the person signs in to this computer. */
 export interface LoginStart {
   on: boolean
+  /** Why the last change was not made. */
+  problem: string | null
+}
+
+/** Which apps have an icon of their own on this computer. */
+export interface AppIcons {
+  /** Where the icons go; null where there are none to be had. */
+  place: 'applications' | 'startMenu' | null
+  added: Section[]
   /** Why the last change was not made. */
   problem: string | null
 }

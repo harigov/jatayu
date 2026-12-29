@@ -26,6 +26,7 @@
   import BackColumns from '../ui/charts/BackColumns.svelte'
   import StackedColumns from '../ui/charts/StackedColumns.svelte'
   import Loading from '../ui/Loading.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   const { widget, board }: { widget: Widget; board: Board } = $props()
 
@@ -38,6 +39,7 @@
   })
 
   async function open(scope: FeedScope) {
+    if (handedOver('feed', `scope:${JSON.stringify(scope)}`)) return
     if (!(await app.goTo('feed'))) return
     await feed.select(scope)
   }

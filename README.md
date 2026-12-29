@@ -234,12 +234,14 @@ On macOS, the app asks for microphone and system-audio permission the first
 time you use meeting notes or voice.
 
 **Locks and background work.** There are two locks. The **screen lock** hides
-the window, after 15 minutes by default (Ctrl/Cmd L locks now). The **vault
+Jatayu's windows, after 15 minutes by default (Ctrl/Cmd L locks now). The **vault
 lock** forgets the key. Its timer defaults to never, and quitting always
 forgets the key. Background work (routines, jobs, mail sync) runs only
 while the vault is unlocked, so a vault lock stops it until somebody unlocks
 again. Closing the window hides it while the tray icon is showing (the
-default); quit from the tray. **Start Jatayu when you sign in**, under Settings
+default) or an app is open in a window of its own; quit from the tray. On Linux
+and Windows an app can have its own icon among your applications, still one
+Jatayu and one lock. **Start Jatayu when you sign in**, under Settings
 → General and off by default, starts it in the tray with no window. Opening
 a vault at boot without a password is opt-in, and keeps the key in the OS
 keychain. On Linux, the tray icon needs a StatusNotifier host (on GNOME, the

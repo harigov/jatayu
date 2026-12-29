@@ -56,6 +56,7 @@
   import Loading from '../ui/Loading.svelte'
   import StatTile from '../ui/StatTile.svelte'
   import StockPanel from './StockPanel.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   const { widget, board }: { widget: Widget; board: Board } = $props()
 
@@ -162,11 +163,13 @@
   // ── opening things ───────────────────────────────────────────────────
 
   async function view(to: Parameters<typeof money.setView>[0]) {
+    if (handedOver('money', `view:${to}`)) return
     if (!(await app.goTo('money'))) return
     money.setView(to)
   }
 
   async function transactions(filter: Parameters<typeof money.showTransactions>[0]) {
+    if (handedOver('money', `txns:${JSON.stringify(filter ?? {})}`)) return
     if (!(await app.goTo('money'))) return
     void money.showTransactions(filter)
   }

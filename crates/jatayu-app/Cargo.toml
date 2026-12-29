@@ -231,6 +231,20 @@ arboard = "3"
 # not: see `src/notice/windows.rs`. Already in the build, under the plugin.
 [target.'cfg(target_os = "windows")'.dependencies]
 tauri-winrt-notification = "0.7"
+# An app window's own place on the taskbar (`src/windows/identity/windows.rs`):
+# the version Tauri's window handles come from, under another name since a
+# crate called `windows` would clash with `mod windows`.
+windows-shell = { package = "windows", version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Storage_EnhancedStorage",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_Variant",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 # Pictures of the screen where an application may take them for the asking; on
 # Linux the ScreenCast portal hands them over. See `src/screen/direct.rs`.

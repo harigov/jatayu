@@ -49,6 +49,7 @@ import type {
   GeoPoint,
   PropValue,
 } from '../types'
+import { handedOver } from '../shell/handed-over'
 
 // ---- cells -------------------------------------------------------------------
 
@@ -670,17 +671,27 @@ export function emptyProp(type: PropValue['type']): PropValue {
 export async function openUse(use: FileUse): Promise<void> {
   switch (use.owner.kind) {
     case 'entry':
+      if (handedOver('journal', `entry:${use.owner.id}`)) return
       if (await app.goTo('journal')) await app.showEntry(use.owner.id)
       return
     case 'note':
+      if (handedOver('notes', `note:${use.owner.id}`)) return
       if (await app.goTo('notes')) await notes.openNote(use.owner.id)
       return
     case 'healthDocument':
+      if (handedOver('health', `document:${use.owner.id}`)) return
       if (await app.goTo('health')) health.openDocument(use.owner.id)
       return
     case 'item':
       // The shelf first: choosing one closes whatever is open on the last.
       // `parent` is the item's shelf; without it, the everything view.
+      if (
+        handedOver(
+          'library',
+          `shelved:${JSON.stringify({ item: use.owner.id, shelf: use.parent ?? null })}`,
+        )
+      )
+        return
       if (await app.goTo('library')) {
         await library.selectShelf(use.parent ?? null)
         await library.open(use.owner.id)
@@ -689,6 +700,7 @@ export async function openUse(use: FileUse): Promise<void> {
     case 'story':
       // `parent` is the story's source: open it there, so the list beside it
       // is the show's or the feed's.
+      if (handedOver('feed', `story:${use.owner.id}`)) return
       if (await app.goTo('feed')) {
         if (use.parent) await feed.select({ kind: 'source', id: use.parent })
         await feed.open(use.owner.id)
@@ -699,6 +711,7 @@ export async function openUse(use: FileUse): Promise<void> {
       // clock. A use that says no time opens on today.
       const at = use.when ? new Date(use.when) : null
       const day = at && !Number.isNaN(at.getTime()) ? isoDate(at) : todayIso()
+      if (handedOver('health', `day:${day}`)) return
       if (await app.goTo('health')) health.openMealDay(day)
       return
     }
@@ -710,6 +723,7 @@ export async function openUse(use: FileUse): Promise<void> {
       if (!thread) return
       // Loaded first, because loading opens the latest conversation when none
       // is open; the message's own is then put on screen over the top.
+      if (handedOver('assistant', `chat:${thread}`)) return
       await agent.load()
       if (await app.goTo('assistant')) await agent.openThread(thread)
       return

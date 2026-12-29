@@ -273,6 +273,7 @@ fn hand_on(app: &AppHandle, notification: Notification) {
     }
 }
 
+/// The main window alone, not an app's: the toast would be drawn there.
 fn window_in_front(app: &AppHandle) -> bool {
     app.get_webview_window(crate::MAIN_WINDOW)
         .is_some_and(|w| w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false))

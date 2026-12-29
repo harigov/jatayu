@@ -47,6 +47,7 @@
   import NeedsAttention from './NeedsAttention.svelte'
   import GetMore from '../onboarding/GetMore.svelte'
   import RecoveryOffer from '../onboarding/RecoveryOffer.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   // Loaded when the view appears rather than when the store is imported, so
   // a vault whose owner never opens this app never pays for the queries.
@@ -122,6 +123,7 @@
 
   /** Goals are kept in the Todo app, beside the tasks that make them happen. */
   async function openGoals() {
+    if (handedOver('todo', 'scope:goals')) return
     if (!(await app.goTo('todo'))) return
     await todo.setScope({ kind: 'goals' })
   }

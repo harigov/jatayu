@@ -78,6 +78,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   const { panel = 'brief' }: { panel?: string } = $props()
   const prefix = $derived(`brief-${panel.replace(/[^a-zA-Z0-9_-]/g, '-')}`)
@@ -215,10 +216,12 @@
       } else if (to === 'thread') await mail.openFromElsewhere(id)
       else if (to === 'item') await openItem(id)
       else if (to === 'task') {
+        if (handedOver('todo', id)) return
         if (!(await app.goTo('todo'))) return
         await todo.setScope({ kind: 'all' })
         await todo.open(id)
       } else {
+        if (handedOver('calendar', `event:${id}`)) return
         if (!(await app.goTo('calendar'))) return
         // On its own day: an event the grid has not loaded cannot be drawn.
         const event = await api.event(id)
@@ -333,6 +336,7 @@
   async function openTranscript(r: RoutineRun) {
     const thread = r.conversationId
     if (!thread) return
+    if (handedOver('assistant', `chat:${thread}`)) return
     assistant.openRun = r.id
     await agent.load()
     if (await app.goTo('assistant')) {

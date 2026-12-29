@@ -5,7 +5,7 @@ use tauri::AppHandle;
 
 use super::Binding;
 pub use super::no_portal::{
-    Portal, answer, choose, install, plan, raise_main, reports_releases, status, through_plugin,
+    Portal, answer, choose, install, plan, reports_releases, status, through_plugin,
 };
 
 /// Whether Fn on its own can be a shortcut. Most PC keyboards

@@ -37,6 +37,7 @@
   import RenameConversation from './RenameConversation.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import IconButton from '../ui/IconButton.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   let showHistory = $state(false)
   let renaming = $state<ConversationSummary | null>(null)
@@ -234,7 +235,11 @@
         icon="monitor"
         label="Open in Assistant"
         class="desktop-only"
-        onclick={() => void app.goTo('assistant')}
+        onclick={() => {
+          const chat = agent.conversationId
+          if (chat && handedOver('assistant', `chat:${chat}`)) return
+          void app.goTo('assistant')
+        }}
       />
     {/if}
     <IconButton

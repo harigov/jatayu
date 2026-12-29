@@ -23,6 +23,7 @@
   import { rowsInRank } from '../../lib/cards/rows'
   import { calendarOf } from '../../lib/cards/calendars'
   import { shownColor } from '../../lib/ui/shown-color'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   const { widget }: { widget: Widget } = $props()
 
@@ -62,6 +63,7 @@
 
   /** Open the mail app on a search. Where a sender's row leads. */
   async function searchMail(query: string) {
+    if (handedOver('mail', `search:${query}`)) return
     if (!(await app.goTo('mail'))) return
     mailStore.setSearchQuery(query)
   }

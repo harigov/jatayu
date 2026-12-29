@@ -40,6 +40,7 @@ const DESKTOP_RS: &str = include_str!("desktop.rs");
 const MOBILE_RS: &str = include_str!("mobile.rs");
 
 const DEFAULT_CAPABILITY: &str = include_str!("../capabilities/default.json");
+const MAIN_CAPABILITY: &str = include_str!("../capabilities/main.json");
 const WRITING_CAPABILITY: &str = include_str!("../capabilities/writing.json");
 const VOICE_TYPING_CAPABILITY: &str = include_str!("../capabilities/voice-typing.json");
 const PANEL_CAPABILITY: &str = include_str!("../capabilities/panel.json");
@@ -49,6 +50,24 @@ const VOICE_TYPING_PAGE: &str = include_str!("../../../ui/src/voicetyping/VoiceT
 /// The panel's page names its commands in one file, the rest of it being
 /// components that call that file.
 const PANEL_PAGE: &str = include_str!("../../../ui/src/panel/panel.ts");
+
+/// What the main window alone is granted: whatever sets up, opens, connects to
+/// or replaces the vault, and the main page saying it has started.
+const MAIN_ALONE: &[&str] = &[
+    "create_vault",
+    "open_vault",
+    "switch_vault",
+    "restore_backup",
+    "cancel_restore",
+    "connect_remote",
+    "connect_remote_login",
+    "enroll_remote",
+    "recover_remote",
+    "reconnect_remote",
+    "disconnect_remote",
+    "forget_remote",
+    "page_ready",
+];
 
 /// The narrow windows, which are the floating ones: label, capability file,
 /// and the page that runs in it.
@@ -126,16 +145,32 @@ fn mobile_rs_registers_each_command_of_the_phones_own_once() {
 fn the_main_window_and_the_app_windows_are_granted_every_command() {
     let (windows, granted) = capability(DEFAULT_CAPABILITY);
     assert_eq!(windows, [crate::windows::MAIN, "app-*"]);
+    let (main, main_alone) = capability(MAIN_CAPABILITY);
+    assert_eq!(main, [crate::windows::MAIN]);
     // The phone's one window is the main window, so its own commands are
     // granted here too.
     let every: BTreeSet<_> =
         registered().iter().chain(&registered_by_the_phone_alone()).map(|c| allow(c)).collect();
+    let twice: Vec<_> = granted.intersection(&main_alone).collect();
+    assert!(twice.is_empty(), "default.json and main.json both grant {twice:?}");
+    let granted: BTreeSet<_> = granted.union(&main_alone).cloned().collect();
     let missing: Vec<_> = every.difference(&granted).collect();
     let unknown: Vec<_> = granted.difference(&every).collect();
     assert!(
         missing.is_empty() && unknown.is_empty(),
-        "default.json is missing {missing:?}, and grants {unknown:?}, which no command has"
+        "default.json and main.json are missing {missing:?}, and grant {unknown:?}, \
+         which no command has"
     );
+}
+
+#[test]
+fn an_app_window_is_granted_nothing_that_sets_up_opens_or_replaces_the_vault() {
+    let alone = set(MAIN_ALONE.iter().map(|c| allow(c)));
+    assert_eq!(capability(MAIN_CAPABILITY).1, alone);
+    // Every other file that reaches an app window, which today is the one.
+    let (_, shared) = capability(DEFAULT_CAPABILITY);
+    let given: Vec<_> = shared.intersection(&alone).collect();
+    assert!(given.is_empty(), "default.json, which app windows have, grants {given:?}");
 }
 
 #[test]
@@ -146,12 +181,14 @@ fn the_glob_for_app_windows_matches_the_label_they_are_given() {
 }
 
 #[test]
-fn every_window_is_in_exactly_one_capability_file() {
+fn no_other_window_is_in_two_capability_files() {
     let mut seen = Vec::new();
     for json in [DEFAULT_CAPABILITY, WRITING_CAPABILITY, VOICE_TYPING_CAPABILITY, PANEL_CAPABILITY]
     {
         seen.extend(capability(json).0);
     }
+    // main.json is left out: it adds to what default.json gives the main window.
+    assert_eq!(capability(MAIN_CAPABILITY).0, [crate::windows::MAIN]);
     assert_eq!(
         set(seen.clone()).len(),
         seen.len(),

@@ -92,6 +92,7 @@ import type {
   StoryQuery,
   UnsubscribeOutcome,
 } from '../types'
+import { handedOver } from '../shell/handed-over'
 
 /** How many stories a page holds. The service allows 500; a screen shows far fewer. */
 const PAGE = 100
@@ -816,6 +817,7 @@ class FeedState {
    * story, and a source unfollowed since takes its stories with it.
    */
   async openInSource(id: StoryId): Promise<boolean> {
+    if (handedOver('feed', `story:${id}`)) return true
     let found: Story
     try {
       found = await api.story(id)

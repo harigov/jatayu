@@ -2,6 +2,7 @@
 //! `zbus`, so the buttons can be heard, in place of the plugin that cannot deliver here.
 
 use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use futures_util::StreamExt;
@@ -111,8 +112,10 @@ async fn run(app: AppHandle, mut rx: mpsc::UnboundedReceiver<Cmd>) {
             return;
         }
     };
+    let launched = std::env::var("GIO_LAUNCHED_DESKTOP_FILE").ok();
     let entry = super::freedesktop::desktop_entry_name(
-        std::env::var("GIO_LAUNCHED_DESKTOP_FILE").ok().as_deref(),
+        super::freedesktop::launched_by(launched.as_deref()),
+        super::freedesktop::installed_entry(&data_dirs(), Path::is_file),
         app.package_info().crate_name,
     );
     serve(proxy, rx, entry, move |key, action, opens, token| {
@@ -232,6 +235,16 @@ async fn serve(
             }
         }
     }
+}
+
+/// The XDG data folders, the person's own first.
+fn data_dirs() -> Vec<PathBuf> {
+    let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
+    let own = set("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| set("HOME").map(|home| PathBuf::from(home).join(".local/share")));
+    let shared = set("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    own.into_iter().chain(std::env::split_paths(&shared)).collect()
 }
 
 async fn connect() -> zbus::Result<zbus::Proxy<'static>> {

@@ -11,6 +11,7 @@
   import { mail } from '../../lib/mail/mail.svelte'
   import { app } from '../../lib/state.svelte'
   import Icon from '../ui/Icon.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   let { inOutbox = false }: { inOutbox?: boolean } = $props()
 
@@ -22,6 +23,7 @@
   )
 
   async function open() {
+    if (handedOver('mail', 'outbox:')) return
     if (!(await app.goTo('mail'))) return
     await mail.start()
     mail.selectOutbox(null)

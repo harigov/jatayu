@@ -6,6 +6,7 @@
   import { app } from '../../lib/state.svelte'
   import { todo } from '../../lib/todo/todo.svelte'
   import { openGoal, openItem } from '../../lib/cards/open'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   // ── What's going on ──────────────────────────────────────────────────
   //
@@ -63,6 +64,7 @@
   let opened = $state<Record<string, boolean>>({})
 
   async function openProject(id: string) {
+    if (handedOver('todo', `project:${id}`)) return
     if (!(await app.goTo('todo'))) return
     await todo.setScope({ kind: 'project', id })
   }

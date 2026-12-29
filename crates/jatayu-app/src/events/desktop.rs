@@ -2,10 +2,10 @@
 //! badge, and offers to take notes.
 
 use jatayu_core::meeting::brief::MeetingBrief;
-use jatayu_service::events::{Kind, MeetingOffer, NoticeCard, Notification};
-use tauri::Manager;
+use jatayu_service::events::{Kind, MeetingOffer, NoticeCard, Notification, Ring};
+use tauri::{Emitter, Manager};
 
-use super::{WindowSink, badge_counts};
+use super::{RING_EVENT, WindowSink, badge_counts};
 
 /// Whether the desktop is holding notifications back just now -- its Do Not
 /// Disturb -- so that nothing should float over what the person is doing.
@@ -110,6 +110,19 @@ impl WindowSink {
             for owner in crate::panel::Owner::ALL {
                 owner.locked(&self.app);
             }
+        }
+    }
+
+    /// A call rings in one window; that it has stopped is told to all of
+    /// them, since the one it rang in may not be the one now showing it.
+    pub(super) fn on_ring(&self, ring: Ring) {
+        if !ring.ringing {
+            self.emit(RING_EVENT, ring);
+            return;
+        }
+        let label = crate::windows::ring_window(&self.app);
+        if let Err(e) = self.app.emit_to(label.as_str(), RING_EVENT, ring) {
+            tracing::debug!(error = %e, "a call could not reach the interface");
         }
     }
 

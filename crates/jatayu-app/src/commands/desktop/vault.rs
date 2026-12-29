@@ -246,6 +246,16 @@ pub(in crate::commands) async fn bootstrap_local(
     state: State<'_, AppState>,
 ) -> CommandResult<Bootstrap> {
     let service = state.service();
+    // Every window's page asks this as it starts, and two may at once: one
+    // opening at a time, held until the vault is the service's and unlocked.
+    // See `shell::opening`.
+    let opening = super::opening().await;
+    // A connection made while this waited closed the vault here, which is not
+    // this window's to open again.
+    if state.is_remote() {
+        drop(opening);
+        return Ok(remote_bootstrap(&app, &state).await);
+    }
     // Prefer the vault this user last had open. Only fall back to the default
     // location when nothing was recorded or what was recorded is gone -- an
     // external disk that is not plugged in should show the setup screen, not an
@@ -344,6 +354,8 @@ pub(in crate::commands) async fn bootstrap_local(
             Err(e) => tracing::warn!(error = %e, "could not open the vault at startup"),
         }
     }
+    // Before what follows: `force_remote` reaches `attach`, which takes it.
+    drop(opening);
 
     // A machine that was sharing when it was shut down is sharing when it
     // comes back, and the same is true of MCP. Done here rather than in
@@ -411,7 +423,7 @@ pub(in crate::commands) async fn bootstrap_local(
         if !state.is_remote() {
             force_remote(&app, &state).await?;
         }
-        return Ok(remote_bootstrap(&state).await);
+        return Ok(remote_bootstrap(&app, &state).await);
     }
 
     Ok(Bootstrap {
@@ -430,6 +442,7 @@ pub(in crate::commands) async fn bootstrap_local(
         remotes: remotes::list(),
         remote: None,
         trusts_login: false,
+        windows_locked: super::windows_locked(&app, &state).await,
         mobile: false,
         local: true,
         own_vault_aside: false,

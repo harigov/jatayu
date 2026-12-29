@@ -68,6 +68,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
   import MailQuickReplies from './MailQuickReplies.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   interface Props {
     messages: MailMessageDetail[]
@@ -202,6 +203,7 @@
   /** Go to the Files app with `file` picked out: in the folder it is in, or
    *  among the encrypted files, which have no folder. */
   async function showInFiles(file: FileEntry) {
+    if (handedOver('files', `show:${file.id}`)) return
     if (!(await app.goTo('files'))) return
     if (file.storage.kind === 'plain') {
       const slash = file.storage.path.lastIndexOf('/')

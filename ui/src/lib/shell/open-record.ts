@@ -14,18 +14,29 @@ import { jobs } from '../assistant/jobs.svelte'
 import { APPS, type Section } from '../apps'
 import { calendar } from '../calendar/calendar.svelte'
 import { feed } from '../feed/feed.svelte'
+import type { FeedScope } from '../feed/feed.svelte'
+import { lookupFiles } from '../files/file-lookup'
+import { files } from '../files/files.svelte'
+import { purpose } from '../goals/purpose.svelte'
 import { health } from '../health/health.svelte'
+import type { HealthView } from '../health/health.svelte'
+import { library } from '../library/library.svelte'
 import { mail } from '../mail/mail.svelte'
+import { mailHome } from '../mail/mailhome.svelte'
+import { sendByMail } from '../mail/send-by-mail'
 import { money } from '../money/money.svelte'
 import { notes } from '../notes/notes.svelte'
 import { details, phone } from '../phone/phone.svelte'
 import { practice } from '../practice/practice.svelte'
+import { reader } from '../reader/reader.svelte'
+import { screentime } from '../screentime/screentime.svelte'
 import { app, errorMessage, handle, isLocked } from '../state.svelte'
 import { isoDate } from '../time'
 import { todo } from '../todo/todo.svelte'
 import { VaultError } from '../types'
 import { notify } from '../ui/notify.svelte'
 import { panels } from '../ui/panels.svelte'
+import { handedOver } from './handed-over'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -39,6 +50,8 @@ export async function openRecord(section: Section, item: string | null = null): 
     panels.openSettings('activity', 'recent')
     return
   }
+  // Not health's `sources`: that is kept in Settings, which forwards itself.
+  if (item !== null && item !== 'sources' && handedOver(section, item)) return
   try {
     // On a phone the assistant covers the app it was opened over: choosing
     // another app puts it away, and this one is put back on screen here.
@@ -91,7 +104,19 @@ async function found<T>(section: Section, what: string, read: () => Promise<T>):
  * whole of it where it has none, which is how tasks and Practice name theirs.
  */
 const OPEN: Partial<Record<Section, (kind: string, id: string) => Promise<void>>> = {
-  async todo(taskId) {
+  async todo(taskId, rest) {
+    if (rest !== '') {
+      if (!(await app.goTo('todo'))) return
+      if (taskId === 'project') return todo.setScope({ kind: 'project', id: rest })
+      if (taskId === 'goal') {
+        purpose.selected = rest
+        return todo.setScope({ kind: 'goals' })
+      }
+      if (taskId === 'scope') {
+        return todo.setScope({ kind: rest as 'today' | 'inbox' | 'all' | 'goals' | 'sessions' })
+      }
+      return
+    }
     const task = await found('todo', 'That task', () => api.task(taskId))
     if (!task || !(await app.goTo('todo'))) return
     // Every open task, since a notification cannot say which list it is in;
@@ -111,7 +136,15 @@ const OPEN: Partial<Record<Section, (kind: string, id: string) => Promise<void>>
       if (draft === 'gone') await missing('mail', 'That draft')
       return
     }
-    await app.goTo('mail')
+    // The rest are what a card in another app's window leads to.
+    if (kind === 'inbox') return mailHome.openInbox(id === 'unread')
+    if (kind === 'screener') return mailHome.openScreener()
+    if (kind === 'search') return mailHome.showMail(id)
+    if (kind === 'compose') return sendByMail(JSON.parse(id) as Parameters<typeof sendByMail>[0])
+    if (!(await app.goTo('mail'))) return
+    if (kind !== 'outbox') return
+    await mail.start()
+    mail.selectOutbox(null)
   },
 
   async calendar(kind, id) {
@@ -152,7 +185,9 @@ const OPEN: Partial<Record<Section, (kind: string, id: string) => Promise<void>>
       calendar.selection = { kind: 'block', id }
       return
     }
-    await app.goTo('calendar')
+    if (!(await app.goTo('calendar'))) return
+    if (kind === 'new')
+      await calendar.newEvent(JSON.parse(id) as Parameters<typeof calendar.newEvent>[0])
   },
 
   async notes(kind, id) {
@@ -183,11 +218,15 @@ const OPEN: Partial<Record<Section, (kind: string, id: string) => Promise<void>>
     if ((await app.revealEntry(id)) === 'gone') await missing('journal', 'That entry')
   },
 
-  async health(kind) {
+  async health(kind, id) {
     // Where data comes from is kept in Settings.
     if (kind === 'sources') return panels.openSettings('health', 'sources')
     if (!(await app.goTo('health'))) return
-    if (kind === 'medications') health.setView('medications')
+    if (kind === 'view') health.setView(id as HealthView)
+    else if (kind === 'workout') health.openWorkout(id)
+    else if (kind === 'document') health.openDocument(id)
+    else if (kind === 'day') health.openMealDay(id)
+    else if (kind === 'medications') health.setView('medications')
     else if (kind === 'body') {
       health.setView('today')
       health.checkinOpen = true
@@ -202,16 +241,80 @@ const OPEN: Partial<Record<Section, (kind: string, id: string) => Promise<void>>
     if (!(await app.goTo('money'))) return
     if (kind === 'stock') money.openStock(id)
     else if (kind === 'accounts' || kind === 'subscriptions') money.setView(kind)
+    else if (kind === 'view') money.setView(id as Parameters<typeof money.setView>[0])
+    else if (kind === 'add') money.addStock()
+    else if (kind === 'txns')
+      await money.showTransactions(JSON.parse(id) as Parameters<typeof money.showTransactions>[0])
   },
 
   async feed(kind, id) {
-    if (!(await app.goTo('feed')) || kind !== 'source') return
+    if (!(await app.goTo('feed'))) return
+    if (kind === 'scope') return feed.select(JSON.parse(id) as FeedScope)
+    if (kind === 'story') {
+      if (!(await feed.openInSource(id))) await missing('feed', 'That story')
+      return
+    }
+    if (kind !== 'source') return
     await feed.refreshSources()
     if (!feed.sources.some((s) => s.source.id === id)) return missing('feed', 'That source')
     await feed.select({ kind: 'source', id })
   },
 
-  async practice(itemId) {
+  async library(kind, id) {
+    if (!(await app.goTo('library'))) return
+    if (kind === 'item') await library.open(id)
+    else if (kind === 'shelved') {
+      const { item, shelf } = JSON.parse(id) as {
+        item: string
+        shelf: Parameters<typeof library.selectShelf>[0]
+      }
+      // The shelf first: choosing one closes whatever is open on the last.
+      await library.selectShelf(shelf)
+      await library.open(item)
+    }
+  },
+
+  async files(kind, id) {
+    if (kind === 'read') {
+      const { id: file, ...place } = JSON.parse(id) as { id: string } & Parameters<
+        typeof reader.openFile
+      >[1]
+      if (await app.goTo('files')) await reader.openFile(file, place)
+      return
+    }
+    if (!(await app.goTo('files'))) return
+    if (kind === 'open') files.open(id)
+    if (kind !== 'show') return
+    await files.start()
+    const [file] = await lookupFiles([id], { fresh: true })
+    if (!file) {
+      notify.warn('That file is no longer in Files.')
+      return
+    }
+    // In the folder it is in, or among the encrypted files, which have none.
+    if (file.storage.kind === 'plain') {
+      const slash = file.storage.path.lastIndexOf('/')
+      files.openFolder(slash < 0 ? '' : file.storage.path.slice(0, slash))
+    } else {
+      files.setView('encrypted')
+    }
+    files.select(file.id)
+  },
+
+  async screentime(kind, id) {
+    if (!(await app.goTo('screentime'))) return
+    if (kind === 'view') screentime.setView(id as Parameters<typeof screentime.setView>[0])
+    else if (kind === 'summary')
+      screentime.showSummary(JSON.parse(id) as Parameters<typeof screentime.showSummary>[0])
+    else if (kind === 'day') screentime.openTimeline(id, [])
+  },
+
+  async practice(itemId, rest) {
+    if (itemId === 'start' || itemId === 'edit') {
+      if (!(await app.goTo('practice'))) return
+      if (itemId === 'edit') return practice.editCard(rest)
+      return practice.startSession(null)
+    }
     if (!(await found('practice', 'That item', () => api.practiceItem(itemId)))) return
     await practice.reveal(itemId)
   },
@@ -228,6 +331,14 @@ const OPEN: Partial<Record<Section, (kind: string, id: string) => Promise<void>>
       }
       assistant.expanded = id
       return showPane('routines')
+    }
+    if (kind === 'chat') {
+      await agent.load()
+      if (!(await app.goTo('assistant'))) return
+      // On a phone, the conversation rather than the list of them.
+      details.open('assistant')
+      await agent.openThread(id)
+      return
     }
     await app.goTo('assistant')
   },

@@ -74,7 +74,7 @@ On the lock screen, in the app or a browser, press **Forgot your password?** (on
 
 ## No icon in the system tray
 
-On GNOME, turn on the AppIndicator extension. Without a tray, closing the window quits Jatayu, and **Start Jatayu when you sign in** starts it minimised.
+On GNOME, turn on the AppIndicator extension. Without a tray, closing Jatayu’s last window quits it, and **Start Jatayu when you sign in** starts it minimised.
 
 ## “No Chrome or Chromium was found”
 

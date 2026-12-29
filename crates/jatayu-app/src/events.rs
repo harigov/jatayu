@@ -68,6 +68,7 @@ use tauri::{AppHandle, Emitter};
 //   badge;
 // * `furniture_lock_state`, what the vault locking or unlocking means for
 //   them, and for what else a lock must take away;
+// * `on_ring`, which window a call rings in;
 // * `on_meeting_offer` and `on_meeting_brief`, the meetings the calendar
 //   offers to take notes of and briefs for: a phone records nothing, so it is
 //   never offered one. See `offers`.
@@ -139,7 +140,7 @@ impl EventSink for WindowSink {
     }
 
     fn ring(&self, ring: jatayu_service::events::Ring) {
-        self.emit(RING_EVENT, ring);
+        self.on_ring(ring);
     }
 
     fn meeting_offer(&self, offer: MeetingOffer) {

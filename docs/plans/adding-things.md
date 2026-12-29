@@ -363,6 +363,22 @@ Its store keeps to what the others do:
   a test.
 - `cardRead` (`ui/src/lib/store/card-read.svelte.ts`) is the read behind a card.
 
+Its window and its own icon on a computer ([separate-apps.md](separate-apps.md)),
+all **by hand**:
+
+- Its row in `APPS` in `crates/jatayu-app/src/windows.rs`, without which it has
+  no window.
+- Its glyph and colour in `scripts/app-icons.mjs`, then `make app-icons`, which
+  draws `crates/jatayu-app/icons/apps/<section>.svg` and `.ico`. Both are checked
+  in. Look at all of them side by side at 32 pixels.
+- Its row in `ABOUT` in `crates/jatayu-app/src/appicons.rs`, and its picture in
+  `appicons/linux.rs` and `appicons/windows.rs`. A test there fails for an app
+  other than Home and the Assistant that lacks either.
+- Its name in both installers' cleanup, `crates/jatayu-app/windows/app-icons.wxs`
+  and `installer-hooks.nsh`. A test in `appicons.rs` fails for one left out.
+- What a link from another app's window can open in it: `OPEN` in
+  `ui/src/lib/shell/open-record.ts`.
+
 ## A page of help
 
 `ui/src/help/<id>.md`, with its head: `title`, `about`, `group`, the `app` or

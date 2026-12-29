@@ -55,6 +55,7 @@
   import type { Job, JobKind } from '../../lib/types'
   import ConfirmDialog from '../ui/ConfirmDialog.svelte'
   import Fold from '../settings/Fold.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   let {
     job,
@@ -231,6 +232,7 @@
   async function openNote() {
     const id = noteId
     if (!id) return
+    if (handedOver('notes', `note:${id}`)) return
     if (await app.goTo('notes')) await notes.openNote(id)
   }
 

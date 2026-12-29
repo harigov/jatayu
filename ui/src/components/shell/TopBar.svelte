@@ -87,8 +87,8 @@
   data-tauri-drag-region
 >
   <div class="lead" data-tauri-drag-region>
-    <!-- A window of one app has no app bar and no Ask: the mark says whose
-         window it is. The main one has said so twice by then. -->
+    <!-- A window of one app has no app bar: the mark says whose window it
+         is. The main one has said so twice by then. -->
     {#if !mac && pinned}<Logo size={18} tile />{/if}
   </div>
 

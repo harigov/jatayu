@@ -44,6 +44,8 @@ import { help } from '../help/help.svelte'
 import { api, isWeb, mobileShell } from '../api'
 import { APPS, BAR_ORDER, hasSidebar } from '../apps'
 import { canOpenWindows, pinned } from './appwindow'
+import { addIconLabel, removeIconLabel } from './app-icons'
+import { appIcons } from './app-icons.svelte'
 import { calendar } from '../calendar/calendar.svelte'
 import { EDITOR_KEYS, SCREEN_KEYS } from '../editor/editor-keys'
 import { feed } from '../feed/feed.svelte'
@@ -765,14 +767,34 @@ export const ACTIONS: Row[] = [
     when: () => canOpenWindows && inAnyApp(),
     run: () => void api.openAppWindow(app.section).catch(() => {}),
   },
+  // The open app's own icon on this computer: in the main window, and in that
+  // app's own. No key. One row or the other, by whether it is there.
+  {
+    get label() {
+      return addIconLabel(appIcons.place ?? 'applications')
+    },
+    group: 'Everywhere',
+    keywords: ['dock', 'taskbar', 'start menu', 'launcher', 'shortcut', 'pin', 'icon'],
+    icon: 'plus',
+    when: () => inAnyApp() && appIcons.offered(app.section) && !appIcons.has(app.section),
+    run: () => appIcons.set(app.section, true),
+  },
+  {
+    get label() {
+      return removeIconLabel(appIcons.place ?? 'applications')
+    },
+    group: 'Everywhere',
+    keywords: ['dock', 'taskbar', 'start menu', 'launcher', 'shortcut', 'unpin', 'icon'],
+    icon: 'close',
+    when: () => inAnyApp() && appIcons.offered(app.section) && appIcons.has(app.section),
+    run: () => appIcons.set(app.section, false),
+  },
   {
     id: 'assistant:open',
     keys: 'a',
     label: 'Ask Jatayu',
     group: 'Everywhere',
-    // A window of one app has no rail to open; in the Assistant's own window
-    // the key still finds the box.
-    when: () => anywhere() && agent.supported && (!pinned || app.section === 'assistant'),
+    when: () => anywhere() && agent.supported,
     // In its own app the conversation is already the page, so the key that
     // would open the rail puts the caret in the box instead -- the thing
     // somebody pressing it there wanted.
@@ -785,7 +807,7 @@ export const ACTIONS: Row[] = [
     label: 'Ask Jatayu',
     group: 'Everywhere',
     whileTyping: true,
-    when: () => anywhere() && agent.supported && (!pinned || app.section === 'assistant'),
+    when: () => anywhere() && agent.supported,
     run: () => (app.section === 'assistant' ? agent.focusComposer() : void agent.toggle()),
   },
   {
@@ -2298,7 +2320,8 @@ export const ACTIONS: Row[] = [
     group: 'Vault',
     keywords: ['disconnect', 'local', 'remote'],
     icon: 'monitor',
-    when: () => app.screen === 'main' && !!app.remote,
+    // The main window's to do, as every way into and out of a vault is.
+    when: () => app.screen === 'main' && !pinned && !!app.remote,
     run: () => app.disconnectRemote(),
   },
   // A row for each page of Settings, found by the name of anything on it:

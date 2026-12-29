@@ -1,0 +1,23 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Capabilities granted to the main window alone, beside default.json's: the commands that set up, open, connect to or replace the vault, and the main page saying it has started. An app window (app-*) hands these over to the main window, and is refused them here whatever its page does: making or opening a vault closes every app window, the caller included, before it could show what came of it. The phone's one window is this one.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-create-vault",
+    "allow-open-vault",
+    "allow-switch-vault",
+    "allow-restore-backup",
+    "allow-cancel-restore",
+    "allow-connect-remote",
+    "allow-connect-remote-login",
+    "allow-enroll-remote",
+    "allow-recover-remote",
+    "allow-reconnect-remote",
+    "allow-disconnect-remote",
+    "allow-forget-remote",
+    "allow-page-ready"
+  ]
+}

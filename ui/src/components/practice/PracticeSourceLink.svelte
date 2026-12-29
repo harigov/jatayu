@@ -29,6 +29,7 @@
     type PracticeSource,
   } from '../../lib/types'
   import FileViewer from '../files/FileViewer.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   let {
     source,
@@ -114,6 +115,7 @@
         return
       case 'note':
         if (!(await stillThere(() => api.note(link.id), 'That note was deleted.'))) return
+        if (handedOver('notes', `note:${link.id}`)) return
         if (!(await app.goTo('notes'))) return
         await notes.openNote(link.id)
         if (phone.on) details.open('notes')
@@ -122,6 +124,7 @@
         if (!(await stillThere(() => api.story(link.id), 'That story is no longer in the Feed.'))) {
           return
         }
+        if (handedOver('feed', `story:${link.id}`)) return
         if (await app.goTo('feed')) await feed.reveal(link.id)
         return
       case 'conversation':
@@ -152,6 +155,7 @@
       notify.warn('Couldn’t open that chat.')
       return
     }
+    if (handedOver('assistant', `chat:${id}`)) return
     await agent.load()
     if (!(await app.goTo('assistant'))) return
     // The thread on screen is not swapped under a reply still being written.

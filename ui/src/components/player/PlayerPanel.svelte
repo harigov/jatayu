@@ -70,6 +70,7 @@
   import Scrubber from './Scrubber.svelte'
   import SubTabs from '../ui/SubTabs.svelte'
   import TopicList from './TopicList.svelte'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   interface Props {
     /** The box a film is laid over: only drawn for one. */
@@ -151,6 +152,7 @@
   /** Put the panel away, show the Feed with the episode in its source's list, and open it. */
   async function showInFeed() {
     if (!storyId) return
+    if (handedOver('feed', `story:${storyId}`)) return
     if (!(await app.goTo('feed'))) return
     player.expanded = false
     await feed.reveal(storyId)

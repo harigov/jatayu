@@ -5,7 +5,7 @@ group: Your data and devices
 settings: appearance
 order: 5
 related: home, search-and-shortcuts, notifications
-words: theme, dark mode, light mode, colors, colours, night mode, glass, mascot, bird, eagle, avatar, customize, sidebar, font
+words: theme, dark mode, light mode, colors, colours, night mode, glass, mascot, bird, eagle, avatar, customize, sidebar, font, dock, taskbar, start menu, app icon, separate window
 ---
 
 Pick the colors Jatayu wears, decide whether the little eagle keeps you company, and arrange the frame around your apps so the things you use are close.
@@ -41,6 +41,25 @@ It appears on this page when the assistant is available on your vault.
 - **Choose the counts at the top right** of the window: on a computer, right-click them. You can pick up to four, such as your next event or unread mail. A phone doesn’t show them; add cards to Home instead.
 - **Put a number on the app’s icon** under **Icon badge** in [Settings → Notifications](settings:notices).
 - **Open an app in a window of its own**: on a computer, right-click it in the app bar and choose **Open in a new window**. Windows come back where you left them on Windows, a Mac, Linux with X11, and GNOME with the extension from [Settings → Screen time](settings:screentime). Other Linux desktops place them themselves.
+
+## Apps with their own icon
+
+On a computer, you can open an app like any other application, with its own icon in the dock, the taskbar and the window switcher.
+
+- **Add one**: on a computer, right-click the app in the app bar and choose **Add to your applications** (Linux) or **Add to the Start menu** (Windows). It’s called “Jatayu Tasks”, “Jatayu Mail” and so on. Home and the Assistant don’t have one.
+- **Open it** from that icon. If Jatayu isn’t running yet, only the app’s window shows. If you last used another computer’s vault, Jatayu’s main window opens first so it can connect.
+- **Pin it** to the dock or taskbar from its open window, as you would any application.
+- **Remove it** in [Settings → General](settings:general), under **This computer**, where the added apps are listed.
+
+On Linux, your desktop may ask once more whether Jatayu can use its keyboard shortcuts after you add the first one.
+
+On a Mac there are no separate icons. Open an app from Jatayu’s Dock menu instead.
+
+It’s still one Jatayu, with one vault and one lock. Lock one window and they all lock, and your password opens them all.
+
+Closing an app’s window closes only that app. **Quit**, in the tray (the menu bar on a Mac), closes everything. With no tray icon, closing the last window quits Jatayu, unless routines or sharing keep it running. A notification about an app, or a link to it from another app’s window, opens in that app’s window if it’s open, and in the main window if not.
+
+Uninstalling Jatayu on Windows also removes these icons for the person who uninstalls it.
 
 ## Turning apps off
 

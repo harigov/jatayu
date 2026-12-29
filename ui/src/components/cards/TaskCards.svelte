@@ -17,6 +17,7 @@
   import StatTile from '../ui/StatTile.svelte'
   import Icon from '../ui/Icon.svelte'
   import { rowsInList } from '../../lib/cards/rows'
+  import { handedOver } from '../../lib/shell/handed-over'
 
   const { widget }: { widget: Widget } = $props()
 
@@ -53,6 +54,7 @@
   async function openTask(id: string) {
     // Today's scope, which is where every one of these is listed: due today
     // or before, and open when the card was drawn.
+    if (handedOver('todo', id)) return
     if (!(await app.goTo('todo'))) return
     await todo.setScope({ kind: 'today' })
     await todo.open(id)
