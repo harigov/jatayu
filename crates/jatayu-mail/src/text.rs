@@ -63,9 +63,9 @@ pub fn html_to_text(html: &str) -> String {
     //
     // Behind `catch_unwind` because html2text can panic on markup a
     // stranger wrote, and this runs on every message a sync downloads.
-    // `drop_zero_rowspans` takes out the one trigger known to turn up in
-    // real mail; fuzzing 0.17.1 finds index-out-of-range panics in its
-    // table layout too. A panic here used to abort the whole app, and
+    // 0.17.1 did on a `rowspan="0"` in real mail, and fuzzing found more in
+    // its table layout; 0.17.5 mends those known, which is not to say there
+    // are no others. A panic here used to abort the whole app, and
     // since a sync resumes at the same message, it aborted again on every
     // launch. A panicking message reads as no text at all, the same as one
     // html2text returns an error for.
@@ -165,7 +165,7 @@ fn strip_tags(html: &str) -> String {
 
 /// html2text's own `string_from_read`, taken in its three steps so the
 /// parsed DOM can be corrected before it is laid out: [`strip_invisible`]
-/// and [`drop_zero_rowspans`] both work on the tree html2text renders.
+/// and [`flatten_deep`] both work on the tree html2text renders.
 ///
 /// In raw mode, which reads a table as one column of cells, each its own
 /// paragraph, with no borders drawn. HTML mail is laid out in tables -- a
@@ -180,7 +180,6 @@ fn render_text(html: &str, width: usize) -> Result<String, html2text::Error> {
     let dom = config.parse_html(html.as_bytes())?;
     strip_invisible(&dom.document);
     flatten_deep(&dom.document);
-    drop_zero_rowspans(&dom.document);
     let tree = config.dom_to_render_tree(&dom)?;
     config.render_to_string(tree, width)
 }
@@ -257,27 +256,6 @@ fn tree_too_deep(html: &str) -> bool {
         stack.extend(node.children.borrow().iter().map(|child| (child.clone(), depth + 1)));
     }
     false
-}
-
-/// html2text 0.17.1 reads a cell's `rowspan` with `parse::<usize>()` and
-/// later divides the cell's height by it, so `rowspan="0"` -- valid HTML,
-/// "to the end of the table section", and seen in real mail -- panics.
-/// Without the attribute a cell spans one row.
-///
-/// Done on the DOM because this is exactly what html2text reads: character
-/// references decoded (`&#48;` is `0` here) and a repeated attribute
-/// already dropped by the parser. A loop rather than recursion, since
-/// nothing bounds how deeply a message nests.
-fn drop_zero_rowspans(root: &html2text::Handle) {
-    let mut stack = vec![root.clone()];
-    while let Some(node) = stack.pop() {
-        if let html2text::Element { attrs, .. } = &node.data {
-            attrs
-                .borrow_mut()
-                .retain(|a| &*a.name.local != "rowspan" || a.value.parse::<usize>() != Ok(0));
-        }
-        stack.extend(node.children.borrow().iter().cloned());
-    }
 }
 
 /// Renders HTML as Markdown, for the assistant prompts that want structure
@@ -656,8 +634,8 @@ fn truncate_chars(s: &str, max_chars: usize) -> String {
 /// ambiguity to a streaming rewriter -- after which the raw markup went to
 /// html2text with nothing removed. One tag was enough to put `display:none`
 /// text in front of the model. html5ever accepts every document, and its
-/// tree is the one that gets rendered. A loop rather than recursion, for
-/// the same reason as [`drop_zero_rowspans`].
+/// tree is the one that gets rendered. A loop rather than recursion, since
+/// nothing bounds how deeply a message nests.
 fn strip_invisible(root: &html2text::Handle) {
     let mut stack = vec![root.clone()];
     while let Some(node) = stack.pop() {
