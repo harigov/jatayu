@@ -374,6 +374,9 @@ struct EditLocks {
     sitting: Mutex<()>,
     /// What a prompt has learned -- see `Vault::change_learned`.
     learned: Mutex<()>,
+    /// A task or a project, saved over what only the service writes to it --
+    /// see `Vault::save_task`.
+    tasks: Mutex<()>,
 }
 
 impl Vault {

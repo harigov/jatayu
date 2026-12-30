@@ -5,6 +5,8 @@
 //! Markdown vault reports the absence structurally rather than panicking or
 //! silently returning nothing.
 
+use std::sync::PoisonError;
+
 use super::Vault;
 use super::session::Domain;
 use crate::error::{Error, Result};
@@ -80,6 +82,7 @@ impl Vault {
 
     pub fn save_project(&self, project: &Project) -> Result<()> {
         self.writable()?;
+        let saving = self.edit_locks.tasks.lock().unwrap_or_else(PoisonError::into_inner);
         let project = self.with_tasks(|t| {
             let mut project = project.clone();
             if let Ok(stored) = t.get_project(project.id) {
@@ -88,6 +91,7 @@ impl Vault {
             t.put_project(&project)?;
             Ok(project)
         })?;
+        drop(saving);
         self.wrote(RecordKind::Project, project.id);
         Ok(())
     }
@@ -128,6 +132,10 @@ impl Vault {
     /// Save a task. A task with a repeat writes the next occurrence as a
     /// new task when this one is marked done; a session is never
     /// time-sensitive.
+    ///
+    /// What only the service writes is kept from the stored task
+    /// ([`Task::keep_server_fields`]), read and written over under one lock:
+    /// filing landing between the two would be lost.
     pub fn save_task(&self, task: &Task) -> Result<()> {
         self.writable()?;
         let mut incoming = task.clone();
@@ -145,6 +153,7 @@ impl Vault {
             repeat.validate()?;
         }
         let zone = self.zone();
+        let saving = self.edit_locks.tasks.lock().unwrap_or_else(PoisonError::into_inner);
         let ids: Vec<TaskId> = self.with_tasks(|t| {
             let mut task = incoming;
             let mut writes = Vec::new();
@@ -166,6 +175,7 @@ impl Vault {
             }
             Ok(ids)
         })?;
+        drop(saving);
         for id in ids {
             self.wrote(RecordKind::Task, id);
         }
@@ -193,6 +203,7 @@ impl Vault {
             incoming.push(task);
         }
         let zone = self.zone();
+        let saving = self.edit_locks.tasks.lock().unwrap_or_else(PoisonError::into_inner);
         let ids: Vec<TaskId> = self.with_tasks(|s| {
             let mut writes = Vec::new();
             let mut ids = Vec::new();
@@ -211,6 +222,7 @@ impl Vault {
             s.put_tasks(&writes)?;
             Ok(ids)
         })?;
+        drop(saving);
         for id in ids {
             self.wrote(RecordKind::Task, id);
         }
