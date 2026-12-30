@@ -204,6 +204,9 @@ export const practiceApi = {
   /** Take out everything that came in together, to Recently deleted. `undo`:
    *  just now, so that a topic made for it goes too and a set is as it was
    *  before it was added. */
-  removePracticeBatch: (batch: string, undo: boolean): Promise<number> =>
-    call('removePracticeBatch', { batch, undo }),
+  /** All of it just after it came in, or the cards of it in one topic. */
+  removePracticeBatch: (
+    batch: string,
+    which: { undo: true } | { topicId: PracticeTopicId | null },
+  ): Promise<number> => call('removePracticeBatch', { batch, ...which }),
 }

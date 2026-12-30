@@ -2345,8 +2345,8 @@ The rest follows from those two:
   you.
 - **You settle every grade.** Everyday proposes Missed, Partly or Got it, and
   that choice is already made; one tap changes it. A typed answer that is the
-  expected one, but for case, spaces and punctuation, is proposed as Got it with
-  no model; a topic where *Spelling counts* forgives only closing punctuation and
+  expected one, but for case, spaces and the stops and quotation marks around
+  words, is proposed as Got it with no model; a topic where *Spelling counts* forgives only closing punctuation and
   outer spaces. A quote you never said is taken out of the marks. There are no
   levels, streaks or trends.
 - **Work is a column on the item.** What is left to do, such as preparing or
@@ -2394,7 +2394,8 @@ the step reached. A line whose card does not come back in two tries stays a line
 A set from the web or a file keeps, on each line, the words it rests on; code
 looks for them in the material and marks the card when they are not there. A file
 is planned from its first 60,000 characters and the page says when there was
-more. Code drops only word-for-word repeats. Without a Deep model, Everyday does
+more. One from the web needs *Let Jatayu use the web*. Code drops only
+word-for-word repeats. Without a Deep model, Everyday does
 every step and the page says the result would be better with one.
 
 **Decks.** *Import* takes an Anki `.apkg` or `.colpkg`, CSV or TSV, a pasted
@@ -2416,7 +2417,8 @@ remembers its note and a hash of what the deck had on it, so the same or a newer
 deck brought into the same topic updates the words that differ, except on cards
 changed here, and leaves memory alone. What came
 in together is a batch: Undo takes it out just after, and **Remove** on the
-topic's cards sends it to Recently deleted as one thing. The next unlock clears
+topic's cards sends those of it that are in the topic to Recently deleted as one
+thing. The next unlock clears
 media a cut-short job left behind.
 
 The commands for all of this are `new_practice_set`, `save_practice_plan`,

@@ -15,6 +15,8 @@ const MAX_TEXT: usize = 11_000;
 /// How deep the walk goes before it takes what is left as plain words: the
 /// recursion is on the stack.
 const MAX_DEPTH: usize = 64;
+/// The most pictures and recordings of one side: far more than a card keeps.
+const MAX_MEDIA: usize = 50;
 /// More tags than this is no card, and the parser's work grows with the
 /// square of how deeply they are nested.
 const MAX_TAGS: usize = 10_000;
@@ -517,7 +519,7 @@ impl Walk {
         match kind_of(&name, kind) {
             None => self.other.push(name),
             Some(kind) => {
-                if !self.media.iter().any(|medium| medium.name == name) {
+                if self.media.len() < MAX_MEDIA && !self.media.iter().any(|m| m.name == name) {
                     let alt = alt.split_whitespace().collect::<Vec<_>>().join(" ");
                     self.media.push(SideMedia { name, kind, alt });
                 }

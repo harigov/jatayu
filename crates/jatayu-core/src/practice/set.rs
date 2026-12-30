@@ -491,10 +491,7 @@ impl PracticeSet {
 
     /// How many cards the plan has, counting the lines still to be planned.
     pub fn planned(&self) -> usize {
-        let of = |part: &SetPart| match part.wanted {
-            Some(wanted) if part.lines.is_empty() => wanted as usize,
-            _ => part.lines.len(),
-        };
+        let of = |part: &SetPart| part.wanted.unwrap_or(0) as usize + part.lines.len();
         self.parts.iter().map(of).sum()
     }
 
@@ -514,9 +511,10 @@ impl PracticeSet {
         self.lines().filter(|(_, line)| wants(line)).map(|(at, _)| at).take(count).collect()
     }
 
-    /// The part whose lines come next.
+    /// The part whose lines come next. It may have some already: what the
+    /// person wrote for it in the plan before.
     pub fn to_plan(&self) -> Option<usize> {
-        self.parts.iter().position(|part| part.lines.is_empty() && part.wanted.is_some())
+        self.parts.iter().position(|part| part.wanted.is_some())
     }
 
     /// Take a plan. The lines the person wrote stay whatever the plan says of
@@ -589,12 +587,17 @@ impl PracticeSet {
         self.why = tidy(draft.why, MAX_AIM_BYTES);
         self.parts = parts;
         self.repeats = repeats;
-        self.wish.clear();
-        self.stage = if self.to_plan().is_some() { SetStage::Lines } else { self.after_plan() };
+        // Each part of a long one is planned with what they asked for, too.
+        if self.to_plan().is_some() {
+            self.stage = SetStage::Lines;
+        } else {
+            self.all_planned();
+        }
         Ok(())
     }
 
-    /// Take the lines of one part whose turn it is.
+    /// Take the lines of one part whose turn it is. One with nothing in it that
+    /// the set or its topic does not have leaves the plan.
     pub fn take_lines(
         &mut self,
         at: usize,
@@ -608,19 +611,22 @@ impl PracticeSet {
         let Some(part) = self.parts.get_mut(at) else { return Ok(()) };
         let mut room = room.min(MAX_PART_LINES);
         self.repeats += part.take_lines(lines, &mut room, &mut seen, &HashSet::new(), material);
-        let part = &mut self.parts[at];
-        if part.lines.is_empty() {
-            return Err(Error::Invalid("there is nothing in that part of the plan".into()));
+        self.parts[at].wanted = None;
+        if self.parts[at].lines.is_empty() {
+            self.parts.remove(at);
         }
-        part.wanted = None;
+        if self.parts.is_empty() {
+            return Err(Error::Invalid("there is nothing in that plan".into()));
+        }
         if self.to_plan().is_none() {
-            self.stage = self.after_plan();
+            self.all_planned();
         }
         Ok(())
     }
 
-    fn after_plan(&self) -> SetStage {
-        if self.straight_on { SetStage::Write } else { SetStage::Planned }
+    fn all_planned(&mut self) {
+        self.wish.clear();
+        self.stage = if self.straight_on { SetStage::Write } else { SetStage::Planned };
     }
 
     /// Take the plan as the person has it now. A line that is new, or not
@@ -1127,9 +1133,50 @@ mod tests {
         set.take_lines(0, lines(70), &HashSet::new(), &[]).unwrap();
         assert_eq!(set.parts[0].lines.len(), MAX_PART_LINES);
         assert_eq!((set.stage, set.to_plan()), (SetStage::Lines, Some(1)));
-        assert!(set.take_lines(1, lines(9), &HashSet::new(), &[]).is_err(), "all repeats");
         set.take_lines(1, vec![LineDraft::Said("Biceps".into())], &HashSet::new(), &[]).unwrap();
         assert_eq!(set.stage, SetStage::Write, "it was told to go straight on");
+    }
+
+    #[test]
+    fn a_part_with_nothing_new_in_it_does_not_hold_up_the_others() {
+        let mut set = PracticeSet::new("anatomy", SetFrom::Nothing);
+        let parts = json!({ "title": "Anatomy", "parts": [
+            { "name": "Bones", "cards": 60 }, { "name": "Muscles", "cards": 60 },
+        ] });
+        set.take_plan(plan(parts.clone()), &HashSet::new(), &[]).unwrap();
+        let femur = || vec![LineDraft::Said("The femur is the longest.".into())];
+        set.take_lines(0, femur(), &HashSet::new(), &[]).unwrap();
+        set.take_lines(1, femur(), &HashSet::new(), &[]).unwrap();
+        assert_eq!((set.parts.len(), set.repeats), (1, 1));
+        assert_eq!((set.stage, set.to_plan()), (SetStage::Planned, None));
+
+        let known = HashSet::from([words_of("The femur is the longest.")]);
+        set.stage = SetStage::Plan;
+        set.take_plan(plan(parts), &known, &[]).unwrap();
+        set.take_lines(0, femur(), &known, &[]).unwrap();
+        assert_eq!(set.to_plan(), Some(0), "the other has moved up");
+        assert!(set.take_lines(0, femur(), &known, &[]).is_err(), "nothing in any of them");
+    }
+
+    #[test]
+    fn a_part_with_a_line_of_theirs_still_gets_the_rest_of_its_lines() {
+        let mut set = planned();
+        let mut parts = set.parts.clone();
+        parts[0].lines[1].text = "Four outs are 17% by the river.".into();
+        set.edit_plan("Poker".into(), parts).unwrap();
+        set.replan("many more").unwrap();
+        let draft = plan(json!({ "title": "Poker", "parts": [
+            { "name": "Odds", "cards": 60 }, { "name": "Position", "cards": 60 },
+        ] }));
+        set.take_plan(draft, &HashSet::new(), &[]).unwrap();
+        assert_eq!((set.stage, set.to_plan(), set.planned()), (SetStage::Lines, Some(0), 121));
+        assert_eq!(set.wish, "many more", "what each part is still to be told");
+        let lines = |of: &str| (0..60).map(|n| LineDraft::Said(format!("{of} {n}"))).collect();
+        set.take_lines(0, lines("Odds"), &HashSet::new(), &[]).unwrap();
+        assert_eq!((set.parts[0].lines.len(), set.to_plan()), (MAX_PART_LINES, Some(1)));
+        set.take_lines(1, lines("Position"), &HashSet::new(), &[]).unwrap();
+        assert_eq!((set.stage, set.planned()), (SetStage::Planned, MAX_PART_LINES + 60));
+        assert_eq!(set.wish, "");
     }
 
     #[test]

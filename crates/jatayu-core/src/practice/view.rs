@@ -104,7 +104,7 @@ impl From<&session::Queue<'_>> for SessionPlan {
             minutes: queue.minutes(),
             due: queue.due as u32,
             full: queue.full,
-            left: queue.left as u32,
+            left: queue.left() as u32,
             minutes_left: queue.minutes_left(),
         }
     }

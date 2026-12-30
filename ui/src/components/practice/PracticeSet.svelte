@@ -4,7 +4,7 @@
   // stage was given up on is said over this, by the page that draws it.
 
   import { friendlyDate, plural } from '../../lib/format'
-  import { gaveUp, setCards } from '../../lib/practice/practice'
+  import { gaveUp, setCards, toAdd } from '../../lib/practice/practice'
   import { practice } from '../../lib/practice/practice.svelte'
   import { isoDate } from '../../lib/time'
   import type { PracticeItem, PracticeSet } from '../../lib/types'
@@ -86,7 +86,7 @@
 {:else}
   <section class="page-card" aria-label="Added">
     <p>
-      {plural(written, 'card')} added{item.topicId
+      {plural(toAdd(set), 'card')} added{item.topicId
         ? ` to “${practice.topicName(item.topicId)}”`
         : ''} · {friendlyDate(isoDate(new Date(item.updatedAt)))}
     </p>

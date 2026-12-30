@@ -34,6 +34,7 @@ use crate::practice::decks::{
 };
 use crate::practice::import::PracticeImported;
 use crate::practice::live::{self, PracticeCheck, PracticeRecheck};
+use crate::practice::sets::Taken;
 use crate::practice::{import, sets, task};
 use crate::service::{Service, blocking};
 
@@ -300,10 +301,13 @@ pub struct JobRef {
 #[serde(rename_all = "camelCase")]
 pub struct RemoveBatch {
     pub batch: String,
-    /// It has only just come in: a topic made for it goes too, and a set is
-    /// as it was before it was added.
+    /// It has only just come in: all of it goes, a topic made for it too, and
+    /// a set is as it was before it was added.
     #[serde(default)]
     pub undo: bool,
+    /// Otherwise, the topic whose cards go; none for those in no topic.
+    #[serde(default)]
+    pub topic_id: Option<PracticeTopicId>,
 }
 
 #[derive(Deserialize)]
@@ -1001,8 +1005,14 @@ async fn new_practice_set(
     ctx: Ctx,
     args: NewSet,
 ) -> CommandResult<PracticeItem> {
-    if let SetFrom::File { file_id, .. } = &args.from {
-        may_read(&svc, ctx, *file_id).await?;
+    match &args.from {
+        SetFrom::Nothing => {}
+        SetFrom::Web => {
+            if !svc.on_vault(|vault| vault.agent_settings()).await?.web {
+                return Err(CommandError::new(codes::INVALID, sets::NO_WEB));
+            }
+        }
+        SetFrom::File { file_id, .. } => may_read(&svc, ctx, *file_id).await?,
     }
     let set = PracticeSet {
         known: args.known.trim().to_string(),
@@ -1089,7 +1099,8 @@ async fn remove_practice_batch(
     args: RemoveBatch,
 ) -> CommandResult<u32> {
     let vault = svc.require_unlocked()?;
-    blocking(move || sets::remove_batch(&svc, &vault, &args.batch, args.undo)).await
+    let taken = if args.undo { Taken::Undo } else { Taken::In(args.topic_id) };
+    blocking(move || sets::remove_batch(&svc, &vault, &args.batch, taken)).await
 }
 
 // ---- decks from elsewhere --------------------------------------------------
@@ -1518,7 +1529,11 @@ pub static COMMANDS: &[crate::command::Command] = &[
         change: PracticeItem / Deleted,
         records: Says("Took out practice cards that came in together"),
         args: RemoveBatch, returns: "number",
-        signature: &[("batch", "string", true), ("undo", "boolean", false)],
+        signature: &[
+            ("batch", "string", true),
+            ("undo", "boolean", false),
+            ("topicId", "PracticeTopicId | null", false),
+        ],
         run: remove_practice_batch,
     },
     command! {

@@ -10,6 +10,7 @@
 //! guide and hidden facts are nobody's to read back before it is marked.
 
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 
 use super::files::{kept_back, kept_back_error};
 use super::{
@@ -554,18 +555,22 @@ fn run_cards(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         kinds: vec![PracticeKind::Card],
         ..PracticeQuery::default()
     })?;
-    // Whatever is asked about here, nothing new begins on top of a full week.
-    let full = session::queue(&items, &topics, only, ctx.today).full;
+    // The day is settled before a search narrows it: a search does not make
+    // room for more, nor for another card of a note.
+    let day = session::queue(&items, &topics, only, ctx.today);
+    let a_session = day.next.len();
+    let today: Vec<PracticeItemId> = day.today.iter().map(|item| item.id).collect();
     items.retain(|item| only.is_none() || item.topic_id == only);
     if let Some(words) = args.opt_str("search") {
         let words = words.trim().to_lowercase();
         // Matching a withheld card would tell what it says.
         items.retain(|item| !hidden(ctx, item) && says(item, &words));
     }
-    let queue = session::queue(&items, &topics, only, ctx.today);
-    let begun = |item: &PracticeItem| item.card().is_some_and(|card| card.memory.is_some());
+    let due = session::queue(&items, &topics, only, ctx.today).due;
     let asked: Vec<&PracticeItem> = if args.bool_or("due_only", false) {
-        queue.next.iter().copied().filter(|item| !full || begun(item)).collect()
+        let left: HashMap<PracticeItemId, &PracticeItem> =
+            items.iter().map(|item| (item.id, item)).collect();
+        today.iter().filter_map(|id| left.get(id).copied()).take(a_session).collect()
     } else {
         items.iter().collect()
     };
@@ -580,7 +585,7 @@ fn run_cards(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     Ok(json!({
         "count": cards.len(),
         "matching": asked.len(),
-        "due": queue.due,
+        "due": due,
         "cards": cards,
     }))
 }
@@ -684,6 +689,12 @@ fn run_make_set(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     }
     let from = match args.opt_str("from").map_or("knowledge", str::trim) {
         "knowledge" => SetFrom::Nothing,
+        "web" if !ctx.vault.agent_settings()?.web => {
+            return Err(args.bad(
+                "the web is turned off. Work from what you know, or have them turn on “Let \
+                 Jatayu use the web” in Settings → Web search",
+            ));
+        }
         "web" => SetFrom::Web,
         "file" => {
             let file = ctx.vault.file(args.id::<FileId>("file_id", "file")?)?;

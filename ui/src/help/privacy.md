@@ -76,17 +76,17 @@ Choose these providers in [Settings → Models](settings:models). Speech recogni
 
 ## The web, weather and places
 
-Turn off **Let Jatayu use the web** in [Settings → Web search](settings:web) to stop the assistant’s searches, pages, weather and places.
+Turn off **Let Jatayu use the web** in [Settings → Web search](settings:web) to stop the assistant’s searches, pages, weather and places, and sets of cards from the web.
 
-| When you                                         | What is sent                                                                                                    | To                                 |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| Search the web, or let Jatayu search             | The words of the search                                                                                         | DuckDuckGo, or Brave Search or Exa |
-| Have Jatayu find pictures or videos              | The words of the search                                                                                         | Bing, Wikimedia, YouTube           |
-| Have Jatayu read or use a web page               | A request, as a browser makes, and what it types. In your own browser only if you say yes, signed in if you are | That site                          |
-| Get a brief before a meeting, with web search on | The name of an organization, from a guest’s address, that you have nothing on                                   | Your search engine                 |
-| See the weather or air quality                   | Your town’s name and position                                                                                   | Open-Meteo                         |
-| Ask for a place or directions                    | The place, and where you start from                                                                             | OpenStreetMap services, Transitous |
-| Make a set of cards from the web in Practice     | The words of the searches, then a request for each page                                                         | Your search engine, then the sites |
+| When you                                             | What is sent                                                                                                    | To                                 |
+| ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Search the web, or let Jatayu search                 | The words of the search                                                                                         | DuckDuckGo, or Brave Search or Exa |
+| Have Jatayu find pictures or videos                  | The words of the search                                                                                         | Bing, Wikimedia, YouTube           |
+| Have Jatayu read or use a web page                   | A request, as a browser makes, and what it types. In your own browser only if you say yes, signed in if you are | That site                          |
+| Get a brief before a meeting, with web search on     | The name of an organization, from a guest’s address, that you have nothing on                                   | Your search engine                 |
+| See the weather or air quality                       | Your town’s name and position                                                                                   | Open-Meteo                         |
+| Ask for a place or directions                        | The place, and where you start from                                                                             | OpenStreetMap services, Transitous |
+| Make a set of cards from the web, with web search on | The words of the searches, then a request for each page                                                         | Your search engine, then the sites |
 
 ## Sites, videos and links
 

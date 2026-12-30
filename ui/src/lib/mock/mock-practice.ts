@@ -409,10 +409,8 @@ function dayOf(pile: Pile, full: boolean, met: Set<string>, today: string) {
     const memory = cardBody(item).memory!
     return daysApart(memory.last, today) / memory.stability
   }
-  // The likeliest to have been forgotten first, but for a day that cannot
-  // hold them all.
-  const behind = pile.due.length > room
-  pile.due.sort((a, b) => (behind ? -1 : 1) * (overdue(b) - overdue(a)) || a.id.localeCompare(b.id))
+  // The likeliest to have been forgotten first.
+  pile.due.sort((a, b) => overdue(b) - overdue(a) || a.id.localeCompare(b.id))
   pile.fresh.sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
   // Two cards of one note give each other away: one of them a day.
   const take = (from: PracticeItem[], most: number): PracticeItem[] => {
@@ -426,11 +424,14 @@ function dayOf(pile: Pile, full: boolean, met: Set<string>, today: string) {
     }
     return taken
   }
-  const due = take(pile.due, room)
+  let due = take(pile.due, Infinity)
+  // The other way round for a day that cannot hold them all.
+  const behind = due.length > room
+  if (behind) due = due.reverse().slice(0, room)
   const fresh = take(pile.fresh, Math.min(newRoom, room - due.length))
   return {
     cards: pace ? spread([due, fresh]) : [...due, ...fresh],
-    full: pace ? behind && pile.fresh.length > 0 : full,
+    full: pile.fresh.length > 0 && (pace ? behind : full),
   }
 }
 
@@ -486,7 +487,8 @@ function queue(only: PracticeTopicId | null, today: string) {
     cards: next.length,
     minutes: minutes(next),
     due,
-    full: days.some((day) => day.full),
+    // One topic's can wait while another begins its own.
+    full: days.some((day) => day.full) && cards.every((item) => cardBody(item).memory),
     left: cards.length,
     minutesLeft: minutes(cards),
   }
@@ -1365,11 +1367,14 @@ function addSet(args: Record<string, unknown>): PracticeAdded {
   return { topicId: topic.id, batch: item.id, added: cards.length, changed: 0 }
 }
 
-/** Everything that came in together. `undo`: a topic made for it goes too,
- *  and a set is as it was before. */
-function removeBatch(batch: string, undo: boolean): number {
+/** What came in together and is in one topic. `undo`: all of it, a topic made
+ *  for it goes too, and a set is as it was before. */
+function removeBatch(batch: string, undo: boolean, topicId: PracticeTopicId | null): number {
   const data = db()
-  const gone = data.items.filter((i) => i.body.type === 'card' && i.body.batch?.id === batch)
+  const here = (i: PracticeItem) => undo || (i.topicId ?? null) === topicId
+  const gone = data.items.filter(
+    (i) => i.body.type === 'card' && i.body.batch?.id === batch && here(i),
+  )
   data.items = data.items.filter((i) => !gone.includes(i))
   if (undo) {
     const made = data.made.get(batch)
@@ -1699,7 +1704,7 @@ function addDeck(args: Record<string, unknown>): string {
     () => step({ stage: 'cards', done: Math.round(total / 2), of: total }),
     () => {
       const topic = to ? findTopic(to) : topicFor(batch, name, { flip: args.flip === true })
-      if (pace) topic.pace = wire(pace)
+      topic.pace = pace ? wire(pace) : undefined
       const { fresh, changed } = against(deck.cards, topic.id)
       const at = Date.now()
       fresh.forEach((one, n) => {
@@ -3431,7 +3436,7 @@ export function mockPractice(cmd: string, args: Record<string, unknown>): unknow
     }
 
     case 'remove_practice_batch':
-      return removeBatch(str(args.batch), args.undo === true)
+      return removeBatch(str(args.batch), args.undo === true, str(args.topicId) || null)
 
     case 'undo_practice_answer':
       return change(args.id, (item) => {

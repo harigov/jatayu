@@ -25,7 +25,7 @@ A card you write or keep can be asked the same day. Cards read from a chapter or
 
 Choose **Set of cards…** from **New**, or ask Jatayu for one in the assistant.
 
-1. Say what you want to learn. You can add what you already know, how many cards (from 5 to 300, or **Jatayu decides**), a topic, and what to work from: **What Jatayu knows**, **The web**, or **A book or file**. Press **Plan the set**.
+1. Say what you want to learn. You can add what you already know, how many cards (from 5 to 300, or **Jatayu decides**), a topic, and what to work from: **What Jatayu knows**, **The web** (with web search on), or **A book or file**. Press **Plan the set**.
 2. Look at the plan: parts, with one line for each card. Change any line, or say what should be different and press **Plan again**. Lines you wrote or changed stay. Then press **Write** (the button says how many).
 3. Jatayu writes the cards and checks them.
 4. Look them over. The ones to check come first. **Edit** or **Leave out** any, pick a pace, and press **Add**. You can **Undo**.

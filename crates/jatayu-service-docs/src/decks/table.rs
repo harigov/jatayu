@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 
-use super::collection::{into_decks, is_blank, leave_out};
+use super::collection::{MAX_WORDS, TOO_MUCH, into_decks, is_blank, leave_out, short, weight};
 use super::side;
 use super::{Columns, Deck, DeckCard, DeckKind, LeftOutKind, Schedule, Side, Table};
 use crate::formats::ParseError;
@@ -358,6 +358,7 @@ fn cards(
     let (mut half, mut blank) = (0, 0);
     let (mut missing, mut remote, mut other) = (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
     let mut built = Vec::new();
+    let mut held = 0;
     for row in rows.iter().skip(skip) {
         let cell = |at: usize| row.get(at).map_or("", |cell| cell.trim());
         let front = cell(columns.front as usize);
@@ -398,7 +399,7 @@ fn cards(
         tags.extend(header.every.iter().cloned());
         let card = DeckCard {
             deck: 0,
-            note: header.guid.map(cell).unwrap_or_default().to_string(),
+            note: short(header.guid.map(cell).unwrap_or_default()),
             ord: 0,
             title,
             front: front_side,
@@ -414,6 +415,10 @@ fn cards(
         }
         let deck =
             header.deck.map(cell).filter(|name| !name.is_empty()).unwrap_or(&header.deck_name);
+        held += weight(deck, &card.note, &card.tags, [&card.front, &card.back]);
+        if held > MAX_WORDS {
+            return Err(ParseError(TOO_MUCH.into()));
+        }
         built.push((deck.to_string(), card));
     }
     if built.is_empty() {
@@ -466,6 +471,12 @@ mod tests {
         assert_eq!(pairs(&table("a,1; 5\nb,2; 5\n")), [("a", "1; 5"), ("b", "2; 5")]);
         // A quote that is never closed is a quote.
         assert_eq!(pairs(&table("\"a\tb\nc\td\n")), [("\"a", "b"), ("c", "d")]);
+    }
+
+    #[test]
+    fn what_a_file_says_once_is_counted_for_every_row() {
+        let text = format!("#tags:{}\n{}", "aa ".repeat(40_000), "uno\tone\n".repeat(2_000));
+        assert_eq!(read(&text, None).unwrap_err().0, TOO_MUCH);
     }
 
     #[test]

@@ -12,8 +12,9 @@ use std::time::Duration;
 use jatayu_core::PracticeItemId;
 use jatayu_core::llm::ModelTier;
 use jatayu_core::practice::{
-    CaseMode, MAX_CONTENT_BYTES, MAX_SAID_BYTES, PracticeGrade, PracticeItem, PracticePhase,
-    PracticeQuestion, PracticeTurn, Speaker, clip, session, set::SetCardDraft, words_of,
+    CaseMode, MAX_CONTENT_BYTES, MAX_SAID_BYTES, PracticeCard, PracticeGrade, PracticeItem,
+    PracticePhase, PracticeQuestion, PracticeTurn, Speaker, clip, session, set::SetCardDraft,
+    words_of,
 };
 use serde::{Deserialize, Serialize};
 
@@ -134,7 +135,13 @@ fn is_the_answer(question: &PracticeQuestion, said: &str, spelling: bool) -> boo
         return false;
     }
     if spelling {
-        let bare = |text: &str| text.trim().trim_end_matches(['.', '!', '?', '。']).to_string();
+        // An exclamation mark after anything but a letter says something: 5!
+        let bare = |text: &str| {
+            let text = text.trim().trim_end_matches(['.', '。']);
+            let less = text.trim_end_matches(['!', '?']);
+            let kept = if less.ends_with(char::is_alphabetic) { less } else { text };
+            kept.to_string()
+        };
         return bare(&answer.text) == bare(said);
     }
     words_of(&answer.text) == words_of(said)
@@ -159,7 +166,8 @@ async fn recheck_with(
     let why = looked.why.trim().to_string();
     let better = if looked.stands { None } else { looked.card.into_words() };
     Ok(match better {
-        Some((statement, questions)) => {
+        Some((statement, mut questions)) => {
+            keep_media(card, &mut questions);
             PracticeRecheck { stands: false, why, statement, questions }
         }
         None => PracticeRecheck {
@@ -169,6 +177,19 @@ async fn recheck_with(
             questions: Vec::new(),
         },
     })
+}
+
+/// Put the pictures and the sound of `card` on the questions that are to take
+/// the place of its own. A model is told of them and cannot give them back.
+fn keep_media(card: &PracticeCard, questions: &mut [PracticeQuestion]) {
+    let only = questions.len() == 1 && card.questions.len() == 1;
+    for question in questions {
+        let own = card.questions.iter().find(|own| only || own.rung == question.rung);
+        if let Some(own) = own {
+            question.ask.media.clone_from(&own.ask.media);
+            question.answer.media.clone_from(&own.answer.media);
+        }
+    }
 }
 
 /// Answer a question about the card just answered. `turns` is what has been
@@ -544,7 +565,7 @@ mod tests {
         let (svc, _dir) = service();
         let id = card(&svc);
         let silent = Scripted::default();
-        for said in ["Destructors run.", "destructors run", "  Destructors, run! "] {
+        for said in ["Destructors run.", "destructors run", "  “Destructors run”  "] {
             let check = check_with(&svc, &silent, id, None, "", said).await.unwrap();
             assert_eq!(check.grade, PracticeGrade::GotIt, "{said}");
         }
@@ -554,6 +575,23 @@ mod tests {
         assert!(!is_the_answer(&answer("C++"), "C", false));
         assert!(!is_the_answer(&answer("=="), "!=", false));
         assert!(!is_the_answer(&answer(""), "", false));
+        for (right, wrong) in [
+            ("C#", "C"),
+            ("f'(x)", "f(x)"),
+            ("5!", "5"),
+            (".5", "5"),
+            ("a.b", "a b"),
+            ("&x", "x"),
+            ("(a, b]", "[a, b)"),
+            ("String?", "String"),
+        ] {
+            assert!(!is_the_answer(&answer(right), wrong, false), "{right} is not {wrong}");
+            assert!(is_the_answer(&answer(right), right, false), "{right}");
+        }
+        assert!(is_the_answer(&answer("`Vec<T>`, on the heap."), "vec<t> on the heap", false));
+        assert!(is_the_answer(&answer("The player’s, always"), "The player's always", false));
+        assert!(is_the_answer(&answer("¡Hola!"), "¡Hola", true));
+        assert!(!is_the_answer(&answer("5!"), "5", true));
         // Where the spelling is what is learned, a capital is a letter too.
         assert!(is_the_answer(&answer("Das Haus."), "Das Haus", true));
         assert!(!is_the_answer(&answer("Das Haus."), "das haus", true));

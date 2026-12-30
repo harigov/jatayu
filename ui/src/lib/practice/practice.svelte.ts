@@ -35,6 +35,7 @@ import type {
   PracticeCardState,
   PracticeCaseMode,
   PracticeAdded,
+  PracticeCard,
   PracticeCheck,
   PracticeDeckChoice,
   PracticeDeckPreview,
@@ -63,6 +64,8 @@ import { handedOver } from '../shell/handed-over'
 
 /** How often a deck that is being added is asked about, in milliseconds. */
 const ADDING_EVERY = 400
+/** And when nothing answered. */
+const ASKING_AGAIN = 2000
 
 /** What Practice tints the window with: the theme's own Practice hue. */
 const PRACTICE_ACCENT = 'var(--app-practice)'
@@ -112,6 +115,9 @@ function gapKey(item: PracticeItem | null): string | null {
   return item && next ? `${item.id}/${next.part}/${next.question}` : null
 }
 
+/** How well a card was known, and whether it was being asked. */
+type Before = Pick<PracticeCard, 'memory' | 'misses' | 'state'>
+
 /** A session: a few cards, one at a time. */
 export interface PracticeSession {
   topicId: PracticeTopicId | null
@@ -124,8 +130,9 @@ export interface PracticeSession {
   /** The card that has just been missed for the fourth time in a row, until
    *  it has been decided what to do with it. */
   stuck: PracticeItem | null
-  /** The answer before this one, which can be taken back. */
-  last: { at: number; answering: Answering } | null
+  /** The answer before this one, which can be taken back, and what its card
+   *  was before it. */
+  last: { at: number; answering: Answering; was: Before } | null
   /** How many are left of the day, once this one is over. */
   left: number
 }
@@ -551,6 +558,8 @@ class PracticeState {
     return this.#changed(async () => {
       const item = await api.savePracticeCard(card)
       this.#replaceInSession(item)
+      // Begun afresh, it has no answer to take back.
+      if (card.restart) this.#forgetLast([card.id])
     })
   }
 
@@ -570,15 +579,19 @@ class PracticeState {
     return this.#changed(() => api.movePracticeItems(ids, topicId))
   }
 
-  /** Take out everything that came in with a set or a deck. Asks first only
+  /** Take what came in with a set or a deck out of a topic. Asks first only
    *  because of how much it is. */
-  removeBatch(batch: string, name: string, cards: number): void {
+  removeBatch(
+    batch: string,
+    from: { topicId: PracticeTopicId | null; name: string; cards: number },
+  ): void {
+    const { topicId, name, cards } = from
     this.#ask(
       `Remove “${name}”?`,
       `Its ${plural(cards, 'card')} move to Recently deleted. You can restore them together.`,
       'Remove',
       async () => {
-        await this.#writes.track(api.removePracticeBatch(batch, false))
+        await this.#writes.track(api.removePracticeBatch(batch, { topicId }))
         await this.reload()
       },
     )
@@ -654,7 +667,9 @@ class PracticeState {
     if (!session || !card) return
     const { answering } = session
     const { grade } = answering
-    if (!grade || answering.saving) return
+    const before = cardOf(card.item)
+    if (!grade || !before || answering.saving) return
+    const { memory, misses, state } = $state.snapshot(before)
     answering.saving = true
     const item = await this.#act(() =>
       this.#writes.track(
@@ -670,7 +685,11 @@ class PracticeState {
     answering.saving = false
     if (!item || this.session !== session) return
     session.grades.push(grade)
-    session.last = { at: session.at, answering: $state.snapshot(answering) }
+    session.last = {
+      at: session.at,
+      answering: $state.snapshot(answering),
+      was: { memory, misses, state },
+    }
     if (cardOf(item)?.state === 'stuck') session.stuck = item
     else this.nextCard()
   }
@@ -689,8 +708,8 @@ class PracticeState {
     const session = this.session
     const last = session?.last
     const card = last && session.cards[last.at]
-    const was = card && cardOf(card.item)
-    if (!session || !last || !card || !was || session.answering.saving) return
+    if (!session || !last || !card || session.answering.saving) return
+    const { was } = last
     session.answering.saving = true
     const item = await this.#act(() =>
       this.#writes.track(
@@ -705,6 +724,7 @@ class PracticeState {
     if (this.session !== session) return
     session.answering.saving = false
     if (!item) return
+    card.item = item
     session.grades.pop()
     session.stuck = null
     session.last = null
@@ -739,9 +759,15 @@ class PracticeState {
     const current = this.sessionCard?.item.id
     session.cards = session.cards.filter((c, i) => i <= session.at || !ids.includes(c.item.id))
     // What has gone cannot be answered again.
-    const last = session.last && session.cards[session.last.at]
-    if (last && ids.includes(last.item.id)) session.last = null
+    this.#forgetLast(ids)
     if (current && ids.includes(current)) this.nextCard()
+  }
+
+  /** Leave nothing to take back when the last answer was to one of `ids`. */
+  #forgetLast(ids: PracticeItemId[]): void {
+    const session = this.session
+    const last = session?.last && session.cards[session.last.at]
+    if (session && last && ids.includes(last.item.id)) session.last = null
   }
 
   /** How much of the day is left after this session. */
@@ -964,10 +990,11 @@ class PracticeState {
       action:
         added.added > 0
           ? {
-              label: 'Undo',
+              // The ones that were here keep their new words.
+              label: added.changed > 0 ? 'Remove the new ones' : 'Undo',
               run: () =>
                 void this.#act(async () => {
-                  await this.#writes.track(api.removePracticeBatch(added.batch, true))
+                  await this.#writes.track(api.removePracticeBatch(added.batch, { undo: true }))
                   undone()
                   await this.reload()
                 }),
@@ -1024,8 +1051,12 @@ class PracticeState {
     const added = await this.#act(async () => {
       const job = await api.addPracticeDeck(deck)
       for (;;) {
-        const progress = await api.practiceDeckProgress(job)
+        const progress = await this.#deckProgress(job)
         if (!this.#addingGen.isCurrent(token)) return null
+        if (!progress) {
+          await new Promise((done) => setTimeout(done, ASKING_AGAIN))
+          continue
+        }
         this.adding = { name: deck.name, progress }
         if (progress.stage === 'done') return progress.added
         if (progress.stage === 'failed') throw new Error(progress.failure ?? '')
@@ -1042,10 +1073,27 @@ class PracticeState {
       return false
     }
     this.dropDeck(deck.source)
-    if (this.sheet?.kind === 'import') this.sheet = null
-    if (app.section === 'practice') this.openTopic(added.topicId)
-    this.#sayAdded(added, () => this.goHome())
+    // Whoever closed the sheet is in the middle of something else by now.
+    const waiting = this.sheet?.kind === 'import'
+    if (waiting) this.sheet = null
+    if (waiting && app.section === 'practice') this.openTopic(added.topicId)
+    else void this.reload()
+    this.#sayAdded(added, () => {
+      if (this.place.at === 'topic' && this.place.id === added.topicId) this.goHome()
+    })
     return true
+  }
+
+  /** How far a deck has got. Null when nothing answered, which says nothing
+   *  about the deck: it goes on where the vault is, and is asked about again. */
+  async #deckProgress(job: string): Promise<PracticeDeckProgress | null> {
+    try {
+      return await api.practiceDeckProgress(job)
+    } catch (e) {
+      const unreached = e instanceof VaultError && ['network', 'unreachable'].includes(e.code)
+      if (unreached) return null
+      throw e
+    }
   }
 
   async importChapter(chapter: {

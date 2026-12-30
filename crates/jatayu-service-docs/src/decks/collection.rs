@@ -23,7 +23,7 @@ use serde_json::Value;
 
 use super::anki::{Field, protobuf};
 use super::{
-    Deck, DeckCard, DeckKind, DeckName, Due, LeftOut, LeftOutKind, Schedule, side, template,
+    Deck, DeckCard, DeckKind, DeckName, Due, LeftOut, LeftOutKind, Schedule, Side, side, template,
 };
 use crate::formats::ParseError;
 
@@ -35,14 +35,14 @@ const MAX_READ: usize = 200_000;
 const STEPS: u32 = 1_000_000;
 
 /// The most the sides of all its cards may come to, first as HTML and then as
-/// the words that are kept. One long note can be a hundred thousand cards.
+/// what is kept of every card. One long note can be a hundred thousand cards.
 const MAX_HTML: usize = 1024 * 1024 * 1024;
-const MAX_WORDS: usize = 192 * 1024 * 1024;
+pub(super) const MAX_WORDS: usize = 192 * 1024 * 1024;
 
 const DAMAGED: &str = "This deck could not be read. In Anki, export it again and bring in the new \
      file.";
 const NOT_ANKI: &str = "This is not an Anki deck.";
-const TOO_MUCH: &str =
+pub(super) const TOO_MUCH: &str =
     "This deck has more in it than can be read at once. In Anki, export a part of it.";
 const ODD: &str = "This deck is not made the way Anki makes them, so Jatayu has not opened it.";
 
@@ -301,7 +301,7 @@ fn load(db: &Connection, tables: &HashSet<String>) -> rusqlite::Result<Collectio
         let id = number(row, 0)?;
         if wanted.contains(&id) {
             let note = Note {
-                guid: text(row, 1)?,
+                guid: short(&text(row, 1)?),
                 kind: number(row, 2)?,
                 tags: text(row, 3)?.split_whitespace().map(str::to_string).collect(),
                 fields: text(row, 4)?,
@@ -465,6 +465,23 @@ pub(super) fn is_blank(card: &DeckCard) -> bool {
     [&card.front, &card.back].iter().any(|side| side.text.is_empty() && side.media.is_empty())
 }
 
+/// What a note is known by, which is kept on every card of it. Anki's are ten
+/// characters.
+pub(super) fn short(guid: &str) -> String {
+    guid.chars().take(200).collect()
+}
+
+/// Roughly how many bytes a card takes: its words, and what it says of itself
+/// that its note or its file says once for all of them.
+pub(super) fn weight(deck: &str, note: &str, tags: &[String], sides: [&Side; 2]) -> usize {
+    let each = |text: &str| text.len() + size_of::<String>();
+    let media = |side: &Side| -> usize {
+        side.media.iter().map(|medium| each(&medium.name) + each(&medium.alt)).sum()
+    };
+    let sides: usize = sides.iter().map(|side| side.text.len() + media(side)).sum();
+    each(deck) + each(note) + tags.iter().map(|tag| each(tag)).sum::<usize>() + sides
+}
+
 /// None when it comes to more than can be held.
 fn deck(collection: Collection) -> Option<Deck> {
     let Collection { made, kinds, decks, cards, notes, answered } = collection;
@@ -517,7 +534,7 @@ fn deck(collection: Collection) -> Option<Deck> {
         html += sides.front.len() + sides.back.len();
         let front = side::from_html(&sides.front);
         let back = side::from_html(&sides.back);
-        words += front.side.text.len() + back.side.text.len();
+        words += weight(deck, &note.guid, &note.tags, [&front.side, &back.side]);
         if html > MAX_HTML || words > MAX_WORDS {
             return None;
         }
@@ -688,6 +705,16 @@ mod tests {
              ALTER TABLE cards ADD COLUMN data blob AS (zeroblob(1000000000)) VIRTUAL;",
         );
         assert_eq!(read(&bytes).unwrap_err().0, DAMAGED);
+    }
+
+    #[test]
+    fn what_a_note_says_once_is_counted_for_every_card_of_it() {
+        let bytes = collection(
+            "UPDATE notes SET tags = replace(hex(zeroblob(40000)), '00', 'aa ');
+             WITH RECURSIVE n(i) AS (SELECT 10 UNION ALL SELECT i + 1 FROM n WHERE i < 2000)
+             INSERT INTO cards SELECT i, 1, 5, 0, 0, 0, 3, 0, 0, 0, 0, 0, '' FROM n;",
+        );
+        assert_eq!(read(&bytes).unwrap_err().0, TOO_MUCH);
     }
 
     #[test]

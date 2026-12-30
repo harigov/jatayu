@@ -40,7 +40,16 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const {
-  modules: [practiceModule, stateModule, apiModule, helpers, jobsModule, notifyModule, timeModule],
+  modules: [
+    practiceModule,
+    stateModule,
+    apiModule,
+    helpers,
+    jobsModule,
+    notifyModule,
+    timeModule,
+    typesModule,
+  ],
   close,
 } = await load(
   [
@@ -51,6 +60,7 @@ const {
     '/src/lib/mock/mock-jobs.ts',
     '/src/lib/ui/notify.svelte.ts',
     '/src/lib/time.ts',
+    '/src/lib/types.ts',
   ],
   { svelte: true },
 )
@@ -58,6 +68,7 @@ const { practice } = practiceModule
 const { app } = stateModule
 const { api } = apiModule
 const { notify } = notifyModule
+const { VaultError } = typesModule
 const { todayIso } = timeModule
 const { cardOf, caseOf, gapsOf, nextGap, setOf, toAdd } = helpers
 
@@ -260,6 +271,27 @@ practice.endSession()
 
   await practice.gradeCard('partly')
   assert.equal(practice.session.at, 1)
+
+  // Its words were put right since: they stay, and the answer still goes.
+  const words = (item, restart) => ({
+    id: item.id,
+    statement: 'Other words',
+    topicId: item.topicId,
+    questions: null,
+    restart,
+  })
+  assert.equal(await practice.saveCard(words(first.item, false)), true)
+  await practice.undoAnswer()
+  const undone = cardOf(await api.practiceItem(first.item.id))
+  assert.equal(undone.statement, 'Other words')
+  assert.deepEqual(undone.memory ?? null, before.memory ?? null)
+  assert.deepEqual([undone.misses, undone.log.length], [before.misses, before.log.length])
+
+  // Begun afresh, it has no answer to take back.
+  await practice.gradeCard('gotIt')
+  assert.ok(practice.session.last)
+  assert.equal(await practice.saveCard(words(first.item, true)), true)
+  assert.equal(practice.session.last, null)
   practice.endSession()
 }
 
@@ -622,8 +654,26 @@ function deck(name) {
   assert.equal(await practice.addDeck(deck('Another')), false, 'one at a time')
   assert.equal(await adding, true)
   assert.equal(practice.adding, null)
+  assert.deepEqual(practice.place, { at: 'home' }, 'they had gone on to something else')
+  assert.equal(notify.toasts.at(-1).title, 'Added 3 cards')
+  await until('it is listed', () => topicNamed('Numbers'))
+  practice.openTopic(topicNamed('Numbers').topic.id)
   await settled('its topic', () => practice.rows?.length === 3)
   assert.equal(topicNamed('Numbers').topic.flip, true)
+}
+
+// The computer that has the vault not answering says nothing about the deck.
+{
+  const { practiceDeckProgress } = api
+  let asked = 0
+  api.practiceDeckProgress = async (job) => {
+    if (++asked === 1) throw new VaultError('network', 'No answer.')
+    return practiceDeckProgress(job)
+  }
+  assert.equal(await practice.addDeck(deck('Slow line')), true)
+  assert.ok(asked > 1)
+  assert.equal(practice.problem, null)
+  api.practiceDeckProgress = practiceDeckProgress
 }
 
 // ── the lock ────────────────────────────────────────────────────────

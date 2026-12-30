@@ -258,6 +258,12 @@ pub fn lines(
         part + 1,
         one_line(name)
     ));
+    if !set.wish.is_empty() {
+        user.push_str(&format!(
+            "\nThey saw an earlier plan, and asked for this to be different: {}\n",
+            set.wish.trim()
+        ));
+    }
     let done = planned(set);
     if !done.is_empty() {
         user.push('\n');

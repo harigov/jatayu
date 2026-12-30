@@ -18,6 +18,7 @@
   import { practice } from '../../lib/practice/practice.svelte'
   import { Autosave } from '../../lib/store/autosave'
   import { focusOnMount } from '../../lib/ui/focus'
+  import { notify } from '../../lib/ui/notify.svelte'
   import type { PracticeItem, PracticeSet, PracticeSetLine } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
@@ -108,10 +109,32 @@
     addLine(parts[parts.length - 1]!, 0)
   }
 
+  /** The toast that puts back the part that was last removed. */
+  let removed: number | null = null
+
   function removePart(at: number) {
-    parts.splice(at, 1)
+    const [part] = $state.snapshot(parts.splice(at, 1))
     touch()
+    if (!part || count(part) === 0) return
+    removed = notify.info(
+      `Removed “${part.name || 'a part'}” and its ${plural(count(part), 'card')}`,
+      {
+        key: 'practice-part-removed',
+        action: {
+          label: 'Undo',
+          run: () => {
+            parts.splice(at, 0, part)
+            touch()
+          },
+        },
+      },
+    )
   }
+
+  // There is no plan to put it back in once the page has gone.
+  onDestroy(() => {
+    if (removed !== null) notify.dismiss(removed)
+  })
 
   let wish = $state('')
   let busy = $state(false)

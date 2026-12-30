@@ -417,7 +417,11 @@ fn shown(
     let sounds = media.iter().filter(|media| media.kind == SideMediaKind::Sound).count();
     let media_bytes = match deck.kind {
         DeckKind::Anki if !media.is_empty() => Media::open(bytes, Limits::here())
-            .map(|package| media.iter().filter_map(|m| package.size(&m.name)).sum())
+            // The sizes are what the deck says they are.
+            .map(|package| {
+                let sizes = media.iter().filter_map(|m| package.size(&m.name));
+                sizes.fold(0, u64::saturating_add)
+            })
             .unwrap_or(0),
         _ => 0,
     };
@@ -499,8 +503,9 @@ pub fn add(svc: &Arc<Service>, deck: AddDeck) -> CommandResult<String> {
         let (worker, at) = (svc.clone(), id.clone());
         let brought = blocking(move || bring(&worker, &vault, &at, &deck, &bytes)).await;
         // Its bytes are the largest thing here, and nobody needs them again.
-        if let DeckSource::Sent { handle } = source {
-            svc.transfers().drop_one(&handle);
+        // One that could not be added can be asked for with another choice.
+        if let (Ok(_), DeckSource::Sent { handle }) = (&brought, &source) {
+            svc.transfers().drop_one(handle);
         }
         let decks = &svc.state.practice_decks;
         *decks.read.lock().unwrap() = None;
@@ -560,7 +565,6 @@ fn bring(
     let now = svc.now();
     let mut name = add.name.trim().to_string();
     clip(&mut name, MAX_NAME_BYTES);
-    let (topic, made) = topic_for(vault, add, &name, now)?;
     let making = Making {
         batch: job,
         name: &name,
@@ -569,18 +573,11 @@ fn bring(
         zone: svc.zone(),
         today: svc.today(),
     };
-    let items: Vec<PracticeItem> = (0i64..)
-        .zip(&sorted.fresh)
-        // A moment apart, so that they are begun in the deck's order.
-        .map(|(n, card)| (now.checked_add(n.microseconds()).unwrap_or(now), card))
-        .filter_map(|(at, card)| making.item(topic, card, at))
-        .collect();
+    let fresh: Vec<PracticeCard> =
+        sorted.fresh.iter().filter_map(|card| making.card(card)).collect();
     let words: HashMap<PracticeItemId, PracticeCard> =
         sorted.changed.iter().filter_map(|(id, card)| Some((*id, making.card(card)?))).collect();
-    if items.is_empty() && words.is_empty() {
-        if made {
-            vault.delete_practice_topic(topic)?;
-        }
+    if fresh.is_empty() && words.is_empty() {
         return Err(CommandError::new(
             codes::INVALID,
             if sorted.same > 0 {
@@ -590,6 +587,18 @@ fn bring(
             },
         ));
     }
+    // Only now that there is something to add: this changes how a topic that
+    // is here already is asked.
+    let (topic, made) = topic_for(vault, add, &name, now)?;
+    let items: Vec<PracticeItem> = (0i64..)
+        .zip(fresh)
+        // A moment apart, so that they are begun in the deck's order.
+        .map(|(n, card)| (now.checked_add(n.microseconds()).unwrap_or(now), card))
+        .map(|(at, card)| {
+            let origin = PracticeOrigin::Imported { from: name.clone() };
+            PracticeItem::new(Some(topic), origin, PracticeBody::Card(card), at)
+        })
+        .collect();
     let brought = vault.add_practice_items(&items);
     if let Err(e) = brought {
         if made {
@@ -639,7 +648,7 @@ fn topic_for(
     match add.topic_id {
         Some(id) => {
             vault.update_practice_topic(id, now, |topic| {
-                topic.pace = add.pace.or(topic.pace);
+                topic.pace = add.pace;
                 topic.flip = add.flip;
             })?;
             Ok((id, false))
@@ -736,11 +745,6 @@ struct Making<'a> {
 }
 
 impl Making<'_> {
-    fn item(&self, topic: PracticeTopicId, card: &DeckCard, at: Timestamp) -> Option<PracticeItem> {
-        let origin = PracticeOrigin::Imported { from: self.name.to_string() };
-        Some(PracticeItem::new(Some(topic), origin, PracticeBody::Card(self.card(card)?), at))
-    }
-
     /// None when a side has nothing left on it: all it had was a picture that
     /// could not be kept.
     fn card(&self, card: &DeckCard) -> Option<PracticeCard> {
@@ -858,7 +862,7 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
-    use crate::practice::sets::remove_batch;
+    use crate::practice::sets::{Taken, remove_batch};
     use crate::practice::task::tests::Bench;
 
     const LATEST: &[u8] = include_bytes!("../../../jatayu-service-docs/tests/decks/latest.apkg");
@@ -953,7 +957,7 @@ mod tests {
         // pictures, whatever they are called.
         assert_eq!(files(&bench), 3);
         assert_eq!(
-            remove_batch(&bench.svc, &bench.vault, &added.batch, true).unwrap(),
+            remove_batch(&bench.svc, &bench.vault, &added.batch, Taken::Undo).unwrap(),
             added.added
         );
         assert!(bench.items().is_empty() && bench.vault.practice_topics().unwrap().is_empty());
@@ -997,7 +1001,7 @@ mod tests {
         assert_eq!(words(mine), "Other words");
         assert_ne!(words(old), "Other words");
         // Taking the second one out leaves the first.
-        assert_eq!(remove_batch(&bench.svc, &bench.vault, &second.batch, true).unwrap(), 0);
+        assert_eq!(remove_batch(&bench.svc, &bench.vault, &second.batch, Taken::Undo).unwrap(), 0);
         assert!(bench.vault.practice_topic(first.topic_id).is_ok());
     }
 
@@ -1023,13 +1027,20 @@ mod tests {
             ..adding(pasted("hola\thello\nsí\tyes\n"), "Spanish")
         };
         assert_eq!(brought(&bench, deck).await.added, 1);
+        let before = bench.vault.practice_topic(added.topic_id).unwrap();
+        let handle = sent(&bench, "hola\thello\nsí\tyes\n".as_bytes());
         let deck = AddDeck {
             topic_id: Some(added.topic_id),
-            ..adding(pasted("hola\thello\nsí\tyes\n"), "Spanish")
+            pace: Some(PracticePace { new_a_day: 50, most_a_day: 400 }),
+            flip: !before.flip,
+            ..adding(handle.clone(), "Spanish")
         };
         let at = over(&bench, deck).await;
         assert_eq!(at.stage, DeckStage::Failed);
         assert!(at.failure.unwrap().contains("in the topic already"));
+        assert_eq!(bench.vault.practice_topic(added.topic_id).unwrap(), before);
+        let again = preview(&bench.svc, handle, DeckChoice::default(), None).await;
+        assert_eq!(again.unwrap().cards, 2, "it is still here for another choice");
     }
 
     #[tokio::test]

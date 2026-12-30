@@ -54,8 +54,9 @@ impl Vault {
         // place it would have had in a folder, inside its sealed record, so
         // the person's mirror can show it as a tree. A personal
         // installation's sealed files have none, as before. Settled before
-        // any bytes are sealed, so a bad folder leaves no blob behind.
-        if sealed && crate::host::is_multi_user() {
+        // any bytes are sealed, so a bad folder leaves no blob behind. A
+        // deck's are not in a folder anywhere: nobody put them there.
+        if sealed && crate::host::is_multi_user() && !entry.hidden {
             entry.folder = Some(match &opts.dir {
                 Some(dir) => disk::validate_rel(dir)?,
                 None => opts.origin.default_dir(today),

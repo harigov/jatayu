@@ -276,7 +276,7 @@
       label: `Remove “${b.name}”…`,
       icon: 'trash' as const,
       danger: true,
-      run: (): void => practice.removeBatch(id, b.name, b.cards),
+      run: (): void => practice.removeBatch(id, { topicId, ...b }),
     })),
   ])
 

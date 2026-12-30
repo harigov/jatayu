@@ -121,8 +121,16 @@ struct Searches {
     searches: Vec<String>,
 }
 
+/// What a set from the web comes to while Jatayu is not to use it.
+pub(crate) const NO_WEB: &str = "Jatayu isn’t allowed to use the web. Turn on “Let Jatayu use the \
+                                 web” in Settings → Web search, then try again.";
+
 /// Look for good pages on the web, and read them.
 async fn research(desk: &Desk<'_>, subject: &Subject, set: &PracticeSet) -> Result<(), Trouble> {
+    // Asked again here: it may have been turned off since.
+    if !desk.read(|vault| Ok(vault.agent_settings()?.web)).await? {
+        return Err(Trouble::Refused(NO_WEB));
+    }
     let asked: Searches = desk.ask_at(ModelTier::Medium, prompts::searches(subject, set)).await?;
     let mut found = Vec::new();
     let mut failed = None;
@@ -224,12 +232,14 @@ impl Reading {
     }
 }
 
-/// Lines to write or to review, each with what stands around its words.
-fn given<'a>(set: &PracticeSet, at: &[LineAt], material: &[Material<'a>]) -> Vec<Given<'a>> {
+/// Lines to write or to review, each with what stands around its words, or
+/// those words alone when what they were in has gone.
+fn given<'a>(set: &'a PracticeSet, at: &[LineAt], material: &[Material<'a>]) -> Vec<Given<'a>> {
     let around = |at: LineAt| {
         let line = set.line(at).filter(|line| !line.quote.is_empty())?;
-        let text = material.get(line.from? as usize)?;
-        Some(text.around(&text.find(&line.quote)?, AROUND_CHARS))
+        let text = line.from.and_then(|from| material.get(from as usize));
+        let found = text.and_then(|text| Some(text.around(&text.find(&line.quote)?, AROUND_CHARS)));
+        Some(found.unwrap_or(&line.quote))
     };
     at.iter().map(|&at| Given { at, around: around(at) }).collect()
 }
@@ -304,7 +314,12 @@ struct Written {
 
 /// Write the next lines, and look over what has been written.
 async fn write(desk: &Desk<'_>, subject: &Subject, set: &PracticeSet) -> Result<(), Trouble> {
-    let reading = Reading::of(desk, set).await?;
+    // Each line has its words already: a file that has gone since takes only
+    // what stood around them.
+    let reading = match Reading::of(desk, set).await {
+        Err(trouble) if !trouble.is_for_all() => Reading::default(),
+        reading => reading?,
+    };
     let material = reading.material();
     let mut after = set.clone();
     let mut failed = Vec::new();
@@ -505,10 +520,20 @@ fn place(svc: &Service, vault: &Vault, set: &PracticeSet, cards: &mut [PracticeI
     }
 }
 
-/// Take out every card that came in with `batch`, to Recently deleted as one
-/// thing. `undo` is for just after: the topic that was made for them goes too
-/// when there is nothing else in it, and a set can be added again. Blocking.
-pub fn remove_batch(svc: &Service, vault: &Vault, batch: &str, undo: bool) -> CommandResult<u32> {
+/// Which cards of a batch are taken out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Taken {
+    /// Those in one topic, or in none. One that was moved since stays where it
+    /// was put.
+    In(Option<PracticeTopicId>),
+    /// All of them, just after they came in: the topic that was made for them
+    /// goes too when there is nothing else in it, and a set can be added again.
+    Undo,
+}
+
+/// Take out the cards that came in with `batch`, to Recently deleted as one
+/// thing. Blocking.
+pub fn remove_batch(svc: &Service, vault: &Vault, batch: &str, taken: Taken) -> CommandResult<u32> {
     let now = svc.now();
     let cards = vault.practice_items(&PracticeQuery {
         kinds: vec![PracticeKind::Card],
@@ -518,6 +543,10 @@ pub fn remove_batch(svc: &Service, vault: &Vault, batch: &str, undo: bool) -> Co
         .iter()
         .filter(|item| {
             item.card().and_then(|card| card.batch.as_ref()).is_some_and(|b| b.id == batch)
+                && match taken {
+                    Taken::In(topic) => item.topic_id == topic,
+                    Taken::Undo => true,
+                }
         })
         .collect();
     let set = batch
@@ -533,7 +562,7 @@ pub fn remove_batch(svc: &Service, vault: &Vault, batch: &str, undo: bool) -> Co
     });
     let ids: Vec<PracticeItemId> = came.iter().map(|item| item.id).collect();
     let removed = vault.delete_practice_items(&ids, name.as_deref().unwrap_or("Cards"))?;
-    if undo {
+    if taken == Taken::Undo {
         let made = svc.state.practice_decks.take_made(batch);
         if let Some(set) = &set {
             vault.update_practice_item(set.id, now, |item| {
@@ -689,6 +718,36 @@ mod tests {
         assert!(asker.asked()[0].user.contains("leave the lines for later"));
         assert!(asker.asked()[1].user.contains("Write the lines of part 1, Bones: 55 of them."));
         assert!(asker.asked()[2].user.contains("- The femur is the longest."));
+
+        // Planned again, every part is told what is to be different.
+        let change = |item: &mut PracticeItem| {
+            let set = item.set_mut()?;
+            set.replan("no Latin")?;
+            item.work = set.work();
+            Ok(())
+        };
+        bench.vault.update_practice_item(id, bench.svc.now(), change).unwrap();
+        let asker = Scripted::new([
+            json!({ "title": "Anatomy", "why": "", "parts": [part("Bones"), part("Muscles")] }),
+            json!({ "lines": ["The thigh bone is the longest."] }),
+            json!({ "lines": ["The heart is one."] }),
+        ]);
+        bench.pass(&asker, &mut Tries::default()).await;
+        assert!(asker.asked().iter().all(|asked| asked.user.contains("no Latin")));
+        let set = set_of(&bench, id);
+        assert_eq!((set.stage, set.wish.as_str()), (SetStage::Planned, ""));
+    }
+
+    #[tokio::test]
+    async fn nothing_is_read_on_the_web_while_it_is_turned_off() {
+        let bench = Bench::new();
+        assert!(!bench.vault.agent_settings().unwrap().web);
+        let id = ask(&bench, PracticeSet::new("poker", SetFrom::Web)).id;
+        let asker = Scripted::new([]);
+        bench.pass(&asker, &mut Tries::default()).await;
+        let item = bench.item(id);
+        assert_eq!((item.work, item.failure.as_deref()), (None, Some(NO_WEB)));
+        assert!(asker.asked().is_empty());
     }
 
     #[tokio::test]
@@ -729,6 +788,7 @@ mod tests {
         let text = "# Futures\n\nNothing much here.\n\nA future does nothing until it is polled.\n";
         let file = bench.vault.import_bytes(text.as_bytes(), "book.md", &options).unwrap();
         let from = SetFrom::File { file_id: file.id, section: None, label: "A book".into() };
+        let without_it = ask(&bench, PracticeSet::new("futures", from.clone())).id;
         let id = ask(&bench, PracticeSet::new("futures", from)).id;
         let line = |line: &str, quote: &str| json!({ "line": line, "quote": quote, "from": 1 });
         let plan = json!({ "title": "Futures", "why": "", "parts": [
@@ -737,7 +797,8 @@ mod tests {
                 line("A future is fast.", "Futures are the fastest thing there is."),
             ] },
         ] });
-        bench.pass(&Scripted::new([plan]), &mut Tries::default()).await;
+        let both = Scripted::new([plan.clone(), plan]);
+        bench.pass(&both, &mut Tries::default()).await;
         go_on(&bench, id);
         let asker = Scripted::new([
             json!({ "cards": [card(1, "A future is lazy."), card(2, "A future is fast.")] }),
@@ -758,6 +819,20 @@ mod tests {
         let source = first.card().unwrap().source.as_ref().unwrap();
         assert!(matches!(source.link, Some(PracticeLink::File { block: Some(2), .. })));
         assert_eq!(added.added, 2);
+
+        // The file goes while another is being written: that one is finished.
+        bench.vault.trash_files(&[file.id]).unwrap();
+        bench.vault.delete_files_forever(&[file.id]).unwrap();
+        go_on(&bench, without_it);
+        let asker = Scripted::new([
+            json!({ "cards": [card(1, "A future is lazy."), card(2, "A future is fast.")] }),
+            unchanged(),
+            json!({ "changes": [], "added": [] }),
+        ]);
+        bench.pass(&asker, &mut Tries::default()).await;
+        assert!(asker.asked()[0].user.contains("A future does nothing until it is polled."));
+        assert_eq!(set_of(&bench, without_it).stage, SetStage::Ready);
+        assert_eq!(add(&bench.svc, &bench.vault, without_it, None, None).unwrap().added, 2);
     }
 
     #[tokio::test]
@@ -820,7 +895,7 @@ mod tests {
         }));
         assert!(add(&bench.svc, &bench.vault, id, None, None).is_err(), "not twice");
 
-        assert_eq!(remove_batch(&bench.svc, &bench.vault, &added.batch, true).unwrap(), 3);
+        assert_eq!(remove_batch(&bench.svc, &bench.vault, &added.batch, Taken::Undo).unwrap(), 3);
         let item = bench.item(id);
         assert_eq!((item.set().unwrap().stage, item.topic_id), (SetStage::Ready, None));
         assert!(bench.vault.practice_topics().unwrap().is_empty(), "nor is its topic left");
@@ -835,12 +910,21 @@ mod tests {
         bench.vault.save_practice_topic(&topic).unwrap();
         let mut there = crate::practice::task::tests::a_card();
         there.topic_id = Some(topic.id);
-        there.card_mut().unwrap().statement = "A one!".into();
+        there.card_mut().unwrap().statement = "A “One”.".into();
         bench.vault.add_practice_item(&there).unwrap();
         let added = add(&bench.svc, &bench.vault, id, Some(topic.id), None).unwrap();
         assert_eq!(added.added, 2);
-        // Later, and not at once: the topic was there before, and stays.
-        remove_batch(&bench.svc, &bench.vault, &added.batch, false).unwrap();
+        // Later, and not at once: the topic was there before, and stays, and
+        // so does a card that was moved out of it.
+        let moved = bench.items().into_iter().find(|item| item.title() == "a two").unwrap();
+        let out = |item: &mut PracticeItem| {
+            item.topic_id = None;
+            Ok(())
+        };
+        bench.vault.update_practice_item(moved.id, bench.svc.now(), out).unwrap();
+        let here = Taken::In(Some(topic.id));
+        assert_eq!(remove_batch(&bench.svc, &bench.vault, &added.batch, here).unwrap(), 1);
+        assert_eq!(bench.item(moved.id).title(), "a two");
         assert_eq!(set_of(&bench, id).stage, SetStage::Added);
         assert!(bench.vault.practice_topic(topic.id).is_ok());
     }

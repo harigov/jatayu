@@ -1147,18 +1147,23 @@ fn first_line(text: &str) -> String {
     line
 }
 
-/// `text` with nothing left of it but its words, in lower case: what two
-/// cards that say the same thing word for word have in common. Only ever for
-/// that. Cards that are nearly the same are often two on purpose.
+/// The words of `text` in lower case, without the marks that only end or
+/// quote one: what two cards that say the same thing word for word have in
+/// common. Only ever for that. Cards that are nearly the same are often two on
+/// purpose, and any other mark can be all there is between them: C and C#,
+/// f(x) and f'(x), 5 and .5.
 pub fn words_of(text: &str) -> String {
-    // Only what is surely a mark between words: a script whose vowels hang on
-    // its letters keeps them.
-    let between = |c: char| {
-        c.is_whitespace()
-            || (c.is_ascii_punctuation() && !"+-%<>=/*".contains(c))
-            || matches!(c, '\u{2010}'..='\u{205e}' | '\u{3000}'..='\u{3011}' | '¿' | '¡' | '«' | '»')
+    const OPENS: [char; 6] = ['“', '‘', '«', '¿', '¡', '`'];
+    const CLOSES: [char; 12] = ['.', ',', ';', ':', '…', '”', '’', '»', '。', '、', '，', '`'];
+    let bare = |word: &str| {
+        let kept = word.trim_start_matches(OPENS).trim_end_matches(CLOSES);
+        let kept = if kept.is_empty() { word } else { kept };
+        let typed = kept.chars().map(|c| match c {
+            '’' => '\'',
+            '\u{2010}'..='\u{2013}' | '\u{2212}' => '-',
+            c => c,
+        });
+        typed.collect::<String>().to_lowercase()
     };
-    let words: Vec<String> =
-        text.split(between).filter(|word| !word.is_empty()).map(str::to_lowercase).collect();
-    if words.is_empty() { text.trim().to_string() } else { words.join(" ") }
+    text.split_whitespace().map(bare).collect::<Vec<_>>().join(" ")
 }

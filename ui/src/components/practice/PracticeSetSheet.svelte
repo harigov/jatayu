@@ -46,6 +46,20 @@
   let straightOn = $state(false)
   let busy = $state(false)
 
+  /** Whether Jatayu may use the web, asked once it is to work from there. */
+  let mayUseWeb = $state<boolean | null>(null)
+  const noWeb = $derived(from === 'web' && mayUseWeb === false)
+
+  async function chooseFrom() {
+    if (from !== 'web' || mayUseWeb !== null) return
+    try {
+      mayUseWeb = (await api.agentSettings()).web
+    } catch (e) {
+      // Asking for the set says so itself.
+      await quietly(e)
+    }
+  }
+
   // ── A book or a file ─────────────────────────────────────────────────
 
   let picking = $state(false)
@@ -92,7 +106,9 @@
     many === 'jatayu' ||
       (number !== null && Number.isInteger(number) && number >= 5 && number <= 300),
   )
-  const ready = $derived(!busy && !!wish.trim() && counted && (from !== 'file' || !!outline))
+  const ready = $derived(
+    !busy && !!wish.trim() && counted && !noWeb && (from !== 'file' || !!outline),
+  )
 
   let form = $state<HTMLFormElement | null>(null)
   const id = $props.id()
@@ -112,9 +128,9 @@
     busy = false
   }
 
-  function openModels() {
+  function openSettings(page: 'models' | 'web') {
     onclose()
-    panels.openSettings('models')
+    panels.openSettings(page)
   }
 </script>
 
@@ -184,12 +200,21 @@
 
       <label>
         <span class="field-label">What to work from</span>
-        <select class="field" bind:value={from}>
+        <select class="field" bind:value={from} onchange={() => void chooseFrom()}>
           <option value="nothing">What Jatayu knows</option>
           <option value="web">The web</option>
           <option value="file">A book or file</option>
         </select>
       </label>
+
+      {#if noWeb}
+        <p class="hint" role="status">
+          “Let Jatayu use the web” is off.
+          <button type="button" class="btn btn-sm btn-outline" onclick={() => openSettings('web')}>
+            Open Web search settings
+          </button>
+        </p>
+      {/if}
 
       {#if from === 'file'}
         <div class="line">
@@ -233,7 +258,11 @@
       {#if noDeep}
         <p class="hint">
           The set will be better once a Deep model is set up.
-          <button type="button" class="btn btn-sm btn-outline" onclick={openModels}>
+          <button
+            type="button"
+            class="btn btn-sm btn-outline"
+            onclick={() => openSettings('models')}
+          >
             Open Models
           </button>
         </p>

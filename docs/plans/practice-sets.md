@@ -418,8 +418,9 @@ Where the code differs from the sections above:
 - **The first page** reads every card each time. Nothing is kept in memory for it.
 - **A card from a set** keeps the set's title as where it is from, and links to the words
   it rests on only for the web and a file. Otherwise it links to the set.
-- **Checking a typed answer** also ignores punctuation between words unless *Spelling
-  counts* is on, where only outer spaces and closing punctuation are ignored.
+- **Checking a typed answer** also ignores the stops and quotation marks around words,
+  unless *Spelling counts* is on, where only outer spaces and closing punctuation are
+  ignored. Every other mark counts: C is not C#, and 5 is not .5.
 - **A deck's limits:** a package may hold 100,000 files, not 20,000, and on a phone one
   picture or recording may be 32 MB, not 64.
 - **The sheet** says a set of 100 takes about 17 questions. From the web
@@ -429,6 +430,12 @@ Where the code differs from the sections above:
 - **A card remembers what its deck said** as a short hash. A newer deck is told from the one
   that was brought in by that, and not by what the card holds: a recording that could not be
   kept made its card look changed every time.
+- **A set from the web** needs *Let Jatayu use the web*, as the assistant's own searches do.
+  The sheet says so when it is off, and the assistant's tool and the step that searches
+  refuse.
+- **Undo after a newer deck** takes out only what was new, so the button says *Remove the new
+  ones*. **Remove** on a topic's cards takes what is in that topic: a card that was moved to
+  another stays there.
 - **On a phone** Undo is in the bar at the foot during a session, so that *Show answer* never
   moves from under the thumb. A set's page has its topic there.
 

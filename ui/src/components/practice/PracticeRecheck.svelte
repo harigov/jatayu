@@ -50,6 +50,8 @@
     <p class="hint">Card updated.</p>
   {:else if found?.stands}
     <p><strong>The card stands.</strong> {found.why}</p>
+  {:else if found && !found.statement}
+    <p><strong>It isn’t right.</strong> {found.why} Edit the card to put it right.</p>
   {:else if found}
     <p>{found.why}</p>
     <h3 class="eyebrow">Put right</h3>

@@ -352,20 +352,20 @@ async fn run_deck(svc: &Arc<Service>, h: &Arc<Harness>, args: Value) -> Value {
     let name = "add_practice_deck";
     let job = svc.call(Ctx::local(), name, args).await.unwrap_or_else(|e| panic!("{name}: {e}"));
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
-    loop {
+    let added = loop {
         let asked = json!({ "job": job });
         let at = svc.call(Ctx::local(), "practice_deck_progress", asked).await.unwrap();
         match at["stage"].as_str() {
-            Some("done") => break,
+            Some("done") => break at["added"].clone(),
             Some("failed") => panic!("{name}: {at}"),
             _ => assert!(std::time::Instant::now() < deadline, "{name}: it never finished"),
         }
         tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    }
+    };
     let events = h.take();
     h.executed.lock().unwrap().insert(name.to_string());
     h.commands.lock().unwrap().push(json!({ "command": name, "events": events }));
-    job
+    added
 }
 
 /// [`run`] as another caller than this window: for the commands only a
@@ -2505,8 +2505,9 @@ async fn every_write() {
     let added = run(&svc, &h, "add_practice_set", json!({ "id": set })).await;
     run(&svc, &h, "remove_practice_batch", json!({ "batch": added["batch"], "undo": true })).await;
     let deck = json!({ "source": { "text": "hola\thello" }, "name": "Spanish" });
-    let job = run_deck(&svc, &h, deck).await;
-    run(&svc, &h, "remove_practice_batch", json!({ "batch": job })).await;
+    let added = run_deck(&svc, &h, deck).await;
+    let here = json!({ "batch": added["batch"], "topicId": added["topicId"] });
+    run(&svc, &h, "remove_practice_batch", here).await;
 
     run(&svc, &h, "find_practice_gaps", json!({ "topicId": topic_id })).await;
     let round = seed_practice(&svc.get().unwrap(), seeded_round());

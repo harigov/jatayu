@@ -68,14 +68,19 @@ pub struct Queue<'a> {
     pub fresh: usize,
     /// So much is due that no new card is begun.
     pub full: bool,
-    /// How many are still to be asked today, `next` among them.
-    pub left: usize,
+    /// Everything still to be asked today, `next` first.
+    pub today: Vec<&'a PracticeItem>,
     /// Roughly how long the session takes, and all that is left today.
     seconds: u32,
     seconds_left: u32,
 }
 
 impl Queue<'_> {
+    /// How many are still to be asked today.
+    pub fn left(&self) -> usize {
+        self.today.len()
+    }
+
     /// Roughly how long the session takes.
     pub fn minutes(&self) -> u32 {
         self.seconds.div_ceil(60)
@@ -116,13 +121,10 @@ impl<'a> Pile<'a> {
             ),
             None => (usize::MAX, if full { 0 } else { NEW_CARDS }),
         };
-        // The likeliest to have been forgotten first, but for a day that
-        // cannot hold them all; the id settles a tie, so that two devices ask
-        // the same cards.
-        let behind = self.due.len() > room;
+        // The likeliest to have been forgotten first; the id settles a tie,
+        // so that two devices ask the same cards.
         self.due.sort_by(|(a, x), (b, y)| {
             let first = x.chance(today).partial_cmp(&y.chance(today)).unwrap_or(Ordering::Equal);
-            let first = if behind { first.reverse() } else { first };
             first.then_with(|| a.id.cmp(&b.id))
         });
         self.new.sort_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| a.id.cmp(&b.id)));
@@ -131,15 +133,18 @@ impl<'a> Pile<'a> {
         let mut alone = |item: &&'a PracticeItem| {
             item.card().and_then(PracticeCard::note).is_none_or(|note| met.insert(note))
         };
-        let due: Vec<_> =
-            self.due.into_iter().map(|(item, _)| item).filter(&mut alone).take(room).collect();
+        let mut due: Vec<_> =
+            self.due.into_iter().map(|(item, _)| item).filter(&mut alone).collect();
+        // The other way round for a day that cannot hold them all.
+        let behind = due.len() > room;
+        if behind {
+            due.reverse();
+            due.truncate(room);
+        }
         let has_new = !self.new.is_empty();
         let new_room = new_room.min(room - due.len());
         let new: Vec<_> = self.new.into_iter().filter(&mut alone).take(new_room).collect();
-        let full = match self.pace {
-            Some(_) => has_new && behind,
-            None => full,
-        };
+        let full = has_new && if self.pace.is_some() { behind } else { full };
         let cards = if self.pace.is_some() { spread([due, new]) } else { [due, new].concat() };
         Day { cards, full }
     }
@@ -219,7 +224,7 @@ pub fn queue<'a>(
     let mut days = vec![unpaced.day(full, &mut met, today)];
     days.extend(paced.into_iter().map(|(_, pile)| pile.day(full, &mut met, today)));
     let size = if days[1..].iter().all(|day| day.cards.is_empty()) { CARDS } else { PACED_CARDS };
-    let full = days.iter().any(|day| day.full);
+    let held_back = days.iter().any(|day| day.full);
     // Each gives as much of the session as it has of the day.
     let cards = spread(days.into_iter().map(|day| day.cards));
 
@@ -229,14 +234,16 @@ pub fn queue<'a>(
     };
     let next: Vec<&PracticeItem> = cards.iter().take(size).copied().collect();
     let is_new = |item: &&&PracticeItem| item.card().is_some_and(|card| card.memory.is_none());
+    // One topic's can wait while another begins its own.
+    let full = held_back && !cards.iter().any(|item| is_new(&item));
     Queue {
         due,
         fresh: next.iter().filter(is_new).count(),
         full,
-        left: cards.len(),
         seconds: seconds(&next),
         seconds_left: seconds(&cards),
         next,
+        today: cards,
     }
 }
 
@@ -428,9 +435,13 @@ mod tests {
     /// where the session would have had room for them.
     #[test]
     fn nothing_new_begins_while_a_week_of_sessions_is_due() {
-        let due = |n: usize| -> Vec<_> { (0..n as i64).map(|n| card(n, Some((1.0, 4)))).collect() };
+        let due = |n: usize| -> Vec<_> {
+            let due = (0..n as i64).map(|n| card(n, Some((1.0, 4))));
+            due.chain([card(1000, None)]).collect()
+        };
         assert!(!queue(&due(FULL - 1), &[], None, TODAY).full);
         assert!(queue(&due(FULL), &[], None, TODAY).full);
+        assert!(!queue(&due(FULL)[..FULL], &[], None, TODAY).full, "there is nothing new to hold");
     }
 
     #[test]
@@ -500,7 +511,7 @@ mod tests {
         let mut sessions = Vec::new();
         loop {
             let queue = queue(&items, &topics, None, TODAY);
-            sessions.push((queue.next.len(), queue.fresh, queue.left, queue.minutes()));
+            sessions.push((queue.next.len(), queue.fresh, queue.left(), queue.minutes()));
             let asked: Vec<_> = queue.next.iter().map(|i| i.id).collect();
             if asked.is_empty() {
                 break;
@@ -511,7 +522,7 @@ mod tests {
         }
         assert_eq!(sessions, [(20, 8, 25, 4), (5, 2, 5, 1), (0, 0, 0, 0)]);
         let tomorrow = queue(&items, &topics, None, TODAY.tomorrow().unwrap());
-        assert_eq!((tomorrow.left, tomorrow.full), (10, false), "ten more new ones");
+        assert_eq!((tomorrow.left(), tomorrow.full), (10, false), "ten more new ones");
     }
 
     #[test]
@@ -522,12 +533,12 @@ mod tests {
         items.extend(cards(&deck, 50, 5, Some((3.0, 90))));
         items.extend(cards(&deck, 100, 50, None));
         let behind = queue(&items, &topics, None, TODAY);
-        assert_eq!((behind.due, behind.left, behind.fresh, behind.full), (45, 30, 0, true));
+        assert_eq!((behind.due, behind.left(), behind.fresh, behind.full), (45, 30, 0, true));
         let nearly_gone = |i: &&PracticeItem| i.card().unwrap().memory.unwrap().chance(TODAY) < 0.7;
         assert!(!behind.next.iter().any(nearly_gone), "what is likeliest still there goes first");
         // Twenty-eight due leaves room for two.
         let caught_up = queue(&items[17..], &topics, None, TODAY);
-        assert_eq!((caught_up.due, caught_up.left, caught_up.full), (28, 30, false));
+        assert_eq!((caught_up.due, caught_up.left(), caught_up.full), (28, 30, false));
         assert!(caught_up.next.iter().any(nearly_gone));
     }
 
@@ -542,15 +553,34 @@ mod tests {
         items.extend(cards(&other, 300, 10, None));
         items.extend(cards(&plain, 400, 10, None));
         let all = queue(&items, &topics, None, TODAY);
-        assert_eq!((all.next.len(), all.left), (PACED_CARDS, 30 + 3 + 2));
+        assert_eq!((all.next.len(), all.left()), (PACED_CARDS, 30 + 3 + 2));
         let of = |topic: &PracticeTopic| {
             all.next.iter().filter(|i| i.topic_id == Some(topic.id)).count()
         };
         assert_eq!((of(&deck), of(&other), of(&plain)), (17, 2, 1), "as each has of the day");
         // A week of cards with no pace holds back only their like.
         items.extend(cards(&plain, 500, FULL as i64, Some((1.0, 4))));
-        let only = |topic: &PracticeTopic| queue(&items, &topics, Some(topic.id), TODAY).fresh;
-        assert_eq!((only(&deck), only(&other), only(&plain)), (0, 3, 0));
+        let only = |topic: &PracticeTopic| {
+            let queue = queue(&items, &topics, Some(topic.id), TODAY);
+            (queue.fresh, queue.full)
+        };
+        assert_eq!((only(&deck), only(&other), only(&plain)), ((0, true), (3, false), (0, true)));
+        assert!(!queue(&items, &topics, None, TODAY).full, "one of them begins its own");
+    }
+
+    #[test]
+    fn cards_of_one_note_do_not_make_a_day_look_too_full() {
+        let deck = paced("Spanish", 10, 30);
+        let topics = [deck.clone()];
+        let mut items = cards(&deck, 0, 40, Some((3.0, 5)));
+        for (n, item) in items.iter_mut().enumerate() {
+            let note = format!("note {}", n / 2);
+            item.card_mut().unwrap().batch =
+                Some(CardBatch { note, asked: 1, ..CardBatch::default() });
+        }
+        items.extend(cards(&deck, 100, 50, None));
+        let queue = queue(&items, &topics, None, TODAY);
+        assert_eq!((queue.due, queue.left(), queue.full), (40, 30, false), "twenty, and ten new");
     }
 
     #[test]
@@ -565,13 +595,13 @@ mod tests {
                 Some(CardBatch { note, asked: u32::from(n < 2), ..CardBatch::default() });
         }
         let first = queue(&items, &topics, None, TODAY);
-        assert_eq!((first.due, first.left, first.fresh), (2, 3, 2));
+        assert_eq!((first.due, first.left(), first.fresh), (2, 3, 2));
         let asked: Vec<_> = first.next.iter().map(|i| i.id).collect();
         for item in items.iter_mut().filter(|i| asked.contains(&i.id)) {
             answer(item, PracticeGrade::GotIt);
         }
-        assert_eq!(queue(&items, &topics, None, TODAY).left, 0, "nor in a later session");
-        assert_eq!(queue(&items, &topics, None, TODAY.tomorrow().unwrap()).left, 2);
+        assert_eq!(queue(&items, &topics, None, TODAY).left(), 0, "nor in a later session");
+        assert_eq!(queue(&items, &topics, None, TODAY.tomorrow().unwrap()).left(), 2);
     }
 
     #[test]
