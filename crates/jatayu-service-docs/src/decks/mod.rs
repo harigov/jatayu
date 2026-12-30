@@ -48,20 +48,15 @@ pub struct Limits {
 
 const MB: u64 = 1024 * 1024;
 
-impl Limits {
-    pub const COMPUTER: Limits = Limits { file: 512 * MB, collection: 256 * MB, media: 64 * MB };
-    /// One program may not have more memory than this leaves it.
-    pub const PHONE: Limits = Limits { file: 100 * MB, collection: 64 * MB, media: 32 * MB };
+pub const COMPUTER: Limits = Limits { file: 512 * MB, collection: 256 * MB, media: 64 * MB };
+/// One program may not have more memory than this leaves it.
+pub const PHONE: Limits = Limits { file: 100 * MB, collection: 64 * MB, media: 32 * MB };
 
-    /// What this device can hold.
-    pub fn here() -> Limits {
-        if cfg!(any(target_os = "android", target_os = "ios")) {
-            Self::PHONE
-        } else {
-            Self::COMPUTER
-        }
-    }
-}
+// What this device can hold, picked once.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+pub use self::COMPUTER as HERE;
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub use self::PHONE as HERE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

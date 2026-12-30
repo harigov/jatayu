@@ -14,7 +14,7 @@ struct KeyboardError: Error {
 typealias JSONMap = [String: Any]
 
 final class KeyboardClient: NSObject, URLSessionDelegate, URLSessionTaskDelegate, URLSessionWebSocketDelegate {
-  static let protocolVersion = "8"
+  static let protocolVersion = "9"
   static let minProtocolVersion = "5"
   let config: KeyboardShared.Config
   let token: String

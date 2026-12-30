@@ -283,6 +283,7 @@ mod tests {
 
     use zip::write::SimpleFileOptions;
 
+    use super::super::COMPUTER;
     use super::*;
 
     fn zipped(parts: &[(&str, &[u8])]) -> Vec<u8> {
@@ -330,19 +331,19 @@ mod tests {
     fn what_unpacks_past_its_cap_is_refused() {
         assert_eq!(unzstd(&runs(2), 1 << 20).unwrap().len(), 256 * 1024);
         assert_eq!(unzstd(&runs(64), 1 << 20).unwrap_err().0, TOO_BIG);
-        let limits = Limits { collection: 1000, ..Limits::COMPUTER };
+        let limits = Limits { collection: 1000, ..COMPUTER };
         for bytes in [zipped(&[("collection.anki2", &[0; 2000])]), zipped(&[(PACKED, &runs(1))])] {
             assert_eq!(read(&bytes, limits).unwrap_err().0, TOO_BIG);
         }
         let bomb = zipped(&[("collection.anki2", &vec![0; 8 << 20])]);
-        assert_eq!(read(&bomb, Limits::COMPUTER).unwrap_err().0, TOO_BIG);
+        assert_eq!(read(&bomb, COMPUTER).unwrap_err().0, TOO_BIG);
     }
 
     #[test]
     fn a_zip_with_no_collection_is_not_a_deck() {
         let bytes = zipped(&[("word/document.xml", b"<a/>")]);
-        assert_eq!(read(&bytes, Limits::COMPUTER).unwrap_err().0, NOT_A_DECK);
-        assert_eq!(read(b"PK\x03\x04 no", Limits::COMPUTER).unwrap_err().0, NOT_A_DECK);
+        assert_eq!(read(&bytes, COMPUTER).unwrap_err().0, NOT_A_DECK);
+        assert_eq!(read(b"PK\x03\x04 no", COMPUTER).unwrap_err().0, NOT_A_DECK);
     }
 
     #[test]
@@ -352,7 +353,7 @@ mod tests {
             ("0", b"zero"),
             ("2", b"two"),
         ]);
-        let mut media = Media::open(&bytes, Limits::COMPUTER).unwrap();
+        let mut media = Media::open(&bytes, COMPUTER).unwrap();
         assert_eq!(media.read("../../etc/passwd").unwrap(), b"zero");
         assert_eq!(media.read("etc/passwd"), None);
         assert_eq!(media.size("gone.png"), None);

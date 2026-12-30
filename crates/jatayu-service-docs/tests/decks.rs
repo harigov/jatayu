@@ -2,7 +2,7 @@
 //! against what Anki itself renders of it (`decks/gold.json`).
 
 use jatayu_service_docs::decks::{
-    self, Deck, DeckCard, DeckKind, Due, LeftOutKind, Limits, Media, Schedule, Side,
+    self, Deck, DeckCard, DeckKind, Due, LeftOutKind, Media, Schedule, Side,
 };
 use serde_json::Value;
 
@@ -12,7 +12,7 @@ fn file(name: &str) -> Vec<u8> {
 }
 
 fn read(name: &str) -> Deck {
-    decks::read(&file(name), None, Limits::COMPUTER).unwrap()
+    decks::read(&file(name), None, decks::COMPUTER).unwrap()
 }
 
 fn gold() -> Vec<Value> {
@@ -261,7 +261,7 @@ fn memory_titles_and_formulas() {
 fn media_come_out_one_at_a_time() {
     for name in ["legacy.apkg", "latest.apkg", "all.colpkg"] {
         let bytes = file(name);
-        let mut media = Media::open(&bytes, Limits::COMPUTER).unwrap();
+        let mut media = Media::open(&bytes, decks::COMPUTER).unwrap();
         let picture = media.read("mapa ñ.png").unwrap();
         assert!(picture.starts_with(b"\x89PNG"), "{name}");
         assert_eq!(media.size("mapa ñ.png"), Some(picture.len() as u64), "{name}");

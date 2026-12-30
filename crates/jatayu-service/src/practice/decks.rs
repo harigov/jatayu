@@ -47,8 +47,8 @@ use jiff::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 use crate::documents::decks::{
-    self, Columns, Deck, DeckCard, DeckKind, DeckName, Due, LeftOut, Limits, MAX_CARDS, Media,
-    Schedule, Side, SideMedia, SideMediaKind, Table,
+    self, Columns, Deck, DeckCard, DeckKind, DeckName, Due, LeftOut, MAX_CARDS, Media, Schedule,
+    Side, SideMedia, SideMediaKind, Table,
 };
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Change, Kind, Op};
@@ -238,7 +238,7 @@ fn read(
     {
         return Ok(read.deck.clone());
     }
-    let deck = decks::read(bytes, columns, Limits::here())
+    let deck = decks::read(bytes, columns, decks::HERE)
         .map_err(|e| CommandError::new(codes::INVALID, e.0))?;
     let deck = Arc::new(deck);
     let read = ReadDeck { source: source.clone(), columns, deck: deck.clone() };
@@ -416,7 +416,7 @@ fn shown(
     let media = media_on(sorted.all());
     let sounds = media.iter().filter(|media| media.kind == SideMediaKind::Sound).count();
     let media_bytes = match deck.kind {
-        DeckKind::Anki if !media.is_empty() => Media::open(bytes, Limits::here())
+        DeckKind::Anki if !media.is_empty() => Media::open(bytes, decks::HERE)
             // The sizes are what the deck says they are.
             .map(|package| {
                 let sizes = media.iter().filter_map(|m| package.size(&m.name));
@@ -683,7 +683,7 @@ fn keep_media(
         return Ok(kept);
     }
     let mut package =
-        Media::open(bytes, Limits::here()).map_err(|e| CommandError::new(codes::INVALID, e.0))?;
+        Media::open(bytes, decks::HERE).map_err(|e| CommandError::new(codes::INVALID, e.0))?;
     let filter = FileFilter {
         origin: Some(FileOrigin::Practice),
         include_hidden: true,
