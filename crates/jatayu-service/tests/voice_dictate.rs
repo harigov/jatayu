@@ -314,7 +314,6 @@ async fn a_typed_turn_is_not_offered_dictation_even_with_a_typist_about() {
         spoken: false,
         voice_approves: false,
         woken: false,
-        cues: &[],
         reach: Reach { typist: Some(keyboard()), ..Reach::default() },
         job: None,
         follow_up: None,

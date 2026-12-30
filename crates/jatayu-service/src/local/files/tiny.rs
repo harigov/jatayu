@@ -34,9 +34,30 @@ pub struct PackPaths {
 }
 
 /// The part of a language code that names the language: `"en"` of `"en-US"`,
-/// `"sr"` of `"sr_latn"`, lower case.
+/// `"sr"` of `"sr_latn"`, lower case. Norwegian and Kurdish go by one name
+/// each, though their ways of writing have codes of their own.
 pub fn primary_language(code: &str) -> String {
-    code.trim().split(['-', '_']).next().unwrap_or_default().to_ascii_lowercase()
+    let primary = code.trim().split(['-', '_']).next().unwrap_or_default().to_ascii_lowercase();
+    match primary.as_str() {
+        "nb" | "nn" => "no".into(),
+        "kmr" | "ckb" => "ku".into(),
+        _ => primary,
+    }
+}
+
+/// The packs' code for the way of writing a language that `code` asks for,
+/// where they do not spell it as `code` does.
+fn writing(code: &str) -> Option<&'static str> {
+    let code = code.trim().to_ascii_lowercase();
+    let mut parts = code.split(['-', '_']);
+    match parts.next()? {
+        "nb" => Some("no-Bokmål"),
+        "nn" => Some("no-Nynorsk"),
+        "kmr" => Some("ku-Kurmanji"),
+        "ckb" => Some("ku-Sorani"),
+        "zh" if parts.any(|part| matches!(part, "hant" | "tw" | "hk" | "mo")) => Some("zh-Hant"),
+        _ => None,
+    }
 }
 
 impl Pack {
@@ -51,11 +72,13 @@ impl Pack {
     }
 
     /// Which of its codes to hear `language` as: the same code, however it is
-    /// cased or joined, or else the first for the same language (`"en-GB"` is
-    /// `"en"`, `"zh"` is `"zh-Hans"`). `None` when it does not have it.
+    /// cased or joined, the one for the same way of writing (`"zh-TW"` is
+    /// `"zh-Hant"`, `"nb"` is `"no-Bokmål"`), or else the first for the same
+    /// language (`"en-GB"` is `"en"`, `"zh"` is `"zh-Hans"`). `None` when it
+    /// does not have it.
     pub fn code_for(&self, language: &str) -> Option<&'static str> {
         let joined = |code: &str| code.trim().replace('_', "-").to_ascii_lowercase();
-        let wanted = joined(language);
+        let wanted = joined(writing(language).unwrap_or(language));
         let primary = primary_language(language);
         let codes = self.languages.iter().copied();
         codes
@@ -451,7 +474,19 @@ mod tests {
         assert_eq!(pack_for("te").map(Pack::id), Some("tinyAsr.ta-te-kn-ml"));
         assert_eq!(pack_for("TE-in").map(Pack::id), Some("tinyAsr.ta-te-kn-ml"));
         assert_eq!(pack_for("sr_Latn").and_then(|p| p.code_for("sr-latn")), Some("sr_latn"));
-        assert_eq!(pack_for("zh").and_then(|p| p.code_for("zh")), Some("zh-Hans"));
+        for (code, heard_as) in [
+            ("zh", "zh-Hans"),
+            ("zh-Hant", "zh-Hant"),
+            ("zh-TW", "zh-Hant"),
+            ("zh_Hant_HK", "zh-Hant"),
+            ("no", "no-Bokmål"),
+            ("nb-NO", "no-Bokmål"),
+            ("nn", "no-Nynorsk"),
+            ("ckb", "ku-Sorani"),
+            ("uz-Cyrl", "uz-Cyrl"),
+        ] {
+            assert_eq!(pack_for(code).and_then(|p| p.code_for(code)), Some(heard_as), "{code}");
+        }
         assert_eq!(pack_for("ar-EG").and_then(|p| p.code_for("ar-EG")), Some("ar-EG"));
         assert!(pack_for("sw").is_none());
         assert!(pack_for("").is_none());

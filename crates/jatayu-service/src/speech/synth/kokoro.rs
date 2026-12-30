@@ -204,7 +204,7 @@ fn consonants(syllable: &str) -> String {
 }
 
 #[cfg(feature = "speech")]
-pub(super) use engine::KokoroSynthesiser;
+pub(super) use engine::{KokoroSynthesiser, unload};
 
 #[cfg(feature = "speech")]
 mod engine {
@@ -254,6 +254,11 @@ mod engine {
     }
 
     static VOICES: Resident<LocalVoice, Engine> = Resident::new("voice");
+
+    /// See [`crate::speech::synth::local::unload`].
+    pub fn unload() -> bool {
+        VOICES.forget(&LocalVoice::Kokoro)
+    }
 
     fn load() -> CommandResult<Engine> {
         let paths = models::kokoro_paths().ok_or_else(|| {

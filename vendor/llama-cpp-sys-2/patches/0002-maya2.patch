@@ -421,7 +421,7 @@
  #include <string>
  #include <unordered_map>
  #include <vector>
-@@ -6387,6 +6388,267 @@
+@@ -6387,6 +6388,271 @@
      bool sent    = false;
  };
  
@@ -489,6 +489,10 @@
 +        min_len = std::max(4, (int) (0.5 * expected));
 +        max_len = (int) std::min(1500.0, 2.0 * (expected + prior.slack) + 40.0);
 +
++        if (!llama_memory_seq_rm(llama_get_memory(lctx), seq_id, 0, -1)) {
++            LOG_ERR("mtmd_helper_gen_audio: cannot reset the sequence\n");
++            return 1;
++        }
 +        rng.seed(inp->seed == UINT32_MAX ? std::random_device{}() : inp->seed);
 +        return init_gen_state(inp->seed) ? 0 : 1;
 +    }
@@ -689,7 +693,7 @@
  static std::unique_ptr<mtmd_gen_audio_pipeline> make_pipeline(llama_context * lctx, mtmd_context * mctx) {
      switch (mtmd_gen_audio_get_info(mctx).type) {
          case MTMD_GEN_AUDIO_TYPE_QWEN3TTS:
-@@ -6419,6 +6681,8 @@
+@@ -6419,6 +6685,8 @@
              return std::unique_ptr<mtmd_gen_audio_pipeline>(new voxcpm2_gen_audio_pipeline(lctx, mctx));
          case MTMD_GEN_AUDIO_TYPE_REVERB:
              return std::unique_ptr<mtmd_gen_audio_pipeline>(new reverb_gen_audio_pipeline(lctx, mctx));

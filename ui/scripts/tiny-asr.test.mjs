@@ -27,6 +27,29 @@ assert.deepEqual(
   menu.slice(1).map((o) => o.label),
   ['English', 'Italian', 'Portuguese', 'Russian', 'Spanish', 'Ukrainian'],
 )
+// One written more than one way is offered in each, and never as a bare code.
+const written = pack('tinyAsr.zh-no-ku', [
+  'zh-Hans',
+  'zh-Hant',
+  'no-Bokmål',
+  'no-Nynorsk',
+  'ku-Sorani',
+])
+assert.deepEqual(
+  t
+    .tinyLanguages([written], 'nn')
+    .slice(1)
+    .map((o) => `${o.value}: ${o.label}`),
+  [
+    'ckb: Central Kurdish',
+    'zh-Hans: Chinese (Simplified)',
+    'zh-Hant: Chinese (Traditional)',
+    'kmr: Kurdish',
+    'nb: Norwegian Bokmål',
+    'nn: Norwegian Nynorsk',
+  ],
+)
+assert.equal(t.hears(written, 'nb-NO'), true)
 assert.equal(t.tinyLanguages([western], 'en-GB').at(-1).value, 'en-GB')
 assert.equal(t.tinyLanguages([western], 'not a code').at(-1).label, 'not a code')
 

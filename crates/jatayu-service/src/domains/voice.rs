@@ -93,7 +93,7 @@ async fn cancel_voice_model_download(
 
 async fn delete_voice_model(_svc: Arc<Service>, ctx: Ctx, args: ModelRef) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
-    models::delete(voice_id(&args.id)?).map_err(|e| CommandError::new(codes::INVALID, e))
+    super::speech::delete_model(voice_id(&args.id)?.to_string()).await
 }
 
 /// Which voice to hear, in place of the saved one.

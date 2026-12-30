@@ -426,7 +426,6 @@ async fn neither_is_offered_without_a_typist_or_to_a_typed_turn_or_a_call() {
         spoken: false,
         voice_approves: false,
         woken: false,
-        cues: &[],
         reach: Reach { typist: Some(keyboard.clone() as Arc<dyn Typist>), ..Reach::default() },
         job: None,
         follow_up: None,

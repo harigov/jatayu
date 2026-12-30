@@ -429,8 +429,7 @@ fn boundary(text: &str, last: bool) -> Option<usize> {
                 }
                 i += 1;
             }
-            // The last is Hindi's full stop, and most of India's scripts'.
-            '。' | '！' | '？' | '।' => {
+            c if script::SENTENCE_ENDS.contains(&c) => {
                 if let Some(cut) = decide(at + c.len_utf8()) {
                     return cut;
                 }
@@ -522,10 +521,8 @@ pub fn speakable(text: &str) -> String {
 /// quotes and brackets aside.
 fn ends_a_sentence(text: &str) -> bool {
     let trimmed = text.trim_end_matches(['"', '\'', '”', '’', ')', ']', '}']);
-    matches!(
-        trimmed.chars().last(),
-        Some('.' | '!' | '?' | ':' | ';' | ',' | '…' | '。' | '！' | '？')
-    )
+    trimmed.ends_with(['.', '!', '?', ':', ';', ',', '…'])
+        || trimmed.ends_with(script::SENTENCE_ENDS)
 }
 
 /// One line without its markdown, or `None` when nothing is left to say.

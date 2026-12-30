@@ -171,9 +171,9 @@ const INDIAN: Speaks = {
 
 const MANY: Speaks = {
   languages: '43 languages, Telugu and Hindi among them',
-  // Norwegian and Tagalog each go by two codes.
+  // Tagalog goes by two codes.
   codes: (
-    'en fr es de it pt nl el sv da no nb fi pl cs sk hu ro bg ru uk tr ar he ka ' +
+    'en fr es de it pt nl el sv da no fi pl cs sk hu ro bg ru uk tr ar he ka ' +
     'zh ja ko vi id ms th tl fil hi bn ta te mr gu kn ml pa or ur'
   ).split(' '),
 }

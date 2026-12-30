@@ -154,6 +154,13 @@ fn quietest(samples: &[f32], measure: usize) -> Option<usize> {
     Some(best + inner)
 }
 
+/// Whether there is nothing at all in `clip`, as from a microphone that is
+/// off. Cohere Nano makes words up for that, though not for the faintest
+/// noise.
+fn is_blank(clip: &[f32]) -> bool {
+    clip.iter().all(|sample| *sample == 0.0)
+}
+
 /// `clip`, padded with silence to at least [`MIN_CLIP_MS`] at `rate`.
 fn padded(clip: &[f32], rate: usize) -> std::borrow::Cow<'_, [f32]> {
     let min = MIN_CLIP_MS * rate / 1000;
@@ -653,6 +660,9 @@ mod run {
             expected: &str,
             exactly: Option<usize>,
         ) -> CommandResult<String> {
+            if exactly.is_none() && is_blank(window) {
+                return Ok(String::new());
+            }
             match copy.model.hear(window, language, expected, exactly) {
                 Err(e) if copy.gpu.is_some() => {
                     tracing::info!(

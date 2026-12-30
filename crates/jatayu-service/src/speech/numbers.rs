@@ -12,6 +12,10 @@
 /// account rather than a quantity, and so are read one by one.
 const LONG_RUN: usize = 7;
 
+/// The fewest digits that are a phone number when the first of them are in
+/// brackets.
+const AREA_AND_NUMBER: usize = 10;
+
 /// The most digits read as one quantity: to the hundreds of trillions.
 const MOST_DIGITS: usize = 15;
 
@@ -64,21 +68,27 @@ pub fn in_words(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut at = 0;
     while let Some(c) = text[at..].chars().next() {
-        let before = text[..at].chars().next_back();
-        let Some((said, len)) = number_at(&text[at..], before) else {
+        let Some((said, len)) = number_at(&text[at..], &text[..at]) else {
             out.push(c);
             at += c.len_utf8();
             continue;
         };
         // Glued to letters, as in "B12" or "10km": they are words apart.
-        if c.is_ascii_digit() && before.is_some_and(char::is_alphabetic) {
+        if c.is_ascii_digit() && text[..at].ends_with(char::is_alphabetic) {
             out.push(' ');
         }
         out.push_str(&said);
+        let from = at;
         at += len;
         if text[at..].starts_with(char::is_alphabetic) {
             out.push(' ');
-        } else if let Some(len) = range_dash(&text[at..]) {
+        }
+        // "am" and "pm" are as much of a time as its figures.
+        let half = half_of_day(&text[at..]);
+        out.push_str(&text[at..at + half]);
+        at += half;
+        let measured = half > 0 || text[from..at].contains(':') || currency(c).is_some();
+        if let Some(len) = range_dash(&text[at..], measured) {
             out.push_str(" to ");
             at += len;
         }
@@ -87,35 +97,37 @@ pub fn in_words(text: &str) -> String {
 }
 
 /// The number `rest` starts with, in words, and how many bytes of it that
-/// took. `before` is what comes ahead of it.
-fn number_at(rest: &str, before: Option<char>) -> Option<(String, usize)> {
+/// took. `ahead` is the text before it.
+fn number_at(rest: &str, ahead: &str) -> Option<(String, usize)> {
     let first = rest.chars().next()?;
     if first.is_ascii_digit() {
-        let letter_before = before.is_some_and(char::is_alphabetic);
-        return Some(figure(rest, letter_before));
+        return Some(figure(rest, ahead));
     }
-    if let Some(currency) = CURRENCIES.iter().find(|c| c.sign == first) {
+    if let Some(currency) = currency(first) {
         return money(&rest[first.len_utf8()..], currency)
             .map(|(said, len)| (said, first.len_utf8() + len));
     }
-    // A sign or a leading point counts only where a number can start: not in
-    // "GPT-4", nor after a sentence's full stop.
-    if !before.is_none_or(|c| c.is_whitespace() || matches!(c, '(' | '[' | '“' | '"')) {
+    // A sign, a bracket or a leading point counts only where a number can
+    // start: not in "GPT-4", nor after a sentence's full stop.
+    let starts = |c: char| c.is_whitespace() || matches!(c, '(' | '[' | '“' | '"');
+    if !ahead.chars().next_back().is_none_or(starts) {
         return None;
     }
     let after = &rest[first.len_utf8()..];
     // Only a sign with a number straight after it, so that a run of dashes is
     // never walked a sign at a time.
-    let signs_a_number =
-        after.starts_with(|c: char| c.is_ascii_digit() || CURRENCIES.iter().any(|m| m.sign == c));
+    let signs_a_number = after.starts_with(|c: char| c.is_ascii_digit() || currency(c).is_some());
     let signed = |word: &str| {
-        number_at(after, None).map(|(said, len)| (format!("{word} {said}"), first.len_utf8() + len))
+        number_at(after, "").map(|(said, len)| (format!("{word} {said}"), first.len_utf8() + len))
     };
     match first {
         '-' | '−' if signs_a_number => signed("minus"),
         '+' if signs_a_number => phone(after)
             .map(|(said, len)| (format!("plus {said}"), 1 + len))
             .or_else(|| signed("plus")),
+        // An area code in brackets, and enough after it that this is not a
+        // year in them with a number following.
+        '(' => phone(rest).filter(|(said, _)| said.split_whitespace().count() >= AREA_AND_NUMBER),
         '.' => {
             let digits = leading_digits(after);
             (!digits.is_empty())
@@ -125,22 +137,28 @@ fn number_at(rest: &str, before: Option<char>) -> Option<(String, usize)> {
     }
 }
 
-/// A telephone number written from its country code, its groups apart by
-/// spaces or hyphens: each group digit by digit.
+/// The sign money is written with, if `c` is one.
+fn currency(c: char) -> Option<&'static Currency> {
+    CURRENCIES.iter().find(|currency| currency.sign == c)
+}
+
+/// A telephone number written from its country or area code, its groups apart
+/// by spaces or hyphens and any of them in brackets: each group digit by
+/// digit.
 fn phone(text: &str) -> Option<(String, usize)> {
     let mut groups = Vec::new();
     let mut len = 0;
     loop {
-        let gap = usize::from(!groups.is_empty());
-        if gap == 1 && !text[len..].starts_with([' ', '-']) {
-            break;
-        }
-        let digits = leading_digits(&text[len + gap..]);
-        if digits.is_empty() {
+        let gap = usize::from(!groups.is_empty() && text[len..].starts_with([' ', '-']));
+        let group = &text[len + gap..];
+        let inside = group.strip_prefix('(');
+        let digits = leading_digits(inside.unwrap_or(group));
+        let closed = inside.is_none_or(|inside| inside[digits.len()..].starts_with(')'));
+        if digits.is_empty() || !closed {
             break;
         }
         groups.push(digits);
-        len += gap + digits.len();
+        len += gap + digits.len() + if inside.is_some() { 2 } else { 0 };
     }
     let count: usize = groups.iter().map(|g| g.len()).sum();
     (count >= LONG_RUN)
@@ -148,8 +166,9 @@ fn phone(text: &str) -> Option<(String, usize)> {
 }
 
 /// The number starting with the digit `rest` starts with: a quantity, a time,
-/// an ordinal, a decade, a year, a code.
-fn figure(rest: &str, letter_before: bool) -> (String, usize) {
+/// an ordinal, a decade, a year, a code. `ahead` is the text before it.
+fn figure(rest: &str, ahead: &str) -> (String, usize) {
+    let letter_before = ahead.ends_with(char::is_alphabetic);
     let (digits, mut len) = integer(rest);
     let commas = len != digits.len();
     let after = &rest[len..];
@@ -166,7 +185,8 @@ fn figure(rest: &str, letter_before: bool) -> (String, usize) {
             return (ordinal(&whole(&digits)), len + suffix.len());
         }
     }
-    if !commas && matches!(digits.len(), 2 | 4) && digits.ends_with('0') && ends_word(after, "s") {
+    let decade = digits.len() == 4 || (digits.len() == 2 && names_years(ahead));
+    if !commas && decade && digits.ends_with('0') && ends_word(after, "s") {
         let said = match digits.parse() {
             Ok(year) if YEARS.contains(&year) => year_words(year),
             _ => whole(&digits),
@@ -193,8 +213,26 @@ fn figure(rest: &str, letter_before: bool) -> (String, usize) {
     if percent {
         said.push_str(" percent");
         len += 1;
+    } else if !letter_before
+        && !ahead.ends_with('-')
+        && digits.len() <= 3
+        && ends_word(&rest[len..], "s")
+        && !rest[len + 1..].starts_with(" of ")
+    {
+        said.push_str(if said == ONES[1] { " second" } else { " seconds" });
+        len += 1;
     }
     (said, len)
+}
+
+/// Whether what is ahead of "90s" makes it years rather than seconds: "the
+/// 90s", "late 90s", "’90s", "in her 30s".
+fn names_years(ahead: &str) -> bool {
+    let word = ahead.trim_end_matches([' ', '-']).rsplit(|c: char| !c.is_alphabetic()).next();
+    ahead.ends_with(['\'', '’', '‘'])
+        || ["the", "early", "mid", "late", "my", "your", "his", "her", "our", "their"]
+            .iter()
+            .any(|known| word.is_some_and(|word| word.eq_ignore_ascii_case(known)))
 }
 
 /// The digits at the front of `text`.
@@ -203,19 +241,25 @@ fn leading_digits(text: &str) -> &str {
 }
 
 /// The whole number `text` starts with, without its commas, and the bytes it
-/// took: a comma belongs to it only ahead of exactly three digits.
+/// took: a comma belongs to it only ahead of exactly three digits, or of two
+/// where three follow in the end, as India writes a lakh: 1,00,000.
 fn integer(text: &str) -> (String, usize) {
-    let mut digits = leading_digits(text).to_string();
-    let mut len = digits.len();
-    if digits.len() <= 3 {
-        while let Some(group) = text[len..].strip_prefix(',').map(leading_digits)
-            && group.len() == 3
-        {
-            digits.push_str(group);
-            len += 1 + group.len();
+    let first = leading_digits(text).len();
+    // Past as many groups of `size` digits as follow `from`, each behind its
+    // comma.
+    let past = |mut from: usize, size: usize| {
+        while text[from..].strip_prefix(',').is_some_and(|t| leading_digits(t).len() == size) {
+            from += 1 + size;
         }
-    }
-    (digits, len)
+        from
+    };
+    let twos = past(first, 2);
+    let len = match first {
+        1..=2 if twos > first && past(twos, 3) == twos + 4 => twos + 4,
+        1..=3 => past(first, 3),
+        _ => first,
+    };
+    (text[..len].replace(',', ""), len)
 }
 
 /// What follows a whole number after its point, or points as in a version:
@@ -255,8 +299,7 @@ fn time(hours: &str, rest: &str) -> Option<(String, usize)> {
     }
     let hour: u64 = hours.parse().ok().filter(|&h| hours.len() <= 2 && h < 24)?;
     let minute: u64 = minutes.parse().ok().filter(|&m| m < 60)?;
-    let half = rest[len..].trim_start().to_ascii_lowercase();
-    let of_the_day = ["am", "pm", "a.m", "p.m"].iter().any(|h| ends_word(&half, h));
+    let of_the_day = half_of_day(&rest[len..]) > 0;
     let hour_said = cardinal(hour);
     let said = match minute {
         0 if of_the_day => hour_said,
@@ -266,6 +309,20 @@ fn time(hours: &str, rest: &str) -> Option<(String, usize)> {
         _ => format!("{hour_said} {}", cardinal(minute)),
     };
     Some((said, len))
+}
+
+/// How many bytes of `text`, which follows a number, say which half of the day
+/// it is in: "pm", " a.m.".
+fn half_of_day(text: &str) -> usize {
+    let gap = usize::from(text.starts_with(' '));
+    ["am", "pm", "a.m.", "p.m.", "a.m", "p.m"]
+        .iter()
+        .find(|half| {
+            text[gap..].split_at_checked(half.len()).is_some_and(|(said, rest)| {
+                said.eq_ignore_ascii_case(half) && !rest.starts_with(char::is_alphanumeric)
+            })
+        })
+        .map_or(0, |half| gap + half.len())
 }
 
 /// Groups of digits joined by hyphens: a date, left as it is; a range or a
@@ -305,22 +362,42 @@ fn hyphened(rest: &str) -> Option<(String, usize)> {
 }
 
 /// How many bytes of `text`, which follows a number, are a dash to another:
-/// an en or em dash, or a hyphen standing alone between spaces.
-fn range_dash(text: &str) -> Option<usize> {
+/// an en or em dash, or a hyphen standing alone between spaces. A hyphen with
+/// none is one too after a time or an amount, which `measured` says it was:
+/// after any other figure it may join a code or a date ([`hyphened`]).
+fn range_dash(text: &str, measured: bool) -> Option<usize> {
     let dashed = text.trim_start_matches(' ');
     let spaced = dashed.len() < text.len();
-    let after =
-        dashed.strip_prefix(['–', '—']).or_else(|| dashed.strip_prefix("- ").filter(|_| spaced))?;
+    let after = dashed
+        .strip_prefix(['–', '—'])
+        .or_else(|| dashed.strip_prefix("- ").filter(|_| spaced))
+        .or_else(|| dashed.strip_prefix('-').filter(|_| measured && !spaced))?;
     let next = after.trim_start_matches(' ');
-    let number = next.trim_start_matches(|c| CURRENCIES.iter().any(|m| m.sign == c));
+    let number = next.trim_start_matches(|c| currency(c).is_some());
     number.starts_with(|c: char| c.is_ascii_digit()).then(|| text.len() - next.len())
 }
 
-/// An amount of money, from just after its sign.
+/// An amount of money, from just after its sign, or a range of them with one
+/// sign between the two: "$5-10".
 fn money(text: &str, currency: &Currency) -> Option<(String, usize)> {
     if !text.starts_with(|c: char| c.is_ascii_digit()) {
         return None;
     }
+    let (digits, whole) = integer(text);
+    let (fraction, part) = fraction(&text[whole..]);
+    let len = whole + part;
+    if let Some(dash) = range_dash(&text[len..], true)
+        && text[len + dash..].starts_with(|c: char| c.is_ascii_digit())
+    {
+        let (most, taken) = amount(&text[len + dash..], currency);
+        let least = quantity(&digits, whole != digits.len());
+        return Some((format!("{least}{fraction} to {most}"), len + dash + taken));
+    }
+    Some(amount(text, currency))
+}
+
+/// The one amount of money `text` starts with, which is a digit.
+fn amount(text: &str, currency: &Currency) -> (String, usize) {
     let (digits, mut len) = integer(text);
     let commas = len != digits.len();
     let (fraction, taken) = fraction(&text[len..]);
@@ -332,7 +409,7 @@ fn money(text: &str, currency: &Currency) -> Option<(String, usize)> {
     if let Some((magnitude, taken)) = magnitude(&text[len..]) {
         let said =
             format!("{}{fraction} {magnitude} {}", quantity(&digits, commas), currency.unit[1]);
-        return Some((said, len + taken));
+        return (said, len + taken);
     }
     let units = digits.parse::<u64>().ok().filter(|_| digits.len() <= MOST_DIGITS);
     let said = match (units, pence.and_then(|p| p.parse::<u64>().ok())) {
@@ -344,13 +421,13 @@ fn money(text: &str, currency: &Currency) -> Option<(String, usize)> {
         (Some(units), None) if fraction.is_empty() => count(units, currency.unit),
         _ => format!("{}{fraction} {}", quantity(&digits, commas), currency.unit[1]),
     };
-    Some((said, len))
+    (said, len)
 }
 
 /// The word for how many an amount is in, written after it: " million",
 /// "k", "bn".
 fn magnitude(text: &str) -> Option<(&'static str, usize)> {
-    for word in ["thousand", "million", "billion", "trillion"] {
+    for word in ["thousand", "million", "billion", "trillion", "lakh", "lakhs", "crore", "crores"] {
         if text.strip_prefix(' ').is_some_and(|rest| ends_word(rest, word)) {
             return Some((word, 1 + word.len()));
         }
@@ -481,6 +558,9 @@ mod tests {
             ("2,500,000,000", "two billion five hundred million"),
             ("3,000,000,000,000", "three trillion"),
             ("1,2,3", "one,two,three"),
+            ("1,00,000", "one hundred thousand"),
+            ("12,34,567", "one million two hundred thirty-four thousand five hundred sixty-seven"),
+            ("5,10,15", "five,ten,fifteen"),
             ("I have 3.", "I have three."),
         ]);
     }
@@ -524,6 +604,8 @@ mod tests {
             ("1905", "nineteen oh five"),
             ("the 1990s", "the nineteen nineties"),
             ("the 90s", "the nineties"),
+            ("in her late 30s", "in her late thirties"),
+            ("mid-90s, ’80s", "mid-nineties, ’eighties"),
             ("2,026", "two thousand twenty-six"),
             ("3000", "three thousand"),
             ("2026%", "two thousand twenty-six percent"),
@@ -542,6 +624,20 @@ mod tests {
             ("3pm", "three pm"),
             ("1:02:03", "1:02:03"),
             ("3:00–4:00", "three o'clock to four o'clock"),
+            ("It is 5:30-6:30pm.", "It is five thirty to six thirty pm."),
+            ("3pm-5pm", "three pm to five pm"),
+            ("9 a.m.-1 p.m.", "nine a.m. to one p.m."),
+            ("10 am I think", "ten am I think"),
+        ]);
+    }
+
+    #[test]
+    fn seconds_are_not_decades() {
+        check(&[
+            ("Rest 30s, then hold 90s", "Rest thirty seconds, then hold ninety seconds"),
+            ("1s", "one second"),
+            ("2.5s", "two point five seconds"),
+            ("an F-16s", "an F-sixteen s"),
         ]);
     }
 
@@ -561,6 +657,12 @@ mod tests {
             ("$5k", "five thousand dollars"),
             ("-$5", "minus five dollars"),
             ("$5–$10", "five dollars to ten dollars"),
+            ("$5-$10", "five dollars to ten dollars"),
+            ("$5-10", "five to ten dollars"),
+            ("$1.5-2 million", "one point five to two million dollars"),
+            ("₹1,00,000", "one hundred thousand rupees"),
+            ("₹5 lakh", "five lakh rupees"),
+            ("₹2.5 crores", "two point five crores rupees"),
             ("a $ sign", "a $ sign"),
         ]);
     }
@@ -587,6 +689,10 @@ mod tests {
             ("5550100", "five five five zero one zero zero"),
             ("555-0100", "five five five, zero one zero zero"),
             ("+1 555 0100", "plus one, five five five, zero one zero zero"),
+            ("(555) 010-0100", "five five five, zero one zero, zero one zero zero"),
+            ("+1 (555) 010-0100", "plus one, five five five, zero one zero, zero one zero zero"),
+            ("(1987) 2000 people", "(nineteen eighty-seven) two thousand people"),
+            ("(3 of 5)", "(three of five)"),
             ("on 2026-11-21", "on 2026-11-21"),
         ]);
     }

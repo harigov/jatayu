@@ -72,6 +72,11 @@ use std::time::Duration;
 /// sentence keeps it.
 pub const LINE_END: char = '¶';
 
+/// What ends a sentence in the scripts that do not use `.`, `!` and `?`,
+/// whatever comes after it: Chinese and Japanese, Hindi and most of India's,
+/// Urdu and Arabic.
+pub const SENTENCE_ENDS: [char; 6] = ['。', '！', '？', '।', '۔', '؟'];
+
 /// One stretch of a sentence: prose, a word and how to say it, or a cue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Piece<'a> {
@@ -253,6 +258,7 @@ fn sentence_end(plain: &str) -> Option<usize> {
     for (i, c) in plain.char_indices() {
         match c {
             '\n' | LINE_END => return Some(i + c.len_utf8()),
+            c if SENTENCE_ENDS.contains(&c) => return Some(i + c.len_utf8()),
             '.' | '!' | '?' | '…' => stopped = true,
             '"' | '\'' | '”' | '’' | ')' if stopped => {}
             c if stopped && c.is_whitespace() => return Some(i),
@@ -337,7 +343,8 @@ impl Joiner {
             None => out.push_str(&self.before),
             Some(after) => {
                 let closes = next.is_none_or(|c| {
-                    matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | '…' | '।' | ')' | ']' | '}')
+                    matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | '…' | ')' | ']' | '}')
+                        || SENTENCE_ENDS.contains(&c)
                         || matches!(c, '”' | '’' | '\n' | '\r' | LINE_END)
                         || (after.is_empty() && matches!(c, '"' | '\''))
                 });
@@ -722,8 +729,9 @@ pub fn pause_after_shown(shown: &str, ended_line: bool) -> Duration {
         return AFTER_ELLIPSIS;
     }
     match end.chars().last() {
-        Some('?' | '？') => AFTER_QUESTION,
-        Some('.' | '!' | '。' | '！') => AFTER_SENTENCE,
+        Some('?' | '？' | '؟') => AFTER_QUESTION,
+        Some('.' | '!') => AFTER_SENTENCE,
+        Some(c) if SENTENCE_ENDS.contains(&c) => AFTER_SENTENCE,
         Some(':' | ';') => AFTER_COLON,
         Some(',' | '—' | '–' | '-') => AFTER_CLAUSE,
         _ => AFTER_CUT,

@@ -18,6 +18,16 @@ export function isDownloaded(models: LocalModelInfo[], model: LocalModel): boole
   return models.some((m) => m.id === model && m.installed)
 }
 
+/** The languages people write in more than one way, by the codes to ask for
+ *  each: TinyASR writes down what it hears in the one it is told. */
+const WRITTEN: Record<string, string[]> = {
+  zh: ['zh-Hans', 'zh-Hant'],
+  no: ['nb', 'nn'],
+  sr: ['sr-Cyrl', 'sr-Latn'],
+  uz: ['uz-Latn', 'uz-Cyrl'],
+  ku: ['kmr', 'ckb'],
+}
+
 /** The language menu under TinyASR: detecting, then every language it has a
  *  pack for, by name. A saved code the list would not offer ("en-GB") is kept
  *  at the end, so the menu shows what is saved. */
@@ -25,7 +35,7 @@ export function tinyLanguages(
   models: LocalModelInfo[],
   saved: string | null | undefined,
 ): { value: string; label: string }[] {
-  const names = new Intl.DisplayNames(['en'], { type: 'language' })
+  const names = new Intl.DisplayNames(['en'], { type: 'language', languageDisplay: 'standard' })
   const name = (code: string) => {
     try {
       return names.of(code) ?? code
@@ -34,7 +44,8 @@ export function tinyLanguages(
       return code
     }
   }
-  const codes = new Set(packsIn(models).flatMap((p) => p.languageCodes!.map(primaryLanguage)))
+  const heard = new Set(packsIn(models).flatMap((p) => p.languageCodes!.map(primaryLanguage)))
+  const codes = new Set([...heard].flatMap((code) => WRITTEN[code] ?? code))
   const out = [...codes]
     .map((value) => ({ value, label: name(value) }))
     .sort((a, b) => a.label.localeCompare(b.label))

@@ -159,19 +159,18 @@ async fn cancel_speech_model_download(
 async fn delete_speech_model(_svc: Arc<Service>, ctx: Ctx, args: ModelRef) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
     let id = speech_id(&args.id)?;
-    // On a server whose engines run in workers, a worker has the model's files
-    // mapped: have it let go first, or the deletion fails on a busy file.
-    // Nothing happens anywhere else, and no worker is started to be asked.
-    #[cfg(feature = "speech")]
-    {
-        let what = id.to_string();
-        crate::service::blocking(move || {
-            crate::speech::local::release_in_workers(&what);
-            Ok(())
-        })
-        .await?;
-    }
-    models::delete(id).map_err(|e| CommandError::new(codes::INVALID, e))
+    delete_model(id.to_string()).await
+}
+
+/// Delete the speech model or voice `id`, let go of first: one still loaded
+/// has its files mapped, which on Windows keeps them from being deleted.
+pub(super) async fn delete_model(id: String) -> CommandResult<()> {
+    crate::service::blocking(move || {
+        #[cfg(feature = "speech")]
+        crate::speech::local::release(&id);
+        models::delete(&id).map_err(|e| CommandError::new(codes::INVALID, e))
+    })
+    .await
 }
 
 #[cfg(feature = "speech")]

@@ -1,7 +1,7 @@
 # Small, Medium and Large: speech on this computer
 
 > **Built, December 2026.** The code is `jatayu_service::speech::{on_llama, cohere,
-> synth::on_llama}`, `jatayu_service::local`, `vendor/llama-cpp-sys-2`,
+synth::on_llama}`, `jatayu_service::local`, `vendor/llama-cpp-sys-2`,
 > `ui/src/lib/models/speech-size.ts` and `SpeechSize.svelte`. The tags a voice
 > acts on are in [voice.md](voice.md), "One set of tags".
 
@@ -23,15 +23,16 @@ and a voice in one press, and **Download** fetches what is still missing (the
 speech kit too). Either can be changed afterwards. A voice that already belongs
 to the size is kept, as are the language and the speed.
 
-| Size   | Hears                  | Speaks           | Needs                                   |
-| ------ | ---------------------- | ---------------- | --------------------------------------- |
-| Small  | TinyASR                | Phonon           | Any processor, under 0.5 GB of memory   |
-| Medium | Cohere Transcribe Nano | Chatterbox Turbo | Best on a graphics card with 3 GB free  |
-| Large  | Cohere Transcribe      | Chatterbox Turbo | Best on a graphics card with 5 GB free  |
+| Size   | Hears                  | Speaks           | Needs                                  |
+| ------ | ---------------------- | ---------------- | -------------------------------------- |
+| Small  | TinyASR                | Phonon           | Any processor, under 0.5 GB of memory  |
+| Medium | Cohere Transcribe Nano | Chatterbox Turbo | Best on a graphics card with 3 GB free |
+| Large  | Cohere Transcribe      | Chatterbox Turbo | Best on a graphics card with 5 GB free |
 
 - **Small: TinyASR and Phonon.** Both are light and quick on a processor.
   TinyASR comes as packs of a few languages, about 40 MB each, 73 languages in
-  all, Telugu among them.
+  all, Telugu among them. It writes Chinese, Norwegian, Serbian, Uzbek and
+  Kurdish in either of two ways, so the language menu lists both.
 - **Medium: Cohere Transcribe Nano**, about 470 MB, close to the largest
   recognisers for a fraction of their size, with **Chatterbox Turbo**, about
   1 GB: English, one speaker, laughs and sighs.
@@ -49,8 +50,11 @@ starts at one of the language's own.
 **Zonos3-mini** (Zyphra, Apache-2.0) was added at the end, when Hari asked about
 it: upstream llama.cpp runs it as it is, and its files are public. 43 languages,
 27 speakers recorded in ten of them, 2 GB. It only reads: Zyphra steers emotion
-in its own program, not through llama.cpp. Figures become words only for
-English, which is all `speech/numbers.rs` has; it reads them itself in the rest.
+in its own program, not through llama.cpp. It reads figures itself, in every
+language, so it is not given them in words.
+
+Figures become words (`speech/numbers.rs`) for the voices that read them badly,
+and only in English, which is all it has words for.
 
 The large Cohere is a 4-bit conversion by someone else (`strangelab`) of the
 same Apache-2.0 weights: llama.cpp's own stops at 8 bits for the audio half,
@@ -97,6 +101,8 @@ converted files have no public home yet. The help pages do not mention them.
 - **Making room.** When a model does not fit, `local::resident::let_go` drops
   those on the card that nobody has used for two minutes, well before the 15
   idle minutes of the sweep. A model in use, or on the processor, stays.
+  Deleting a model lets go of it first (`speech::local::release`), or Windows
+  would refuse.
 - **Not crashing.** ggml's Vulkan backend throws C++ exceptions when a card
   fills in the middle of the work, and one reaching Rust ends the app.
   `local/guard.cpp` catches them, `jatayu_llama_decode` for reading and
@@ -129,7 +135,26 @@ as it loads.
 
 ## Measured
 
-TODO-MEASURED
+On an RTX 3070 with 3.1 GB of its 8 GB free, and a Core i7-12700F, both busy
+with other work. Every clip was heard back by both Coheres.
+
+| Pair                                 | On the card | Speaks, times real time |
+| ------------------------------------ | ----------- | ----------------------- |
+| Chatterbox Turbo and Transcribe Nano | 2.4 GB      | 4 to 6                  |
+| Zonos3-mini and Transcribe Nano      | 3.1 GB      | 2 to 4                  |
+
+- With no graphics driver Zonos3-mini speaks at 0.3 to 1.1 times real time, and
+  what it says is the same.
+- Cohere Transcribe did not fit beside Chatterbox Turbo in 3.1 GB, so it heard
+  on the processor. The 5 GB asked for Large is worked out from its files.
+- TinyASR hears at 12 to 39 times real time on the processor.
+- Zonos3-mini's two Telugu speakers were heard back word for word by TinyASR.
+- Caramel-2 speaks at 4 to 5 times real time on the card. Maya2 did not fit
+  there and speaks at 0.4 on the processor.
+- The newer llama.cpp gives d3-nano the same top answer on all 86 messages of
+  the December set, no probability moving by more than 0.01.
+- Cohere Nano makes words up for a clip of nothing but zeros, though not for the
+  faintest noise, so such a clip is not given to it.
 
 ## Not done
 

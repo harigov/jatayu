@@ -517,6 +517,7 @@ fn main() {
         llama_src.join("src"),
         llama_src.join("ggml/src"),
         llama_src.join("common"),
+        llama_src.join("tools/mtmd"),
     ];
     for entry in walkdir::WalkDir::new(&llama_src)
         .into_iter()

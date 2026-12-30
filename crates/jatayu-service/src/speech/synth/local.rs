@@ -147,6 +147,26 @@ pub(crate) async fn build_local(
     }
 }
 
+/// Let go of `voice` if it is in memory in this process. Whether it was free
+/// to go. Blocking.
+#[cfg(feature = "speech")]
+pub(crate) fn unload(voice: LocalVoice) -> bool {
+    match voice {
+        LocalVoice::Phonon => engine::unload(voice),
+        LocalVoice::Kokoro => super::kokoro::unload(),
+        #[cfg(feature = "decisions")]
+        LocalVoice::ChatterboxTurbo
+        | LocalVoice::Zonos3Mini
+        | LocalVoice::Caramel2
+        | LocalVoice::Maya2 => super::on_llama::unload(voice),
+        #[cfg(not(feature = "decisions"))]
+        LocalVoice::ChatterboxTurbo
+        | LocalVoice::Zonos3Mini
+        | LocalVoice::Caramel2
+        | LocalVoice::Maya2 => true,
+    }
+}
+
 #[cfg(not(feature = "speech"))]
 pub(super) async fn build(
     _voice: LocalVoice,
@@ -315,6 +335,11 @@ mod engine {
     }
 
     static VOICES: Resident<LocalVoice, Engine> = Resident::new("voice");
+
+    /// See [`super::unload`].
+    pub fn unload(voice: LocalVoice) -> bool {
+        VOICES.forget(&voice)
+    }
 
     /// Give the model its worker threads, the first time one is wanted and
     /// never again.

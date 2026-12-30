@@ -115,14 +115,14 @@ fn punctuated(said: &str) -> String {
     out
 }
 
-/// Zyphra's Zonos3-mini: read in whatever language it is written in. It has no
-/// tag for a laugh or a tone, and its tokenizer reads `<|...|>` as a token of
-/// the model's own.
+/// Zyphra's Zonos3-mini: read in whatever language it is written in, figures
+/// and all. It has no tag for a laugh or a tone, and its tokenizer reads
+/// `<|...|>` as a token of the model's own.
 const ZONOS_3_MINI: Style = Style {
     dialect: Dialect {
         cue: script::PLAIN.cue,
         reserved: &[('<', ' '), ('>', ' ')],
-        numbers_in_words: true,
+        numbers_in_words: false,
     },
     asked: |said, _, _| said.to_string(),
     whole_tone: false,
@@ -205,13 +205,12 @@ fn language_of(text: &str) -> &'static str {
         .unwrap_or("en")
 }
 
-/// Whether `text`, said by `speaker`, is to be taken for English, the one
-/// language [`numbers`](crate::speech::numbers) has words in: a speaker of
-/// another says so in their name (`Gaspard_fr_M_1`), and another script says
-/// so itself. In any other language figures are left for the model to read.
-fn in_english(text: &str, speaker: &str) -> bool {
-    speaker.split('_').nth(1).is_none_or(|language| language.starts_with("en"))
-        && text.chars().filter(|c| c.is_alphabetic()).all(|c| c < '\u{0250}')
+/// Whether `text` is in English, the one language
+/// [`numbers`](crate::speech::numbers) has words in: of those spoken by the
+/// voices that are given numbers in words, the only one in Latin letters. In
+/// any other, figures are left for the model to read.
+fn in_english(text: &str) -> bool {
+    text.chars().filter(|c| c.is_alphabetic()).all(|c| c < '\u{0250}')
 }
 
 /// One thing asked of the model.
@@ -240,7 +239,7 @@ fn asked(clip: &str, style: &Style, speaker: &str) -> Vec<Asked> {
     runs.into_iter()
         .filter(|(_, run)| is_heard(run, &style.dialect))
         .map(|(tone, run)| {
-            let numbers_in_words = style.dialect.numbers_in_words && in_english(&run, speaker);
+            let numbers_in_words = style.dialect.numbers_in_words && in_english(&run);
             let said = script::written(&run, &Dialect { numbers_in_words, ..style.dialect });
             let said = said.trim();
             Asked { text: (style.asked)(said, tone, speaker), language: (style.language)(said) }
@@ -261,7 +260,7 @@ fn is_heard(run: &str, dialect: &Dialect) -> bool {
 }
 
 #[cfg(all(feature = "speech", feature = "decisions"))]
-pub(super) use run::LlamaSynthesiser;
+pub(super) use run::{LlamaSynthesiser, unload};
 
 #[cfg(all(feature = "speech", feature = "decisions"))]
 mod run {
@@ -312,6 +311,11 @@ mod run {
 
     static VOICES: Resident<LocalVoice, Engine> =
         Resident::new("voice").on_card(|engine| engine.copy().gpu.is_some());
+
+    /// See [`crate::speech::synth::local::unload`].
+    pub fn unload(voice: LocalVoice) -> bool {
+        VOICES.forget(&voice)
+    }
 
     fn failed(voice: LocalVoice, what: &str, e: impl std::fmt::Display) -> CommandError {
         CommandError::new(codes::INTERNAL, format!("{} {what}: {e}", voice.name()))
@@ -499,19 +503,12 @@ mod tests {
     }
 
     #[test]
-    fn zonos_is_given_the_words_and_figures_in_words_only_in_english() {
-        let savannah = "Savannah_en-American_F_1";
+    fn figures_are_put_in_words_only_where_the_voice_cannot_read_them() {
         assert_eq!(
-            texts("[happy] We meet at 10 [pause] or 11. [laugh]", &ZONOS_3_MINI, savannah),
-            ["We meet at ten … or eleven."]
+            texts("[happy] We meet at 10 [pause] or 11. [laugh]", &ZONOS_3_MINI, "x"),
+            ["We meet at 10 … or 11."]
         );
-        for (said, speaker) in [
-            ("Rendez-vous à 10 heures.", "Gaspard_fr_M_1"),
-            ("సమావేశం 10 గంటలకు.", "Sravya_te_F_1"),
-            ("సమావేశం 10 గంటలకు.", savannah),
-        ] {
-            assert_eq!(texts(said, &ZONOS_3_MINI, speaker), [said]);
-        }
+        assert_eq!(texts("We meet at 11.", &MAYA_2, "Ahana"), ["{Ahana}: We meet at eleven."]);
         assert_eq!(texts("పది కాదు, 11.", &MAYA_2, "Ahana"), ["{Ahana}: పది కాదు, 11."]);
     }
 

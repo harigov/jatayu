@@ -39,7 +39,7 @@ use crate::local::resident::Resident;
 use crate::speech::hotwords;
 use crate::speech::pcm::{duration_ms, to_f32};
 use jatayu_core::meeting::{LocalModel, SAMPLE_RATE};
-use jatayu_core::speech::words::Expected;
+use jatayu_core::speech::{LocalVoice, words::Expected};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -550,24 +550,25 @@ pub fn kit_loaded() -> bool {
     KIT.is_loaded(&())
 }
 
-/// Let go of the speech kit if it is in memory -- before its files are
-/// deleted. Whether it was free to go. Asked of an engine worker.
-#[cfg(unix)]
-pub(crate) fn unload_kit() -> bool {
-    KIT.forget(&())
+/// Let go of `what` -- a catalogue id of the speech kit, a recogniser or a
+/// voice -- if it is in memory in this process. Whether it was free to go.
+/// Blocking: it waits for a load in progress.
+pub(crate) fn unload(what: &str) -> bool {
+    if what == models::SPEECH_KIT_ID {
+        KIT.forget(&())
+    } else if let Some(model) = models::recogniser_of(what) {
+        RECOGNISERS.forget(&model)
+    } else {
+        LocalVoice::from_id(what).is_none_or(crate::speech::synth::local::unload)
+    }
 }
 
-/// Let go of `model` if it is in memory, as [`unload_kit`] does the kit.
-#[cfg(unix)]
-pub(crate) fn unload_recogniser(model: LocalModel) -> bool {
-    RECOGNISERS.forget(&model)
-}
-
-/// Before `what` -- a catalogue id of the speech kit or a recogniser -- is
-/// deleted: have the engine workers let go of it, so that the files are not
-/// held open underneath the deletion. Nothing on a personal installation,
-/// where there are no workers, and never starts one.
-pub(crate) fn release_in_workers(what: &str) {
+/// Before `what`, as [`unload`] takes it, is deleted: let go of it here and in
+/// a server's engine workers, so that its files are not held open underneath
+/// the deletion, nor its memory kept until it is idle. One in use is kept.
+/// Never starts a worker. Blocking.
+pub(crate) fn release(what: &str) {
+    unload(what);
     let Some(pool) = crate::infer::pool() else { return };
     for kind in [crate::infer::Kind::Onnx, crate::infer::Kind::Llama] {
         if pool.running(kind) {

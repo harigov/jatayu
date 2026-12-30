@@ -6452,6 +6452,10 @@ public:
         min_len = std::max(4, (int) (0.5 * expected));
         max_len = (int) std::min(1500.0, 2.0 * (expected + prior.slack) + 40.0);
 
+        if (!llama_memory_seq_rm(llama_get_memory(lctx), seq_id, 0, -1)) {
+            LOG_ERR("mtmd_helper_gen_audio: cannot reset the sequence\n");
+            return 1;
+        }
         rng.seed(inp->seed == UINT32_MAX ? std::random_device{}() : inp->seed);
         return init_gen_state(inp->seed) ? 0 : 1;
     }

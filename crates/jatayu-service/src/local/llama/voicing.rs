@@ -177,10 +177,8 @@ impl Voicing {
     pub fn say(&mut self, what: &Saying<'_>) -> Result<(Vec<f32>, u32), Unsaid> {
         let language = what.language.map(CString::new).transpose().map_err(|e| e.to_string())?;
         let voice = what.voice.map(|name| self.voice(name)).transpose()?;
-        let sampler = what
-            .sampling
-            .map(|how| Sampler::new(how, &self.model, what.seed))
-            .transpose()?;
+        let sampler =
+            what.sampling.map(|how| Sampler::new(how, &self.model, what.seed)).transpose()?;
         // SAFETY: mtmd's own defaults.
         let mut inp = unsafe { sys::mtmd_helper_gen_audio_inp_default() };
         inp.prompt = what.text.as_ptr().cast();
