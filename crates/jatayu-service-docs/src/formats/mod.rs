@@ -179,7 +179,7 @@ pub fn read_resource_here(format: DocFormat, bytes: &[u8], path: &str) -> Option
 
 /// Run a reader, turning a panic in it -- or in a library under it -- into
 /// an answer for the person. The release profile unwinds, so this holds.
-fn guarded<T>(read: impl FnOnce() -> Result<T, ParseError>) -> Result<T, ParseError> {
+pub(crate) fn guarded<T>(read: impl FnOnce() -> Result<T, ParseError>) -> Result<T, ParseError> {
     catch_unwind(AssertUnwindSafe(read)).unwrap_or_else(|_| Err(ParseError(UNREADABLE.into())))
 }
 

@@ -114,9 +114,11 @@ pub(super) fn handle(state: &State, kind: Kind, id: u64, req: Req, payload: Vec<
 
         Req::SayOpen { .. } | Req::Say { .. } => synth::handle(state, kind, req),
 
-        Req::Parse { .. } | Req::ParseResource { .. } | Req::Load { .. } | Req::MadeHere { .. } => {
-            parse::handle(req, &payload)
-        }
+        Req::Parse { .. }
+        | Req::ParseResource { .. }
+        | Req::Load { .. }
+        | Req::MadeHere { .. }
+        | Req::Deck => parse::handle(req, &payload),
 
         Req::VadOpen { .. }
         | Req::VadAccept { .. }

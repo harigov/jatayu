@@ -88,7 +88,10 @@ pub use jatayu_service_base::blocking;
 ///
 /// 8: TinyASR, the Cohere recognisers and three more voices can be chosen and
 /// downloaded, a TinyASR language by its pack's id.
-pub const PROTOCOL: u32 = 8;
+///
+/// 9: Practice makes sets of cards and brings decks in, a topic has a pace,
+/// and an answer can be taken back.
+pub const PROTOCOL: u32 = 9;
 
 /// The oldest [`PROTOCOL`] this build still speaks with, as a server and as a
 /// client. It rises only when a command, an argument or a result is removed

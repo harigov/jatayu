@@ -31,6 +31,7 @@ const SCENES: Partial<Record<WidgetType, Scene>> = {
   feedGlance: 'hue',
   screenGlance: 'hue',
   screenToday: 'hue',
+  practice: 'hue',
 }
 
 export function sceneOf(type: WidgetType): Scene | null {

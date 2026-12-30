@@ -2312,20 +2312,25 @@ another person, such as the piano, is a goal with a plan that asks how it went.
 
 The assistant asks, you answer, and the answer is held against a guide written
 beforehand. Cards come in from *Keep this* in the reader, the feed, notes and
-chat, from a lesson, from *Find my gaps*, or from an import of a book's chapters.
-A kept card is due the same day. A session asks five cards, at most two of them
-new, and the ones most likely to be forgotten come first.
+chat, from a lesson, from *Find my gaps*, from a book's chapters, from a set of
+cards Jatayu makes, and from a deck brought from elsewhere. A kept card is due
+the same day. A session asks five cards, at most two of them new, and the ones
+most likely to be forgotten come first.
 
 Two decisions shape the rest. The first is that a strong model prepares and a
 cheaper one converses. The Deep model writes the questions, cases and guides,
-and marks a case; the Everyday one follows up, plays the other side of a case
-and checks an answer. A card is prepared once, when it is kept, and its
-questions are reused for years, so the expensive call happens once per card.
+marks a case, and plans and reviews a set; the Everyday one follows up, plays the
+other side of a case, checks an answer and writes a set's cards. A kept card is
+prepared once, and its questions are reused for years, so the expensive call
+happens once per card. A card from a set or a deck is **as is**: it is asked as it
+is written and is never sent to a model to have questions written, so two
+thousand of them cost nothing to begin.
 
 The second is that code keeps the clock. No model works out what is due. The
 schedule is FSRS-5, aimed at a 90% chance of knowing a card when it comes back,
 and code picks the question: recall first, then explaining, then applying. A card
 missed four times in a row leaves the queue, and you rewrite, split or drop it.
+One asked as is leaves after eight.
 
 The rest follows from those two:
 
@@ -2339,8 +2344,11 @@ The rest follows from those two:
   asked about and what a counterpart hides are masked before anything goes out to
   you.
 - **You settle every grade.** Everyday proposes Missed, Partly or Got it, and
-  that choice is already made; one tap changes it. A quote you never said is
-  taken out of the marks. There are no levels, streaks or trends.
+  that choice is already made; one tap changes it. A typed answer that is the
+  expected one, but for case, spaces and punctuation, is proposed as Got it with
+  no model; a topic where *Spelling counts* forgives only closing punctuation and
+  outer spaces. A quote you never said is taken out of the marks. There are no
+  levels, streaks or trends.
 - **Work is a column on the item.** What is left to do, such as preparing or
   marking, is stored on the item, so it survives a restart and goes when the item
   goes. There is no job table to fall out of step with the items.
@@ -2353,8 +2361,73 @@ The rest follows from those two:
   fails it is tried three times, further apart, then left with a sentence and a
   Try again.
 
-Practice does not make sound or video, and the assistant cannot mark a case or
-open one, because a case asks its questions of the person.
+**A topic's pace and how it is answered.** A topic may have a pace: new cards a
+day and at most in a day. Its day is what is due, up to the most, then new cards
+up to their number and to what is left. One that has fallen behind begins nothing
+new until what is due fits, and then asks first the cards likeliest still to be
+remembered. With a paced card in it a session is 20 cards, new ones spread
+through it, and offers to go on with what is left of the day. Topics without a
+pace keep five, and begin nothing new while 35 of their cards are due. Two cards
+of one note are not asked on one day. How much of the day is done is read off the
+cards; there is no counter. A topic is answered in words or by turning the card
+over (Space, then 1, 2 or 3, which grades and goes on). The last grade can be
+taken back. **Is this right?** has the Deep model look at the card being asked,
+and offers it put right, to take or leave.
+
+**A set of cards** is many cards on one subject, up to 300, made in steps and
+kept as one more sort of item. It is asked for by *New → Set of cards…* or the
+assistant's `make_practice_set`, which refuses when nobody is in the
+conversation. Its stages are Research (only from the web), Plan, Lines (only for
+more than 100, one part a step), Planned, Write, Last, Ready and Added. Everyday
+writes up to five searches and code reads up to five pages; the Deep model plans
+a title, parts and one line for each card, the line carrying the fact itself.
+At Planned the person changes the plan or asks for another, and lines they wrote
+stay; *straight on* skips the stop. Everyday writes ten cards a call, and Deep
+reviews twenty a call, returning only what to fix, drop or doubt. A last Deep
+look reads every card for what repeats, contradicts or is missing, and may add up
+to ten. At Ready nothing is in the queue yet: cards can be corrected or left out,
+then added with a pace, into the set's topic or a new one. The set stays there
+with its plan.
+
+Each step is a few calls and one save, so a restart, a lock or a limit resumes at
+the step reached. A line whose card does not come back in two tries stays a line.
+A set from the web or a file keeps, on each line, the words it rests on; code
+looks for them in the material and marks the card when they are not there. A file
+is planned from its first 60,000 characters and the page says when there was
+more. Code drops only word-for-word repeats. Without a Deep model, Everyday does
+every step and the page says the result would be better with one.
+
+**Decks.** *Import* takes an Anki `.apkg` or `.colpkg`, CSV or TSV, a pasted
+list, or JSON cards. The reader (`jatayu-service-docs/src/decks/`) turns bytes
+into cards with no vault: the newest collection in the package, its templates
+filled in, its HTML made Markdown, and no address outside the file kept. The
+collection is a database a stranger made, so it is read in the document worker
+where there is one (Linux and macOS), and in this process elsewhere, in both
+cases from memory, read-only, with an authorizer and limits. A file may be 512 MB
+and its collection 256 MB (100 and 64 on a phone), and 10,000 cards come at once.
+Image occlusion, internet pictures and media that cannot be shown are left out
+and counted in the preview. Nothing is sent anywhere.
+
+A preview comes before anything is kept. Adding is a job the page polls: media
+first, told by its first bytes and sealed in Files under the `Practice` origin,
+then the cards in one write. Memory is Anki's FSRS numbers, or is worked out from
+interval and ease; the due day is the deck's; suspended is put away. A card
+remembers its note and a hash of what the deck had on it, so the same or a newer
+deck brought into the same topic updates the words that differ, except on cards
+changed here, and leaves memory alone. What came
+in together is a batch: Undo takes it out just after, and **Remove** on the
+topic's cards sends it to Recently deleted as one thing. The next unlock clears
+media a cut-short job left behind.
+
+The commands for all of this are `new_practice_set`, `save_practice_plan`,
+`replan_practice_set`, `write_practice_set`, `save_practice_set_card`,
+`add_practice_set`, `preview_practice_deck`, `add_practice_deck`,
+`practice_deck_progress`, `remove_practice_batch`, `undo_practice_answer` and
+`recheck_practice_card`.
+
+Practice does not make sound or video (it plays what a deck brought), and the
+assistant cannot mark a case or open one, because a case asks its questions of
+the person.
 
 ## Notifications
 

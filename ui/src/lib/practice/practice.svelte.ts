@@ -23,7 +23,8 @@ import { api } from '../api'
 import { plural } from '../format'
 import { notify } from '../ui/notify.svelte'
 import type { Showing } from '../shell/onscreen'
-import { caseOf, cardOf, gapsOf, kept, nextGap, type PracticePlace } from './practice'
+import { caseOf, cardOf, gapsOf, kept, nextGap, setOf, type PracticePlace } from './practice'
+import { dropUpload, sendFile } from '../store/upload'
 import { app, errorMessage, handle, isLocked, quietly } from '../state.svelte'
 import { latest } from '../store/latest'
 import { Freshness } from '../store/freshness'
@@ -33,16 +34,25 @@ import type {
   FileId,
   PracticeCardState,
   PracticeCaseMode,
+  PracticeAdded,
   PracticeCheck,
+  PracticeDeckChoice,
+  PracticeDeckPreview,
+  PracticeDeckProgress,
+  PracticeDeckSource,
   PracticeGrade,
   PracticeHome,
   PracticeImportMakes,
   PracticeItem,
   PracticeItemId,
   PracticeMarkShown,
+  PracticePace,
   PracticeQuestion,
+  PracticeRecheck,
   PracticeRow,
   PracticeSessionCard,
+  PracticeSetFrom,
+  PracticeSetPart,
   PracticeSource,
   PracticeTopic,
   PracticeTopicId,
@@ -50,6 +60,9 @@ import type {
 } from '../types'
 import { VaultError } from '../types'
 import { handedOver } from '../shell/handed-over'
+
+/** How often a deck that is being added is asked about, in milliseconds. */
+const ADDING_EVERY = 400
 
 /** What Practice tints the window with: the theme's own Practice hue. */
 const PRACTICE_ACCENT = 'var(--app-practice)'
@@ -111,9 +124,16 @@ export interface PracticeSession {
   /** The card that has just been missed for the fourth time in a row, until
    *  it has been decided what to do with it. */
   stuck: PracticeItem | null
-  /** How many cards another session like it would have. Counted once this one
-   *  is over. */
-  more: number
+  /** The answer before this one, which can be taken back. */
+  last: { at: number; answering: Answering } | null
+  /** How many are left of the day, once this one is over. */
+  left: number
+}
+
+/** A deck on its way in. It goes on when its sheet has been closed. */
+export interface DeckAdding {
+  name: string
+  progress: PracticeDeckProgress
 }
 
 /** A destructive act waiting to hear yes or no: drawn by `App.svelte`, as
@@ -132,6 +152,9 @@ export type PracticeSheet =
   | { kind: 'topic'; topic: PracticeTopic | null }
   | { kind: 'case'; mode: PracticeCaseMode; topicId: PracticeTopicId | null }
   | { kind: 'gaps'; topicId: PracticeTopicId | null }
+  /** What to learn. `about`: said already, for another set like one. */
+  | { kind: 'set'; topicId: PracticeTopicId | null; about: string }
+  | { kind: 'pace'; topic: PracticeTopic }
   | { kind: 'import'; topicId: PracticeTopicId | null; fileId: FileId | null }
 
 class PracticeState {
@@ -160,6 +183,8 @@ class PracticeState {
    *  outlives the page, so that leaving a case and coming back finds it still
    *  waiting. */
   #sending = $state<Record<PracticeItemId, string>>({})
+  /** The deck being brought in. */
+  adding = $state.raw<DeckAdding | null>(null)
   /** What went wrong with the last thing done on this page, in a sentence. */
   problem = $state<string | null>(null)
 
@@ -181,6 +206,7 @@ class PracticeState {
   #itemGen = latest()
   /** Retired by the lock, so that no answer lands after it. */
   #sessionGen = latest()
+  #addingGen = latest()
   #writes = new Writes()
 
   constructor() {
@@ -206,6 +232,7 @@ class PracticeState {
       case 'session':
         return { view: 'a card, being answered from memory' }
       case 'item':
+        if (setOf(this.item)) return { view: 'a set of cards being made' }
         return { view: caseOf(this.item) ? 'a case' : 'a round of questions' }
     }
   }
@@ -258,6 +285,8 @@ class PracticeState {
     this.#rowsGen.next()
     this.#itemGen.next()
     this.#sessionGen.next()
+    this.#addingGen.next()
+    this.adding = null
     this.question?.cancel()
     this.question = null
     this.sheet = null
@@ -541,6 +570,20 @@ class PracticeState {
     return this.#changed(() => api.movePracticeItems(ids, topicId))
   }
 
+  /** Take out everything that came in with a set or a deck. Asks first only
+   *  because of how much it is. */
+  removeBatch(batch: string, name: string, cards: number): void {
+    this.#ask(
+      `Remove “${name}”?`,
+      `Its ${plural(cards, 'card')} move to Recently deleted. You can restore them together.`,
+      'Remove',
+      async () => {
+        await this.#writes.track(api.removePracticeBatch(batch, false))
+        await this.reload()
+      },
+    )
+  }
+
   /** To the Trash, which is where it is put back from, so nothing is asked. */
   async deleteItems(ids: PracticeItemId[]): Promise<boolean> {
     const open = this.place.at === 'item' && ids.includes(this.place.id)
@@ -571,7 +614,16 @@ class PracticeState {
     const token = this.#sessionGen.next()
     const cards = await this.#act(() => api.practiceSession(todayIso(), topicId))
     if (!cards || !this.#sessionGen.isCurrent(token)) return
-    this.session = { topicId, cards, at: 0, grades: [], answering: fresh(), stuck: null, more: 0 }
+    this.session = {
+      topicId,
+      cards,
+      at: 0,
+      grades: [],
+      answering: fresh(),
+      stuck: null,
+      last: null,
+      left: 0,
+    }
     this.#go({ at: 'session' }, under)
   }
 
@@ -618,8 +670,52 @@ class PracticeState {
     answering.saving = false
     if (!item || this.session !== session) return
     session.grades.push(grade)
+    session.last = { at: session.at, answering: $state.snapshot(answering) }
     if (cardOf(item)?.state === 'stuck') session.stuck = item
     else this.nextCard()
+  }
+
+  /** Grade a card that was turned over, which goes on by itself. */
+  async gradeCard(grade: PracticeGrade): Promise<void> {
+    const answering = this.session?.answering
+    if (!answering || answering.stage !== 'told' || answering.saving) return
+    answering.grade = grade
+    await this.settleCard()
+  }
+
+  /** Take the last answer back, and be at its card again with the answer
+   *  showing. */
+  async undoAnswer(): Promise<void> {
+    const session = this.session
+    const last = session?.last
+    const card = last && session.cards[last.at]
+    const was = card && cardOf(card.item)
+    if (!session || !last || !card || !was || session.answering.saving) return
+    session.answering.saving = true
+    const item = await this.#act(() =>
+      this.#writes.track(
+        api.undoPracticeAnswer({
+          id: card.item.id,
+          memory: was.memory ?? null,
+          misses: was.misses,
+          state: was.state,
+        }),
+      ),
+    )
+    if (this.session !== session) return
+    session.answering.saving = false
+    if (!item) return
+    session.grades.pop()
+    session.stuck = null
+    session.last = null
+    session.left = 0
+    session.answering = { ...last.answering, stage: 'told', grade: null, saving: false }
+    session.at = last.at
+  }
+
+  /** Have the Deep model look at a card that seems wrong. */
+  async recheck(id: PracticeItemId): Promise<PracticeRecheck | null> {
+    return this.#act(() => api.recheckPracticeCard(id))
   }
 
   /** On to the next card. Also what leaves a stuck one. */
@@ -632,7 +728,7 @@ class PracticeState {
     this.problem = null
     if (this.sessionCard) return
     void this.#loadHome()
-    void this.#countMore(session)
+    void this.#countLeft(session)
   }
 
   /** Cards that are gone, or not to be asked any more, are not asked later in
@@ -642,14 +738,19 @@ class PracticeState {
     if (!session) return
     const current = this.sessionCard?.item.id
     session.cards = session.cards.filter((c, i) => i <= session.at || !ids.includes(c.item.id))
+    // What has gone cannot be answered again.
+    const last = session.last && session.cards[session.last.at]
+    if (last && ids.includes(last.item.id)) session.last = null
     if (current && ids.includes(current)) this.nextCard()
   }
 
-  /** Whether there is another session to be had after this one. */
-  async #countMore(session: PracticeSession): Promise<void> {
+  /** How much of the day is left after this session. */
+  async #countLeft(session: PracticeSession): Promise<void> {
     try {
-      const cards = await api.practiceSession(todayIso(), session.topicId)
-      if (this.session === session) session.more = cards.length
+      const home = await api.practiceHome(todayIso())
+      if (this.session !== session) return
+      const topic = home.topics.find((t) => t.topic.id === session.topicId)
+      session.left = (topic?.today ?? home.session).left
     } catch (e) {
       await quietly(e)
     }
@@ -797,7 +898,155 @@ class PracticeState {
     return this.#speak(text, () => api.askAboutPracticeCase(id, text.trim()), id)
   }
 
+  // ── sets of cards ────────────────────────────────────────────────────
+
+  /** Ask for a set. It is planned in the background, and its page says so. */
+  async newSet(set: {
+    about: string
+    known: string
+    wanted: number | null
+    from: PracticeSetFrom
+    straightOn: boolean
+    topicId: PracticeTopicId | null
+  }): Promise<boolean> {
+    return this.#begin(() => api.newPracticeSet(set))
+  }
+
+  async savePlan(id: PracticeItemId, title: string, parts: PracticeSetPart[]): Promise<boolean> {
+    return this.#onItem(id, () => api.savePracticePlan(id, title, parts))
+  }
+
+  async replanSet(id: PracticeItemId, wish: string): Promise<boolean> {
+    return this.#onItem(id, () => api.replanPracticeSet(id, wish))
+  }
+
+  async writeSet(id: PracticeItemId): Promise<boolean> {
+    return this.#onItem(id, () => api.writePracticeSet(id))
+  }
+
+  /** Change a card of a set that has not been added, leave it out, or put it
+   *  back. */
+  async saveSetCard(
+    id: PracticeItemId,
+    at: { part: number; line: number },
+    change: { statement?: string; questions?: PracticeQuestion[]; leftOut?: boolean },
+  ): Promise<boolean> {
+    return this.#onItem(id, () =>
+      api.savePracticeSetCard({
+        id,
+        ...at,
+        statement: change.statement ?? null,
+        questions: change.questions ?? null,
+        leftOut: change.leftOut ?? null,
+      }),
+    )
+  }
+
+  /** Add a set's cards, and go to the topic they are in. */
+  async addSet(
+    id: PracticeItemId,
+    topicId: PracticeTopicId | null,
+    pace: PracticePace | null,
+  ): Promise<boolean> {
+    const added = await this.#act(() => this.#writes.track(api.addPracticeSet(id, topicId, pace)))
+    if (!added) return false
+    this.openTopic(added.topicId)
+    this.#sayAdded(added, () => this.openItem(id))
+    return true
+  }
+
+  #sayAdded(added: PracticeAdded, undone: () => void): void {
+    const said = [
+      added.added > 0 && `Added ${plural(added.added, 'card')}`,
+      added.changed > 0 && `${added.added > 0 ? 'u' : 'U'}pdated ${added.changed}`,
+    ]
+    notify.success(said.filter(Boolean).join(', ') || 'Nothing new to add', {
+      action:
+        added.added > 0
+          ? {
+              label: 'Undo',
+              run: () =>
+                void this.#act(async () => {
+                  await this.#writes.track(api.removePracticeBatch(added.batch, true))
+                  undone()
+                  await this.reload()
+                }),
+            }
+          : undefined,
+    })
+  }
+
   // ── bringing things in ───────────────────────────────────────────────
+
+  /** Send a file somebody chose, to be read there. Null when it could not
+   *  be. Its handle is the caller's to drop. */
+  async sendDeck(
+    file: File,
+    progress: (done: number, total: number) => void,
+  ): Promise<string | null> {
+    return this.#act(() => sendFile(file, progress))
+  }
+
+  dropDeck(source: PracticeDeckSource | null): void {
+    if (source && 'handle' in source) dropUpload(source.handle)
+  }
+
+  /** What is in a deck, before any of it is kept. */
+  async previewDeck(
+    source: PracticeDeckSource,
+    choice: PracticeDeckChoice,
+    topicId: PracticeTopicId | null,
+  ): Promise<PracticeDeckPreview | null> {
+    return this.#act(() => api.previewPracticeDeck(source, choice, topicId))
+  }
+
+  /** Bring a deck in. The sheet can be closed: this goes on, says when it is
+   *  done, and `adding` is how far it has got. The file it came in is dropped
+   *  at the end. */
+  async addDeck(deck: {
+    source: PracticeDeckSource
+    choice: PracticeDeckChoice
+    name: string
+    topicId: PracticeTopicId | null
+    pace: PracticePace | null
+    flip: boolean
+  }): Promise<boolean> {
+    if (this.adding) return false
+    const token = this.#addingGen.next()
+    const progress: PracticeDeckProgress = {
+      stage: 'media',
+      done: 0,
+      of: 0,
+      added: null,
+      failure: null,
+    }
+    this.adding = { name: deck.name, progress }
+    const added = await this.#act(async () => {
+      const job = await api.addPracticeDeck(deck)
+      for (;;) {
+        const progress = await api.practiceDeckProgress(job)
+        if (!this.#addingGen.isCurrent(token)) return null
+        this.adding = { name: deck.name, progress }
+        if (progress.stage === 'done') return progress.added
+        if (progress.stage === 'failed') throw new Error(progress.failure ?? '')
+        await new Promise((done) => setTimeout(done, ADDING_EVERY))
+      }
+    })
+    if (!this.#addingGen.isCurrent(token)) return false
+    this.adding = null
+    if (!added) {
+      // Said where it can be seen, when the sheet it was asked in has gone.
+      if (this.sheet?.kind !== 'import' && this.problem) {
+        notify.error('Couldn’t add those cards', { body: this.problem })
+      }
+      return false
+    }
+    this.dropDeck(deck.source)
+    if (this.sheet?.kind === 'import') this.sheet = null
+    if (app.section === 'practice') this.openTopic(added.topicId)
+    this.#sayAdded(added, () => this.goHome())
+    return true
+  }
 
   async importChapter(chapter: {
     fileId: FileId

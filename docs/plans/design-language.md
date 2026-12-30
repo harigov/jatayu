@@ -227,12 +227,12 @@ A page of cards had nothing on it to look at first: every card was the same
 white rectangle, and the charts in them were thin grey lines. So a few cards are
 painted, edge to edge, and the rest stay paper.
 
-| Scene     | Cards                                                       | What it is                                 |
-| --------- | ----------------------------------------------------------- | ------------------------------------------ |
-| `sky`     | Brief, Weather                                              | The hour the brief is for; the weather out |
-| `hue`     | Health, Mail, Feed and Screen time at a glance, Health today, Screen time today, Net worth, Money this month | The app's own colour, deep |
-| `night`   | Last night                                                  | A night sky                                |
-| `console` | Body                                                        | The dark the 3D figure stands on           |
+| Scene     | Cards                                                                                                                                | What it is                                 |
+| --------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------ |
+| `sky`     | Brief, Weather                                                                                                                       | The hour the brief is for; the weather out |
+| `hue`     | Health, Mail, Feed and Screen time at a glance, Health today, Screen time today, Practice and its Today, Net worth, Money this month | The app's own colour, deep                 |
+| `night`   | Last night                                                                                                                           | A night sky                                |
+| `console` | Body                                                                                                                                 | The dark the 3D figure stands on           |
 
 - **Few.** One or two to a page: the card it opens on, and one that is about a
   time or a place. If every card were painted there would again be nothing to

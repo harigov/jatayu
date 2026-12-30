@@ -50,7 +50,7 @@ pub mod task;
 
 // The readers, the writers and the cache of what was parsed are a crate of
 // their own (`jatayu-service-docs`), under the paths they had here.
-pub use jatayu_service_docs::{cache, formats};
+pub use jatayu_service_docs::{cache, decks, formats};
 
 /// Making and changing files: `jatayu-service-docs`'s `making`, with this
 /// host's browser to print a PDF with.

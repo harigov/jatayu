@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 22;
+pub const SCHEMA_VERSION: i64 = 23;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -67,6 +67,9 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         (21, activity(d)),
         // No table: TinyASR became a speech model the settings can name.
         (22, Vec::new()),
+        // No table: sets of cards, what a card came in with, and a topic's
+        // pace.
+        (23, Vec::new()),
     ]
 }
 

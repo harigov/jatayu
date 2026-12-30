@@ -4,17 +4,30 @@
 //! five cards at a time, two new ones at most, no new ones at all while more
 //! is due than a week of sessions gets through, and a card missed four times
 //! in a row taken out until somebody rewrites it.
+//!
+//! # A topic with a pace
+//!
+//! Five a day does not get through a deck of two thousand, so a topic can have
+//! a [`PracticePace`]: so many new cards a day, and so many at most all told.
+//! Its day is what is due, up to the most, and then new cards, up to their
+//! number and to what the most leaves. A topic that has fallen behind catches
+//! up by itself: it begins nothing new until what is due fits in its day, and
+//! under a cap the cards likeliest still to be remembered go first, because
+//! that is what saves the most of them. One topic never holds another back.
+//!
+//! How much of the day is done is read off the cards. There is no counter to
+//! disagree with them, and two devices agree without asking each other.
 
 use super::fsrs::{self, CardMemory};
 use super::{
     CardReview, CardState, MAX_SAID_BYTES, PracticeCard, PracticeContent, PracticeGrade,
-    PracticeItem, PracticeQuestion, PracticeTopic, Rung, clip,
+    PracticeItem, PracticePace, PracticeQuestion, PracticeTopic, Rung, clip,
 };
 use crate::error::{Error, Result};
 use crate::id::PracticeTopicId;
 use jiff::civil::Date;
 use std::cmp::Ordering;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// How many cards one session asks.
 pub const CARDS: usize = 5;
@@ -22,8 +35,12 @@ pub const CARDS: usize = 5;
 pub const NEW_CARDS: usize = 2;
 /// This many due -- a week of daily sessions -- and no new card begins.
 pub const FULL: usize = CARDS * 7;
-/// Misses in a row that take a card out of the queue.
+/// How many cards one session asks when a topic with a pace has some in it.
+pub const PACED_CARDS: usize = 20;
+/// Misses in a row that take a card out of the queue,
 pub const STUCK_AFTER: u32 = 4;
+/// and for one that is asked as it is, whose words nobody here chose.
+pub const STUCK_AFTER_AS_IS: u32 = 8;
 /// What a card with no questions yet asks, before its own statement.
 const STAND_IN: &str = "In your own words, what does this mean, and why does it matter?\n\n";
 /// How many answers a card remembers.
@@ -37,6 +54,8 @@ const APPLY_PAST_DAYS: f64 = 60.0;
 const LOG_LINE_BYTES: usize = 300;
 /// Roughly how long one card takes, in seconds: read, think, answer, check.
 const SECONDS_A_CARD: u32 = 45;
+/// And one that is thought about and turned over.
+const SECONDS_A_FLIP: u32 = 12;
 
 /// What there is to ask today.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -49,13 +68,93 @@ pub struct Queue<'a> {
     pub fresh: usize,
     /// So much is due that no new card is begun.
     pub full: bool,
+    /// How many are still to be asked today, `next` among them.
+    pub left: usize,
+    /// Roughly how long the session takes, and all that is left today.
+    seconds: u32,
+    seconds_left: u32,
 }
 
 impl Queue<'_> {
     /// Roughly how long the session takes.
     pub fn minutes(&self) -> u32 {
-        (self.next.len() as u32 * SECONDS_A_CARD).div_ceil(60)
+        self.seconds.div_ceil(60)
     }
+
+    pub fn minutes_left(&self) -> u32 {
+        self.seconds_left.div_ceil(60)
+    }
+}
+
+/// The cards that share a day: one topic with a pace, or all the others.
+#[derive(Default)]
+struct Pile<'a> {
+    pace: Option<PracticePace>,
+    due: Vec<(&'a PracticeItem, CardMemory)>,
+    new: Vec<&'a PracticeItem>,
+    /// Asked today already, and
+    answered: usize,
+    /// how many of those for the first time.
+    begun: usize,
+}
+
+/// What of a pile there is to ask today.
+struct Day<'a> {
+    /// In the order to ask it.
+    cards: Vec<&'a PracticeItem>,
+    /// New cards are being held back.
+    full: bool,
+}
+
+impl<'a> Pile<'a> {
+    /// `full` is whether the cards of the topics with no pace fill a week.
+    fn day(mut self, full: bool, met: &mut HashSet<&'a str>, today: Date) -> Day<'a> {
+        let (room, new_room) = match self.pace {
+            Some(pace) => (
+                (pace.most_a_day as usize).saturating_sub(self.answered),
+                (pace.new_a_day as usize).saturating_sub(self.begun),
+            ),
+            None => (usize::MAX, if full { 0 } else { NEW_CARDS }),
+        };
+        // The likeliest to have been forgotten first, but for a day that
+        // cannot hold them all; the id settles a tie, so that two devices ask
+        // the same cards.
+        let behind = self.due.len() > room;
+        self.due.sort_by(|(a, x), (b, y)| {
+            let first = x.chance(today).partial_cmp(&y.chance(today)).unwrap_or(Ordering::Equal);
+            let first = if behind { first.reverse() } else { first };
+            first.then_with(|| a.id.cmp(&b.id))
+        });
+        self.new.sort_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| a.id.cmp(&b.id)));
+
+        // Two cards of one note give each other away: one of them a day.
+        let mut alone = |item: &&'a PracticeItem| {
+            item.card().and_then(PracticeCard::note).is_none_or(|note| met.insert(note))
+        };
+        let due: Vec<_> =
+            self.due.into_iter().map(|(item, _)| item).filter(&mut alone).take(room).collect();
+        let has_new = !self.new.is_empty();
+        let new_room = new_room.min(room - due.len());
+        let new: Vec<_> = self.new.into_iter().filter(&mut alone).take(new_room).collect();
+        let full = match self.pace {
+            Some(_) => has_new && behind,
+            None => full,
+        };
+        let cards = if self.pace.is_some() { spread([due, new]) } else { [due, new].concat() };
+        Day { cards, full }
+    }
+}
+
+/// One list of several, each spread evenly through it and in its own order.
+fn spread<'a>(lists: impl IntoIterator<Item = Vec<&'a PracticeItem>>) -> Vec<&'a PracticeItem> {
+    let mut placed: Vec<(f64, &PracticeItem)> = Vec::new();
+    for list in lists {
+        let of = list.len() as f64;
+        placed.extend(list.into_iter().enumerate().map(|(n, item)| ((n as f64 + 0.5) / of, item)));
+    }
+    // The sort is stable, so that a tie goes to the earlier list.
+    placed.sort_by(|(a, _), (b, _)| a.total_cmp(b));
+    placed.into_iter().map(|(_, item)| item).collect()
 }
 
 /// The next session, from everything there is. `only` keeps it to one topic,
@@ -67,48 +166,78 @@ pub fn queue<'a>(
     only: Option<PracticeTopicId>,
     today: Date,
 ) -> Queue<'a> {
-    let paused: HashSet<PracticeTopicId> =
-        topics.iter().filter(|t| t.paused).map(|t| t.id).collect();
-    let mut due: Vec<(&PracticeItem, CardMemory)> = Vec::new();
-    let mut new: Vec<&PracticeItem> = Vec::new();
+    let known: HashMap<PracticeTopicId, &PracticeTopic> =
+        topics.iter().map(|topic| (topic.id, topic)).collect();
+    let topic_of = |item: &PracticeItem| item.topic_id.and_then(|id| known.get(&id).copied());
+    let mut unpaced = Pile::default();
+    let mut paced: HashMap<PracticeTopicId, Pile> = HashMap::new();
+    // Every note one of whose cards was asked today already.
+    let mut met: HashSet<&str> = HashSet::new();
     // Everything that is due and not only what is asked for here: a topic
-    // started by itself begins nothing new on top of a full week either.
+    // started by itself begins nothing new on top of a full week either. A
+    // topic with a pace has a limit of its own.
     let mut due_in_all = 0;
     for item in items {
         let Some(card) = item.card() else { continue };
-        if card.state != CardState::Learning {
+        let topic = topic_of(item);
+        let going = topic.is_none_or(|topic| !topic.paused);
+        let wanted = only.map_or(going, |topic| item.topic_id == Some(topic));
+        if !going && !wanted {
             continue;
         }
-        let going = item.topic_id.is_none_or(|topic| !paused.contains(&topic));
-        let wanted = only.map_or(going, |topic| item.topic_id == Some(topic));
-        if (going || wanted) && card.memory.is_some_and(|memory| memory.is_due(today)) {
-            due_in_all += 1;
+        let answered = card.answered_on(today);
+        if answered && let Some(note) = card.note() {
+            met.insert(note);
         }
+        let due = card.state == CardState::Learning
+            && card.memory.is_some_and(|memory| memory.is_due(today));
+        let pace = topic.and_then(|topic| topic.pace);
+        due_in_all += usize::from(due && pace.is_none());
         if !wanted {
             continue;
         }
+        let pile = match topic.filter(|_| pace.is_some()) {
+            Some(topic) => paced.entry(topic.id).or_default(),
+            None => &mut unpaced,
+        };
+        pile.pace = pace;
+        pile.answered += usize::from(answered);
+        pile.begun += usize::from(card.begun_on(today));
         match card.memory {
-            Some(memory) if memory.is_due(today) => due.push((item, memory)),
+            _ if card.state != CardState::Learning => {}
+            Some(memory) if due => pile.due.push((item, memory)),
             Some(_) => {}
-            None => new.push(item),
+            None => pile.new.push(item),
         }
     }
-    // The likeliest to have been forgotten first; the id settles a tie, so
-    // that two devices ask the same cards.
-    due.sort_by(|(a, x), (b, y)| {
-        x.chance(today)
-            .partial_cmp(&y.chance(today))
-            .unwrap_or(Ordering::Equal)
-            .then_with(|| a.id.cmp(&b.id))
-    });
-    new.sort_by(|a, b| a.created_at.cmp(&b.created_at).then_with(|| a.id.cmp(&b.id)));
 
+    let due = unpaced.due.len() + paced.values().map(|pile| pile.due.len()).sum::<usize>();
     let full = due_in_all >= FULL;
-    let mut next: Vec<&PracticeItem> = due.iter().take(CARDS).map(|(item, _)| *item).collect();
-    let room = if full { 0 } else { NEW_CARDS.min(CARDS - next.len()) };
-    let fresh = new.len().min(room);
-    next.extend(new.into_iter().take(room));
-    Queue { next, due: due.len(), fresh, full }
+    // In one order on every device.
+    let mut paced: Vec<_> = paced.into_iter().collect();
+    paced.sort_by_key(|(id, _)| *id);
+    let mut days = vec![unpaced.day(full, &mut met, today)];
+    days.extend(paced.into_iter().map(|(_, pile)| pile.day(full, &mut met, today)));
+    let size = if days[1..].iter().all(|day| day.cards.is_empty()) { CARDS } else { PACED_CARDS };
+    let full = days.iter().any(|day| day.full);
+    // Each gives as much of the session as it has of the day.
+    let cards = spread(days.into_iter().map(|day| day.cards));
+
+    let seconds = |cards: &[&PracticeItem]| -> u32 {
+        let flips = |item: &PracticeItem| topic_of(item).is_some_and(|topic| topic.flip);
+        cards.iter().map(|i| if flips(i) { SECONDS_A_FLIP } else { SECONDS_A_CARD }).sum()
+    };
+    let next: Vec<&PracticeItem> = cards.iter().take(size).copied().collect();
+    let is_new = |item: &&&PracticeItem| item.card().is_some_and(|card| card.memory.is_none());
+    Queue {
+        due,
+        fresh: next.iter().filter(is_new).count(),
+        full,
+        left: cards.len(),
+        seconds: seconds(&next),
+        seconds_left: seconds(&cards),
+        next,
+    }
 }
 
 impl PracticeCard {
@@ -188,7 +317,8 @@ impl PracticeCard {
         }
         self.memory = Some(fsrs::after(self.memory.as_ref(), grade, today));
         self.misses = if grade == PracticeGrade::Missed { self.misses + 1 } else { 0 };
-        if self.misses >= STUCK_AFTER {
+        let enough = if self.as_is { STUCK_AFTER_AS_IS } else { STUCK_AFTER };
+        if self.misses >= enough {
             self.state = CardState::Stuck;
         }
         let mut said =
@@ -197,6 +327,25 @@ impl PracticeCard {
         self.log.push(CardReview { on: today, rung, grade, said });
         let over = self.log.len().saturating_sub(MAX_LOG);
         self.log.drain(..over);
+        Ok(())
+    }
+
+    /// Take the last answer back: the card is what it was before it, as
+    /// whoever showed the card says it was.
+    pub fn take_back(
+        &mut self,
+        memory: Option<fsrs::CardMemory>,
+        misses: u32,
+        state: CardState,
+    ) -> Result<()> {
+        let sound = |m: &fsrs::CardMemory| m.stability.is_finite() && m.difficulty.is_finite();
+        if self.log.is_empty() || memory.as_ref().is_some_and(|m| !sound(m)) {
+            return Err(Error::Invalid("there is no answer to take back".into()));
+        }
+        self.log.pop();
+        self.memory = memory;
+        self.misses = misses;
+        self.state = state;
         Ok(())
     }
 }
@@ -215,7 +364,7 @@ pub fn said(text: &str) -> Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::practice::{PracticeBody, PracticeOrigin};
+    use crate::practice::{CardBatch, PracticeBody, PracticeOrigin};
     use jiff::civil::date;
     use jiff::{Timestamp, ToSpan};
 
@@ -232,6 +381,8 @@ mod tests {
             let due = last.checked_add((stability.round() as i64).days()).unwrap();
             CardMemory { stability, difficulty: 5.0, due, last }
         });
+        // Its answers were given somewhere else.
+        card.batch = memory.map(|_| CardBatch { asked: 1, ..CardBatch::default() });
         PracticeItem::new(None, PracticeOrigin::Written, PracticeBody::Card(card), at(n))
     }
 
@@ -295,6 +446,145 @@ mod tests {
         };
         assert_eq!(asked_for(&items), (0, 0, true));
         assert_eq!(asked_for(&items[1..]), (1, 0, false));
+    }
+
+    /// `count` cards of `topic`, numbered from `from`.
+    fn cards(
+        topic: &PracticeTopic,
+        from: i64,
+        count: i64,
+        memory: Option<(f64, i64)>,
+    ) -> Vec<PracticeItem> {
+        let of = |n| {
+            let mut item = card(n, memory);
+            item.topic_id = Some(topic.id);
+            item
+        };
+        (from..from + count).map(of).collect()
+    }
+
+    fn paced(name: &str, new_a_day: u32, most_a_day: u32) -> PracticeTopic {
+        let mut topic = PracticeTopic::new(name, at(0));
+        topic.pace = Some(PracticePace { new_a_day, most_a_day });
+        topic
+    }
+
+    fn answer(item: &mut PracticeItem, grade: PracticeGrade) {
+        item.card_mut().unwrap().settle(Rung::Recall, grade, "", TODAY).unwrap();
+    }
+
+    #[test]
+    fn an_answer_taken_back_leaves_the_card_as_it_was() {
+        let mut item = card(1, Some((3.0, 5)));
+        let before = item.card().unwrap().clone();
+        answer(&mut item, PracticeGrade::Missed);
+        let after = item.card_mut().unwrap();
+        assert_ne!((&after.memory, after.misses), (&before.memory, before.misses));
+        after.take_back(before.memory.clone(), before.misses, before.state).unwrap();
+        assert_eq!(*after, before);
+        let again = after.take_back(before.memory.clone(), before.misses, before.state);
+        assert!(again.is_err(), "there is only the one");
+
+        answer(&mut item, PracticeGrade::GotIt);
+        let odd = CardMemory { stability: f64::NAN, ..before.memory.unwrap() };
+        assert!(item.card_mut().unwrap().take_back(Some(odd), 0, before.state).is_err());
+    }
+
+    #[test]
+    fn a_paced_topic_goes_through_its_day_twenty_at_a_time() {
+        let mut deck = paced("Spanish", 10, 40);
+        deck.flip = true;
+        let topics = [deck.clone()];
+        let mut items = cards(&deck, 0, 15, Some((3.0, 5)));
+        items.extend(cards(&deck, 100, 500, None));
+        let mut sessions = Vec::new();
+        loop {
+            let queue = queue(&items, &topics, None, TODAY);
+            sessions.push((queue.next.len(), queue.fresh, queue.left, queue.minutes()));
+            let asked: Vec<_> = queue.next.iter().map(|i| i.id).collect();
+            if asked.is_empty() {
+                break;
+            }
+            for item in items.iter_mut().filter(|i| asked.contains(&i.id)) {
+                answer(item, PracticeGrade::GotIt);
+            }
+        }
+        assert_eq!(sessions, [(20, 8, 25, 4), (5, 2, 5, 1), (0, 0, 0, 0)]);
+        let tomorrow = queue(&items, &topics, None, TODAY.tomorrow().unwrap());
+        assert_eq!((tomorrow.left, tomorrow.full), (10, false), "ten more new ones");
+    }
+
+    #[test]
+    fn a_paced_topic_that_is_behind_catches_up_before_it_begins_anything() {
+        let deck = paced("Spanish", 10, 30);
+        let topics = [deck.clone()];
+        let mut items = cards(&deck, 0, 40, Some((3.0, 5)));
+        items.extend(cards(&deck, 50, 5, Some((3.0, 90))));
+        items.extend(cards(&deck, 100, 50, None));
+        let behind = queue(&items, &topics, None, TODAY);
+        assert_eq!((behind.due, behind.left, behind.fresh, behind.full), (45, 30, 0, true));
+        let nearly_gone = |i: &&PracticeItem| i.card().unwrap().memory.unwrap().chance(TODAY) < 0.7;
+        assert!(!behind.next.iter().any(nearly_gone), "what is likeliest still there goes first");
+        // Twenty-eight due leaves room for two.
+        let caught_up = queue(&items[17..], &topics, None, TODAY);
+        assert_eq!((caught_up.due, caught_up.left, caught_up.full), (28, 30, false));
+        assert!(caught_up.next.iter().any(nearly_gone));
+    }
+
+    #[test]
+    fn topics_do_not_hold_each_other_back() {
+        let deck = paced("Spanish", 10, 30);
+        let other = paced("Bones", 3, 30);
+        let plain = PracticeTopic::new("Poker", at(0));
+        let topics = [deck.clone(), other.clone(), plain.clone()];
+        let mut items = cards(&deck, 0, 100, Some((3.0, 5)));
+        items.extend(cards(&deck, 200, 10, None));
+        items.extend(cards(&other, 300, 10, None));
+        items.extend(cards(&plain, 400, 10, None));
+        let all = queue(&items, &topics, None, TODAY);
+        assert_eq!((all.next.len(), all.left), (PACED_CARDS, 30 + 3 + 2));
+        let of = |topic: &PracticeTopic| {
+            all.next.iter().filter(|i| i.topic_id == Some(topic.id)).count()
+        };
+        assert_eq!((of(&deck), of(&other), of(&plain)), (17, 2, 1), "as each has of the day");
+        // A week of cards with no pace holds back only their like.
+        items.extend(cards(&plain, 500, FULL as i64, Some((1.0, 4))));
+        let only = |topic: &PracticeTopic| queue(&items, &topics, Some(topic.id), TODAY).fresh;
+        assert_eq!((only(&deck), only(&other), only(&plain)), (0, 3, 0));
+    }
+
+    #[test]
+    fn two_cards_of_one_note_are_not_asked_on_one_day() {
+        let deck = paced("Spanish", 10, 30);
+        let topics = [deck.clone()];
+        let mut items = cards(&deck, 0, 2, Some((3.0, 5)));
+        items.extend(cards(&deck, 10, 4, None));
+        for (n, item) in items.iter_mut().enumerate() {
+            let note = ["hola", "hola", "hola", "adios", "adios", "gato"][n].to_string();
+            item.card_mut().unwrap().batch =
+                Some(CardBatch { note, asked: u32::from(n < 2), ..CardBatch::default() });
+        }
+        let first = queue(&items, &topics, None, TODAY);
+        assert_eq!((first.due, first.left, first.fresh), (2, 3, 2));
+        let asked: Vec<_> = first.next.iter().map(|i| i.id).collect();
+        for item in items.iter_mut().filter(|i| asked.contains(&i.id)) {
+            answer(item, PracticeGrade::GotIt);
+        }
+        assert_eq!(queue(&items, &topics, None, TODAY).left, 0, "nor in a later session");
+        assert_eq!(queue(&items, &topics, None, TODAY.tomorrow().unwrap()).left, 2);
+    }
+
+    #[test]
+    fn what_was_asked_elsewhere_is_not_new_here() {
+        let deck = paced("Spanish", 1, 30);
+        let topics = [deck.clone()];
+        let mut items = cards(&deck, 0, 1, Some((3.0, 5)));
+        items.extend(cards(&deck, 10, 3, None));
+        items[0].card_mut().unwrap().batch = Some(CardBatch { asked: 7, ..CardBatch::default() });
+        answer(&mut items[0], PracticeGrade::GotIt);
+        assert_eq!(queue(&items, &topics, None, TODAY).fresh, 1, "the day’s new one is not used");
+        answer(&mut items[1], PracticeGrade::Missed);
+        assert_eq!(queue(&items, &topics, None, TODAY).fresh, 0);
     }
 
     #[test]
@@ -371,6 +661,13 @@ mod tests {
         card.restart();
         assert_eq!((card.misses, card.memory, card.log.len()), (0, None, 0));
         assert_eq!(card.state, CardState::Learning);
+
+        // One asked as it is gets twice as long: rewriting it is less likely.
+        card.as_is = true;
+        (0..7).for_each(|_| miss(&mut card));
+        assert_eq!(card.state, CardState::Learning);
+        miss(&mut card);
+        assert_eq!(card.state, CardState::Stuck);
     }
 
     #[test]

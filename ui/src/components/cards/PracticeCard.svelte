@@ -1,10 +1,11 @@
 <script lang="ts">
-  // Today's cards to go over, their number first, and the cases left open.
+  // Today's cards to go over, their number first, and the cases left open. It
+  // is one of the painted cards (`lib/boards/scenes.ts`).
 
   import { plural, pluralWord } from '../../lib/format'
   import { overview } from '../../lib/overview/overview.svelte'
   import { app } from '../../lib/state.svelte'
-  import { rowLine, sessionLine } from '../../lib/practice/practice'
+  import { rowLine, sessionLine, todayLine } from '../../lib/practice/practice'
   import { practice } from '../../lib/practice/practice.svelte'
   import Loading from '../ui/Loading.svelte'
   import { handedOver } from '../../lib/shell/handed-over'
@@ -32,12 +33,9 @@
   {@const cases = home.open.filter((row) => row.kind === 'case').slice(0, 2)}
   {#if home.session.cards > 0}
     <p class="due">
-      <span class="count">{home.session.cards.toLocaleString()}</span>
+      <span class="viz-hero">{home.session.left.toLocaleString('en-US')}</span>
       <span class="count-line">
-        {pluralWord(home.session.cards, 'card')} · about {plural(
-          Math.max(1, home.session.minutes),
-          'minute',
-        )}
+        {pluralWord(home.session.left, 'card')} today · {todayLine(home.session)}
       </span>
     </p>
   {:else}
@@ -57,7 +55,7 @@
   {/if}
   {#if home.session.cards > 0}
     <button class="btn btn-sm btn-primary action start" onclick={() => void startPractice()}>
-      Start
+      Start {plural(home.session.cards, 'card')}
     </button>
   {:else}
     <button class="card-link foot" onclick={() => void app.goTo('practice')}>Open Practice</button>
@@ -78,13 +76,6 @@
     align-items: baseline;
     gap: 0 var(--sp-2);
     margin: 0;
-  }
-  .count {
-    color: var(--fg);
-    font-size: var(--text-3xl);
-    font-weight: 600;
-    line-height: var(--leading-tight);
-    letter-spacing: -0.015em;
   }
   .count-line {
     color: var(--fg-subtle);

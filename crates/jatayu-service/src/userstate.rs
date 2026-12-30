@@ -51,6 +51,9 @@ pub(crate) struct UserState {
     pub catalogue_wake: Arc<tokio::sync::Notify>,
     /// Wakes Practice's background pass. See [`crate::practice::task`].
     pub practice_wake: Arc<tokio::sync::Notify>,
+    /// The deck being looked at or brought in. See
+    /// [`crate::practice::decks`].
+    pub practice_decks: crate::practice::decks::Decks,
     /// What waits to be listened to or looked at, and what is at work. See
     /// [`crate::extract::queue`].
     pub extract: crate::extract::queue::QueueState,
@@ -92,5 +95,6 @@ impl UserState {
         self.backup.cancel();
         self.extract.clear();
         self.health_connectors.on_lock();
+        self.practice_decks.clear();
     }
 }

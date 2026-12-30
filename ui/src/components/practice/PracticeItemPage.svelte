@@ -1,7 +1,8 @@
 <script lang="ts">
-  // The page for one case or round, whatever stage it is at: being written,
-  // ready or under way, being marked, or done. What a model is still doing is
-  // said here in words, since it takes a minute or two and nobody has to stay.
+  // The page for one case, round or set of cards, whatever stage it is at:
+  // being written, ready or under way, being marked, or done. What a model is
+  // still doing is said here in words, since it takes a minute or two and
+  // nobody has to stay. A set draws its own stages.
 
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import type { MenuItem } from '../../lib/ui/menu'
@@ -13,6 +14,7 @@
     gaveUp,
     importOf,
     MODE_LABELS,
+    setOf,
   } from '../../lib/practice/practice'
   import { practice } from '../../lib/practice/practice.svelte'
   import type { TopBarAction } from '../../lib/ui/topbar'
@@ -24,17 +26,20 @@
   import PracticeContentView from './PracticeContentView.svelte'
   import PracticeGaps from './PracticeGaps.svelte'
   import PracticeResult from './PracticeResult.svelte'
+  import PracticeSet from './PracticeSet.svelte'
 
   const item = $derived(practice.item)
   const scene = $derived(caseOf(item))
   const round = $derived(gapsOf(item))
   const chapter = $derived(importOf(item))
   const card = $derived(cardOf(item))
+  const set = $derived(setOf(item))
   const phase = $derived(scene?.phase ?? round?.phase ?? null)
 
   const title = $derived.by(() => {
     if (scene) return scene.title || 'A case'
     if (round) return 'Find my gaps'
+    if (set) return set.title || 'A set of cards'
     if (chapter) return chapter.label || 'A chapter'
     return card ? 'A card' : 'Practice'
   })
@@ -68,11 +73,14 @@
   function moves(): MenuItem[] {
     const at = item
     if (!at) return []
-    return [{ id: null, name: 'No topic' }, ...practice.topics].map(({ id, name }) => ({
-      label: name,
-      checked: (at.topicId ?? null) === id,
-      run: () => run(() => practice.moveItems([at.id], id)),
-    }))
+    // A set's cards go in the topic chosen here, or in one made for them.
+    return [{ id: null, name: set ? 'A new topic' : 'No topic' }, ...practice.topics].map(
+      ({ id, name }) => ({
+        label: name,
+        checked: (at.topicId ?? null) === id,
+        run: () => run(() => practice.moveItems([at.id], id)),
+      }),
+    )
   }
 
   const again = $derived<TopBarAction | null>(
@@ -87,8 +95,19 @@
       : null,
   )
   const another = $derived.by<TopBarAction | null>(() => {
-    if (!item || phase === null || phase === 'preparing') return null
+    if (!item) return null
     const id = item.topicId ?? null
+    if (set) {
+      const { about, stage } = set
+      if (stage !== 'added') return null
+      return {
+        id: 'new',
+        label: 'More like these…',
+        icon: 'plus',
+        run: () => (practice.sheet = { kind: 'set', topicId: id, about }),
+      }
+    }
+    if (phase === null || phase === 'preparing') return null
     if (scene) {
       const { mode, about } = scene
       return {
@@ -111,7 +130,17 @@
   const rest = $derived<TopBarAction[]>(
     item
       ? [
-          { id: 'move', label: 'Move to a topic', icon: 'folder', menu: moves },
+          // Once a set's cards are added, they are what is moved.
+          ...(set?.stage === 'added'
+            ? []
+            : ([
+                {
+                  id: 'move',
+                  label: set ? 'Topic for these cards' : 'Move to a topic',
+                  icon: 'folder',
+                  menu: moves,
+                },
+              ] as const)),
           {
             id: 'delete',
             label: 'Delete',
@@ -181,7 +210,7 @@
 
 <div class="item-page card-page" style:--tint="var(--app-practice)">
   {#if item}
-    <ActionPane spec={pane} label="Actions for this {round ? 'round' : 'case'}" />
+    <ActionPane spec={pane} label="Actions for this {set ? 'set' : round ? 'round' : 'case'}" />
   {/if}
   <div class="scroll body">
     <!-- A decision under way has the situation beside its questions. -->
@@ -220,6 +249,11 @@
                 </button>
               </div>
             </section>
+          {:else if set}
+            {#if gaveUp(item)}
+              {@render notDone(item.failure!, item.id, false)}
+            {/if}
+            <PracticeSet {item} {set} />
           {:else if chapter}
             {#if gaveUp(item)}
               {@render notDone(item.failure!, item.id, false)}

@@ -1,7 +1,14 @@
 import type {
   FileId,
+  PracticeAdded,
+  PracticeCardMemory,
+  PracticeCardState,
   PracticeCaseMode,
   PracticeCheck,
+  PracticeDeckChoice,
+  PracticeDeckPreview,
+  PracticeDeckProgress,
+  PracticeDeckSource,
   PracticeGrade,
   PracticeHome,
   PracticeImportMakes,
@@ -9,10 +16,14 @@ import type {
   PracticeItem,
   PracticeItemId,
   PracticeMarkShown,
+  PracticePace,
   PracticeQuestion,
+  PracticeRecheck,
   PracticeRow,
   PracticeRung,
   PracticeSessionCard,
+  PracticeSetFrom,
+  PracticeSetPart,
   PracticeSource,
   PracticeTopic,
   PracticeTopicId,
@@ -119,4 +130,80 @@ export const practiceApi = {
   }): Promise<PracticeItem> => call('importPracticeChapter', chapter),
   importPracticeText: (text: string, topicId: PracticeTopicId | null): Promise<PracticeImported> =>
     call('importPracticeText', { text, topicId }),
+  /** Take back the last answer to a card. The rest is what the card was before
+   *  it was given. */
+  undoPracticeAnswer: (before: {
+    id: PracticeItemId
+    memory: PracticeCardMemory | null
+    misses: number
+    state: PracticeCardState
+  }): Promise<PracticeItem> => call('undoPracticeAnswer', before),
+  /** Have the Deep model look at a card again. Writes nothing. */
+  recheckPracticeCard: (id: PracticeItemId): Promise<PracticeRecheck> =>
+    call('recheckPracticeCard', { id }),
+
+  // ── sets of cards ────────────────────────────────────────────────────
+  newPracticeSet: (set: {
+    about: string
+    known: string
+    /** Null: Jatayu decides. 5 to 300. */
+    wanted: number | null
+    from: PracticeSetFrom
+    /** Write the cards without showing the plan first. */
+    straightOn: boolean
+    /** Null: a topic of its own, when it is added. */
+    topicId: PracticeTopicId | null
+  }): Promise<PracticeItem> => call('newPracticeSet', set),
+  /** The plan as it was edited. Only the names, what they cover and the lines
+   *  are read. */
+  savePracticePlan: (
+    id: PracticeItemId,
+    title: string,
+    parts: PracticeSetPart[],
+  ): Promise<PracticeItem> => call('savePracticePlan', { id, title, parts }),
+  /** Ask for another plan, with what should be different. */
+  replanPracticeSet: (id: PracticeItemId, wish: string): Promise<PracticeItem> =>
+    call('replanPracticeSet', { id, wish }),
+  writePracticeSet: (id: PracticeItemId): Promise<PracticeItem> => call('writePracticeSet', { id }),
+  /** Change one of a set's cards, leave it out or put it back. Null leaves
+   *  that much of it as it is. */
+  savePracticeSetCard: (card: {
+    id: PracticeItemId
+    part: number
+    line: number
+    statement: string | null
+    questions: PracticeQuestion[] | null
+    leftOut: boolean | null
+  }): Promise<PracticeItem> => call('savePracticeSetCard', card),
+  /** Add its cards to `topicId`, or to a new topic of its own. */
+  addPracticeSet: (
+    id: PracticeItemId,
+    topicId: PracticeTopicId | null,
+    pace: PracticePace | null,
+  ): Promise<PracticeAdded> => call('addPracticeSet', { id, topicId, pace }),
+
+  // ── decks from elsewhere ─────────────────────────────────────────────
+  previewPracticeDeck: (
+    source: PracticeDeckSource,
+    choice: PracticeDeckChoice,
+    topicId: PracticeTopicId | null,
+  ): Promise<PracticeDeckPreview> => call('previewPracticeDeck', { source, choice, topicId }),
+  /** Begin bringing a deck in. Answers what to ask `practiceDeckProgress`
+   *  about; it goes on when nobody is looking. */
+  addPracticeDeck: (deck: {
+    source: PracticeDeckSource
+    choice: PracticeDeckChoice
+    /** What the deck, and a new topic, is called. */
+    name: string
+    topicId: PracticeTopicId | null
+    pace: PracticePace | null
+    flip: boolean
+  }): Promise<string> => call('addPracticeDeck', deck),
+  practiceDeckProgress: (job: string): Promise<PracticeDeckProgress> =>
+    call('practiceDeckProgress', { job }),
+  /** Take out everything that came in together, to Recently deleted. `undo`:
+   *  just now, so that a topic made for it goes too and a set is as it was
+   *  before it was added. */
+  removePracticeBatch: (batch: string, undo: boolean): Promise<number> =>
+    call('removePracticeBatch', { batch, undo }),
 }

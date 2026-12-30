@@ -1,21 +1,39 @@
+<!--
+  Bringing cards in: a deck from Anki, a table, a pasted list, or a chapter of
+  a book or file in Files that Jatayu reads into cards or cases. A deck is
+  sent, looked at, and only then added.
+-->
 <script lang="ts">
-  // Bringing things in: a chapter of a document in Files, to be read into
-  // cards or cases, or a JSON file of them that something else wrote.
-
+  import { onDestroy, untrack } from 'svelte'
   import { api } from '../../lib/api'
-  import { notify } from '../../lib/ui/notify.svelte'
+  import { files } from '../../lib/files/files.svelte'
+  import { humanBytes, plural } from '../../lib/format'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { practice } from '../../lib/practice/practice.svelte'
-  import { errorMessage, quietly } from '../../lib/state.svelte'
+  import { DECK_PACE } from '../../lib/practice/practice'
+  import { app, errorMessage, quietly } from '../../lib/state.svelte'
+  import { debounce } from '../../lib/store/debounce'
+  import { latest } from '../../lib/store/latest'
+  import { notify } from '../../lib/ui/notify.svelte'
   import type {
     DocOutline,
     FileEntry,
     FileId,
+    PracticeDeckChoice,
+    PracticeDeckColumns,
+    PracticeDeckPreview as Preview,
+    PracticeDeckSource,
     PracticeImportMakes,
+    PracticePace,
     PracticeTopicId,
   } from '../../lib/types'
   import FilePicker from '../files/FilePicker.svelte'
-  import Sheet from '../ui/Sheet.svelte'
+  import Loading from '../ui/Loading.svelte'
+  import Meter from '../ui/Meter.svelte'
   import Segmented from '../ui/Segmented.svelte'
+  import Sheet from '../ui/Sheet.svelte'
+  import PracticeDeckPreview from './PracticeDeckPreview.svelte'
+  import PracticePaceFields from './PracticePaceFields.svelte'
 
   let {
     topicId,
@@ -30,18 +48,189 @@
 
   practice.problem = null
 
-  const SHAPE = '{"cards": [{"statement": "…", "ask": "…", "answer": "…"}]}'
-
-  let from = $state<'document' | 'json'>('document')
-  // The sheet is made again each time it is opened, so this is read once.
+  // The sheet is made again each time it is opened, so these are read once.
   // svelte-ignore state_referenced_locally
-  let topic = $state<string>(topicId ?? '')
-  let busy = $state(false)
+  let mode = $state<'deck' | 'document'>(fileId ? 'document' : 'deck')
 
-  // ── A document ───────────────────────────────────────────────────────
+  const id = $props.id()
+
+  // ── A deck ───────────────────────────────────────────────────────────
+
+  /** What is read with the chapter reader rather than as a deck. */
+  const DOCUMENT = /\.(pdf|epub|docx|odt|rtf|html?|pptx|md|markdown)$/i
+
+  let text = $state('')
+  let over = $state(false)
+  let picker = $state<HTMLInputElement | null>(null)
+  /** How far a file has got on its way to the vault. */
+  let sending = $state.raw<{ done: number; total: number } | null>(null)
+  let source = $state.raw<PracticeDeckSource | null>(null)
+  let preview = $state.raw<Preview | null>(null)
+  /** A preview is on its way, or about to be asked for. */
+  let asking = $state(false)
+  /** The last one asked for did not come, so what is shown is not what was chosen. */
+  let failed = $state(false)
+  let name = $state('')
+  let excluded = $state.raw<string[]>([])
+  let columns = $state.raw<PracticeDeckColumns | null>(null)
+  // svelte-ignore state_referenced_locally
+  let where = $state<string>(topicId ?? '')
+  let flip = $state(true)
+  let pace = $state<PracticePace | null>(untrack(() => paceFor(topicId ?? '')))
+
+  const existing = $derived(practice.topics.find((t) => t.id === where) ?? null)
+  const noneTicked = $derived(excluded.length > 0 && excluded.length === preview?.decks.length)
+  /** Still being added, here or from a sheet that was closed. */
+  const adding = $derived(practice.adding)
+
+  function paceFor(topic: string): PracticePace {
+    return { ...(practice.topics.find((t) => t.id === topic)?.pace ?? DECK_PACE) }
+  }
+
+  function choice(): PracticeDeckChoice {
+    const decks =
+      preview && excluded.length
+        ? preview.decks.map((d) => d.name).filter((d) => !excluded.includes(d))
+        : []
+    return { decks, columns: columns && { ...columns } }
+  }
+
+  /** Only the newest file and the newest preview may land. */
+  const sent = latest()
+  const asked = latest()
+  let gone = false
+  /** The deck is the store's to drop once it has been asked to add it. */
+  let handedOn = false
+
+  const later = debounce(() => void ask(), 300)
+
+  function changed() {
+    asked.next()
+    asking = true
+    later.call()
+  }
+
+  async function ask() {
+    later.cancel()
+    const token = asked.next()
+    if (!source || noneTicked) {
+      asking = false
+      return
+    }
+    asking = true
+    failed = false
+    const found = await practice.previewDeck(source, choice(), where || null)
+    if (!asked.isCurrent(token)) return
+    asking = false
+    if (found) {
+      if (!preview) name = found.name
+      preview = found
+    } else if (preview) {
+      failed = true
+    } else {
+      // Nothing to look at: the sentence is under the drop area.
+      practice.dropDeck(source)
+      source = null
+    }
+  }
+
+  function reset() {
+    sent.next()
+    asked.next()
+    later.cancel()
+    practice.dropDeck(source)
+    source = null
+    preview = null
+    sending = null
+    asking = false
+    failed = false
+    excluded = []
+    columns = null
+    practice.problem = null
+  }
+
+  onDestroy(() => {
+    gone = true
+    later.cancel()
+    if (!handedOn) practice.dropDeck(source)
+  })
+
+  const isJson = (start: string) => /^[{[]/.test(start.trimStart())
+
+  /** The cards another program wrote, which are kept as they are. */
+  async function bringJson(json: string) {
+    asking = true
+    const done = await practice.importText(json, topicId)
+    asking = false
+    if (done) onclose()
+  }
+
+  async function take(file: File | undefined) {
+    if (!file || sending || asking) return
+    practice.problem = null
+    if (DOCUMENT.test(file.name)) return addDocument(file)
+    let start: string
+    try {
+      start = await file.slice(0, 256).text()
+      if (isJson(start)) return await bringJson(await file.text())
+    } catch {
+      practice.problem = 'Couldn’t read that file. Choose another.'
+      return
+    }
+    const token = sent.next()
+    sending = { done: 0, total: file.size }
+    const handle = await practice.sendDeck(file, (done, total) => {
+      if (sent.isCurrent(token)) sending = { done, total }
+    })
+    if (gone || !sent.isCurrent(token)) {
+      if (handle) practice.dropDeck({ handle })
+      return
+    }
+    sending = null
+    if (!handle) return
+    source = { handle }
+    await ask()
+  }
+
+  function usePasted() {
+    if (asking || !text.trim()) return
+    if (isJson(text)) return void bringJson(text)
+    source = { text }
+    void ask()
+  }
+
+  async function add() {
+    if (!ready || !source) return
+    const deck = source
+    handedOn = true
+    const done = await practice.addDeck({
+      source: deck,
+      choice: choice(),
+      name: name.trim(),
+      topicId: where || null,
+      pace: $state.snapshot(pace),
+      flip: existing ? !!existing.flip : flip,
+    })
+    if (done) return
+    handedOn = false
+    if (gone) practice.dropDeck(deck)
+  }
+
+  const ready = $derived(
+    !!preview &&
+      !!source &&
+      !asking &&
+      !failed &&
+      !noneTicked &&
+      !preview.tooMany &&
+      preview.cards > 0 &&
+      !!name.trim(),
+  )
+
+  // ── A book or a file in Files ────────────────────────────────────────
 
   let picking = $state(false)
-  let file = $state.raw<{ id: FileId; name: string } | null>(null)
+  let file = $state.raw<{ id: FileId | null; name: string } | null>(null)
   let outline = $state.raw<DocOutline | null>(null)
   /** The document is being opened. */
   let opening = $state(false)
@@ -49,37 +238,58 @@
   /** A section by its place in the outline, or all of it. */
   let section = $state<number | null>(null)
   let make = $state<PracticeImportMakes>('cards')
+  // svelte-ignore state_referenced_locally
+  let topic = $state<string>(topicId ?? '')
+  let reading = $state(false)
 
-  async function open(id: FileId, name?: string) {
-    file = { id, name: name ?? '' }
+  function clearDocument() {
     outline = null
     section = null
     unread = null
+  }
+
+  async function openDocument(chosen: FileId, called?: string) {
+    file = { id: chosen, name: called ?? '' }
+    clearDocument()
     opening = true
     try {
       const [entry, read] = await Promise.all([
-        name ? null : api.getFile(id),
-        api.documentOutline(id),
+        called ? null : api.getFile(chosen),
+        api.documentOutline(chosen),
       ])
-      if (file?.id !== id) return
-      if (entry) file = { id, name: entry.file.name }
+      if (file?.id !== chosen) return
+      if (entry) file = { id: chosen, name: entry.file.name }
       outline = read
     } catch (e) {
-      if (file?.id !== id) return
+      if (file?.id !== chosen) return
       unread = errorMessage(e)
       await quietly(e)
     } finally {
-      if (file?.id === id) opening = false
+      if (file?.id === chosen) opening = false
     }
   }
 
-  // svelte-ignore state_referenced_locally
-  if (fileId) void open(fileId)
+  /** A document dropped here is read from Files, so it goes there first. */
+  async function addDocument(dropped: File) {
+    mode = 'document'
+    const mine = { id: null, name: dropped.name }
+    file = mine
+    clearDocument()
+    opening = true
+    const [entry] = await files.uploadFiles([dropped])
+    if (gone || file !== mine) return
+    if (entry) return openDocument(entry.id, entry.name)
+    opening = false
+    unread = 'Couldn’t add it to Files. Add it there, then choose it here.'
+  }
 
-  function chose(files: FileEntry[]) {
+  // svelte-ignore state_referenced_locally
+  if (fileId) void openDocument(fileId)
+
+  function chose(chosen: FileEntry[]) {
     picking = false
-    const [chosen] = files
-    if (chosen) void open(chosen.id, chosen.name)
+    const [first] = chosen
+    if (first) void openDocument(first.id, first.name)
   }
 
   /** What the chapter is called wherever a card from it says where it is from. */
@@ -90,8 +300,8 @@
   })
 
   async function read() {
-    if (busy || !file || !outline) return
-    busy = true
+    if (reading || !file?.id || !outline) return
+    reading = true
     const done = await practice.importChapter({
       fileId: file.id,
       section,
@@ -99,43 +309,17 @@
       make,
       topicId: topic || null,
     })
-    busy = false
+    reading = false
     if (!done) return
     notify.info('Reading your document', { body: 'New cards and cases appear in Practice.' })
     onclose()
   }
 
-  // ── A file of cards ──────────────────────────────────────────────────
-
-  let text = $state('')
-  let over = $state(false)
-
-  async function load(dropped: File | undefined) {
-    if (!dropped) return
-    practice.problem = null
-    try {
-      text = await dropped.text()
-    } catch {
-      practice.problem = 'Couldn’t read that file. Choose another.'
-    }
-  }
-
-  async function bring() {
-    if (busy || !text.trim()) return
-    busy = true
-    const done = await practice.importText(text, topic || null)
-    busy = false
-    if (done) onclose()
-  }
-
-  /** So Ctrl/Cmd Enter and the foot's button can send it. */
-  let form = $state<HTMLFormElement | null>(null)
-  const id = $props.id()
-  const ready = $derived(!busy && (from === 'document' ? !!outline : !!text.trim()))
-
-  function submit(e: SubmitEvent) {
-    e.preventDefault()
-    void (from === 'document' ? read() : bring())
+  function submit() {
+    if (adding) return
+    if (mode === 'document') void read()
+    else if (preview) void add()
+    else usePasted()
   }
 </script>
 
@@ -152,24 +336,24 @@
     title="Import"
     size="medium"
     sheetClass="practice-sheet"
+    scrimCloses={!sending && !preview && !text}
     {onclose}
-    onsubmit={() => {
-      if (ready) form?.requestSubmit()
-    }}
+    onsubmit={submit}
   >
-    <form {id} class="practice-form" bind:this={form} onsubmit={submit}>
-      <Segmented
-        value={from}
-        options={[
-          { value: 'document', label: 'A document' },
-          { value: 'json', label: 'Cards file' },
-        ]}
-        onchange={(value: 'document' | 'json') => (from = value)}
-        label="Import from"
-        type="button"
-      />
-
-      {#if from === 'document'}
+    <div class="practice-form">
+      {#if adding}
+        <p class="name">{adding.name}</p>
+        {#if adding.progress.stage === 'media' && adding.progress.of > 0}
+          <Meter
+            label="Keeping pictures and sound"
+            value={adding.progress.done / adding.progress.of}
+            figure="{adding.progress.done.toLocaleString()} of {adding.progress.of.toLocaleString()}"
+          />
+        {:else}
+          <Loading label="Adding cards" />
+        {/if}
+        <p class="hint">You can close this. Adding goes on, and Jatayu tells you when it’s done.</p>
+      {:else if mode === 'document'}
         <div class="chosen">
           {#if file}<span class="name">{file.name || 'A document'}</span>{/if}
           <button type="button" class="btn btn-sm btn-outline" onclick={() => (picking = true)}>
@@ -193,7 +377,7 @@
             </label>
           {/if}
           <div>
-            <span class="field-label" id="practice-make">Make</span>
+            <span class="field-label" id="{id}-make">Make</span>
             <Segmented
               value={make}
               options={[
@@ -201,17 +385,82 @@
                 { value: 'cases', label: 'Cases' },
               ]}
               onchange={(value: PracticeImportMakes) => (make = value)}
-              labelledby="practice-make"
+              labelledby="{id}-make"
               type="button"
             />
           </div>
         {/if}
+        <label>
+          <span class="field-label">Topic</span>
+          <select class="field" bind:value={topic}>
+            <option value="">No topic</option>
+            {#each practice.topics as t (t.id)}
+              <option value={t.id}>{t.name}</option>
+            {/each}
+          </select>
+        </label>
+        <p class="hint">The part you choose is sent to your AI provider to be read.</p>
+      {:else if sending}
+        <Meter
+          label="Sending"
+          value={sending.total ? sending.done / sending.total : 0}
+          figure="{humanBytes(sending.done)} of {humanBytes(sending.total)}"
+        />
+      {:else if preview}
+        <PracticeDeckPreview
+          {preview}
+          bind:name
+          {excluded}
+          onexclude={(next: string[]) => {
+            excluded = next
+            changed()
+          }}
+          {columns}
+          oncolumns={(next: PracticeDeckColumns) => {
+            columns = next
+            changed()
+          }}
+        />
+        {#if noneTicked}<p class="hint" role="status">Choose at least one deck.</p>{/if}
+        {#if asking}<Loading label="Looking again…" />{/if}
+
+        <label>
+          <span class="field-label">Topic</span>
+          <select
+            class="field"
+            bind:value={where}
+            onchange={() => {
+              pace = paceFor(where)
+              changed()
+            }}
+          >
+            <option value="">A new topic</option>
+            {#each practice.topics as t (t.id)}
+              <option value={t.id}>{t.name}</option>
+            {/each}
+          </select>
+        </label>
+        {#if !existing}
+          <div>
+            <span class="field-label" id="{id}-answer">How you answer</span>
+            <Segmented
+              value={flip}
+              options={[
+                { value: true, label: 'Think, then turn it over' },
+                { value: false, label: 'Say or type it' },
+              ]}
+              onchange={(value: boolean) => (flip = value)}
+              labelledby="{id}-answer"
+              type="button"
+            />
+          </div>
+        {/if}
+        <PracticePaceFields
+          bind:pace
+          cards={preview.again?.fresh ?? Math.max(0, preview.cards - preview.begun - preview.away)}
+          suggested={DECK_PACE}
+        />
       {:else}
-        <p class="hint">
-          Paste cards as JSON in this format, with <code>cases</code> beside <code>cards</code> if you
-          have any. Another assistant can write it for you.
-        </p>
-        <pre>{SHAPE}</pre>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
           class="drop"
@@ -220,57 +469,129 @@
             e.preventDefault()
             over = true
           }}
-          ondragleave={() => (over = false)}
+          ondragleave={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) over = false
+          }}
           ondrop={(e) => {
             e.preventDefault()
+            e.stopPropagation()
             over = false
-            void load(e.dataTransfer?.files[0])
+            void take(e.dataTransfer?.files[0])
           }}
         >
+          <button type="button" class="btn btn-outline" onclick={() => picker?.click()}>
+            Choose a file…
+          </button>
+          <span class="hint">
+            {phone.on ? 'An' : 'or drop an'} Anki deck (.apkg, .colpkg), a spreadsheet saved as CSV or
+            TSV, or a text file.
+          </span>
+        </div>
+        <!-- No `accept`: a phone would grey out an Anki deck, whose ending it
+             does not know. -->
+        <input
+          hidden
+          type="file"
+          bind:this={picker}
+          onchange={(e) => {
+            const chosen = e.currentTarget.files?.[0]
+            // Cleared, so that the same file can be chosen again.
+            e.currentTarget.value = ''
+            void take(chosen)
+          }}
+        />
+        <p class="hint">
+          In Anki: File → Export, choose the deck, and leave “Include scheduling information”
+          checked to keep what you know. Shared decks are at AnkiWeb; download one there first.
+        </p>
+        <label>
+          <span class="field-label">Or paste a list</span>
           <textarea
             class="field"
-            rows="7"
-            aria-label="The JSON"
-            placeholder="Paste it here, or drop the file"
+            rows="6"
+            placeholder="A word and its meaning on each line"
             spellcheck="false"
             bind:value={text}
           ></textarea>
-        </div>
-        <label>
-          <span class="field-label">Or choose the file</span>
-          <input
-            type="file"
-            accept=".json,application/json"
-            onchange={(e) => void load(e.currentTarget.files?.[0])}
-          />
         </label>
+        {#if asking}<Loading label="Reading it…" />{/if}
+        <button
+          type="button"
+          class="btn btn-sm btn-outline other"
+          onclick={() => {
+            practice.problem = null
+            mode = 'document'
+          }}
+        >
+          From a book or file in Files…
+        </button>
+        <p class="hint">
+          {app.vaultHere
+            ? 'Nothing of the deck leaves this device.'
+            : 'The deck goes to your vault and nowhere else.'}
+        </p>
       {/if}
 
-      <label>
-        <span class="field-label">Topic</span>
-        <select class="field" bind:value={topic}>
-          <option value="">No topic</option>
-          {#each practice.topics as t (t.id)}
-            <option value={t.id}>{t.name}</option>
-          {/each}
-        </select>
-      </label>
-
-      {#if practice.problem}<p class="error" role="alert">{practice.problem}</p>{/if}
-    </form>
+      {#if practice.problem && !adding}
+        <p class="error" role="alert">{practice.problem}</p>
+      {/if}
+    </div>
 
     {#snippet footer()}
-      <span class="spacer"></span>
-      <button type="button" class="btn" onclick={onclose}>Cancel</button>
-      <button class="btn btn-primary" form={id} disabled={!ready}>
-        {from === 'document' ? 'Read it' : 'Import'}
-      </button>
+      {#if adding}
+        <span class="spacer"></span>
+        <button type="button" class="btn" onclick={onclose}>Close</button>
+      {:else}
+        {#if mode === 'document' || preview || sending}
+          <button
+            type="button"
+            class="btn"
+            onclick={() => {
+              reset()
+              mode = 'deck'
+            }}
+          >
+            Back
+          </button>
+        {/if}
+        <span class="spacer"></span>
+        <button type="button" class="btn" onclick={onclose}>Cancel</button>
+        {#if mode === 'document'}
+          <button
+            type="button"
+            class="btn btn-primary"
+            disabled={reading || !outline}
+            onclick={() => void read()}
+          >
+            Read it
+          </button>
+        {:else if preview}
+          <button
+            type="button"
+            class="btn btn-primary"
+            disabled={!ready}
+            onclick={() => void add()}
+          >
+            {preview.cards > 0 ? `Add ${plural(preview.cards, 'card')}` : 'Nothing new to add'}
+          </button>
+        {:else if !sending}
+          <button
+            type="button"
+            class="btn btn-primary"
+            disabled={asking || !text.trim()}
+            onclick={usePasted}
+          >
+            Preview
+          </button>
+        {/if}
+      {/if}
     {/snippet}
   </Sheet>
 {/if}
 
 <style>
-  .hint {
+  .hint,
+  .error {
     margin: 0;
   }
   .chosen {
@@ -281,24 +602,32 @@
   }
   .name {
     min-width: 0;
+    margin: 0;
     overflow-wrap: anywhere;
     font-weight: 500;
   }
-  pre {
-    margin: 0;
-    padding: var(--sp-2) var(--sp-3);
-    border-radius: var(--radius);
-    background: var(--bg-hover);
-    font-family: var(--font-mono);
-    font-size: var(--text-xs);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
   .drop {
-    border-radius: var(--radius);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--sp-3);
+    padding: var(--sp-4);
+    border: 2px dashed var(--border);
+    border-radius: var(--radius-lg);
+  }
+  .drop .hint {
+    flex: 1;
+    min-width: 200px;
   }
   .drop.over {
-    outline: 2px dashed var(--accent);
-    outline-offset: 2px;
+    border-color: var(--accent);
+  }
+  .other {
+    align-self: flex-start;
+  }
+  :global([data-phone]) .drop .btn,
+  :global([data-phone]) .chosen .btn,
+  :global([data-phone]) .other {
+    min-height: 44px;
   }
 </style>

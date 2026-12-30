@@ -19,7 +19,7 @@ const { check, ok, finish } = makeCheck()
 // ── which cards are painted ──────────────────────────────────────────
 
 const painted = dashboard.WIDGET_TYPES.filter((type) => scenes.sceneOf(type))
-check('the painted cards', painted.length, 12)
+check('the painted cards', painted.length, 13)
 check('a card of rows is paper', scenes.sceneOf('todayTasks'), null)
 check('the 3D body stands on the console', scenes.sceneOf('healthBody'), 'console')
 

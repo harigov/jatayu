@@ -3,8 +3,8 @@
 //! assistant, agrees on what there is to do.
 
 use super::{
-    CardState, CaseMode, PracticeBody, PracticeItem, PracticeKind, PracticePhase, PracticeTopic,
-    PracticeWork, session,
+    CardState, CaseMode, PracticeBody, PracticeCard, PracticeItem, PracticeKind, PracticePhase,
+    PracticeTopic, PracticeWork, SetStage, session,
 };
 use crate::id::{PracticeItemId, PracticeTopicId};
 use jiff::Timestamp;
@@ -28,6 +28,16 @@ pub struct PracticeRow {
     pub mode: Option<CaseMode>,
     /// How many things the person has said in a case, or answered in a round.
     pub said: u32,
+    /// What a card came in with, by its id: a set, or a deck.
+    pub batch: Option<String>,
+    /// Where it came from, in words.
+    pub from: Option<String>,
+    pub tags: Vec<String>,
+    /// How far a set has got, with how many of its cards are written and how
+    /// many it is to have.
+    pub stage: Option<SetStage>,
+    pub written: u32,
+    pub planned: u32,
     pub work: Option<PracticeWork>,
     pub failure: Option<String>,
     pub unseen: bool,
@@ -43,8 +53,9 @@ impl PracticeRow {
             PracticeBody::Gaps(gaps) => {
                 gaps.parts.iter().flat_map(|p| &p.questions).filter(|q| q.grade.is_some()).count()
             }
-            PracticeBody::Card(_) | PracticeBody::Import(_) => 0,
+            PracticeBody::Card(_) | PracticeBody::Import(_) | PracticeBody::Set(_) => 0,
         };
+        let set = item.set();
         Self {
             id: item.id,
             topic_id: item.topic_id,
@@ -55,6 +66,12 @@ impl PracticeRow {
             phase: item.phase(),
             mode: item.case().map(|c| c.mode),
             said: said as u32,
+            batch: card.and_then(|c| c.batch.as_ref()).map(|b| b.id.clone()),
+            from: card.and_then(|c| c.source.as_ref()).map(|s| s.label.clone()),
+            tags: card.map(|c| c.tags.clone()).unwrap_or_default(),
+            stage: set.map(|s| s.stage),
+            written: set.map_or(0, |s| s.written() as u32),
+            planned: set.map_or(0, |s| s.planned() as u32),
             work: item.work,
             failure: item.failure.clone(),
             unseen: item.unseen,
@@ -74,6 +91,10 @@ pub struct SessionPlan {
     pub due: u32,
     /// So much is due that no new card is begun.
     pub full: bool,
+    /// How many are still to be asked today, this session's among them, and
+    /// roughly how long that takes.
+    pub left: u32,
+    pub minutes_left: u32,
 }
 
 impl From<&session::Queue<'_>> for SessionPlan {
@@ -83,6 +104,8 @@ impl From<&session::Queue<'_>> for SessionPlan {
             minutes: queue.minutes(),
             due: queue.due as u32,
             full: queue.full,
+            left: queue.left as u32,
+            minutes_left: queue.minutes_left(),
         }
     }
 }
@@ -95,17 +118,30 @@ pub struct CardCounts {
     pub cards: u32,
     pub waiting: u32,
     pub stuck: u32,
+    /// Of all of them, how many have never been asked,
+    pub unasked: u32,
+    /// how many would still be remembered after [`KNOWN_DAYS`]. The rest are
+    /// being learned.
+    pub known: u32,
 }
 
+/// A card that lasts this many days is one somebody knows, for the bar.
+pub const KNOWN_DAYS: f64 = 21.0;
+
 impl CardCounts {
-    fn count(&mut self, state: CardState) {
-        match state {
+    fn count(&mut self, card: &PracticeCard) {
+        match card.state {
             CardState::Retired => return,
             CardState::Waiting => self.waiting += 1,
             CardState::Stuck => self.stuck += 1,
             CardState::Learning => {}
         }
         self.cards += 1;
+        match card.memory {
+            None => self.unasked += 1,
+            Some(memory) if memory.stability >= KNOWN_DAYS => self.known += 1,
+            Some(_) => {}
+        }
     }
 }
 
@@ -114,7 +150,9 @@ impl CardCounts {
 pub struct TopicSummary {
     pub topic: PracticeTopic,
     pub counts: CardCounts,
-    /// How many cases and rounds are ready to begin or under way.
+    /// What there is of it today, started by itself.
+    pub today: SessionPlan,
+    /// How many cases, rounds and sets are ready to begin or under way.
     pub open: u32,
     /// There is anything in it at all, retired cards and finished cases
     /// included.
@@ -126,8 +164,11 @@ pub struct TopicSummary {
 #[serde(rename_all = "camelCase")]
 pub struct PracticeHome {
     pub session: SessionPlan,
-    /// Cases, rounds and chapters with something left to do or to look at,
-    /// the latest touched first.
+    /// How many cards come due on each of the next [`AHEAD_DAYS`] days, today
+    /// first and with everything overdue in it. New cards are not in it.
+    pub ahead: Vec<u32>,
+    /// Cases, rounds, sets and chapters with something left to do or to look
+    /// at, the latest touched first.
     pub open: Vec<PracticeRow>,
     /// By name, the paused ones last.
     pub topics: Vec<TopicSummary>,
@@ -136,6 +177,24 @@ pub struct PracticeHome {
     /// There is anything at all in no topic, retired cards and finished
     /// cases included: whether there is a page of them to open.
     pub unsorted_any: bool,
+}
+
+/// How far ahead the page looks.
+pub const AHEAD_DAYS: usize = 14;
+
+/// The cards that come due day by day, but for those of a paused topic.
+fn ahead(topics: &[PracticeTopic], items: &[PracticeItem], today: Date) -> Vec<u32> {
+    let mut days = vec![0; AHEAD_DAYS];
+    for item in items {
+        let paused = topics.iter().any(|t| t.paused && item.topic_id == Some(t.id));
+        let learning = item.card().filter(|card| card.state == CardState::Learning && !paused);
+        let Some(memory) = learning.and_then(|card| card.memory) else { continue };
+        let day = today.until(memory.due).map_or(0, |span| span.get_days().max(0) as usize);
+        if let Some(count) = days.get_mut(day) {
+            *count += 1;
+        }
+    }
+    days
 }
 
 /// Is there something left to do or to look at?
@@ -148,7 +207,10 @@ fn wants_attention(item: &PracticeItem) -> bool {
 }
 
 pub fn home(topics: Vec<PracticeTopic>, items: &[PracticeItem], today: Date) -> PracticeHome {
-    let session = SessionPlan::from(&session::queue(items, &topics, None, today));
+    let plan = |only| SessionPlan::from(&session::queue(items, &topics, only, today));
+    let session = plan(None);
+    let ahead = ahead(&topics, items, today);
+    let plans: Vec<SessionPlan> = topics.iter().map(|topic| plan(Some(topic.id))).collect();
     let mut open: Vec<&PracticeItem> = items.iter().filter(|i| wants_attention(i)).collect();
     open.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then_with(|| a.id.cmp(&b.id)));
     let open: Vec<PracticeRow> = open.into_iter().map(PracticeRow::of).collect();
@@ -159,7 +221,7 @@ pub fn home(topics: Vec<PracticeTopic>, items: &[PracticeItem], today: Date) -> 
             .iter()
             .filter(|i| i.topic_id == topic)
             .filter_map(PracticeItem::card)
-            .for_each(|card| counts.count(card.state));
+            .for_each(|card| counts.count(card));
         counts
     };
     let unsorted = counts(None);
@@ -169,7 +231,9 @@ pub fn home(topics: Vec<PracticeTopic>, items: &[PracticeItem], today: Date) -> 
     let unsorted_any = any(None);
     let mut topics: Vec<TopicSummary> = topics
         .into_iter()
-        .map(|topic| TopicSummary {
+        .zip(plans)
+        .map(|(topic, today)| TopicSummary {
+            today,
             counts: counts(Some(topic.id)),
             open: open
                 .iter()
@@ -187,13 +251,13 @@ pub fn home(topics: Vec<PracticeTopic>, items: &[PracticeItem], today: Date) -> 
             b.topic.id,
         ))
     });
-    PracticeHome { session, open, topics, unsorted, unsorted_any }
+    PracticeHome { session, ahead, open, topics, unsorted, unsorted_any }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::practice::{PracticeCard, PracticeCase, PracticeOrigin};
+    use crate::practice::{CardMemory, PracticeCase, PracticeOrigin};
     use jiff::civil::date;
 
     const TODAY: Date = date(2026, 12, 22);
@@ -236,13 +300,28 @@ mod tests {
             unseen.clone(),
         ];
         let home = home(vec![poker.clone(), decisions.clone()], &items, TODAY);
-        assert_eq!(home.session, SessionPlan { cards: 1, minutes: 1, due: 0, full: false });
+        assert_eq!(
+            home.session,
+            SessionPlan {
+                cards: 1,
+                minutes: 1,
+                left: 1,
+                minutes_left: 1,
+                ..SessionPlan::default()
+            },
+        );
         let names: Vec<&str> = home.topics.iter().map(|t| t.topic.name.as_str()).collect();
         assert_eq!(names, ["decisions", "Aces"], "paused ones last");
-        assert_eq!(home.topics[0].counts, CardCounts { cards: 2, waiting: 1, stuck: 0 });
+        assert_eq!(
+            home.topics[0].counts,
+            CardCounts { cards: 2, waiting: 1, unasked: 2, ..CardCounts::default() }
+        );
         let open_and_any: Vec<_> = home.topics.iter().map(|t| (t.open, t.any)).collect();
         assert_eq!(open_and_any, [(2, true), (0, false)], "ready ones count, finished ones do not");
-        assert_eq!(home.unsorted, CardCounts { cards: 1, waiting: 0, stuck: 1 });
+        assert_eq!(
+            home.unsorted,
+            CardCounts { cards: 1, stuck: 1, unasked: 1, ..CardCounts::default() }
+        );
         assert!(home.unsorted_any);
         let open: Vec<_> = home.open.iter().map(|r| r.id).collect();
         assert_eq!(
@@ -250,6 +329,28 @@ mod tests {
             [unseen.id, items[4].id, items[5].id],
             "a result already read is not in the way"
         );
+    }
+
+    #[test]
+    fn the_bar_and_the_days_ahead_are_read_off_the_cards() {
+        let mut paused = PracticeTopic::new("Bones", at(0));
+        paused.paused = true;
+        let known = |topic: Option<PracticeTopicId>, stability: f64, due: Date| {
+            let mut card = PracticeCard::new("x");
+            card.memory = Some(CardMemory { stability, difficulty: 5.0, due, last: TODAY });
+            PracticeItem::new(topic, PracticeOrigin::Kept, PracticeBody::Card(card), at(1))
+        };
+        let items = [
+            known(None, 3.0, date(2026, 12, 1)),
+            known(None, 21.0, TODAY),
+            known(None, 9.0, date(2027, 1, 4)),
+            known(None, 90.0, date(2027, 1, 5)),
+            known(Some(paused.id), 3.0, TODAY),
+        ];
+        let home = home(vec![paused], &items, TODAY);
+        assert_eq!(home.unsorted, CardCounts { cards: 4, known: 2, ..CardCounts::default() });
+        assert_eq!(home.topics[0].today.due, 1, "what there is if it is started by itself");
+        assert_eq!((home.ahead[0], home.ahead[13], home.ahead.iter().sum()), (2, 1, 3));
     }
 
     #[test]

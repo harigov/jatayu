@@ -241,6 +241,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -542,6 +543,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -855,6 +857,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -1173,6 +1176,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -1472,6 +1476,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -1756,6 +1761,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -2065,6 +2071,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -2609,6 +2616,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -2892,6 +2900,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -3294,7 +3303,8 @@ log_pain c3fb755b16b01c8b
 set_injury 693f53b6899fe409
 list_practice_topics
 list_practice_cards
-add_practice_cards 824f6e4faebe5ef3
+add_practice_cards 2a0b3c43ed4cfa7e
+make_practice_set 9320592d02efed68
 add_practice_case a433cf3eb234864f
 record_practice_answer 2eda382a729c0051
 write_picture 101858b177490fe2
@@ -3554,7 +3564,8 @@ log_pain c3fb755b16b01c8b
 set_injury 693f53b6899fe409
 list_practice_topics
 list_practice_cards
-add_practice_cards 824f6e4faebe5ef3
+add_practice_cards 2a0b3c43ed4cfa7e
+make_practice_set 9320592d02efed68
 add_practice_case a433cf3eb234864f
 record_practice_answer 2eda382a729c0051
 write_picture 101858b177490fe2
@@ -3814,7 +3825,8 @@ log_pain c3fb755b16b01c8b
 set_injury 693f53b6899fe409
 list_practice_topics
 list_practice_cards
-add_practice_cards 824f6e4faebe5ef3
+add_practice_cards 2a0b3c43ed4cfa7e
+make_practice_set 9320592d02efed68
 add_practice_case a433cf3eb234864f
 record_practice_answer 2eda382a729c0051
 write_picture 101858b177490fe2
@@ -3998,6 +4010,7 @@ what_was_said
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -4262,6 +4275,7 @@ what_was_said
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -4460,6 +4474,7 @@ what_was_said
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -4957,6 +4972,7 @@ review_period_plan
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 list_sessions
@@ -5361,6 +5377,7 @@ review_period_plan
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 list_sessions
@@ -7035,6 +7052,7 @@ load_tools
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 
@@ -7354,6 +7372,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -7650,6 +7669,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -7954,6 +7974,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -8255,6 +8276,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -8566,6 +8588,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -8878,6 +8901,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -9178,6 +9202,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -9437,6 +9462,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -9689,6 +9715,7 @@ set_injury
 list_practice_topics
 list_practice_cards
 add_practice_cards
+make_practice_set
 add_practice_case
 record_practice_answer
 write_picture
@@ -9747,7 +9774,7 @@ meeting_brief
 accept_proposal 2155d99973d70bf0 17c1c758824307c6
 add_lab_result 880f44305fe88ea2 e80bcbe6d0fa9bf4
 add_pause 76f0f29780754b0f 1d1e305ddba90d8e
-add_practice_cards 3389cce9f156e85f 824f6e4faebe5ef3
+add_practice_cards 473485d29bf8eb8f 2a0b3c43ed4cfa7e
 add_practice_case c1900494b39a7bc1 a433cf3eb234864f
 add_talking_point 8b96fa4d3e18ccfa 46a1fdfab31c1f24
 add_to_up_next fb3fb702b8b1215d 68f9068c8c7e87c6
@@ -9913,6 +9940,7 @@ log_sets 8ddfc48391bbddca 97d1c1122388f497
 look_at_screen 3d394a80d565e33e
 look_up_item cd7ba3802d3b0475
 make_document 42fc10ac73586d03 ea295b5c65a0e6b6
+make_practice_set e5b642eddeb5013a 9320592d02efed68
 make_presentation 1921172739149166 99d985a23d48bed8
 make_spreadsheet 88adfec0b219a8f7 f7f6f9873d19f04d
 mark_raised 3659a5d663a0565c a408d98f3ec04c2b

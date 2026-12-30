@@ -1,5 +1,5 @@
 {
-  "digest": "667700f478a068816ee07d8b4f57dbd6014fd0e90a80a5cdb4018beca8ce129e",
+  "digest": "266b9d99bb4c6f163e812840864825a897f3fde2ac44980778b0abbf7294eec9",
   "editor": {
     "marks": [
       "bold",
@@ -31,5 +31,5 @@
       "text"
     ]
   },
-  "schemaVersion": 22
+  "schemaVersion": 23
 }

@@ -4570,6 +4570,11 @@
             "const": "feed",
             "description": "Kept by the Feed: a podcast episode downloaded, its transcript, an\narticle kept as Markdown once it was read, an article turned into\naudio, the daily podcast. Under `Feed/` (see\n[`crate::news::podcast::FEED_DIR`]). Its documents are always indexed\nwhile indexing is on, whatever folders are chosen: they are the Feed's\nmemory of what was read and heard.",
             "type": "string"
+          },
+          {
+            "const": "practice",
+            "description": "A picture or a recording on a card that came with a deck. Sealed, and\nhidden from the Files app's own lists: a deck has thousands, and they\nare nothing without their cards.",
+            "type": "string"
           }
         ]
       },
@@ -5111,6 +5116,11 @@
           {
             "const": "feed",
             "description": "Kept by the Feed: a podcast episode downloaded, its transcript, an\narticle kept as Markdown once it was read, an article turned into\naudio, the daily podcast. Under `Feed/` (see\n[`crate::news::podcast::FEED_DIR`]). Its documents are always indexed\nwhile indexing is on, whatever folders are chosen: they are the Feed's\nmemory of what was read and heard.",
+            "type": "string"
+          },
+          {
+            "const": "practice",
+            "description": "A picture or a recording on a card that came with a deck. Sealed, and\nhidden from the Files app's own lists: a deck has thousands, and they\nare nothing without their cards.",
             "type": "string"
           }
         ]
@@ -13654,6 +13664,43 @@
   },
   "PracticeItem": {
     "$defs": {
+      "CardBatch": {
+        "description": "Which cards came in together, and which of them were made from one note.",
+        "properties": {
+          "asked": {
+            "description": "How often it had been asked before it came. Its answers stay where they\nwere: `log` begins with the first one given here.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "changed": {
+            "description": "Its words were changed here since: bringing the deck in again leaves\nthem alone.",
+            "type": "boolean"
+          },
+          "id": {
+            "description": "The same for everything that came in at once: a set's own id, or one\nmade for the import.",
+            "type": "string"
+          },
+          "note": {
+            "description": "The note in the deck it was made from, by the deck's own name for it.\nTwo cards of one note give each other's answers away, so they are not\nasked on the same day. Empty for a card with no such note.",
+            "type": "string"
+          },
+          "ord": {
+            "description": "Which of the note's cards this is.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "said": {
+            "description": "What the deck had on it, as a short hash: a newer deck is told from\nthis one by it, and not by what the card holds, which leaves out a\npicture that could not be kept.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "CardMemory": {
         "description": "How well a card is remembered.",
         "properties": {
@@ -14045,12 +14092,40 @@
               "type"
             ],
             "type": "object"
+          },
+          {
+            "$ref": "#/$defs/PracticeSet",
+            "properties": {
+              "type": {
+                "const": "set",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
           }
         ]
       },
       "PracticeCard": {
         "description": "Something to know.",
         "properties": {
+          "asIs": {
+            "description": "Asked with the questions it came with and no others: a deck's card, or\na set's, which were complete when they were brought in.",
+            "type": "boolean"
+          },
+          "batch": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/CardBatch"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What it was brought in with."
+          },
           "log": {
             "default": [],
             "description": "The last [`session::MAX_LOG`] answers, oldest first.",
@@ -14106,6 +14181,13 @@
           "statement": {
             "description": "One idea, in a sentence or two. Markdown.",
             "type": "string"
+          },
+          "tags": {
+            "description": "What a deck's author filed it under.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "wanted": {
             "anyOf": [
@@ -14639,6 +14721,82 @@
         ],
         "type": "object"
       },
+      "PracticeSet": {
+        "description": "Many cards on one subject, on their way.",
+        "properties": {
+          "about": {
+            "description": "What they want to learn, in their words.",
+            "type": "string"
+          },
+          "cut": {
+            "description": "What it is written from was too long to use whole: only the first\n[`FILE_CHARS`] of it were.",
+            "type": "boolean"
+          },
+          "from": {
+            "$ref": "#/$defs/SetFrom",
+            "default": {
+              "type": "nothing"
+            }
+          },
+          "known": {
+            "description": "What they know of it already.",
+            "type": "string"
+          },
+          "material": {
+            "description": "What was read on the web for it.",
+            "items": {
+              "$ref": "#/$defs/SetMaterial"
+            },
+            "type": "array"
+          },
+          "parts": {
+            "items": {
+              "$ref": "#/$defs/SetPart"
+            },
+            "type": "array"
+          },
+          "repeats": {
+            "default": 0,
+            "description": "How many lines and cards were dropped for saying word for word what\nanother one does.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "stage": {
+            "$ref": "#/$defs/SetStage"
+          },
+          "straightOn": {
+            "description": "Go on from the plan to the writing without waiting to be told to.",
+            "type": "boolean"
+          },
+          "title": {
+            "description": "What it is called, and what its topic will be when it gets one of its\nown.",
+            "type": "string"
+          },
+          "wanted": {
+            "description": "How many cards they asked for. None leaves it to the plan.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "why": {
+            "description": "What it gets them to, and why this many.",
+            "type": "string"
+          },
+          "wish": {
+            "description": "What they asked to have changed in the plan, until there is a new one.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "about",
+          "stage"
+        ],
+        "type": "object"
+      },
       "PracticeSource": {
         "description": "Where a card came from: words for it, and the way back when there is one.",
         "properties": {
@@ -14694,7 +14852,7 @@
         "oneOf": [
           {
             "const": "prepare",
-            "description": "Write a card's questions, a case, a round of questions, or read a\nchapter.",
+            "description": "Write a card's questions, a case, a round of questions, read a\nchapter, or do the next step of a set.",
             "type": "string"
           },
           {
@@ -14725,6 +14883,244 @@
           {
             "const": "apply",
             "description": "Use it on something new.",
+            "type": "string"
+          }
+        ]
+      },
+      "SetCard": {
+        "properties": {
+          "leftOut": {
+            "description": "Not to be added.",
+            "type": "boolean"
+          },
+          "note": {
+            "description": "Why somebody should look at it: the review could not tell whether it is\nright, or left it out. Empty for most.",
+            "type": "string"
+          },
+          "questions": {
+            "description": "One to three, the simplest first.",
+            "items": {
+              "$ref": "#/$defs/PracticeQuestion"
+            },
+            "type": "array"
+          },
+          "reviewed": {
+            "description": "The strong model has looked at it, or wrote it.",
+            "type": "boolean"
+          },
+          "statement": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "statement",
+          "questions"
+        ],
+        "type": "object"
+      },
+      "SetFrom": {
+        "description": "What a set is written from.",
+        "oneOf": [
+          {
+            "description": "What the model knows.",
+            "properties": {
+              "type": {
+                "const": "nothing",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "type": {
+                "const": "web",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "fileId": {
+                "format": "uuid",
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "section": {
+                "description": "Which part of the document, by its place in the outline.",
+                "format": "uint32",
+                "minimum": 0,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "type": {
+                "const": "file",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "fileId",
+              "label"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "SetLine": {
+        "description": "One card: first what it is to teach, and then the card.",
+        "properties": {
+          "card": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SetCard"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "extra": {
+            "description": "Nobody planned it: the last look found it missing.",
+            "type": "boolean"
+          },
+          "from": {
+            "description": "Which of the set's materials those words are in.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "quote": {
+            "description": "The words of the material it rests on. Empty without any material, and\nfor a line whose words were not found in it.",
+            "type": "string"
+          },
+          "text": {
+            "description": "The fact, the rule or the distinction itself.",
+            "type": "string"
+          },
+          "theirs": {
+            "description": "The person wrote it or changed it: a new plan leaves it as it is.",
+            "type": "boolean"
+          },
+          "tries": {
+            "description": "How many times its card was asked for and did not come.",
+            "format": "uint8",
+            "maximum": 255,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "SetMaterial": {
+        "description": "A page that was read for a set.",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "text"
+        ],
+        "type": "object"
+      },
+      "SetPart": {
+        "properties": {
+          "covers": {
+            "description": "What belongs in it, and what does not.",
+            "type": "string"
+          },
+          "lines": {
+            "default": [],
+            "items": {
+              "$ref": "#/$defs/SetLine"
+            },
+            "type": "array"
+          },
+          "name": {
+            "type": "string"
+          },
+          "wanted": {
+            "description": "How many cards it is to have, while its lines are still to be planned.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "SetStage": {
+        "description": "How far a set has got.",
+        "oneOf": [
+          {
+            "enum": [
+              "plan"
+            ],
+            "type": "string"
+          },
+          {
+            "const": "research",
+            "description": "Looking on the web for what to write it from.",
+            "type": "string"
+          },
+          {
+            "const": "lines",
+            "description": "The parts are there; their lines are being planned.",
+            "type": "string"
+          },
+          {
+            "const": "planned",
+            "description": "Waiting for the person to look at the plan.",
+            "type": "string"
+          },
+          {
+            "const": "write",
+            "description": "Being written and reviewed.",
+            "type": "string"
+          },
+          {
+            "const": "last",
+            "description": "Written, and being looked at as a whole.",
+            "type": "string"
+          },
+          {
+            "const": "ready",
+            "description": "Waiting for the person to look at the cards.",
+            "type": "string"
+          },
+          {
+            "const": "added",
+            "description": "Its cards are in the topic.",
             "type": "string"
           }
         ]
@@ -14834,6 +15230,28 @@
   },
   "PracticeTopic": {
     "$defs": {
+      "PracticePace": {
+        "description": "How much of a topic there is in a day.",
+        "properties": {
+          "mostADay": {
+            "description": "How many cards may be asked in a day, the new ones among them.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "newADay": {
+            "description": "How many cards that have never been asked may be begun in a day.",
+            "format": "uint32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "newADay",
+          "mostADay"
+        ],
+        "type": "object"
+      },
       "Purpose": {
         "description": "What a record is *for*.\n\nPointing at an area directly is not a degraded case of pointing at a goal.\nReading to a child at bedtime serves family and no particular outcome, and\nan hour of it should count against that area rather than against nothing\nat all.",
         "oneOf": [
@@ -14887,6 +15305,10 @@
         "format": "date-time",
         "type": "string"
       },
+      "flip": {
+        "description": "Its cards are thought about and turned over, not answered in words.",
+        "type": "boolean"
+      },
       "id": {
         "format": "uuid",
         "type": "string"
@@ -14899,6 +15321,17 @@
         "default": "",
         "description": "What the assistant has noticed: gaps that keep coming back. The\nperson's to edit.",
         "type": "string"
+      },
+      "pace": {
+        "anyOf": [
+          {
+            "$ref": "#/$defs/PracticePace"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "description": "How much of it there is in a day. None is the ordinary way of things:\nfive cards a session, two of them new. See [`session`]."
       },
       "paused": {
         "default": false,
@@ -14923,6 +15356,10 @@
           "type": "string"
         },
         "type": "array"
+      },
+      "spelling": {
+        "description": "Spelling and accents count in an answer that is typed.",
+        "type": "boolean"
       },
       "updatedAt": {
         "format": "date-time",

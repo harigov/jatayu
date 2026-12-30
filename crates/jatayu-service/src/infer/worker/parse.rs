@@ -10,7 +10,7 @@
 //! says which file it was.
 
 use super::dispatch::{Answer, err, ok};
-use crate::documents::{formats, making};
+use crate::documents::{decks, formats, making};
 use crate::error::codes;
 use crate::infer::wire::{MAX_FRAME, Req};
 
@@ -57,6 +57,13 @@ pub(super) fn handle(req: Req, payload: &[u8]) -> Answer {
         Req::MadeHere { format } => {
             ok(serde_json::json!({ "made_here": making::made_here_in_process(format, payload) }))
         }
+        Req::Deck => match decks::read_collection(payload) {
+            Err(e) => err(codes::INVALID, e.0),
+            Ok(deck) => match serde_json::to_vec(&deck) {
+                Ok(json) if json.len() <= MAX_ANSWER => Ok((serde_json::json!({}), json)),
+                _ => err(codes::INVALID, "This deck has more in it than can be read at once."),
+            },
+        },
         _ => err(codes::INVALID, "that is not a request for the parse worker"),
     }
 }

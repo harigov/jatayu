@@ -213,6 +213,7 @@ const SAYS: &[Say] = &[
     say("set_injury", "Updated an injury", "health", "healthEntry", "", NAME),
     // Practice.
     say("add_practice_cards", "Added practice cards", "practice", "", "", NONE),
+    say("make_practice_set", "Started a set of practice cards", "practice", "practiceItem", "", NAME),
     say("add_practice_case", "Added a practice case", "practice", "practiceItem", "", NAME),
     say("record_practice_answer", "Recorded a practice answer", "practice", "practiceItem", "", NONE),
     // Recently deleted.

@@ -38,6 +38,7 @@ export type TrashKind =
   | 'event'
   | 'practiceTopic'
   | 'practiceItem'
+  | 'practiceCards'
   | 'customCard'
   | 'savedSession'
 

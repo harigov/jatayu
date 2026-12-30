@@ -1,15 +1,17 @@
 <script lang="ts">
   // What a case or a round of questions should be about, asked before it is
-  // written. In a topic it can be left to the topic; in none it has to be
+  // written, and which kind of case. In a topic it can be left to the topic; in none it has to be
   // said, as there is nothing else to go on.
 
   import { practice } from '../../lib/practice/practice.svelte'
+  import { MODE_LABELS } from '../../lib/practice/practice'
   import type { PracticeCaseMode, PracticeTopicId } from '../../lib/types'
+  import Segmented from '../ui/Segmented.svelte'
   import Sheet from '../ui/Sheet.svelte'
 
   let {
     kind,
-    mode = 'decide',
+    mode: asked = 'decide',
     topicId,
     onclose,
   }: {
@@ -35,6 +37,13 @@
     teach: { title: 'Teach it back', label: 'What you’ll explain', action: 'Set it up' },
     gaps: { title: 'Find my gaps', label: 'What to ask about', action: 'Write the questions' },
   }
+  // The kind of case asked for is where the choice starts.
+  // svelte-ignore state_referenced_locally
+  let mode = $state(asked)
+  const MODES = Object.entries(MODE_LABELS).map(([value, label]) => ({
+    value: value as PracticeCaseMode,
+    label,
+  }))
   const words = $derived(WORDS[kind === 'gaps' ? 'gaps' : mode])
 
   // The sheet is made again each time it is opened, so this is read once.
@@ -71,6 +80,16 @@
   onsubmit={() => form?.requestSubmit()}
 >
   <form {id} class="practice-form" bind:this={form} onsubmit={start}>
+    {#if kind === 'case'}
+      <Segmented
+        type="button"
+        keys
+        label="Kind of case"
+        value={mode}
+        options={MODES}
+        onchange={(to: PracticeCaseMode) => (mode = to)}
+      />
+    {/if}
     <label>
       <span class="field-label">{words.label}{needed ? '' : ' (optional)'}</span>
       <textarea class="field" rows="3" maxlength="1000" bind:value={about}></textarea>

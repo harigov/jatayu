@@ -25,8 +25,23 @@ export interface PracticeTopic {
   notes: string
   /** Set aside: nothing in it is asked. */
   paused: boolean
+  /** How much of it there is in a day. Absent: five cards a session, two of
+   *  them new. */
+  pace?: PracticePace | null
+  /** Its cards are thought about and turned over, not answered in words. */
+  flip?: boolean
+  /** Spelling and accents count in an answer that is typed. */
+  spelling?: boolean
   createdAt: string
   updatedAt: string
+}
+
+export interface PracticePace {
+  /** How many cards that were never asked may be begun in a day: 0 to 200. */
+  newADay: number
+  /** How many cards may be asked in a day, the new ones among them: 1 to
+   *  2,000. */
+  mostADay: number
 }
 
 export type PracticeMediaKind = 'picture' | 'audio' | 'video' | 'page'
@@ -82,8 +97,9 @@ export type PracticeBody =
   | ({ type: 'case' } & PracticeCase)
   | ({ type: 'gaps' } & PracticeGaps)
   | ({ type: 'import' } & PracticeImport)
+  | ({ type: 'set' } & PracticeSet)
 
-export type PracticeKind = 'card' | 'case' | 'gaps' | 'import'
+export type PracticeKind = 'card' | 'case' | 'gaps' | 'import' | 'set'
 
 export type PracticePhase = 'preparing' | 'ready' | 'open' | 'marking' | 'done'
 
@@ -109,6 +125,23 @@ export interface PracticeCard {
   /** Its latest answers, oldest first. */
   log: PracticeCardReview[]
   wanted?: PracticeWantedPage | null
+  /** Asked with the questions it came with and no others. */
+  asIs?: boolean
+  tags?: string[]
+  /** What it was brought in with: a set or a deck. */
+  batch?: PracticeCardBatch | null
+}
+
+export interface PracticeCardBatch {
+  /** The same for everything that came in at once. */
+  id: string
+  note?: string
+  ord?: number
+  /** What the deck had on it, as a short hash. */
+  said?: string
+  /** How often it had been asked before it came. */
+  asked?: number
+  changed?: boolean
 }
 
 export type PracticeCardState = 'waiting' | 'learning' | 'stuck' | 'retired'
@@ -268,6 +301,73 @@ export interface PracticeImport {
 
 export type PracticeImportMakes = 'cards' | 'cases'
 
+/** Many cards on one subject: planned, looked at, written, looked at, and
+ *  then added all at once. */
+export interface PracticeSet {
+  /** What they want to learn, in their words. */
+  about: string
+  known?: string
+  /** How many cards they asked for. Absent: Jatayu decides. */
+  wanted?: number | null
+  from: PracticeSetFrom
+  straightOn?: boolean
+  stage: PracticeSetStage
+  title?: string
+  /** What it gets them to, and why this many. */
+  why?: string
+  /** What they asked to have changed in the plan. */
+  wish?: string
+  /** The file it is written from was too long to use whole. */
+  cut?: boolean
+  /** What was read on the web for it. */
+  material?: { label: string; url?: string; text: string }[]
+  parts?: PracticeSetPart[]
+  /** How many were dropped for saying word for word what another one does. */
+  repeats: number
+}
+
+export type PracticeSetFrom =
+  | { type: 'nothing' }
+  | { type: 'web' }
+  | { type: 'file'; fileId: FileId; section?: number | null; label: string }
+
+/** `planned` and `ready` wait for the person; `added` is over; in the others a
+ *  model is at work. */
+export type PracticeSetStage =
+  'research' | 'plan' | 'lines' | 'planned' | 'write' | 'last' | 'ready' | 'added'
+
+export interface PracticeSetPart {
+  name: string
+  covers?: string
+  /** How many cards it is to have, while its lines are still to be planned. */
+  wanted?: number | null
+  lines: PracticeSetLine[]
+}
+
+/** One card: first what it is to teach, and then the card. */
+export interface PracticeSetLine {
+  text: string
+  /** The words of the material it rests on. */
+  quote?: string
+  from?: number | null
+  /** The person wrote or changed it. */
+  theirs?: boolean
+  /** It was not in the plan: the last look found it missing. */
+  extra?: boolean
+  tries?: number
+  card?: PracticeSetCard | null
+}
+
+export interface PracticeSetCard {
+  statement: string
+  questions: PracticeQuestion[]
+  /** Why somebody should look at it. Empty for most. */
+  note?: string
+  /** Not to be added. */
+  leftOut?: boolean
+  reviewed?: boolean
+}
+
 /** One item, as a list shows it. */
 export interface PracticeRow {
   id: PracticeItemId
@@ -282,6 +382,17 @@ export interface PracticeRow {
   mode: PracticeCaseMode | null
   /** How many things the person has said in a case, or answered in a round. */
   said: number
+  /** What a card came in with, by its id. */
+  batch: string | null
+  /** Where a card came from, in words: a set's or a deck's title. */
+  from: string | null
+  tags: string[]
+  /** A set's. */
+  stage: PracticeSetStage | null
+  /** How many of a set's cards are written, */
+  written: number
+  /** and how many it is to have. */
+  planned: number
   work: PracticeWork | null
   failure: string | null
   unseen: boolean
@@ -296,19 +407,32 @@ export interface PracticeSessionPlan {
   due: number
   /** So much is due that no new card is begun. */
   full: boolean
+  /** How many are still to be asked today, this session's among them, */
+  left: number
+  /** and roughly how long that takes. */
+  minutesLeft: number
 }
 
 export interface PracticeCardCounts {
-  /** All but the retired. */
+  /** All but the ones put away. */
   cards: number
+  /** Not begun: they wait for the person to say so. */
   waiting: number
+  /** Missed too often, and waiting to be rewritten. */
   stuck: number
+  /** Of `cards`, how many were never asked, */
+  unasked: number
+  /** and how many would still be remembered after three weeks. The rest are
+   *  being learned. */
+  known: number
 }
 
 export interface PracticeTopicSummary {
   topic: PracticeTopic
   counts: PracticeCardCounts
-  /** How many cases and rounds are ready to begin or under way. */
+  /** What there is of it today, started by itself. */
+  today: PracticeSessionPlan
+  /** How many cases, rounds and sets are ready to begin or under way. */
   open: number
   /** There is anything in it at all, what is put away or done included. */
   any: boolean
@@ -316,7 +440,11 @@ export interface PracticeTopicSummary {
 
 export interface PracticeHome {
   session: PracticeSessionPlan
-  /** Cases, rounds and chapters with something left to do or to look at. */
+  /** How many cards come due on each of the next 14 days, today first with
+   *  everything overdue in it. New cards are not in it. */
+  ahead: number[]
+  /** Cases, rounds, sets and chapters with something left to do or to look
+   *  at. */
   open: PracticeRow[]
   topics: PracticeTopicSummary[]
   /** The cards in no topic. */
@@ -330,6 +458,11 @@ export interface PracticeSessionCard {
   item: PracticeItem
   question: PracticeQuestion
   topic: string | null
+  /** Its topic's cards are turned over rather than answered in words. */
+  flip: boolean
+  /** In how many days each grade would bring it back: missed, partly, got
+   *  it. */
+  days: [number, number, number]
 }
 
 /** What a model makes of an answer. The grade is the person's to settle. */
@@ -342,4 +475,89 @@ export interface PracticeCheck {
 export interface PracticeImported {
   cards: number
   cases: number
+}
+
+/** What the Deep model makes of a card somebody thinks is wrong. */
+export interface PracticeRecheck {
+  /** It is right as it is. */
+  stands: boolean
+  /** Why, in a sentence or two. */
+  why: string
+  /** The card put right, when it does not stand. */
+  statement: string
+  questions: PracticeQuestion[]
+}
+
+/** Where a deck comes from: a file that has been sent, by its transfer's
+ *  handle, or a text somebody pasted. */
+export type PracticeDeckSource = { handle: string } | { text: string }
+
+/** What of a deck to bring in. */
+export interface PracticeDeckChoice {
+  /** Which of the decks in it, by name. Empty: all of them. */
+  decks: string[]
+  /** A table's columns. Null: the ones that were worked out. */
+  columns: PracticeDeckColumns | null
+}
+
+export interface PracticeDeckColumns {
+  front: number
+  back: number
+  tags: number | null
+}
+
+export interface PracticeDeckPreview {
+  kind: 'anki' | 'table' | 'list'
+  name: string
+  /** How many would be added or changed, with the choice made. */
+  cards: number
+  /** The decks in it, when it has more than one. */
+  decks: { name: string; cards: number }[]
+  /** Its first rows and which columns are used, for a table or a list. */
+  table: { rows: string[][]; columns: PracticeDeckColumns } | null
+  /** A few cards, as they would be asked. */
+  sample: PracticeDeckSample[]
+  pictures: number
+  sounds: number
+  /** All its media together. */
+  mediaBytes: number
+  /** How many have been learned before, and keep their days. */
+  begun: number
+  /** How many are suspended, and come put away. */
+  away: number
+  /** Against what the topic has already. Null for a new topic. */
+  again: { fresh: number; changed: number; same: number } | null
+  /** What cannot come, and how much of it. */
+  leftOut: { what: PracticeDeckLeftOut; count: number }[]
+  /** More cards than can come at once: some of the decks have to be chosen. */
+  tooMany: boolean
+}
+
+export type PracticeDeckLeftOut =
+  'occlusion' | 'blank' | 'halfRow' | 'missingMedia' | 'otherMedia' | 'remoteMedia'
+
+export interface PracticeDeckSample {
+  front: string
+  back: string
+  pictures: number
+  sounds: number
+}
+
+export interface PracticeDeckProgress {
+  /** `media`: keeping pictures and sound; `cards`: adding the cards. */
+  stage: 'media' | 'cards' | 'done' | 'failed'
+  done: number
+  of: number
+  added: PracticeAdded | null
+  failure: string | null
+}
+
+/** What came in, from a set or a deck. */
+export interface PracticeAdded {
+  topicId: PracticeTopicId
+  /** What it is taken out by. */
+  batch: string
+  added: number
+  /** Cards that were there already and got the deck's new words. */
+  changed: number
 }

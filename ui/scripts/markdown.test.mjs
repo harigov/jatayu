@@ -501,5 +501,23 @@ renders('if a <u and b> c', '<p>if a &lt;u and b&gt; c</p>', 'nor is an angle br
   assert.ok(!renderMarkdown('[your bank](https://example.com)').includes('link-host'))
 }
 
+// ── A backslash before a mark ─────────────────────────────────────────
+//
+// What came with a deck is escaped where Markdown would read it as markup.
+{
+  const card = (source) => renderMarkdown(source, { escapes: true })
+  assert.equal(card(String.raw`one \*star\* two_under`), '<p>one *star* two_under</p>')
+  assert.equal(card(String.raw`\- no`), '<p>- no</p>')
+  assert.equal(card(String.raw`1\. no`), '<p>1. no</p>')
+  assert.equal(card(String.raw`\# no`), '<p># no</p>')
+  assert.equal(card(String.raw`[x\](y) \<b>x\</b>`), '<p>[x](y) &lt;b&gt;x&lt;/b&gt;</p>')
+  assert.equal(card(String.raw`\`a\` and \\\\`), '<p>`a` and \\\\</p>')
+  // Inside code it is a backslash, and what is not escaped is still markup.
+  assert.equal(card('`\\(a\\_b\\)` **c**'), '<p><code>\\(a\\_b\\)</code> <strong>c</strong></p>')
+  assert.equal(card(String.raw`\<script>alert(1)\</script>`).includes('<script'), false)
+  // A chat reply keeps them.
+  assert.equal(renderMarkdown(String.raw`\(x\)`), String.raw`<p>\(x\)</p>`)
+}
+
 await close()
 console.log('markdown: all checks passed')

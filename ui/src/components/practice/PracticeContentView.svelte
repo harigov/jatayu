@@ -24,13 +24,17 @@
   let {
     content,
     compact = false,
+    autoplay = false,
   }: {
     content: PracticeContent
     /** Closer together, for a turn of a conversation or a line of a list. */
     compact?: boolean
+    /** Play the sound once, as soon as it is here: a side of a card that has
+     *  just been turned to. */
+    autoplay?: boolean
   } = $props()
 
-  const html = $derived(renderMarkdown(content.text, { linkHosts: true }))
+  const html = $derived(renderMarkdown(content.text, { linkHosts: true, escapes: true }))
   const media = $derived(content.media ?? [])
 
   /** The files the media names, once asked after. One that was asked after
@@ -38,7 +42,42 @@
   let files = $state.raw<Record<FileId, FileEntry | null>>({})
   /** What the webview could not draw or play, though Files has it. */
   let broken = $state.raw<FileId[]>([])
-  let viewer = $state<FileEntry | null>(null)
+  /** The pictures opened large, and the one opened on. */
+  let viewer = $state.raw<{ files: FileEntry[]; index: number } | null>(null)
+  const pictures = $derived(
+    media.flatMap((m) => (m.kind === 'picture' ? (files[m.fileId] ?? []) : [])),
+  )
+
+  let root: HTMLElement
+  let autoplayed = false
+  /** The sound being played in turn, so that the next one follows it. */
+  let inTurn: HTMLAudioElement | null = null
+
+  function start(node: HTMLAudioElement) {
+    inTurn = node
+    node.currentTime = 0
+    // A browser may refuse to play by itself: the play button is there.
+    node.play().catch(() => {})
+  }
+
+  /** Play the sounds from the first, one after another. */
+  export function play() {
+    const first = root.querySelector('audio')
+    if (first) start(first)
+  }
+
+  function onloaded(node: HTMLAudioElement) {
+    if (!autoplay || autoplayed || node !== root.querySelector('audio')) return
+    autoplayed = true
+    start(node)
+  }
+
+  function onended(node: HTMLAudioElement) {
+    if (node !== inTurn) return
+    const all = [...root.querySelectorAll('audio')]
+    const next = all[all.indexOf(node) + 1]
+    if (next) start(next)
+  }
 
   // As a string, so that the same content read again asks nothing.
   const wanted = $derived(media.map((m) => m.fileId).join(' '))
@@ -86,6 +125,11 @@
     const onplay = () => {
       if (dictation.active || voice.active) return node.pause()
       player.pause()
+      for (const other of document.querySelectorAll<HTMLMediaElement>(
+        '.content audio, .content video',
+      )) {
+        if (other !== node) other.pause()
+      }
       const past = !!at.to && node.currentTime >= at.to
       if (past || node.currentTime < start() - 0.5) node.currentTime = start()
     }
@@ -135,14 +179,14 @@
       const seconds = chip.dataset.seconds
       const atMs =
         seconds !== undefined && /^\d{1,9}$/.test(seconds) ? Number(seconds) * 1000 : null
-      void openFileLink(id, place, atMs, (file) => (viewer = file))
+      void openFileLink(id, place, atMs, (file) => (viewer = { files: [file], index: 0 }))
     }
     node.addEventListener('click', onclick)
     return { destroy: () => node.removeEventListener('click', onclick) }
   }
 </script>
 
-<div class="content" class:compact>
+<div class="content" class:compact bind:this={root}>
   {#if content.text}
     <div class="md" use:chips>
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- renderMarkdown escapes before it formats -->
@@ -160,7 +204,7 @@
         type="button"
         class="picture"
         aria-label={m.alt ? `Open the picture: ${m.alt}` : 'Open the picture'}
-        onclick={() => (viewer = file)}
+        onclick={() => (viewer = { files: pictures, index: pictures.indexOf(file) })}
       >
         <img
           src={fileUrl(file.id, fileVersion(file))}
@@ -192,6 +236,8 @@
               preload="metadata"
               aria-label={m.alt}
               use:part={m}
+              onloadedmetadata={(e) => onloaded(e.currentTarget)}
+              onended={(e) => onended(e.currentTarget)}
               onerror={() => fail(m.fileId)}
             ></audio>
           {/if}
@@ -205,7 +251,7 @@
 </div>
 
 {#if viewer}
-  <FileViewer files={[viewer]} index={0} onclose={() => (viewer = null)} />
+  <FileViewer files={viewer.files} index={viewer.index} onclose={() => (viewer = null)} />
 {/if}
 
 <style>
@@ -335,7 +381,8 @@
   .picture img {
     display: block;
     max-width: 100%;
-    max-height: 420px;
+    max-height: min(45vh, 420px);
+    object-fit: contain;
     border-radius: var(--radius-lg);
   }
   .played {

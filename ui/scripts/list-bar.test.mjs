@@ -154,7 +154,8 @@ const LISTS = [
   'ScreenTimeView',
   'ScreenTimeApps',
   'OverviewView',
-  'PracticeView',
+  'PracticeOverview',
+  'PracticeCardList',
 ]
 // A header of its own: a filter row, a native sort or filter dropdown, a
 // view switch, show-only toggles.

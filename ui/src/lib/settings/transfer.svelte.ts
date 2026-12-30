@@ -20,6 +20,7 @@
 import { api } from '../api'
 import { downloadData, sharesFiles } from '../files/handoff'
 import { inShell } from '../platform'
+import { dropUpload, sendFile } from '../store/upload'
 import type { ArchiveManifest, ImportMode, ImportResult, PartInfo } from '../types'
 import { VaultError } from '../types'
 
@@ -151,7 +152,7 @@ class Transfer {
     } catch (e) {
       this.stage = { at: 'failed', message: message(e) }
     } finally {
-      release(handle)
+      dropUpload(handle)
     }
   }
 
@@ -162,20 +163,10 @@ class Transfer {
     this.stage = { at: 'working', what: 'Reading', done: 0, total: file.size }
     let handle: string | null = null
     try {
-      const started = await api.startImport(file.name, file.size)
-      handle = started.handle
-      // Read a piece at a time: a phone runs out of memory holding an archive.
-      for (let offset = 0; offset < file.size; offset += started.chunk) {
-        const slice = new Uint8Array(await file.slice(offset, offset + started.chunk).arrayBuffer())
-        await api.writeImport(started.handle, offset, encode(slice))
-        this.stage = {
-          at: 'working',
-          what: 'Reading',
-          done: offset + slice.length,
-          total: file.size,
-        }
-      }
-      await this.describe(started.handle, file.name)
+      handle = await sendFile(file, (done, total) => {
+        this.stage = { at: 'working', what: 'Reading', done, total }
+      })
+      await this.describe(handle, file.name)
       handle = null
     } catch (e) {
       this.stage = { at: 'failed', message: message(e) }
@@ -184,7 +175,7 @@ class Transfer {
       // holds only a few transfers at once and drops them after half an hour,
       // so a handle abandoned here is a pane that refuses the next four files
       // and then refuses them for the rest of the afternoon.
-      release(handle)
+      dropUpload(handle)
     }
   }
 
@@ -228,7 +219,7 @@ class Transfer {
    * on the other end is no longer anybody's.
    */
   reset() {
-    release(this.incoming?.handle ?? null)
+    dropUpload(this.incoming?.handle ?? null)
     this.incoming = null
     this.result = null
     this.outcome = null
@@ -244,12 +235,6 @@ function leftOut(manifest: ArchiveManifest): string {
   return ` ${n} items couldn’t be read and aren’t in it.`
 }
 
-/** Tell the vault to drop a transfer. Nothing waits for it, and a failure
- *  means it had already gone. */
-function release(handle: string | null) {
-  if (handle) void api.endImport(handle).catch(() => {})
-}
-
 export const transfer = new Transfer()
 
 /** An archive is chosen with the shell's own dialog. A browser and a phone
@@ -258,23 +243,6 @@ export const picksByDialog: boolean = inShell && !sharesFiles
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
-}
-
-/**
- * Base64, both ways, without a dependency.
- *
- * `btoa` takes a *binary string*, so bytes are copied in in blocks rather
- * than with `String.fromCharCode(...bytes)` -- spreading a four-megabyte
- * array into arguments overflows the call stack, which is a crash rather than
- * a slowdown.
- */
-function encode(bytes: Uint8Array): string {
-  let binary = ''
-  const BLOCK = 0x8000
-  for (let i = 0; i < bytes.length; i += BLOCK) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + BLOCK))
-  }
-  return btoa(binary)
 }
 
 function decode(text: string): Uint8Array {

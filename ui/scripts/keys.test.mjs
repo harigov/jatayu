@@ -50,6 +50,11 @@ assert.deepEqual(sequence('  g   j  '), ['g', 'j'], 'stray whitespace is not a t
 assert.equal(chordOf(press('n', { ctrlKey: true })), 'mod+n')
 assert.equal(chordOf(press('n', { metaKey: true })), 'mod+n')
 
+// A space parts two steps, so the key is written out.
+assert.equal(chordOf(press(' ')), 'Space')
+assert.deepEqual(sequence('Space'), ['Space'])
+assert.equal(keysLabel('Space', false), 'Space')
+
 // A press that is only a modifier is not a chord. If it were, holding Shift
 // to type a capital would abandon a sequence half way through.
 for (const key of ['Shift', 'Control', 'Meta', 'Alt']) {

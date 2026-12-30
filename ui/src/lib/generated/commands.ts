@@ -364,9 +364,15 @@ import type {
   PointQuery,
   Portfolio,
   PortfolioPoint,
+  PracticeAdded,
+  PracticeCardMemory,
   PracticeCardState,
   PracticeCaseMode,
   PracticeCheck,
+  PracticeDeckChoice,
+  PracticeDeckPreview,
+  PracticeDeckProgress,
+  PracticeDeckSource,
   PracticeGrade,
   PracticeHome,
   PracticeImportMakes,
@@ -374,10 +380,14 @@ import type {
   PracticeItem,
   PracticeItemId,
   PracticeMarkShown,
+  PracticePace,
   PracticeQuestion,
+  PracticeRecheck,
   PracticeRow,
   PracticeRung,
   PracticeSessionCard,
+  PracticeSetFrom,
+  PracticeSetPart,
   PracticeSource,
   PracticeTopic,
   PracticeTopicId,
@@ -573,7 +583,7 @@ import type {
 } from '../types'
 
 /** The command surface this build of the interface was generated against. */
-export const PROTOCOL = 8
+export const PROTOCOL = 9
 
 /** What each command takes and gives back. */
 export interface Commands {
@@ -621,6 +631,21 @@ export interface Commands {
   addLibrarySkill: { args: { slug: string }; result: Skill }
   addManualTransaction: { args: { txn: NewTxn }; result: Txn }
   addNewsSource: { args: { source: NewSource }; result: NewsSource }
+  addPracticeDeck: {
+    args: {
+      source: PracticeDeckSource
+      choice?: PracticeDeckChoice
+      name: string
+      topicId?: PracticeTopicId | null
+      pace?: PracticePace | null
+      flip?: boolean
+    }
+    result: string
+  }
+  addPracticeSet: {
+    args: { id: PracticeItemId; topicId?: PracticeTopicId | null; pace?: PracticePace | null }
+    result: PracticeAdded
+  }
   addPushPhone: {
     args: { endpoint: string; p256dh: string; auth: string; label?: string }
     result: PushPhone
@@ -1393,6 +1418,17 @@ export interface Commands {
     args: { mode: PracticeCaseMode; topicId?: PracticeTopicId | null; about?: string }
     result: PracticeItem
   }
+  newPracticeSet: {
+    args: {
+      about: string
+      known?: string
+      wanted?: number | null
+      from?: PracticeSetFrom
+      straightOn?: boolean
+      topicId?: PracticeTopicId | null
+    }
+    result: PracticeItem
+  }
   newPracticeTopic: { args: Record<string, never>; result: PracticeTopic }
   newProject: { args: { name: string }; result: Project }
   newRoutine: { args: Record<string, never>; result: Routine }
@@ -1425,6 +1461,7 @@ export interface Commands {
   podcastGenres: { args: Record<string, never>; result: PodcastGenre[] }
   pollAutoLock: { args: Record<string, never>; result: boolean }
   portfolioHistory: { args: { from: string; to: string }; result: PortfolioPoint[] }
+  practiceDeckProgress: { args: { job: string }; result: PracticeDeckProgress }
   practiceHome: { args: { today?: string | null }; result: PracticeHome }
   practiceItem: { args: { id: PracticeItemId }; result: PracticeItem }
   practiceSession: {
@@ -1443,6 +1480,14 @@ export interface Commands {
     result: ImportPreview
   }
   previewMeetingTemplate: { args: { body: string }; result: string }
+  previewPracticeDeck: {
+    args: {
+      source: PracticeDeckSource
+      choice?: PracticeDeckChoice
+      topicId?: PracticeTopicId | null
+    }
+    result: PracticeDeckPreview
+  }
   previewSitting: { args: { from: SittingFrom }; result: Sitting }
   pricesSetup: { args: Record<string, never>; result: PricesSetup }
   profile: { args: Record<string, never>; result: Profile }
@@ -1489,6 +1534,7 @@ export interface Commands {
   readSupplementLabel: { args: { photo: FileId }; result: SupplementLabel }
   rebuildMailIndex: { args: { id?: AccountId }; result: void }
   recategorizeMail: { args: { account?: AccountId | null }; result: RecategorizeResult }
+  recheckPracticeCard: { args: { id: PracticeItemId }; result: PracticeRecheck }
   recommended: { args: { limit?: number | null }; result: Recommendation[] }
   recordPhoneContacts: { args: { contacts: PhoneContact[] }; result: PhoneContactsReport }
   recordPhoneEvents: { args: { remoteId: string; events: PhoneEvent[] }; result: SyncReport }
@@ -1511,6 +1557,7 @@ export interface Commands {
   removeFromQueue: { args: { ids: QueueEntryId[] }; result: void }
   removeOwnLine: { args: { prompt: Learnable; id: LessonId }; result: LearnedView }
   removePhoneContacts: { args: Record<string, never>; result: RemovedContacts }
+  removePracticeBatch: { args: { batch: string; undo?: boolean }; result: number }
   removePronunciation: { args: { word: string }; result: AgentSettings }
   removePushPhone: { args: { id?: string; endpoint?: string }; result: boolean }
   renameConversation: { args: { id: ConversationId; title: string }; result: Conversation }
@@ -1531,6 +1578,7 @@ export interface Commands {
     result: RenderedTemplate
   }
   replaceFileContent: { args: { id: string; upload: string; baseHash: string }; result: FileEntry }
+  replanPracticeSet: { args: { id: PracticeItemId; wish?: string }; result: PracticeItem }
   rerank: { args: Record<string, never>; result: void }
   rescanFiles: { args: Record<string, never>; result: ScanReport }
   resetBoard: { args: { board: BoardId }; result: void }
@@ -1657,6 +1705,21 @@ export interface Commands {
       topicId?: PracticeTopicId | null
       questions?: PracticeQuestion[] | null
       restart?: boolean
+    }
+    result: PracticeItem
+  }
+  savePracticePlan: {
+    args: { id: PracticeItemId; title: string; parts: PracticeSetPart[] }
+    result: PracticeItem
+  }
+  savePracticeSetCard: {
+    args: {
+      id: PracticeItemId
+      part: number
+      line: number
+      statement?: string | null
+      questions?: PracticeQuestion[] | null
+      leftOut?: boolean | null
     }
     result: PracticeItem
   }
@@ -1918,6 +1981,15 @@ export interface Commands {
     result: LearnedView
   }
   undoMoves: { args: { ops: OpId[] }; result: UndoneMoves }
+  undoPracticeAnswer: {
+    args: {
+      id: PracticeItemId
+      memory?: PracticeCardMemory | null
+      misses: number
+      state: PracticeCardState
+    }
+    result: PracticeItem
+  }
   undoSend: { args: { draftId: DraftId }; result: Draft }
   undoTidy: { args: { run: string }; result: void }
   unlabel: { args: { threads: ThreadId[]; label: string }; result: Op[] }
@@ -1961,6 +2033,7 @@ export interface Commands {
   workoutZones: { args: { id: WorkoutId }; result: WorkoutZones }
   writeArticle: { args: { id: StoryId }; result: void }
   writeImport: { args: { handle: string; offset: number; data: string }; result: ImportProgress }
+  writePracticeSet: { args: { id: PracticeItemId }; result: PracticeItem }
 }
 
 /** The name each method sends over the wire. */
@@ -1979,6 +2052,8 @@ export const COMMAND_NAMES = {
   addLibrarySkill: 'add_library_skill',
   addManualTransaction: 'add_manual_transaction',
   addNewsSource: 'add_news_source',
+  addPracticeDeck: 'add_practice_deck',
+  addPracticeSet: 'add_practice_set',
   addPushPhone: 'add_push_phone',
   addRecordingNote: 'add_recording_note',
   addStandingRequest: 'add_standing_request',
@@ -2441,6 +2516,7 @@ export const COMMAND_NAMES = {
   newMemoryTopic: 'new_memory_topic',
   newNote: 'new_note',
   newPracticeCase: 'new_practice_case',
+  newPracticeSet: 'new_practice_set',
   newPracticeTopic: 'new_practice_topic',
   newProject: 'new_project',
   newRoutine: 'new_routine',
@@ -2467,6 +2543,7 @@ export const COMMAND_NAMES = {
   podcastGenres: 'podcast_genres',
   pollAutoLock: 'poll_auto_lock',
   portfolioHistory: 'portfolio_history',
+  practiceDeckProgress: 'practice_deck_progress',
   practiceHome: 'practice_home',
   practiceItem: 'practice_item',
   practiceSession: 'practice_session',
@@ -2476,6 +2553,7 @@ export const COMMAND_NAMES = {
   previewCategory: 'preview_category',
   previewImport: 'preview_import',
   previewMeetingTemplate: 'preview_meeting_template',
+  previewPracticeDeck: 'preview_practice_deck',
   previewSitting: 'preview_sitting',
   pricesSetup: 'prices_setup',
   profile: 'profile',
@@ -2510,6 +2588,7 @@ export const COMMAND_NAMES = {
   readSupplementLabel: 'read_supplement_label',
   rebuildMailIndex: 'rebuild_mail_index',
   recategorizeMail: 'recategorize_mail',
+  recheckPracticeCard: 'recheck_practice_card',
   recommended: 'recommended',
   recordPhoneContacts: 'record_phone_contacts',
   recordPhoneEvents: 'record_phone_events',
@@ -2526,6 +2605,7 @@ export const COMMAND_NAMES = {
   removeFromQueue: 'remove_from_queue',
   removeOwnLine: 'remove_own_line',
   removePhoneContacts: 'remove_phone_contacts',
+  removePracticeBatch: 'remove_practice_batch',
   removePronunciation: 'remove_pronunciation',
   removePushPhone: 'remove_push_phone',
   renameConversation: 'rename_conversation',
@@ -2535,6 +2615,7 @@ export const COMMAND_NAMES = {
   renderStoryAudio: 'render_story_audio',
   renderTemplate: 'render_template',
   replaceFileContent: 'replace_file_content',
+  replanPracticeSet: 'replan_practice_set',
   rerank: 'rerank',
   rescanFiles: 'rescan_files',
   resetBoard: 'reset_board',
@@ -2619,6 +2700,8 @@ export const COMMAND_NAMES = {
   savePauses: 'save_pauses',
   savePlaidCredentials: 'save_plaid_credentials',
   savePracticeCard: 'save_practice_card',
+  savePracticePlan: 'save_practice_plan',
+  savePracticeSetCard: 'save_practice_set_card',
   savePracticeTopic: 'save_practice_topic',
   savePricesKey: 'save_prices_key',
   saveProfile: 'save_profile',
@@ -2778,6 +2861,7 @@ export const COMMAND_NAMES = {
   undoChange: 'undo_change',
   undoLesson: 'undo_lesson',
   undoMoves: 'undo_moves',
+  undoPracticeAnswer: 'undo_practice_answer',
   undoSend: 'undo_send',
   undoTidy: 'undo_tidy',
   unlabel: 'unlabel',
@@ -2815,6 +2899,7 @@ export const COMMAND_NAMES = {
   workoutZones: 'workout_zones',
   writeArticle: 'write_article',
   writeImport: 'write_import',
+  writePracticeSet: 'write_practice_set',
 } as const
 
 /**
@@ -2843,6 +2928,8 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'add_library_skill',
   'add_manual_transaction',
   'add_news_source',
+  'add_practice_deck',
+  'add_practice_set',
   'add_push_phone',
   'add_recording_note',
   'add_standing_request',
@@ -3305,6 +3392,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'new_memory_topic',
   'new_note',
   'new_practice_case',
+  'new_practice_set',
   'new_practice_topic',
   'new_project',
   'new_routine',
@@ -3331,6 +3419,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'podcast_genres',
   'poll_auto_lock',
   'portfolio_history',
+  'practice_deck_progress',
   'practice_home',
   'practice_item',
   'practice_session',
@@ -3340,6 +3429,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'preview_category',
   'preview_import',
   'preview_meeting_template',
+  'preview_practice_deck',
   'preview_sitting',
   'prices_setup',
   'profile',
@@ -3374,6 +3464,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'read_supplement_label',
   'rebuild_mail_index',
   'recategorize_mail',
+  'recheck_practice_card',
   'recommended',
   'record_phone_contacts',
   'record_phone_events',
@@ -3390,6 +3481,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'remove_from_queue',
   'remove_own_line',
   'remove_phone_contacts',
+  'remove_practice_batch',
   'remove_pronunciation',
   'remove_push_phone',
   'rename_conversation',
@@ -3399,6 +3491,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'render_story_audio',
   'render_template',
   'replace_file_content',
+  'replan_practice_set',
   'rerank',
   'rescan_files',
   'reset_board',
@@ -3483,6 +3576,8 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'save_pauses',
   'save_plaid_credentials',
   'save_practice_card',
+  'save_practice_plan',
+  'save_practice_set_card',
   'save_practice_topic',
   'save_prices_key',
   'save_profile',
@@ -3641,6 +3736,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'undo_change',
   'undo_lesson',
   'undo_moves',
+  'undo_practice_answer',
   'undo_send',
   'undo_tidy',
   'unlabel',
@@ -3678,6 +3774,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'workout_zones',
   'write_article',
   'write_import',
+  'write_practice_set',
 ])
 
 /**
@@ -3699,6 +3796,8 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'add_library_skill',
   'add_manual_transaction',
   'add_news_source',
+  'add_practice_deck',
+  'add_practice_set',
   'add_push_phone',
   'add_recording_note',
   'add_standing_request',
@@ -3922,6 +4021,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'name_speaker',
   'new_draft',
   'new_practice_case',
+  'new_practice_set',
   'not_spam',
   'openrouter_connect_finish',
   'openrouter_use_everywhere',
@@ -3947,6 +4047,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'remove_from_queue',
   'remove_own_line',
   'remove_phone_contacts',
+  'remove_practice_batch',
   'remove_pronunciation',
   'remove_push_phone',
   'rename_conversation',
@@ -3954,6 +4055,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'rename_folder',
   'render_story_audio',
   'replace_file_content',
+  'replan_practice_set',
   'rerank',
   'rescan_files',
   'reset_board',
@@ -4034,6 +4136,8 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'save_pauses',
   'save_plaid_credentials',
   'save_practice_card',
+  'save_practice_plan',
+  'save_practice_set_card',
   'save_practice_topic',
   'save_prices_key',
   'save_profile',
@@ -4141,6 +4245,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'undo_change',
   'undo_lesson',
   'undo_moves',
+  'undo_practice_answer',
   'undo_send',
   'undo_tidy',
   'unlabel',
@@ -4163,6 +4268,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'video_card',
   'vouch_for_sender',
   'write_article',
+  'write_practice_set',
 ])
 
 /** What a listener should reload after a command succeeds. */
@@ -4178,6 +4284,8 @@ export const CHANGE_KINDS = {
   add_library_skill: 'skill',
   add_manual_transaction: 'txn',
   add_news_source: 'newsSource',
+  add_practice_deck: 'practiceItem',
+  add_practice_set: 'practiceItem',
   add_push_phone: 'notice',
   add_recording_note: 'recording',
   add_standing_request: 'notice',
@@ -4367,6 +4475,7 @@ export const CHANGE_KINDS = {
   name_speaker: 'transcript',
   new_draft: 'draft',
   new_practice_case: 'practiceItem',
+  new_practice_set: 'practiceItem',
   not_spam: 'thread',
   openrouter_connect_finish: 'settings',
   openrouter_use_everywhere: 'settings',
@@ -4386,12 +4495,14 @@ export const CHANGE_KINDS = {
   remove_from_queue: 'queue',
   remove_own_line: 'learned',
   remove_phone_contacts: 'item',
+  remove_practice_batch: 'practiceItem',
   remove_pronunciation: 'settings',
   remove_push_phone: 'notice',
   rename_conversation: 'conversation',
   rename_file: 'file',
   rename_folder: 'file',
   replace_file_content: 'file',
+  replan_practice_set: 'practiceItem',
   rescan_files: 'file',
   reset_board: 'board',
   reset_password_with_recovery: 'settings',
@@ -4466,6 +4577,8 @@ export const CHANGE_KINDS = {
   save_pauses: 'assistantBook',
   save_plaid_credentials: 'settings',
   save_practice_card: 'practiceItem',
+  save_practice_plan: 'practiceItem',
+  save_practice_set_card: 'practiceItem',
   save_practice_topic: 'practiceTopic',
   save_prices_key: 'settings',
   save_profile: 'settings',
@@ -4561,6 +4674,7 @@ export const CHANGE_KINDS = {
   undo_change: 'change',
   undo_lesson: 'learned',
   undo_moves: 'thread',
+  undo_practice_answer: 'practiceItem',
   undo_send: 'draft',
   undo_tidy: 'thread',
   unlabel: 'thread',
@@ -4578,6 +4692,7 @@ export const CHANGE_KINDS = {
   update_experiment: 'goal',
   update_files: 'file',
   update_transactions: 'txn',
+  write_practice_set: 'practiceItem',
 } as const
 
 /**

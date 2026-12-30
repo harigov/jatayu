@@ -212,6 +212,10 @@ pub enum FileOrigin {
     /// while indexing is on, whatever folders are chosen: they are the Feed's
     /// memory of what was read and heard.
     Feed,
+    /// A picture or a recording on a card that came with a deck. Sealed, and
+    /// hidden from the Files app's own lists: a deck has thousands, and they
+    /// are nothing without their cards.
+    Practice,
 }
 
 impl FileOrigin {
@@ -235,10 +239,11 @@ impl FileOrigin {
             FileOrigin::Jobs => Some(Domain::Jobs),
             FileOrigin::Health => Some(Domain::Health),
             FileOrigin::Feed => Some(Domain::News),
+            FileOrigin::Practice => Some(Domain::Practice),
         }
     }
 
-    pub const ALL: [FileOrigin; 9] = [
+    pub const ALL: [FileOrigin; 10] = [
         FileOrigin::Files,
         FileOrigin::Found,
         FileOrigin::Journal,
@@ -248,7 +253,15 @@ impl FileOrigin {
         FileOrigin::Jobs,
         FileOrigin::Health,
         FileOrigin::Feed,
+        FileOrigin::Practice,
     ];
+
+    /// Whether a file is read for searching, and what is said in it written
+    /// down. Not Health's, which only Health reads, nor a card's picture or
+    /// recording, which would give its answer away.
+    pub fn is_read(self) -> bool {
+        !matches!(self, FileOrigin::Health | FileOrigin::Practice)
+    }
 
     /// The origins whose files can be sealed: all but [`FileOrigin::Found`],
     /// which is plain by definition. What a server holding several people's
@@ -269,6 +282,7 @@ impl FileOrigin {
             FileOrigin::Jobs => "jobs",
             FileOrigin::Health => "health",
             FileOrigin::Feed => "feed",
+            FileOrigin::Practice => "practice",
         }
     }
 
@@ -297,6 +311,8 @@ impl FileOrigin {
             // it keeps.
             FileOrigin::Health => "Health".to_string(),
             FileOrigin::Feed => crate::news::podcast::FEED_DIR.to_string(),
+            // As with Health: only where one is written out.
+            FileOrigin::Practice => "Practice".to_string(),
         }
     }
 }
@@ -310,7 +326,11 @@ impl FileOrigin {
 /// what it read elsewhere, and a chat's attachments are kept with them.
 pub fn came_from_others(origin: FileOrigin) -> bool {
     match origin {
-        FileOrigin::Mail | FileOrigin::Feed | FileOrigin::Assistant | FileOrigin::Jobs => true,
+        FileOrigin::Mail
+        | FileOrigin::Feed
+        | FileOrigin::Assistant
+        | FileOrigin::Jobs
+        | FileOrigin::Practice => true,
         FileOrigin::Files
         | FileOrigin::Found
         | FileOrigin::Journal
@@ -1329,6 +1349,7 @@ mod tests {
             (FileOrigin::Jobs, true),
             (FileOrigin::Health, false),
             (FileOrigin::Feed, true),
+            (FileOrigin::Practice, true),
         ];
         assert_eq!(marked.map(|(origin, _)| origin), FileOrigin::ALL, "every origin is named");
         for (origin, from_others) in marked {

@@ -51,7 +51,7 @@ use jatayu_core::Vault;
 use jatayu_core::documents::{
     ContentsState, DocFormat, DocText, MediaIndexStatus, MediaWork, Reading,
 };
-use jatayu_core::files::{FileEntry, FileKind, FileOrigin, FileStatus, FilesSettings};
+use jatayu_core::files::{FileEntry, FileKind, FileStatus, FilesSettings};
 use jatayu_core::id::FileId;
 use tokio::sync::{Notify, watch};
 use tokio::task::JoinSet;
@@ -472,9 +472,7 @@ pub fn ask_with(svc: &Arc<Service>, subject: Subject, priority: Priority, force:
 /// has not read it), Health's, or one not in the folder: nothing happens.
 pub(crate) fn ask_file(svc: &Arc<Service>, file: &FileEntry, priority: Priority, force: bool) {
     let Some(lane) = DocFormat::of_file(file).and_then(Lane::of) else { return };
-    if file.origin == FileOrigin::Health
-        || !matches!(file.status, FileStatus::Present)
-        || file.hash.is_empty()
+    if !file.origin.is_read() || !matches!(file.status, FileStatus::Present) || file.hash.is_empty()
     {
         return;
     }
@@ -1080,7 +1078,7 @@ fn prepare(
     match subject {
         Subject::File(id) => {
             let Ok(file) = vault.file(*id) else { return Prep::Over(End::Dropped) };
-            if file.origin == FileOrigin::Health
+            if !file.origin.is_read()
                 || !matches!(file.status, FileStatus::Present)
                 || file.hash != hash
             {
@@ -1299,7 +1297,7 @@ fn clear_stale(dir: &Path) {
 mod tests {
     use super::*;
     use jatayu_core::VaultConfig;
-    use jatayu_core::files::ImportOptions;
+    use jatayu_core::files::{FileOrigin, ImportOptions};
 
     fn open() -> (tempfile::TempDir, tempfile::TempDir, Arc<Service>, Arc<Vault>) {
         let (home, folder) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());

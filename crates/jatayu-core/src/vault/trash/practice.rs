@@ -7,7 +7,7 @@ use crate::files::{RefKind, RefOwner};
 use crate::id::{PracticeItemId, PracticeTopicId, TrashId};
 use crate::practice::PracticeItem;
 use crate::trash::Trashed;
-use crate::trash::practice::{TrashedPracticeItem, TrashedPracticeTopic};
+use crate::trash::practice::{TrashedPracticeCards, TrashedPracticeItem, TrashedPracticeTopic};
 use crate::vault::Vault;
 
 impl Vault {
@@ -57,43 +57,76 @@ impl Vault {
             Trashed::PracticeItem(TrashedPracticeItem { item }),
         )
     }
+
+    /// Keep `items`, deleted together, as one entry called `name`.
+    pub(in crate::vault) fn keep_practice_items(
+        &self,
+        name: &str,
+        items: &[PracticeItem],
+    ) -> Result<Option<TrashId>> {
+        let Some(first) = items.first() else { return Ok(None) };
+        let detail = match items.len() {
+            1 => "1 card".to_string(),
+            n => format!("{n} cards"),
+        };
+        self.keep_deleted(
+            first.id.to_string(),
+            name.to_string(),
+            Some(detail),
+            Trashed::PracticeCards(TrashedPracticeCards { items: items.to_vec() }),
+        )
+    }
+
+    /// A deleted item is gone for good, and what it alone showed with it.
+    fn release_practice_item(&self, item: &PracticeItem) {
+        self.drop_file_refs(RefOwner::new(RefKind::PracticeItem, item.id));
+        self.release_practice_files(&item.files());
+    }
+
+    /// `items` with the ones whose topic has gone since in no topic: better
+    /// unsorted than in one no page lists.
+    fn back_in_their_topics(&self, items: &mut [PracticeItem]) -> Result<()> {
+        let topics: Vec<_> = self.practice_topics()?.into_iter().map(|topic| topic.id).collect();
+        for item in items {
+            item.topic_id = item.topic_id.filter(|topic| topics.contains(topic));
+        }
+        Ok(())
+    }
 }
 
 impl TrashPayload for TrashedPracticeTopic {
     fn restore(self, vault: &Vault) -> Result<()> {
         // The topic first, so no item is ever in a topic that is not there.
         vault.save_practice_topic(&self.topic)?;
-        for item in &self.items {
-            vault.put_practice_item(item)?;
-        }
-        Ok(())
+        vault.put_practice_items(&self.items)
     }
 
     fn release(&self, vault: &Vault) -> Result<()> {
-        for item in &self.items {
-            vault.drop_file_refs(RefOwner::new(RefKind::PracticeItem, item.id));
-        }
+        self.items.iter().for_each(|item| vault.release_practice_item(item));
+        Ok(())
+    }
+}
+
+impl TrashPayload for TrashedPracticeCards {
+    fn restore(mut self, vault: &Vault) -> Result<()> {
+        vault.back_in_their_topics(&mut self.items)?;
+        vault.put_practice_items(&self.items)
+    }
+
+    fn release(&self, vault: &Vault) -> Result<()> {
+        self.items.iter().for_each(|item| vault.release_practice_item(item));
         Ok(())
     }
 }
 
 impl TrashPayload for TrashedPracticeItem {
-    fn restore(self, vault: &Vault) -> Result<()> {
-        let mut item = self.item;
-        // Its topic may have been deleted since. It comes back unsorted rather
-        // than in a topic no page lists.
-        if let Some(topic) = item.topic_id {
-            match vault.practice_topic(topic) {
-                Ok(_) => {}
-                Err(Error::NotFound { .. }) => item.topic_id = None,
-                Err(e) => return Err(e),
-            }
-        }
-        vault.put_practice_item(&item)
+    fn restore(mut self, vault: &Vault) -> Result<()> {
+        vault.back_in_their_topics(std::slice::from_mut(&mut self.item))?;
+        vault.put_practice_item(&self.item)
     }
 
     fn release(&self, vault: &Vault) -> Result<()> {
-        vault.drop_file_refs(RefOwner::new(RefKind::PracticeItem, self.item.id));
+        vault.release_practice_item(&self.item);
         Ok(())
     }
 }

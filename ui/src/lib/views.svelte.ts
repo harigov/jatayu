@@ -66,6 +66,7 @@ const NAVS: Record<NavKey, Loader> = {
   screentime: () => import('../components/screentime/ScreenTimeNav.svelte'),
   files: () => import('../components/files/FilesNav.svelte'),
   health: () => import('../components/health/HealthNav.svelte'),
+  practice: () => import('../components/practice/PracticeNav.svelte'),
   assistant: () => import('../components/assistant/AssistantNav.svelte'),
 }
 

@@ -25,7 +25,7 @@
 
 use crate::error::{CommandError, CommandResult, codes};
 use std::collections::HashMap;
-use std::sync::RwLock;
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant};
 
 /// How long an unfinished transfer is kept.
@@ -55,7 +55,9 @@ const MAX_IN_FLIGHT: usize = 4;
 const PREALLOCATE: usize = 8 * 1024 * 1024;
 
 struct Held {
-    bytes: Vec<u8>,
+    /// Shared with whoever is reading a finished upload, so that reading a
+    /// large one does not take its size in memory a second time.
+    bytes: Arc<Vec<u8>>,
     /// What the whole thing will be, for an upload still arriving. Equal to
     /// `bytes.len()` for a finished export.
     expected: u64,
@@ -81,7 +83,10 @@ impl Transfers {
                 "too many transfers are already in progress; finish or cancel one first",
             ));
         }
-        held.insert(handle.clone(), Held { bytes, expected, started: Instant::now() });
+        held.insert(
+            handle.clone(),
+            Held { bytes: Arc::new(bytes), expected, started: Instant::now() },
+        );
         Ok(handle)
     }
 
@@ -114,7 +119,7 @@ impl Transfers {
         let entry = held.get_mut(handle).ok_or_else(gone)?;
         let at = entry.bytes.len() as u64;
         if offset == at {
-            entry.bytes.extend_from_slice(chunk);
+            Arc::make_mut(&mut entry.bytes).extend_from_slice(chunk);
         } else if offset + chunk.len() as u64 > at {
             return Err(CommandError::new(
                 codes::INVALID,
@@ -130,8 +135,17 @@ impl Transfers {
         Ok(entry.bytes.len() as u64)
     }
 
-    /// The whole of an upload, once all of it has arrived.
-    pub fn complete(&self, handle: &str) -> CommandResult<Vec<u8>> {
+    /// Keep `handle` for as long again as if it had just begun: somebody is
+    /// still looking at what is in it.
+    pub fn touch(&self, handle: &str) {
+        if let Some(held) = self.held.write().unwrap().get_mut(handle) {
+            held.started = Instant::now();
+        }
+    }
+
+    /// The whole of an upload, once all of it has arrived. The same bytes that
+    /// are held, not a copy.
+    pub fn complete(&self, handle: &str) -> CommandResult<Arc<Vec<u8>>> {
         self.with(handle, |held| {
             if (held.bytes.len() as u64) < held.expected {
                 return Err(CommandError::new(
@@ -143,7 +157,7 @@ impl Transfers {
                     ),
                 ));
             }
-            Ok(held.bytes.clone())
+            Ok(Arc::clone(&held.bytes))
         })
     }
 
@@ -225,7 +239,7 @@ mod tests {
         assert!(transfers.write(&handle, 5, b"f").is_err(), "a gap was accepted");
         assert!(transfers.complete(&handle).is_err(), "an unfinished upload was handed over");
         assert_eq!(transfers.write(&handle, 3, b"def").unwrap(), 6);
-        assert_eq!(transfers.complete(&handle).unwrap(), b"abcdef");
+        assert_eq!(transfers.complete(&handle).unwrap().as_slice(), b"abcdef");
     }
 
     #[test]

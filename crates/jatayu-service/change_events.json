@@ -4010,6 +4010,18 @@
       ]
     },
     {
+      "command": "undo_practice_answer",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "retry_practice_item",
       "events": [
         {
@@ -4053,6 +4065,142 @@
           "idsLen": 0,
           "kind": "practiceItem",
           "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "new_practice_set",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "save_practice_plan",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "replan_practice_set",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "write_practice_set",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "save_practice_set_card",
+      "events": [
+        {
+          "idPresent": true,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "add_practice_set",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceTopic",
+          "op": "created",
+          "origin": null
+        },
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "created",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "remove_practice_batch",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceTopic",
+          "op": "deleted",
+          "origin": null
+        },
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "deleted",
+          "origin": "local"
+        }
+      ]
+    },
+    {
+      "command": "add_practice_deck",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "created",
+          "origin": "local"
+        },
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "created",
+          "origin": null
+        },
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceTopic",
+          "op": "updated",
+          "origin": null
+        }
+      ]
+    },
+    {
+      "command": "remove_practice_batch",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "practiceItem",
+          "op": "deleted",
           "origin": "local"
         }
       ]

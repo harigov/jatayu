@@ -6,7 +6,7 @@
 
 use std::ops::Range;
 
-use jatayu_core::documents::DocText;
+use jatayu_core::documents::{DocText, Rendered};
 use jatayu_core::practice::draft::{CardDraft, CaseDraft, DraftFile};
 use jatayu_core::practice::{
     CardState, ImportMakes, PracticeBody, PracticeCard, PracticeImport, PracticeItem, PracticeLink,
@@ -200,7 +200,10 @@ async fn keep(
 }
 
 /// The document's words, parsed if they have not been.
-async fn read(desk: &Desk<'_>, file: FileId) -> Result<std::sync::Arc<DocText>, Trouble> {
+pub(super) async fn read(
+    desk: &Desk<'_>,
+    file: FileId,
+) -> Result<std::sync::Arc<DocText>, Trouble> {
     let (svc, vault) = (desk.svc.clone(), desk.vault.clone());
     let read = blocking(move || {
         let file = match vault.file(file) {
@@ -216,20 +219,30 @@ async fn read(desk: &Desk<'_>, file: FileId) -> Result<std::sync::Arc<DocText>, 
 
 /// The blocks asked for and their words, when there are some and not too many.
 fn part(doc: &DocText, section: Option<u32>) -> Result<(Range<usize>, String), Trouble> {
-    let range = match section {
-        Some(section) => doc.section_blocks(section as usize),
-        None => 0..doc.blocks.len(),
-    };
-    let rendered = doc.render(range.clone(), READ_CHARS);
+    let (range, rendered) = words(doc, section, READ_CHARS)?;
     if rendered.truncated {
         return Err(Trouble::Refused(
             "That is too long to read in one go; delete this and import a smaller section.",
         ));
     }
+    Ok((range, rendered.text))
+}
+
+/// The blocks asked for and as many of their words as `chars` allows.
+pub(super) fn words(
+    doc: &DocText,
+    section: Option<u32>,
+    chars: usize,
+) -> Result<(Range<usize>, Rendered), Trouble> {
+    let range = match section {
+        Some(section) => doc.section_blocks(section as usize),
+        None => 0..doc.blocks.len(),
+    };
+    let rendered = doc.render(range.clone(), chars);
     if rendered.text.trim().is_empty() {
         return Err(Trouble::Refused("There are no words to read in that part."));
     }
-    Ok((range, rendered.text))
+    Ok((range, rendered))
 }
 
 /// Where in the document a card came from: the block that holds the words it
@@ -249,15 +262,17 @@ fn source(
         .then(|| range.clone().find(|at| words(&doc.blocks[*at].text).contains(&quoted)))
         .flatten()
         .unwrap_or(range.start);
+    PracticeSource { label: label.to_string(), link: Some(place(doc, file, block)) }
+}
+
+/// A place in a document, to be opened at.
+pub(super) fn place(doc: &DocText, file: FileId, block: usize) -> PracticeLink {
     let at = doc.blocks.get(block);
-    PracticeSource {
-        label: label.to_string(),
-        link: Some(PracticeLink::File {
-            id: file,
-            page: at.map(|at| at.page),
-            block: u32::try_from(block).ok(),
-            seconds: at.and_then(|at| at.at_ms).map(|ms| ms as f64 / 1000.0),
-        }),
+    PracticeLink::File {
+        id: file,
+        page: at.map(|at| at.page),
+        block: u32::try_from(block).ok(),
+        seconds: at.and_then(|at| at.at_ms).map(|ms| ms as f64 / 1000.0),
     }
 }
 

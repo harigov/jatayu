@@ -644,7 +644,7 @@ fn each_document(vault: &Vault, mut each: impl FnMut(FileEntry)) -> CoreResult<(
             filter: FileFilter {
                 kinds: vec![FileKind::Document, FileKind::Audio, FileKind::Video, FileKind::Image],
                 status: StatusFilter::All,
-                exclude_origins: vec![FileOrigin::Health],
+                exclude_origins: vec![FileOrigin::Health, FileOrigin::Practice],
                 include_hidden: true,
                 sort: FileSort::Added,
                 limit: Some(CATALOG_PAGE),

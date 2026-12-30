@@ -1,5 +1,6 @@
 //! Documents, read in a worker of their own: where there are Unix sockets.
 
+use crate::decks::Deck;
 use crate::formats::{ParseError, READER_BUSY, READER_STOPPED, UNREADABLE};
 use crate::infer::wire::Req;
 use crate::infer::{Config, Kind, Limits, Pool, Reply};
@@ -93,6 +94,15 @@ pub(crate) fn load(format: DocFormat, bytes: &[u8]) -> Option<Result<Loaded, Par
     Some(reply.and_then(|reply| {
         crate::making::from_wire(&reply.header, &reply.payload)
             .ok_or_else(|| ParseError(UNREADABLE.to_string()))
+    }))
+}
+
+/// Read `bytes`, an Anki collection, in the worker into a deck; `None` as for
+/// [`read`].
+pub(crate) fn deck(bytes: &[u8]) -> Option<Result<Deck, ParseError>> {
+    let reply = ask(&Req::Deck, bytes)?;
+    Some(reply.and_then(|reply| {
+        serde_json::from_slice(&reply.payload).map_err(|_| ParseError(UNREADABLE.to_string()))
     }))
 }
 

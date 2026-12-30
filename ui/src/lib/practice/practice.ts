@@ -15,10 +15,14 @@ import type {
   PracticeImport,
   PracticeItem,
   PracticeMarkShown,
+  PracticePace,
   PracticeQuestion,
   PracticeRow,
   PracticeRung,
   PracticeSessionPlan,
+  PracticeSet,
+  PracticeSetCard,
+  PracticeSetLine,
   PracticeTopicId,
   PracticeTopicSummary,
 } from '../types'
@@ -124,6 +128,11 @@ export function sessionLine(plan: PracticeSessionPlan): string {
   return `${plural(plan.cards, 'card')} · about ${plural(Math.max(1, plan.minutes), 'minute')}`
 }
 
+/** All of today, for a page: "about 12 minutes". */
+export function todayLine(plan: PracticeSessionPlan): string {
+  return `about ${plural(Math.max(1, plan.minutesLeft), 'minute')}`
+}
+
 /** The quiet line on a topic's row: "34 cards · 20 waiting". */
 export function topicLine(summary: PracticeTopicSummary): string {
   const { any, counts, open, topic } = summary
@@ -131,7 +140,7 @@ export function topicLine(summary: PracticeTopicSummary): string {
   if (topic.paused) parts.push('Paused')
   if (open > 0) parts.push(`${open} in progress`)
   if (counts.cards > 0) parts.push(plural(counts.cards, 'card'))
-  if (counts.waiting > 0) parts.push(`${counts.waiting} not started`)
+  if (counts.unasked > 0) parts.push(`${counts.unasked.toLocaleString('en-US')} not started`)
   if (counts.stuck > 0) parts.push(plural(counts.stuck, 'needs rewriting', 'need rewriting'))
   if (parts.length > 0) return parts.join(' · ')
   return any ? 'Nothing in progress' : 'Nothing here yet'
@@ -149,6 +158,7 @@ export function rowLine(row: PracticeRow, now = new Date()): string {
   if (row.failure) return row.failure
   if (row.kind === 'card') return cardLine(row, now)
   if (row.kind === 'import') return 'Being read'
+  if (row.kind === 'set') return setLine(row)
   switch (row.phase) {
     case 'preparing':
       return 'Being written'
@@ -170,16 +180,39 @@ export function rowLine(row: PracticeRow, now = new Date()): string {
   }
 }
 
+/** How far a set has got. */
+export function setLine(row: Pick<PracticeRow, 'stage' | 'written' | 'planned'>): string {
+  switch (row.stage) {
+    case 'planned':
+      return `Plan ready to look at · ${plural(row.planned, 'card')}`
+    case 'write':
+      return `Writing cards · ${row.written} of ${row.planned}`
+    case 'last':
+      return 'Being looked over'
+    case 'ready':
+      return `${plural(row.written, 'card')} ready to look at`
+    case 'added':
+      return plural(row.written, 'card') + ' added'
+    default:
+      return row.stage === 'research' ? 'Reading about it' : 'Being planned'
+  }
+}
+
+/** Whether a set waits for the person rather than for a model. */
+export function setWaits(set: Pick<PracticeSet, 'stage'>): boolean {
+  return set.stage === 'planned' || set.stage === 'ready'
+}
+
 function cardLine(row: PracticeRow, now: Date): string {
   switch (row.state) {
     case 'waiting':
       return 'Not started'
     case 'stuck':
-      return 'Missed 4 times in a row'
+      return 'Missed too often'
     case 'retired':
       return 'Put away'
     default:
-      if (!row.due) return 'Not asked yet'
+      if (!row.due) return 'Not started'
       return row.due <= isoDate(now) ? 'Due' : `Next asked ${midSentence(row.due, now)}`
   }
 }
@@ -202,6 +235,45 @@ export function caseOf(item: PracticeItem | null): PracticeCase | null {
 
 export function gapsOf(item: PracticeItem | null): PracticeGaps | null {
   return item?.body.type === 'gaps' ? item.body : null
+}
+
+export function setOf(item: PracticeItem | null): PracticeSet | null {
+  return item?.body.type === 'set' ? item.body : null
+}
+
+/** A set's cards, each with where it is, in order. */
+export function setCards(
+  set: PracticeSet,
+): { part: number; line: number; of: PracticeSetLine; card: PracticeSetCard }[] {
+  return (set.parts ?? []).flatMap(({ lines }, part) =>
+    lines.flatMap((of, line) => (of.card ? [{ part, line, of, card: of.card }] : [])),
+  )
+}
+
+/** How many of a set's cards would be added as it stands. */
+export function toAdd(set: PracticeSet): number {
+  return setCards(set).filter(({ card }) => !card.leftOut).length
+}
+
+/** The pace suggested for what came from a set, and from a deck. */
+export const SET_PACE: PracticePace = { newADay: 5, mostADay: 50 }
+export const DECK_PACE: PracticePace = { newADay: 10, mostADay: 100 }
+
+/** "2,000 cards at 10 a day take about 7 months." Empty when nothing new is
+ *  begun. */
+export function paceLine(cards: number, newADay: number): string {
+  if (cards <= 0 || newADay <= 0) return ''
+  const days = Math.ceil(cards / newADay)
+  const takes =
+    days <= 14
+      ? plural(days, 'day')
+      : days <= 60
+        ? plural(Math.round(days / 7), 'week')
+        : days <= 700
+          ? plural(Math.round(days / 30.4), 'month')
+          : `${Math.round(days / 36.5) / 10} years`
+  const about = days <= 14 ? '' : 'about '
+  return `${cards.toLocaleString('en-US')} cards at ${newADay} a day take ${about}${takes}.`
 }
 
 export function importOf(item: PracticeItem | null): PracticeImport | null {

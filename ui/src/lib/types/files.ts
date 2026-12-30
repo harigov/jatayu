@@ -29,6 +29,8 @@ export type FileOrigin =
   | 'health'
   /** Kept by the Feed: episodes, transcripts, articles kept, the daily podcast. */
   | 'feed'
+  /** A deck's pictures and sound, sealed and hidden like Health's. */
+  | 'practice'
 
 export type FileStatus =
   | { state: 'present' }

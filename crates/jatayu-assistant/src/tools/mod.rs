@@ -559,6 +559,9 @@ pub const NOT_OVER_MCP: &[&str] = &[
     "start_project",
     "update_job",
     "report_progress",
+    // A set of cards: some twenty questions to the person's own models. An
+    // outside client has a model of its own to write cards with.
+    "make_practice_set",
     // What it keeps and is told about the person.
     "remember",
     "save_mail_category",

@@ -4463,10 +4463,14 @@ dependencies = [
  "pulldown-cmark",
  "quick-xml 0.41.0",
  "roxmltree 0.21.1",
+ "rusqlite",
+ "ruzstd",
+ "serde",
  "serde_json",
  "tempfile",
  "tokio",
  "tracing",
+ "unicode-normalization",
  "zip",
 ]
 
@@ -7778,6 +7782,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ruzstd"
+version = "0.8.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a7c1c839d570d835527c9a5e4db7cb2198683a988cb9d7293fc8674e6bd58fc8"
+dependencies = [
+ "twox-hash",
+]
+
+[[package]]
 name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -10250,6 +10263,12 @@ dependencies = [
  "sha1 0.10.7",
  "thiserror 2.0.20",
 ]
+
+[[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "type1-encoding-parser"

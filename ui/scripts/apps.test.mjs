@@ -168,8 +168,8 @@ for (const [section, want] of Object.entries(EXPECTED_ACCENTS)) {
 
 assert.deepEqual(
   APP_ORDER.filter((section) => !hasSidebar(section)),
-  ['overview', 'practice'],
-  'the apps that are one page, with no sidebar to fold',
+  ['overview'],
+  'the app that is one page, with no sidebar to fold',
 )
 
 // `canShow` now reads the registry; it must still say no to everything but

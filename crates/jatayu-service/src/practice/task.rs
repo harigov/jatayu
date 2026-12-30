@@ -7,8 +7,9 @@
 //! that matters most, does it, and lists again: what somebody did meanwhile is
 //! seen before the next is chosen. Marking comes first, because a finished case
 //! is what somebody is waiting for; then cases and rounds of questions, then
-//! chapters, then cards, which can be asked as they are, and pages last, since
-//! the words they go with are already in use.
+//! chapters and sets of cards, one step of a set at a time, then cards, which
+//! can be asked as they are, and pages last, since the words they go with are
+//! already in use.
 //!
 //! Every write is made to the item as it is now, and only while it still has
 //! the work it was doing: it may have been deleted, retried or finished while
@@ -42,7 +43,9 @@ use serde::de::DeserializeOwned;
 use tokio::sync::watch;
 use tokio::time::Instant;
 
-use super::{Asker, BACKGROUND, Models, Prompt, Subject, ask_for, draw, import, mark, prepare};
+use super::{
+    Asker, BACKGROUND, Models, Prompt, Subject, ask_for, decks, draw, import, mark, prepare, sets,
+};
 use crate::background::{self, Work};
 use crate::ctx::Scope;
 use crate::error::{CommandError, CommandResult, codes};
@@ -95,6 +98,8 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
     let wake = svc.state.practice_wake.clone();
     let models = Models::of(&vault);
     let mut tries = Tries::default();
+    let begun = svc.now();
+    let mut swept = false;
     let mut pass_at = Instant::now() + FIRST;
     loop {
         if *stop.borrow() {
@@ -109,6 +114,14 @@ async fn run(svc: Arc<Service>, vault: Arc<Vault>, mut stop: watch::Receiver<boo
                 if !vault.is_unlocked() {
                     pass_at = Instant::now() + EVERY;
                     continue;
+                }
+                if !swept {
+                    swept = true;
+                    // What was added since is a deck that is coming in now.
+                    let vault = vault.clone();
+                    if let Err(e) = blocking(move || decks::sweep(&vault, begun)).await {
+                        tracing::debug!(error = %e, "practice: could not clear up after a deck");
+                    }
                 }
                 let desk = Desk { svc: &svc, vault: &vault, asker: &models };
                 // A model may take minutes, which a stop does not wait for.
@@ -145,6 +158,13 @@ pub(super) enum Trouble {
     Again(CommandError),
 }
 
+impl Trouble {
+    /// Whether it would be the same for anything else that was asked now.
+    pub(super) fn is_for_all(&self) -> bool {
+        matches!(self, Trouble::Locked | Trouble::Limit | Trouble::NoModel)
+    }
+}
+
 impl From<CommandError> for Trouble {
     fn from(error: CommandError) -> Self {
         if error.is_quota() {
@@ -166,7 +186,16 @@ impl From<jatayu_core::Error> for Trouble {
 impl Desk<'_> {
     /// Ask the Large model and read its answer as a `T`.
     pub(super) async fn ask<T: DeserializeOwned>(&self, prompt: Prompt) -> Result<T, Trouble> {
-        ask_for(self.asker, ModelTier::Large, prompt, BACKGROUND).await.map_err(|error| {
+        self.ask_at(ModelTier::Large, prompt).await
+    }
+
+    /// Ask the model of `tier` and read its answer as a `T`.
+    pub(super) async fn ask_at<T: DeserializeOwned>(
+        &self,
+        tier: ModelTier,
+        prompt: Prompt,
+    ) -> Result<T, Trouble> {
+        ask_for(self.asker, tier, prompt, BACKGROUND).await.map_err(|error| {
             // Only the model's own settings are refused as invalid on the
             // way to asking it: see `Vault::model_access`.
             if error.code == codes::INVALID { Trouble::NoModel } else { error.into() }
@@ -310,7 +339,7 @@ fn rank(item: &PracticeItem) -> u8 {
     match (item.work, item.kind()) {
         (Some(PracticeWork::Mark), _) => 0,
         (Some(PracticeWork::Prepare), PracticeKind::Case | PracticeKind::Gaps) => 1,
-        (Some(PracticeWork::Prepare), PracticeKind::Import) => 2,
+        (Some(PracticeWork::Prepare), PracticeKind::Import | PracticeKind::Set) => 2,
         (Some(PracticeWork::Prepare), PracticeKind::Card) => 3,
         _ => 4,
     }
@@ -425,6 +454,7 @@ async fn attempt(desk: &Desk<'_>, id: PracticeItemId, work: PracticeWork) -> Res
         (PracticeWork::Prepare, PracticeBody::Import(import)) => {
             import::chapter(desk, &subject, import).await
         }
+        (PracticeWork::Prepare, PracticeBody::Set(set)) => sets::step(desk, &subject, set).await,
         (PracticeWork::Draw, _) => draw::page(desk, &subject).await,
         _ => desk.settle(id, work).await,
     }
@@ -444,7 +474,7 @@ async fn give_up(
             match &mut item.body {
                 PracticeBody::Card(card) => card.wanted = None,
                 PracticeBody::Case(case) => case.wanted = None,
-                PracticeBody::Gaps(_) | PracticeBody::Import(_) => {}
+                PracticeBody::Gaps(_) | PracticeBody::Import(_) | PracticeBody::Set(_) => {}
             }
         } else {
             item.failure = why.map(str::to_string);
@@ -493,6 +523,9 @@ fn gave_up(work: PracticeWork, kind: PracticeKind) -> &'static str {
         (_, PracticeKind::Case) => "The case could not be written; press Try again.",
         (_, PracticeKind::Gaps) => "The questions could not be written; press Try again.",
         (_, PracticeKind::Import) => "That part could not be read; press Try again.",
+        (_, PracticeKind::Set) => {
+            "The set could not be finished; press Try again, and it goes on from where it stopped."
+        }
         (_, PracticeKind::Card) => {
             "Questions could not be written for this card; it can be asked as it is, or press \
              Try again."

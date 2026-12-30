@@ -15,9 +15,10 @@ use jatayu_core::Vault;
 use jatayu_core::id::{FileId, PracticeItemId, PracticeTopicId};
 use jatayu_core::practice::view::{self, PracticeHome, PracticeRow};
 use jatayu_core::practice::{
-    CardState, CaseMode, ImportMakes, MarkShown, PracticeBody, PracticeCard, PracticeCase,
-    PracticeGaps, PracticeGrade, PracticeImport, PracticeItem, PracticeOrigin, PracticePhase,
-    PracticeQuestion, PracticeSource, PracticeTopic, PracticeTurn, PracticeWork, Rung, session,
+    CardMemory, CardState, CaseMode, ImportMakes, MarkShown, PracticeBody, PracticeCard,
+    PracticeCase, PracticeGaps, PracticeGrade, PracticeImport, PracticeItem, PracticeOrigin,
+    PracticePace, PracticePhase, PracticeQuestion, PracticeSet, PracticeSource, PracticeTopic,
+    PracticeTurn, PracticeWork, Rung, SetFrom, SetPart, fsrs, session,
 };
 use jatayu_core::store::practice::PracticeQuery;
 use jiff::Timestamp;
@@ -28,9 +29,12 @@ use super::Nothing;
 use crate::command;
 use crate::ctx::Ctx;
 use crate::error::{CommandError, CommandResult, codes};
+use crate::practice::decks::{
+    self, AddDeck, DeckChoice, DeckPreview, DeckProgress, DeckSource, PracticeAdded,
+};
 use crate::practice::import::PracticeImported;
-use crate::practice::live::{self, PracticeCheck};
-use crate::practice::{import, task};
+use crate::practice::live::{self, PracticeCheck, PracticeRecheck};
+use crate::practice::{import, sets, task};
 use crate::service::{Service, blocking};
 
 #[derive(Deserialize)]
@@ -91,6 +95,30 @@ pub struct SessionCard {
     pub question: PracticeQuestion,
     /// The topic's name. None for a card in no topic.
     pub topic: Option<String>,
+    /// Its topic's cards are turned over rather than answered in words.
+    pub flip: bool,
+    /// In how many days each grade would bring it back: missed, partly, got
+    /// it.
+    pub days: [i32; 3],
+}
+
+impl SessionCard {
+    fn of(item: &PracticeItem, topics: &[PracticeTopic], today: Date) -> Option<Self> {
+        let card = item.card()?;
+        let topic = topics.iter().find(|topic| Some(topic.id) == item.topic_id);
+        let grades = [PracticeGrade::Missed, PracticeGrade::Partly, PracticeGrade::GotIt];
+        let days = grades.map(|grade| {
+            let due = fsrs::after(card.memory.as_ref(), grade, today).due;
+            today.until(due).map_or(1, |span| span.get_days())
+        });
+        Some(Self {
+            question: card.question(),
+            topic: topic.map(|topic| topic.name.clone()),
+            flip: topic.is_some_and(|topic| topic.flip),
+            days,
+            item: item.clone(),
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -176,6 +204,106 @@ pub struct AnswerCard {
     pub said: String,
     #[serde(default)]
     pub today: Option<Date>,
+}
+
+/// What a card was before its last answer.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UndoAnswer {
+    pub id: PracticeItemId,
+    #[serde(default)]
+    pub memory: Option<CardMemory>,
+    pub misses: u32,
+    pub state: CardState,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewSet {
+    /// What they want to learn.
+    pub about: String,
+    #[serde(default)]
+    pub known: String,
+    /// None leaves it to the plan.
+    #[serde(default)]
+    pub wanted: Option<u32>,
+    #[serde(default)]
+    pub from: SetFrom,
+    /// Write the cards without showing the plan first.
+    #[serde(default)]
+    pub straight_on: bool,
+    /// None is a topic of its own, made when its cards are added.
+    #[serde(default)]
+    pub topic_id: Option<PracticeTopicId>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SavePlan {
+    pub id: PracticeItemId,
+    pub title: String,
+    pub parts: Vec<SetPart>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplanSet {
+    pub id: PracticeItemId,
+    /// What should be different.
+    #[serde(default)]
+    pub wish: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveSetCard {
+    pub id: PracticeItemId,
+    pub part: u32,
+    pub line: u32,
+    /// Whatever is absent stays as it is.
+    #[serde(default)]
+    pub statement: Option<String>,
+    #[serde(default)]
+    pub questions: Option<Vec<PracticeQuestion>>,
+    #[serde(default)]
+    pub left_out: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddSet {
+    pub id: PracticeItemId,
+    /// None is a new topic, called what the set is.
+    #[serde(default)]
+    pub topic_id: Option<PracticeTopicId>,
+    #[serde(default)]
+    pub pace: Option<PracticePace>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PreviewDeck {
+    pub source: DeckSource,
+    #[serde(default)]
+    pub choice: DeckChoice,
+    #[serde(default)]
+    pub topic_id: Option<PracticeTopicId>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct JobRef {
+    pub job: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RemoveBatch {
+    pub batch: String,
+    /// It has only just come in: a topic made for it goes too, and a set is
+    /// as it was before it was added.
+    #[serde(default)]
+    pub undo: bool,
 }
 
 #[derive(Deserialize)]
@@ -367,23 +495,15 @@ async fn change(
     svc.on_vault(move |vault| Ok(vault.update_practice_item(id, now, change)?.0.for_person())).await
 }
 
-/// Change several. One that has been deleted meanwhile is passed over.
+/// Change several in one go. One that has been deleted meanwhile is passed
+/// over.
 async fn change_each(
     svc: &Arc<Service>,
     ids: Vec<PracticeItemId>,
-    mut change: impl FnMut(&mut PracticeItem) -> jatayu_core::Result<()> + Send + 'static,
+    change: impl FnMut(&mut PracticeItem) -> jatayu_core::Result<()> + Send + 'static,
 ) -> CommandResult<()> {
     let now = svc.now();
-    svc.on_vault(move |vault| {
-        for id in ids {
-            match vault.update_practice_item(id, now, &mut change) {
-                Ok(_) | Err(jatayu_core::Error::NotFound { .. }) => {}
-                Err(e) => return Err(e),
-            }
-        }
-        Ok(())
-    })
-    .await
+    svc.on_vault(move |vault| vault.update_practice_items(&ids, now, change).map(drop)).await
 }
 
 /// Add an item that a model has something to do on, and wake what does it.
@@ -401,9 +521,20 @@ async fn add(svc: &Arc<Service>, item: PracticeItem) -> CommandResult<PracticeIt
 }
 
 async fn delete_practice_items(svc: Arc<Service>, _ctx: Ctx, args: ItemRefs) -> CommandResult<()> {
-    svc.on_vault(move |vault| args.ids.iter().try_for_each(|id| vault.delete_practice_item(*id)))
-        .await
+    svc.on_vault(move |vault| {
+        // Each is restored by itself when there are a few; a long list would
+        // fill Recently deleted, and goes and comes back as one.
+        if args.ids.len() <= DELETED_ONE_BY_ONE {
+            return args.ids.iter().try_for_each(|id| vault.delete_practice_item(*id));
+        }
+        let cards = args.ids.len();
+        vault.delete_practice_items(&args.ids, &format!("{cards} cards")).map(drop)
+    })
+    .await
 }
+
+/// The most that are kept in Recently deleted as things of their own.
+const DELETED_ONE_BY_ONE: usize = 10;
 
 async fn move_practice_items(svc: Arc<Service>, _ctx: Ctx, args: MoveItems) -> CommandResult<()> {
     let to = args.topic_id;
@@ -444,9 +575,10 @@ async fn seen_practice_item(svc: Arc<Service>, _ctx: Ctx, args: ItemRef) -> Comm
 
 // ---- cards -----------------------------------------------------------------
 
-/// The next session: up to five cards, each with the question to ask it now
-/// and that question's answer, so that it runs with no model and no more
-/// round trips than one for each answer.
+/// The next session: a few cards, or a piece of the day's work in a topic with
+/// a pace, each with the question to ask it now and that question's answer, so
+/// that it runs with no model and no more round trips than one for each
+/// answer.
 async fn practice_session(
     svc: Arc<Service>,
     _ctx: Ctx,
@@ -465,16 +597,7 @@ async fn practice_session(
         Ok(queue
             .next
             .into_iter()
-            .filter_map(|item| {
-                Some(SessionCard {
-                    question: item.card()?.question(),
-                    topic: topics
-                        .iter()
-                        .find(|t| Some(t.id) == item.topic_id)
-                        .map(|t| t.name.clone()),
-                    item: item.clone(),
-                })
-            })
+            .filter_map(|item| SessionCard::of(item, &topics, today))
             .collect())
     })
     .await
@@ -507,10 +630,14 @@ async fn save_practice_card(
     }
     let item = change(&svc, args.id, move |item| {
         let card = item.card_mut()?;
+        let was = (card.statement.clone(), card.questions.clone());
         card.statement = args.statement.trim().to_string();
         if let Some(questions) = args.questions {
             card.questions = questions;
             card.questions.sort_by_key(|q| q.rung);
+        }
+        if was != (card.statement.clone(), card.questions.clone()) {
+            card.mark_changed();
         }
         let waiting = card.state == CardState::Waiting;
         if args.restart {
@@ -611,6 +738,28 @@ async fn answer_practice_card(
         item.card_mut()?.settle(args.rung, args.grade, &args.said, today)
     })
     .await
+}
+
+/// Take back the last answer to a card, which is then what it was before it.
+async fn undo_practice_answer(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: UndoAnswer,
+) -> CommandResult<PracticeItem> {
+    change(&svc, args.id, move |item| {
+        item.card_mut()?.take_back(args.memory, args.misses, args.state)
+    })
+    .await
+}
+
+/// Have the strongest model look again at a card that seems wrong. Nothing is
+/// written: what it says is the person's to take, with `save_practice_card`.
+async fn recheck_practice_card(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ItemRef,
+) -> CommandResult<PracticeRecheck> {
+    live::recheck(&svc, args.id).await
 }
 
 async fn ask_about_practice_card(
@@ -831,6 +980,143 @@ async fn ask_about_practice_case(
     live::after(&svc, args.id, &args.text).await
 }
 
+// ---- sets of cards ---------------------------------------------------------
+
+/// Refuse a file that this connection may not read.
+async fn may_read(svc: &Arc<Service>, ctx: Ctx, id: FileId) -> CommandResult<()> {
+    let vault = svc.require()?;
+    blocking(move || {
+        if super::files::sees_origin(&ctx, vault.file(id)?.origin) {
+            return Ok(());
+        }
+        Err(CommandError::new(codes::FORBIDDEN, "this connection may not read that file"))
+    })
+    .await
+}
+
+/// Ask for a set of cards. It is planned in the background, and a notice says
+/// when the plan is there to look at.
+async fn new_practice_set(
+    svc: Arc<Service>,
+    ctx: Ctx,
+    args: NewSet,
+) -> CommandResult<PracticeItem> {
+    if let SetFrom::File { file_id, .. } = &args.from {
+        may_read(&svc, ctx, *file_id).await?;
+    }
+    let set = PracticeSet {
+        known: args.known.trim().to_string(),
+        wanted: args.wanted,
+        straight_on: args.straight_on,
+        ..PracticeSet::new(args.about.trim(), args.from)
+    };
+    add(&svc, set.into_item(args.topic_id, svc.now())).await
+}
+
+/// Keep the plan as the person has it now.
+async fn save_practice_plan(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SavePlan,
+) -> CommandResult<PracticeItem> {
+    change(&svc, args.id, move |item| item.set_mut()?.edit_plan(args.title, args.parts)).await
+}
+
+/// Do something to a set that leaves a model something to do.
+async fn set_going(
+    svc: &Arc<Service>,
+    id: PracticeItemId,
+    step: impl FnOnce(&mut PracticeSet) -> jatayu_core::Result<()> + Send + 'static,
+) -> CommandResult<PracticeItem> {
+    let item = change(svc, id, move |item| {
+        let set = item.set_mut()?;
+        step(set)?;
+        item.work = set.work();
+        item.failure = None;
+        item.unseen = false;
+        Ok(())
+    })
+    .await?;
+    task::wake(svc);
+    Ok(item)
+}
+
+/// Ask for another plan, with what should be different.
+async fn replan_practice_set(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ReplanSet,
+) -> CommandResult<PracticeItem> {
+    set_going(&svc, args.id, move |set| set.replan(&args.wish)).await
+}
+
+/// Go on from the plan to the cards.
+async fn write_practice_set(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: ItemRef,
+) -> CommandResult<PracticeItem> {
+    set_going(&svc, args.id, PracticeSet::write).await
+}
+
+/// Change one of a set's cards, leave it out or put it back.
+async fn save_practice_set_card(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: SaveSetCard,
+) -> CommandResult<PracticeItem> {
+    change(&svc, args.id, move |item| {
+        let at = (args.part as usize, args.line as usize);
+        item.set_mut()?.edit_card(at, args.statement, args.questions, args.left_out)
+    })
+    .await
+}
+
+/// Add a set's cards to a topic, or to a new one of its own.
+async fn add_practice_set(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: AddSet,
+) -> CommandResult<PracticeAdded> {
+    let vault = svc.require_unlocked()?;
+    blocking(move || sets::add(&svc, &vault, args.id, args.topic_id, args.pace)).await
+}
+
+/// Take out everything that came in together, to Recently deleted.
+async fn remove_practice_batch(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: RemoveBatch,
+) -> CommandResult<u32> {
+    let vault = svc.require_unlocked()?;
+    blocking(move || sets::remove_batch(&svc, &vault, &args.batch, args.undo)).await
+}
+
+// ---- decks from elsewhere --------------------------------------------------
+
+/// What is in a deck, before any of it is kept.
+async fn preview_practice_deck(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: PreviewDeck,
+) -> CommandResult<DeckPreview> {
+    decks::preview(&svc, args.source, args.choice, args.topic_id).await
+}
+
+/// Begin bringing a deck in. It goes on by itself, and
+/// `practice_deck_progress` says how far it has got.
+async fn add_practice_deck(svc: Arc<Service>, _ctx: Ctx, args: AddDeck) -> CommandResult<String> {
+    decks::add(&svc, args)
+}
+
+async fn practice_deck_progress(
+    svc: Arc<Service>,
+    _ctx: Ctx,
+    args: JobRef,
+) -> CommandResult<DeckProgress> {
+    Ok(decks::progress(&svc, &args.job))
+}
+
 // ---- bringing things in ----------------------------------------------------
 
 /// Have a chapter of a document read into cards or cases.
@@ -839,18 +1125,7 @@ async fn import_practice_chapter(
     ctx: Ctx,
     args: ImportChapter,
 ) -> CommandResult<PracticeItem> {
-    let vault = svc.require()?;
-    let id = args.file_id;
-    blocking(move || {
-        if !super::files::sees_origin(&ctx, vault.file(id)?.origin) {
-            return Err(CommandError::new(
-                codes::FORBIDDEN,
-                "this connection may not read that file",
-            ));
-        }
-        Ok(())
-    })
-    .await?;
+    may_read(&svc, ctx, args.file_id).await?;
     let label = args.label.trim().to_string();
     let mut item = PracticeItem::new(
         args.topic_id,
@@ -1040,6 +1315,25 @@ pub static COMMANDS: &[crate::command::Command] = &[
         run: answer_practice_card,
     },
     command! {
+        name: "undo_practice_answer", scope: Practice, effect: Write,
+        change: PracticeItem / Updated,
+        id: |a: &UndoAnswer| Some(a.id.to_string()),
+        args: UndoAnswer, returns: "PracticeItem",
+        signature: &[
+            ("id", "PracticeItemId", true),
+            ("memory", "PracticeCardMemory | null", false),
+            ("misses", "number", true),
+            ("state", "PracticeCardState", true),
+        ],
+        run: undo_practice_answer,
+    },
+    command! {
+        name: "recheck_practice_card", scope: Practice, effect: Read,
+        args: ItemRef, returns: "PracticeRecheck",
+        signature: &[("id", "PracticeItemId", true)],
+        run: recheck_practice_card,
+    },
+    command! {
         name: "ask_about_practice_card", scope: Practice, effect: Read,
         args: AskAboutCard, returns: "string",
         signature: &[
@@ -1150,6 +1444,112 @@ pub static COMMANDS: &[crate::command::Command] = &[
         args: SayInCase, returns: "PracticeItem",
         signature: &[("id", "PracticeItemId", true), ("text", "string", true)],
         run: ask_about_practice_case,
+    },
+    command! {
+        name: "new_practice_set", scope: Practice, effect: Write,
+        change: PracticeItem / Created,
+        args: NewSet, returns: "PracticeItem",
+        signature: &[
+            ("about", "string", true),
+            ("known", "string", false),
+            ("wanted", "number | null", false),
+            ("from", "PracticeSetFrom", false),
+            ("straightOn", "boolean", false),
+            ("topicId", "PracticeTopicId | null", false),
+        ],
+        run: new_practice_set,
+    },
+    command! {
+        name: "save_practice_plan", scope: Practice, effect: Write,
+        change: PracticeItem / Updated,
+        id: |a: &SavePlan| Some(a.id.to_string()),
+        args: SavePlan, returns: "PracticeItem",
+        signature: &[
+            ("id", "PracticeItemId", true),
+            ("title", "string", true),
+            ("parts", "PracticeSetPart[]", true),
+        ],
+        run: save_practice_plan,
+    },
+    command! {
+        name: "replan_practice_set", scope: Practice, effect: Write,
+        change: PracticeItem / Updated,
+        id: |a: &ReplanSet| Some(a.id.to_string()),
+        args: ReplanSet, returns: "PracticeItem",
+        signature: &[("id", "PracticeItemId", true), ("wish", "string", false)],
+        run: replan_practice_set,
+    },
+    command! {
+        name: "write_practice_set", scope: Practice, effect: Write,
+        change: PracticeItem / Updated,
+        id: |a: &ItemRef| Some(a.id.to_string()),
+        args: ItemRef, returns: "PracticeItem",
+        signature: &[("id", "PracticeItemId", true)],
+        run: write_practice_set,
+    },
+    command! {
+        name: "save_practice_set_card", scope: Practice, effect: Write,
+        change: PracticeItem / Updated,
+        id: |a: &SaveSetCard| Some(a.id.to_string()),
+        args: SaveSetCard, returns: "PracticeItem",
+        signature: &[
+            ("id", "PracticeItemId", true),
+            ("part", "number", true),
+            ("line", "number", true),
+            ("statement", "string | null", false),
+            ("questions", "PracticeQuestion[] | null", false),
+            ("leftOut", "boolean | null", false),
+        ],
+        run: save_practice_set_card,
+    },
+    command! {
+        name: "add_practice_set", scope: Practice, effect: Write,
+        change: PracticeItem / Created,
+        args: AddSet, returns: "PracticeAdded",
+        signature: &[
+            ("id", "PracticeItemId", true),
+            ("topicId", "PracticeTopicId | null", false),
+            ("pace", "PracticePace | null", false),
+        ],
+        run: add_practice_set,
+    },
+    command! {
+        name: "remove_practice_batch", scope: Practice, effect: Destructive,
+        change: PracticeItem / Deleted,
+        records: Says("Took out practice cards that came in together"),
+        args: RemoveBatch, returns: "number",
+        signature: &[("batch", "string", true), ("undo", "boolean", false)],
+        run: remove_practice_batch,
+    },
+    command! {
+        name: "preview_practice_deck", scope: Practice, effect: Read,
+        args: PreviewDeck, returns: "PracticeDeckPreview",
+        signature: &[
+            ("source", "PracticeDeckSource", true),
+            ("choice", "PracticeDeckChoice", false),
+            ("topicId", "PracticeTopicId | null", false),
+        ],
+        run: preview_practice_deck,
+    },
+    command! {
+        name: "add_practice_deck", scope: Practice, effect: Write,
+        change: PracticeItem / Created,
+        args: AddDeck, returns: "string",
+        signature: &[
+            ("source", "PracticeDeckSource", true),
+            ("choice", "PracticeDeckChoice", false),
+            ("name", "string", true),
+            ("topicId", "PracticeTopicId | null", false),
+            ("pace", "PracticePace | null", false),
+            ("flip", "boolean", false),
+        ],
+        run: add_practice_deck,
+    },
+    command! {
+        name: "practice_deck_progress", scope: Practice, effect: Read,
+        args: JobRef, returns: "PracticeDeckProgress",
+        signature: &[("job", "string", true)],
+        run: practice_deck_progress,
     },
     command! {
         name: "import_practice_chapter", scope: Practice, effect: Write,

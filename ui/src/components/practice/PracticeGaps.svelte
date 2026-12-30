@@ -97,6 +97,10 @@
   }
   .round {
     gap: var(--sp-4);
+    /* As wide as a card in a session. */
+    width: 100%;
+    max-width: 40rem;
+    margin-inline: auto;
   }
   header {
     display: flex;

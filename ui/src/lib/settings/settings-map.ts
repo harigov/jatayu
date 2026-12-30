@@ -934,6 +934,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   e('backup', 'copies', null, 'Restore a backup', 'back up now copies'),
   e('data', null, 'Export', 'Export', 'your data markdown csv zip download leave'),
   e('data', null, 'Import', 'Import', 'restore'),
+  e('data', null, 'Import', 'Cards', 'anki deck apkg csv flashcards practice'),
   e('trash', null, null, 'Recently deleted', 'undo restore bin'),
   e('server', null, null, 'Administer the server', 'people invitations admin'),
 ]

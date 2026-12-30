@@ -455,6 +455,11 @@ pub enum Req {
     /// `documents::making::made_here`. Answers `{"made_here": bool}`. Only
     /// the [`Kind::Parse`] worker answers it.
     MadeHere { format: DocFormat },
+    /// Read the payload (an Anki collection, a SQLite database) into the cards
+    /// in it -- `decks::read_collection`. Answers `{}`, the `Deck` as JSON in
+    /// the payload, or an `invalid` error as [`Req::Parse`] does. Only the
+    /// [`Kind::Parse`] worker answers it.
+    Deck,
 
     /// Test: answer with `text`.
     Echo { text: String },
@@ -480,7 +485,11 @@ impl Req {
     pub fn reads_a_document(&self) -> bool {
         matches!(
             self,
-            Req::Parse { .. } | Req::ParseResource { .. } | Req::Load { .. } | Req::MadeHere { .. }
+            Req::Parse { .. }
+                | Req::ParseResource { .. }
+                | Req::Load { .. }
+                | Req::MadeHere { .. }
+                | Req::Deck
         )
     }
 }
@@ -705,6 +714,7 @@ mod tests {
             Req::ParseResource { format: DocFormat::Epub, path: "OEBPS/cover.jpg".into() },
             Req::Load { format: DocFormat::Docx },
             Req::MadeHere { format: DocFormat::Pdf },
+            Req::Deck,
             Req::Echo { text: "hi".into() },
             Req::Slow { ms: 10 },
             Req::Abort,

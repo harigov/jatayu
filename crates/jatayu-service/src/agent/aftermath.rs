@@ -267,9 +267,10 @@ pub(crate) fn change_of_direct_call(name: &str) -> Option<(Kind, Op)> {
         "save_stock" => Some((Kind::Stock, Op::Updated)),
         "remove_stock" => Some((Kind::Stock, Op::Deleted)),
         "mark_subscription" => Some((Kind::Subscription, Op::Updated)),
-        "add_practice_cards" | "add_practice_case" | "record_practice_answer" => {
-            Some((Kind::PracticeItem, Op::Updated))
-        }
+        "add_practice_cards"
+        | "make_practice_set"
+        | "add_practice_case"
+        | "record_practice_answer" => Some((Kind::PracticeItem, Op::Updated)),
         _ => None,
     }
 }
@@ -478,9 +479,10 @@ mod tests {
     #[test]
     fn what_a_direct_call_leaves_to_be_done() {
         use FollowUp::*;
-        let wanted: [(&str, &[FollowUp]); 7] = [
+        let wanted: [(&str, &[FollowUp]); 8] = [
             ("add_practice_cards", &[PracticeQuestions]),
             ("add_practice_case", &[PracticeQuestions]),
+            ("make_practice_set", &[PracticeQuestions]),
             ("record_practice_answer", &[PracticeQuestions]),
             ("remove_stock", &[StockPrices]),
             ("save_stock", &[StockPrices]),

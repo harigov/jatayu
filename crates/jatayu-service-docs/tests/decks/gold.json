@@ -1,0 +1,271 @@
+[
+ {
+  "id": 1798645798407,
+  "deck": "Spanish::Animals",
+  "nt": "Basic",
+  "ord": 0,
+  "guid": "krE`M9$Q?,",
+  "tags": [
+   "a1",
+   "animals"
+  ],
+  "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>el gato<br><img src=\"gato.png\">",
+  "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>el gato<br><img src=\"gato.png\">\n\n<hr id=answer>\n\nthe cat [anki:play:a:0]",
+  "queue": 2,
+  "type": 2,
+  "due": 412,
+  "ivl": 30
+ },
+ {
+  "id": 1798645798414,
+  "deck": "Spanish::Animals",
+  "nt": "Basic (and reversed card)",
+  "ord": 0,
+  "guid": "OOz?^g16st",
+  "tags": [
+   "animals"
+  ],
+  "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>el <b>perro</b>",
+  "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>el <b>perro</b>\n\n<hr id=answer>\n\nthe dog",
+  "queue": 2,
+  "type": 2,
+  "due": 397,
+  "ivl": 10
+ },
+ {
+  "id": 1798645798415,
+  "deck": "Spanish::Animals",
+  "nt": "Basic (and reversed card)",
+  "ord": 1,
+  "guid": "OOz?^g16st",
+  "tags": [
+   "animals"
+  ],
+  "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>the dog",
+  "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>the dog\n\n<hr id=answer>\n\nel <b>perro</b>",
+  "queue": 0,
+  "type": 0,
+  "due": 2,
+  "ivl": 0
+ },
+ {
+  "id": 1798645798420,
+  "deck": "Spanish::Verbs",
+  "nt": "Basic (type in the answer)",
+  "ord": 0,
+  "guid": "qv#ebgtxtc",
+  "tags": [],
+  "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>to eat\n\n[[type:Back]]",
+  "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>to eat\n\n<hr id=answer>\n\n[[type:Back]]",
+  "queue": -1,
+  "type": 2,
+  "due": 401,
+  "ivl": 5
+ },
+ {
+  "id": 1798645798427,
+  "deck": "Spanish::Verbs",
+  "nt": "Cloze",
+  "ord": 1,
+  "guid": "Evs1HW50qW",
+  "tags": [
+   "grammar::tenses"
+  ],
+  "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n.cloze {\n    font-weight: bold;\n    color: blue;\n}\n.nightMode .cloze {\n    color: lightblue;\n}\n</style>Yo <span class=\"cloze-inactive\" data-ordinal=\"1\">hablo</span> y t&uacute; <span class=\"cloze\" data-cloze=\"hablas\" data-ordinal=\"2\">[...]</span>. Nested: <span class=\"cloze-inactive\" data-ordinal=\"3\">a <span class=\"cloze-inactive\" data-ordinal=\"1\">b</span> c</span>",
+  "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n.cloze {\n    font-weight: bold;\n    color: blue;\n}\n.nightMode .cloze {\n    color: lightblue;\n}\n</style>Yo <span class=\"cloze-inactive\" data-ordinal=\"1\">hablo</span> y t&uacute; <span class=\"cloze\" data-ordinal=\"2\">hablas</span>. Nested: <span class=\"cloze-inactive\" data-ordinal=\"3\">a <span class=\"cloze-inactive\" data-ordinal=\"1\">b</span> c</span><br>\npresent tense",
+  "queue": -2,
+  "type": 2,
+  "due": 409,
+  "ivl": 20
+ },
+ {
+  "id": 1798645798428,
+  "deck": "Spanish::Verbs",
+  "nt": "Cloze",
+  "ord": 0,
+  "guid": "Evs1HW50qW",
+  "tags": [
+   "grammar::tenses"
+  ],
+  "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n.cloze {\n    font-weight: bold;\n    color: blue;\n}\n.nightMode .cloze {\n    color: lightblue;\n}\n</style>Yo <span class=\"cloze\" data-cloze=\"hablo\" data-ordinal=\"1\">[to speak]</span> y t&uacute; <span class=\"cloze-inactive\" data-ordinal=\"2\">hablas</span>. Nested: <span class=\"cloze-inactive\" data-ordinal=\"3\">a <span class=\"cloze\" data-cloze=\"b\" data-ordinal=\"1\">[...]</span> c</span>",
+  "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n.cloze {\n    font-weight: bold;\n    color: blue;\n}\n.nightMode .cloze {\n    color: lightblue;\n}\n</style>Yo <span class=\"cloze\" data-ordinal=\"1\">hablo</span> y t&uacute; <span class=\"cloze-inactive\" data-ordinal=\"2\">hablas</span>. Nested: <span class=\"cloze-inactive\" data-ordinal=\"3\">a <span class=\"cloze\" data-ordinal=\"1\">b</span> c</span><br>\npresent tense",
+  "queue": 1,
+  "type": 1,
+  "due": 1798646398,
+  "ivl": 0
+ },
+ {
+  "id": 1798645798429,
+  "deck": "Spanish::Verbs",
+  "nt": "Cloze",
+  "ord": 2,
+  "guid": "Evs1HW50qW",
+  "tags": [
+   "grammar::tenses"
+  ],
+  "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n.cloze {\n    font-weight: bold;\n    color: blue;\n}\n.nightMode .cloze {\n    color: lightblue;\n}\n</style>Yo <span class=\"cloze-inactive\" data-ordinal=\"1\">hablo</span> y t&uacute; <span class=\"cloze-inactive\" data-ordinal=\"2\">hablas</span>. Nested: <span class=\"cloze\" data-cloze=\"a&#x20;&lt;span&#x20;class&#x3D;&quot;cloze&#x2D;inactive&quot;&#x20;data&#x2D;ordinal&#x3D;&quot;1&quot;&gt;b&lt;&#x2F;span&gt;&#x20;c\" data-ordinal=\"3\">[...]</span>",
+  "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n.cloze {\n    font-weight: bold;\n    color: blue;\n}\n.nightMode .cloze {\n    color: lightblue;\n}\n</style>Yo <span class=\"cloze-inactive\" data-ordinal=\"1\">hablo</span> y t&uacute; <span class=\"cloze-inactive\" data-ordinal=\"2\">hablas</span>. Nested: <span class=\"cloze\" data-ordinal=\"3\">a <span class=\"cloze-inactive\" data-ordinal=\"1\">b</span> c</span><br>\npresent tense",
+  "queue": 0,
+  "type": 0,
+  "due": 4,
+  "ivl": 0
+ },
+ {
+  "id": 1798645798433,
+  "deck": "Spanish::Animals",
+  "nt": "Basic",
+  "ord": 0,
+  "guid": "Q$msj:2q$h",
+  "tags": [],
+  "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>remote <img src=\"https://example.com/x.png\"> picture <a href=\"https://example.com/\">link</a>",
+  "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>remote <img src=\"https://example.com/x.png\"> picture <a href=\"https://example.com/\">link</a>\n\n<hr id=answer>\n\n<script>alert(1)</script><style>b{}</style>text",
+  "queue": 0,
+  "type": 0,
+  "due": 5,
+  "ivl": 0
+ },
+ {
+  "id": 1798645798443,
+  "deck": "Spanish::Verbs",
+  "nt": "Basic",
+  "ord": 0,
+  "guid": "Cm^3HB4j5)",
+  "tags": [],
+  "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>Name <i>three</i> &amp; why",
+  "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>Name <i>three</i> &amp; why\n\n<hr id=answer>\n\n<ul><li>one *star*</li><li>two_under_score</li></ul><div>and</div><div>more</div>",
+  "queue": -1,
+  "type": 0,
+  "due": 6,
+  "ivl": 0
+ },
+ {
+  "id": 1798645798451,
+  "deck": "Spanish::Verbs",
+  "nt": "Basic",
+  "ord": 0,
+  "guid": "Ov]j{N99y4",
+  "tags": [],
+  "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>Solve \\(a_i^2 = b_i\\)",
+  "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>Solve \\(a_i^2 = b_i\\)\n\n<hr id=answer>\n\n\\[a_i = \\sqrt{b_i}\\] or <img class=latex alt=\"x&#x5F;1\" src=\"latex-593f4cff5d4210d46e140db57bafc4f692493f76.png\">LaTeX image generation is disabled in the preferences.",
+  "queue": 2,
+  "type": 2,
+  "due": -100000,
+  "ivl": 25
+ },
+ {
+  "id": 1798645798458,
+  "deck": "Spanish::Animals",
+  "nt": "Basic",
+  "ord": 0,
+  "guid": "q-7>@8Bn&~",
+  "tags": [],
+  "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style><img src=\"mapa ñ.png\">",
+  "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style><img src=\"mapa ñ.png\">\n\n<hr id=answer>\n\na map",
+  "queue": 0,
+  "type": 0,
+  "due": 8,
+  "ivl": 0
+ },
+ {
+  "id": 1798645798465,
+  "deck": "Spanish::Animals",
+  "nt": "Basic",
+  "ord": 0,
+  "guid": "g2Y=YI>q6k",
+  "tags": [],
+  "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>[anki:play:q:0]",
+  "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>[anki:play:q:0]\n\n<hr id=answer>\n\na tone",
+  "queue": 0,
+  "type": 0,
+  "due": 9,
+  "ivl": 0
+ },
+ {
+  "id": 1798645798472,
+  "deck": "Spanish::Animals",
+  "nt": "Basic",
+  "ord": 0,
+  "guid": "y=49#Lj3xw",
+  "tags": [],
+  "q": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>fake <img src=\"fake.jpg\"><img src=\"draw.svg\">",
+  "a": "<style>.card {\n    font-family: arial;\n    font-size: 20px;\n    line-height: 1.5;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style>fake <img src=\"fake.jpg\"><img src=\"draw.svg\">\n\n<hr id=answer>\n\nx <img src=\"missing.png\">",
+  "queue": 0,
+  "type": 0,
+  "due": 10,
+  "ivl": 0
+ },
+ {
+  "id": 1798645798488,
+  "deck": "Japanese",
+  "nt": "Word",
+  "ord": 0,
+  "guid": "oXxM@*$bKs",
+  "tags": [
+   "n5"
+  ],
+  "q": "<style>.card{color:red}</style><div class=w><ruby><rb>日本語</rb><rt>にほんご</rt></ruby> を</div>\n<a class=hint href=\"#\"\nonclick=\"this.style.display='none';\ndocument.getElementById('hint3363d24e707b9585').style.display='block';\nreturn false;\" draggable=false>\nNote</a>\n<div id=\"hint3363d24e707b9585\" class=hint style=\"display: none\">a hint</div>\n<br>n5 Japanese Japanese Read Word",
+  "a": "<style>.card{color:red}</style>日本語 = Japanese languageにほんご を 日本語 を",
+  "queue": 0,
+  "type": 0,
+  "due": 11,
+  "ivl": 0
+ },
+ {
+  "id": 1798645798489,
+  "deck": "Japanese",
+  "nt": "Word",
+  "ord": 1,
+  "guid": "oXxM@*$bKs",
+  "tags": [
+   "n5"
+  ],
+  "q": "<style>.card{color:red}</style><b>Japanese</b> language",
+  "a": "<style>.card{color:red}</style><b>Japanese</b> language<hr id=answer>日本語",
+  "queue": 0,
+  "type": 0,
+  "due": 11,
+  "ivl": 0
+ },
+ {
+  "id": 1798645798495,
+  "deck": "Japanese",
+  "nt": "Word",
+  "ord": 0,
+  "guid": "wL9Y>dBu?r",
+  "tags": [],
+  "q": "<style>.card{color:red}</style><div class=w><ruby><rb>猫</rb><rt>ねこ</rt></ruby></div>no note<br> Japanese Japanese Read Word",
+  "a": "<style>.card{color:red}</style>猫 = cat漢字かんじねこ 猫",
+  "queue": 0,
+  "type": 0,
+  "due": 12,
+  "ivl": 0
+ },
+ {
+  "id": 1798645798496,
+  "deck": "Japanese",
+  "nt": "Word",
+  "ord": 1,
+  "guid": "wL9Y>dBu?r",
+  "tags": [],
+  "q": "<style>.card{color:red}</style>cat<ruby>漢字<rt>かんじ</rt></ruby>",
+  "a": "<style>.card{color:red}</style>cat<ruby>漢字<rt>かんじ</rt></ruby><hr id=answer>猫",
+  "queue": 0,
+  "type": 0,
+  "due": 12,
+  "ivl": 0
+ },
+ {
+  "id": 1798645798502,
+  "deck": "Default",
+  "nt": "Image Occlusion",
+  "ord": 0,
+  "guid": "tRH}&kRWdm",
+  "tags": [],
+  "q": "<style>#image-occlusion-canvas {\n    --inactive-shape-color: #ffeba2;\n    --active-shape-color: #ff8e8e;\n    --inactive-shape-border: 1px #212121;\n    --active-shape-border: 1px #212121;\n    --highlight-shape-color: #ff8e8e00;\n    --highlight-shape-border: 1px #ff8e8e;\n}\n\n.card {\n    font-family: arial;\n    font-size: 20px;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style><div>head</div>\n<div style=\"display: none\"><div class=\"cloze\" data-ordinal=\"1\" data-shape=\"rect\" data-left=\".1\" data-top=\".1\" data-width=\".5\" data-height=\".5\" data-occludeInactive=\"1\" ></div></div>\n<div id=\"err\"></div>\n<div id=\"image-occlusion-container\">\n    <img src=\"gato.png\">\n    <canvas id=\"image-occlusion-canvas\"></canvas>\n</div>\n<script>\ntry {\n    anki.imageOcclusion.setup();\n} catch (exc) {\n    document.getElementById(\"err\").innerHTML = `Error loading image occlusion. Is your Anki version up to date?<br><br>${exc}`;\n}\n</script>\n",
+  "a": "<style>#image-occlusion-canvas {\n    --inactive-shape-color: #ffeba2;\n    --active-shape-color: #ff8e8e;\n    --inactive-shape-border: 1px #212121;\n    --active-shape-border: 1px #212121;\n    --highlight-shape-color: #ff8e8e00;\n    --highlight-shape-border: 1px #ff8e8e;\n}\n\n.card {\n    font-family: arial;\n    font-size: 20px;\n    text-align: center;\n    color: black;\n    background-color: white;\n}\n</style><div>head</div>\n<div style=\"display: none\"><div class=\"cloze-highlight\" data-ordinal=\"1\" data-shape=\"rect\" data-left=\".1\" data-top=\".1\" data-width=\".5\" data-height=\".5\" data-occludeInactive=\"1\" ></div></div>\n<div id=\"err\"></div>\n<div id=\"image-occlusion-container\">\n    <img src=\"gato.png\">\n    <canvas id=\"image-occlusion-canvas\"></canvas>\n</div>\n<script>\ntry {\n    anki.imageOcclusion.setup();\n} catch (exc) {\n    document.getElementById(\"err\").innerHTML = `Error loading image occlusion. Is your Anki version up to date?<br><br>${exc}`;\n}\n</script>\n\n<div><button id=\"toggle\">Toggle Masks</button></div>\n<div>x</div>\n",
+  "queue": 0,
+  "type": 0,
+  "due": 13,
+  "ivl": 0
+ }
+]

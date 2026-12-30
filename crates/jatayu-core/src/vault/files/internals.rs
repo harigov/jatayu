@@ -47,6 +47,8 @@ impl Vault {
         };
         let mime = disk::guess_mime(&name, &head);
         let mut entry = new_entry(FileId::new(), opts.origin, &name, mime, now);
+        // A deck brings thousands, and they are nothing without their cards.
+        entry.hidden = opts.origin == crate::files::FileOrigin::Practice;
 
         // On a server holding several people's vaults a sealed file keeps the
         // place it would have had in a folder, inside its sealed record, so

@@ -126,6 +126,7 @@ trash_kinds! {
     Event => "Event", Calendars;
     PracticeTopic => "Practice topic", Practice;
     PracticeItem => "Practice card or case", Practice;
+    PracticeCards => "Practice cards", Practice;
     CustomCard => "Custom card", Agent;
     SavedSession => "Saved session", Tasks;
 }
@@ -206,6 +207,7 @@ pub enum Trashed {
     Event(events::TrashedEvent),
     PracticeTopic(practice::TrashedPracticeTopic),
     PracticeItem(practice::TrashedPracticeItem),
+    PracticeCards(practice::TrashedPracticeCards),
     CustomCard(boards::TrashedCustomCard),
     SavedSession(sittings::TrashedSavedSession),
 }
@@ -249,6 +251,7 @@ impl Trashed {
             Trashed::Event(_) => TrashKind::Event,
             Trashed::PracticeTopic(_) => TrashKind::PracticeTopic,
             Trashed::PracticeItem(_) => TrashKind::PracticeItem,
+            Trashed::PracticeCards(_) => TrashKind::PracticeCards,
             Trashed::CustomCard(_) => TrashKind::CustomCard,
             Trashed::SavedSession(_) => TrashKind::SavedSession,
         }
@@ -309,6 +312,7 @@ impl Trashed {
             | Trashed::Event(_)
             | Trashed::PracticeTopic(_)
             | Trashed::PracticeItem(_)
+            | Trashed::PracticeCards(_)
             | Trashed::CustomCard(_)
             | Trashed::SavedSession(_) => Vec::new(),
         }

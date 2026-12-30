@@ -39,4 +39,4 @@ pub use platform::enable_parse;
 // For the service's tests of the pool, which run this program's own worker.
 #[cfg(all(unix, any(test, feature = "test-support")))]
 pub use platform::{ask_pool, failure, limits, read_with};
-pub(crate) use platform::{load, made_here, read};
+pub(crate) use platform::{deck, load, made_here, read};

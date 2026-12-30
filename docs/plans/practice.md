@@ -296,7 +296,8 @@ What the assistant notices about your life is shown where you already see it.
 Not here: looking back on your own real decisions. That is not practice. It belongs with
 the decision-making skill, which already records what you expected and when to review it.
 
-Not planned: MIDI, notation, ear training, poker odds, audio lessons, shared decks.
+Not planned: MIDI, notation, ear training, poker odds, audio lessons, sharing decks.
+Bringing a deck in from a file came later: [practice-sets.md](practice-sets.md).
 
 ## 9. What the reviews changed
 

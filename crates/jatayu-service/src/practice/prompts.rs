@@ -16,6 +16,8 @@ use serde_json::{Value, json};
 
 use super::{Prompt, Subject};
 
+pub mod sets;
+
 // ---- writing ---------------------------------------------------------------
 
 const CARD: &str = "\
@@ -444,13 +446,25 @@ If they argue with a mark and are right, say so. Do not defend the guide for its
 good way to think about the case. Never tell them which choice was the right one.";
 
 /// `said` compared with `question`'s own answer.
-pub fn check(item: &PracticeItem, question: &PracticeQuestion, said: &str) -> Prompt {
+/// `spelling` when they learn how it is written too.
+pub fn check(
+    item: &PracticeItem,
+    question: &PracticeQuestion,
+    said: &str,
+    spelling: bool,
+) -> Prompt {
     let mut user = material(item, "the question", &question.ask.in_words());
     user.push_str("\n\n");
     user.push_str(&material(item, "the strong answer", &question.answer.in_words()));
     if !question.mistakes.is_empty() {
         user.push_str("\n\n");
         user.push_str(&material(item, "common mistakes", &question.mistakes.join("\n")));
+    }
+    if spelling {
+        user.push_str(
+            "\n\nHow it is spelled counts here, accents and capitals too: an answer that is right \
+             but for that is \"partly\", and missing gives the right spelling.",
+        );
     }
     user.push_str(&format!("\n\nWhat they said:\n{}", said.trim()));
     Prompt {

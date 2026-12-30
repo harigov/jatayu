@@ -1,6 +1,6 @@
 <script lang="ts">
   // A topic, made or changed: its name, what good looks like, what its cases
-  // are judged on, and the goal or area it is for. A new one can start from a
+  // are judged on, how its cards are answered, and the goal or area it is for. A new one can start from a
   // suggestion, every word of which is the person's to change.
 
   import { STARTER_TOPICS, type StarterTopic } from '../../lib/practice/practice'
@@ -10,6 +10,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import InfoTip from '../ui/InfoTip.svelte'
   import PurposeField from '../goals/PurposeField.svelte'
+  import Segmented from '../ui/Segmented.svelte'
   import Sheet from '../ui/Sheet.svelte'
 
   /** The most a case is judged on, as the core has it. */
@@ -30,6 +31,10 @@
   let skills = $state([...(topic?.skills ?? [])])
   // svelte-ignore state_referenced_locally
   let purpose = $state.raw<Purpose | null>(topic?.purpose ?? null)
+  // svelte-ignore state_referenced_locally
+  let flip = $state(topic?.flip ?? false)
+  // svelte-ignore state_referenced_locally
+  let spelling = $state(topic?.spelling ?? false)
   let busy = $state(false)
 
   function use(starter: StarterTopic) {
@@ -55,10 +60,10 @@
     if (topic) {
       // The topic as it is now: notes may have been added since this opened.
       const current = practice.topics.find((t) => t.id === topic.id) ?? topic
-      saved = await practice.saveTopic({ ...current, ...written, purpose })
+      saved = await practice.saveTopic({ ...current, ...written, purpose, flip, spelling })
     } else {
       const made = await practice.newTopic(written)
-      saved = made && (await practice.saveTopic({ ...made, purpose }))
+      saved = made && (await practice.saveTopic({ ...made, purpose, flip, spelling }))
     }
     busy = false
     if (!saved) return
@@ -132,6 +137,29 @@
       {/if}
     </fieldset>
 
+    <div class="answered">
+      <span class="field-label" id="{id}-how">How you answer</span>
+      <Segmented
+        labelledby="{id}-how"
+        type="button"
+        value={flip}
+        options={[
+          { value: false, label: 'Say or type it' },
+          { value: true, label: 'Think, then turn it over' },
+        ]}
+        onchange={(next: boolean) => (flip = next)}
+      />
+    </div>
+    {#if !flip}
+      <label class="check-row">
+        <input type="checkbox" bind:checked={spelling} />
+        <span>
+          <b>Spelling counts</b>
+          <small>A misspelled word or a missing accent is marked against an answer.</small>
+        </span>
+      </label>
+    {/if}
+
     <div class="purpose">
       <span class="field-label">For</span>
       <PurposeField value={purpose} onchange={(next: Purpose | null) => (purpose = next)} />
@@ -191,6 +219,12 @@
   }
   .add {
     align-self: flex-start;
+  }
+  .answered {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--sp-1);
   }
   /* The picker opens in the flow of the form: floating, it would be cut off
      by the sheet's own scrolling. */

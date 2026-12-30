@@ -181,7 +181,8 @@ use jatayu_core::news::{CriterionSuggestion, Story};
 use jatayu_core::packstore::PackRef;
 use jatayu_core::practice::{
     CaseMode, GapPart, GapQuestion, PracticeBody, PracticeCase, PracticeContent, PracticeGaps,
-    PracticeItem, PracticeOrigin, PracticePhase, PracticeQuestion, Rung,
+    PracticeItem, PracticeOrigin, PracticePhase, PracticeQuestion, PracticeSet, Rung, SetCard,
+    SetFrom, SetLine, SetPart, SetStage,
 };
 use jatayu_core::proposal::{Payload, ProposedRecord};
 use jatayu_core::routine::Trigger;
@@ -343,6 +344,28 @@ async fn run_starting(svc: &Arc<Service>, h: &Arc<Harness>, name: &str, args: Va
     h.executed.lock().unwrap().insert(name.to_string());
     h.commands.lock().unwrap().push(json!({ "command": name, "events": events }));
     result
+}
+
+/// [`run`] for `add_practice_deck`, which answers at once and brings the deck
+/// in afterwards.
+async fn run_deck(svc: &Arc<Service>, h: &Arc<Harness>, args: Value) -> Value {
+    let name = "add_practice_deck";
+    let job = svc.call(Ctx::local(), name, args).await.unwrap_or_else(|e| panic!("{name}: {e}"));
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let asked = json!({ "job": job });
+        let at = svc.call(Ctx::local(), "practice_deck_progress", asked).await.unwrap();
+        match at["stage"].as_str() {
+            Some("done") => break,
+            Some("failed") => panic!("{name}: {at}"),
+            _ => assert!(std::time::Instant::now() < deadline, "{name}: it never finished"),
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    let events = h.take();
+    h.executed.lock().unwrap().insert(name.to_string());
+    h.commands.lock().unwrap().push(json!({ "command": name, "events": events }));
+    job
 }
 
 /// [`run`] as another caller than this window: for the commands only a
@@ -2448,6 +2471,13 @@ async fn every_write() {
         json!({ "id": card_id, "rung": "explain", "grade": "gotIt" }),
     )
     .await;
+    run(
+        &svc,
+        &h,
+        "undo_practice_answer",
+        json!({ "id": card_id, "memory": null, "misses": 0, "state": "learning" }),
+    )
+    .await;
     run(&svc, &h, "retry_practice_item", json!({ "id": card_id })).await;
     run(&svc, &h, "seen_practice_item", json!({ "id": card_id })).await;
     run(
@@ -2459,6 +2489,24 @@ async fn every_write() {
     .await;
     let drafts = r#"[{ "ask": "What is the capital of France?", "answer": "Paris." }]"#;
     run(&svc, &h, "import_practice_text", json!({ "text": drafts })).await;
+
+    // A set as the pass would have left it, planned and then written.
+    run(&svc, &h, "new_practice_set", json!({ "about": "poker" })).await;
+    let set = seed_practice(&svc.get().unwrap(), seeded_set(SetStage::Planned));
+    let parts = json!([{ "name": "Odds", "lines": [{ "text": "Nine outs are 35%." }] }]);
+    let plan = json!({ "id": set, "title": "Poker", "parts": parts });
+    run(&svc, &h, "save_practice_plan", plan).await;
+    run(&svc, &h, "replan_practice_set", json!({ "id": set, "wish": "shorter" })).await;
+    let set = seed_practice(&svc.get().unwrap(), seeded_set(SetStage::Planned));
+    run(&svc, &h, "write_practice_set", json!({ "id": set })).await;
+    let set = seed_practice(&svc.get().unwrap(), seeded_set(SetStage::Ready));
+    let card = json!({ "id": set, "part": 0, "line": 0, "leftOut": false });
+    run(&svc, &h, "save_practice_set_card", card).await;
+    let added = run(&svc, &h, "add_practice_set", json!({ "id": set })).await;
+    run(&svc, &h, "remove_practice_batch", json!({ "batch": added["batch"], "undo": true })).await;
+    let deck = json!({ "source": { "text": "hola\thello" }, "name": "Spanish" });
+    let job = run_deck(&svc, &h, deck).await;
+    run(&svc, &h, "remove_practice_batch", json!({ "batch": job })).await;
 
     run(&svc, &h, "find_practice_gaps", json!({ "topicId": topic_id })).await;
     let round = seed_practice(&svc.get().unwrap(), seeded_round());
@@ -2978,6 +3026,28 @@ fn seeded_round() -> PracticeBody {
     round.parts =
         vec![GapPart { name: "Ownership".into(), questions: vec![question("1?"), question("2?")] }];
     PracticeBody::Gaps(round)
+}
+
+/// A set of one card.
+fn seeded_set(stage: SetStage) -> PracticeBody {
+    let card = SetCard {
+        statement: "Nine outs are 35%.".into(),
+        questions: vec![PracticeQuestion {
+            rung: Rung::Recall,
+            ask: PracticeContent::text("Nine outs?"),
+            answer: PracticeContent::text("35%"),
+            mistakes: Vec::new(),
+        }],
+        ..SetCard::default()
+    };
+    let card = (stage == SetStage::Ready).then_some(card);
+    let line = SetLine { text: "Nine outs are 35%.".into(), card, ..SetLine::default() };
+    PracticeBody::Set(PracticeSet {
+        title: "Poker".into(),
+        stage,
+        parts: vec![SetPart { name: "Odds".into(), lines: vec![line], ..SetPart::default() }],
+        ..PracticeSet::new("poker", SetFrom::Nothing)
+    })
 }
 
 /// A decision, ready to be made.

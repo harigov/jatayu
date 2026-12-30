@@ -31,9 +31,16 @@ const {
   importOf,
   kept,
   nextGap,
+  paceLine,
   parts,
   rowLine,
   sessionLine,
+  setCards,
+  setLine,
+  setOf,
+  setWaits,
+  toAdd,
+  todayLine,
   topicLine,
 } = practice
 
@@ -67,12 +74,14 @@ assert.equal(sessionLine(plan(1, 0)), '1 card · about 1 minute', 'never "about 
 
 const summary = (counts = {}, more = {}) => ({
   topic: { paused: false, ...more.topic },
-  counts: { cards: 0, waiting: 0, stuck: 0, ...counts },
+  counts: { cards: 0, waiting: 0, stuck: 0, unasked: 0, known: 0, ...counts },
   open: more.open ?? 0,
   any: more.any ?? false,
 })
 assert.equal(topicLine(summary()), 'Nothing here yet')
-assert.equal(topicLine(summary({ cards: 34, waiting: 20 })), '34 cards · 20 not started')
+assert.equal(topicLine(summary({ cards: 34, unasked: 20 })), '34 cards · 20 not started')
+assert.equal(topicLine(summary({ cards: 34, waiting: 20 })), '34 cards', 'unasked is what counts')
+assert.equal(topicLine(summary({ cards: 2000, unasked: 1500 })), '2,000 cards · 1,500 not started')
 assert.equal(topicLine(summary({ cards: 1, stuck: 1 })), '1 card · 1 needs rewriting')
 assert.equal(topicLine(summary({}, { open: 1 })), '1 in progress')
 assert.equal(topicLine(summary({}, { any: true })), 'Nothing in progress', 'only finished cases')
@@ -104,9 +113,9 @@ assert.equal(gaveUp({ failure: 'It could not be written.' }), true, 'as an item 
 assert.equal(gaveUp({ failure: 'At its limit.', work: 'mark' }), false, 'only waiting')
 assert.equal(gaveUp({ failure: null, work: null }), false)
 assert.equal(line({ state: 'waiting' }), 'Not started')
-assert.equal(line({ state: 'stuck' }), 'Missed 4 times in a row')
+assert.equal(line({ state: 'stuck' }), 'Missed too often')
 assert.equal(line({ state: 'retired' }), 'Put away')
-assert.equal(line({ state: 'learning' }), 'Not asked yet')
+assert.equal(line({ state: 'learning' }), 'Not started', 'never asked')
 assert.equal(line({ state: 'learning', due: '2026-12-22' }), 'Due')
 assert.equal(line({ state: 'learning', due: '2026-12-01' }), 'Due')
 assert.equal(line({ state: 'learning', due: '2026-12-23' }), 'Next asked tomorrow')
@@ -141,11 +150,78 @@ for (const [of, type] of [
   [caseOf, 'case'],
   [gapsOf, 'gaps'],
   [importOf, 'import'],
+  [setOf, 'set'],
 ]) {
   assert.equal(of(item(type))?.type, type)
   assert.equal(of(item(type === 'card' ? 'case' : 'card')), null)
   assert.equal(of(null), null)
 }
+
+// ── Sets of cards ───────────────────────────────────────────────────────
+
+const setRow = (stage, written = 0, planned = 96) => setLine({ stage, written, planned })
+assert.equal(setRow('research'), 'Reading about it')
+assert.equal(setRow('plan'), 'Being planned')
+assert.equal(setRow('lines'), 'Being planned')
+assert.equal(setRow('planned'), 'Plan ready to look at · 96 cards')
+assert.equal(setRow('write', 40), 'Writing cards · 40 of 96')
+assert.equal(setRow('last', 96), 'Being looked over')
+assert.equal(setRow('ready', 94), '94 cards ready to look at')
+assert.equal(setRow('ready', 1), '1 card ready to look at')
+assert.equal(setRow('added', 94), '94 cards added')
+assert.equal(
+  line({ kind: 'set', stage: 'write', written: 3, planned: 9 }),
+  'Writing cards · 3 of 9',
+)
+
+for (const [stage, waits] of [
+  ['research', false],
+  ['plan', false],
+  ['lines', false],
+  ['planned', true],
+  ['write', false],
+  ['last', false],
+  ['ready', true],
+  ['added', false],
+]) {
+  assert.equal(setWaits({ stage }), waits, stage)
+}
+
+const card = (statement, more) => ({ statement, questions: [], ...more })
+const set = {
+  parts: [
+    { name: 'A', lines: [{ text: 'one', card: card('one') }, { text: 'not written' }] },
+    { name: 'B', lines: [{ text: 'two', card: card('two', { leftOut: true }) }] },
+    { name: 'C', lines: [{ text: 'three', card: card('three') }] },
+  ],
+}
+assert.deepEqual(
+  setCards(set).map((c) => [c.part, c.line, c.of.text, c.card.statement]),
+  [
+    [0, 0, 'one', 'one'],
+    [1, 0, 'two', 'two'],
+    [2, 0, 'three', 'three'],
+  ],
+  'each card with where it is, the lines not written passed over',
+)
+assert.equal(toAdd(set), 2, 'not the one left out')
+assert.deepEqual(setCards({}), [], 'nothing planned yet')
+assert.equal(toAdd({}), 0)
+
+// ── A pace, and today ───────────────────────────────────────────────────
+
+assert.equal(paceLine(0, 10), '')
+assert.equal(paceLine(100, 0), '', 'nothing new is begun')
+assert.equal(paceLine(5, 10), '5 cards at 10 a day take 1 day.')
+assert.equal(paceLine(140, 10), '140 cards at 10 a day take 14 days.', 'two weeks, in days')
+assert.equal(paceLine(150, 10), '150 cards at 10 a day take about 2 weeks.')
+assert.equal(paceLine(600, 10), '600 cards at 10 a day take about 9 weeks.')
+assert.equal(paceLine(2000, 10), '2,000 cards at 10 a day take about 7 months.')
+assert.equal(paceLine(4000, 5), '4,000 cards at 5 a day take about 2.2 years.')
+
+assert.equal(todayLine({ minutesLeft: 12 }), 'about 12 minutes')
+assert.equal(todayLine({ minutesLeft: 1 }), 'about 1 minute')
+assert.equal(todayLine({ minutesLeft: 0 }), 'about 1 minute')
 
 // ── The next question of a round ────────────────────────────────────────
 

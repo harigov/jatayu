@@ -12,7 +12,7 @@ use jatayu_core::PracticeItemId;
 use jatayu_core::practice::{
     CardOffer, CaseFact, CaseMode, Counterpart, GapPart, GapQuestion, PracticeBody, PracticeCase,
     PracticeContent, PracticeGaps, PracticeItem, PracticeOrigin, PracticePhase, PracticeQuestion,
-    Rung,
+    PracticeSet, Rung, SetFrom, SetLine, SetPart, SetStage,
 };
 use jatayu_service::Service;
 use jatayu_service::ctx::Ctx;
@@ -491,4 +491,110 @@ async fn cards_another_program_wrote_are_brought_in() {
         assert_eq!(error.code, "invalid", "{nonsense}");
     }
     assert_eq!(rows(&svc, &Value::Null).await.len(), 1);
+}
+
+/// Wait for a deck that is being brought in.
+async fn deck(svc: &Arc<Service>, args: Value) -> Value {
+    let job = call(svc, "add_practice_deck", args).await;
+    for _ in 0..2_000 {
+        let at = call(svc, "practice_deck_progress", json!({ "job": job })).await;
+        if at["stage"] == "done" || at["stage"] == "failed" {
+            return at;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    panic!("it never finished");
+}
+
+#[tokio::test]
+async fn a_pasted_list_is_shown_added_asked_as_it_is_and_taken_out_again() {
+    let (svc, _dir) = support::vault::service(None);
+    let source = json!({ "text": "hola\thello\nadiós\tgoodbye\n" });
+    let shown = call(&svc, "preview_practice_deck", json!({ "source": source })).await;
+    assert_eq!((&shown["kind"], &shown["cards"]), (&json!("table"), &json!(2)), "{shown}");
+    assert_eq!(shown["sample"][0]["front"], "hola");
+    assert_eq!(shown["again"], Value::Null);
+    let pace = json!({ "newADay": 10, "mostADay": 100 });
+    let args = json!({ "source": source, "name": "Spanish", "pace": pace, "flip": true });
+    let at = deck(&svc, args).await;
+    assert_eq!(at["added"]["added"], 2, "{at}");
+
+    let topic = &at["added"]["topicId"];
+    let topics = call(&svc, "list_practice_topics", json!({})).await;
+    assert_eq!(topics[0]["pace"], pace);
+    let asked = session(&svc, TODAY).await;
+    assert_eq!(asked.len(), 2);
+    assert_eq!(asked[0]["question"]["ask"]["text"], "hola");
+    assert_eq!(asked[0]["question"]["answer"]["text"], "hello");
+    assert_eq!(asked[0]["flip"], true);
+    let days = asked[0]["days"].as_array().unwrap();
+    assert!(days.len() == 3 && days[0] == 1 && days[2].as_u64() >= days[1].as_u64(), "{days:?}");
+
+    // Bringing it again into the topic says so, and adds nothing.
+    let again = json!({ "source": source, "topicId": topic });
+    let shown = call(&svc, "preview_practice_deck", again).await;
+    assert_eq!(shown["again"], json!({ "fresh": 0, "changed": 0, "same": 2 }));
+
+    let args = json!({ "batch": at["added"]["batch"], "undo": true });
+    assert_eq!(call(&svc, "remove_practice_batch", args).await, 2);
+    assert!(session(&svc, TODAY).await.is_empty());
+    assert_eq!(call(&svc, "list_practice_topics", json!({})).await, json!([]));
+}
+
+#[tokio::test]
+async fn an_answer_is_taken_back() {
+    let (svc, _dir) = support::vault::service(None);
+    let card = keep(&svc, "A dropped future runs its destructors.", &Value::Null).await;
+    let back = json!({ "id": card["id"], "memory": null, "misses": 0, "state": "learning" });
+    assert_eq!(refused(&svc, "undo_practice_answer", back.clone()).await.code, "invalid");
+    answer(&svc, &card["id"], "missed").await;
+    assert!(session(&svc, TODAY).await.is_empty());
+    let undone = call(&svc, "undo_practice_answer", back).await;
+    assert_eq!(undone["body"]["log"], json!([]));
+    assert_eq!(session(&svc, TODAY).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_set_is_planned_changed_written_and_added_once() {
+    let (svc, _dir) = support::vault::service(None);
+    for bad in [json!({ "about": "  " }), json!({ "about": "poker", "wanted": 4 })] {
+        assert_eq!(refused(&svc, "new_practice_set", bad.clone()).await.code, "invalid", "{bad}");
+    }
+    let set = call(&svc, "new_practice_set", json!({ "about": "poker", "wanted": 40 })).await;
+    assert_eq!((&set["body"]["stage"], &set["work"]), (&json!("plan"), &json!("prepare")));
+    let id = &set["id"];
+    let early = refused(&svc, "write_practice_set", json!({ "id": id })).await;
+    assert_eq!(early.code, "invalid", "there is no plan yet");
+    let home = call(&svc, "practice_home", json!({ "today": TODAY })).await;
+    assert_eq!(
+        (&home["open"][0]["kind"], &home["open"][0]["stage"]),
+        (&json!("set"), &json!("plan"))
+    );
+
+    // As the background pass leaves it.
+    let set = PracticeSet {
+        title: "Poker".into(),
+        stage: SetStage::Planned,
+        parts: vec![SetPart {
+            name: "Odds".into(),
+            lines: vec![SetLine { text: "Nine outs are 35%.".into(), ..SetLine::default() }],
+            ..SetPart::default()
+        }],
+        ..PracticeSet::new("poker", SetFrom::Nothing)
+    };
+    let id = json!(seed(&svc, PracticeBody::Set(set)));
+    let parts = json!([{ "name": "Odds", "lines": [
+        { "text": "Nine outs are 35%." }, { "text": "Four outs are 17%." }, { "text": " " },
+    ] }]);
+    let plan = json!({ "id": id, "title": "Poker odds", "parts": parts });
+    let changed = call(&svc, "save_practice_plan", plan.clone()).await;
+    let lines = changed["body"]["parts"][0]["lines"].as_array().unwrap();
+    assert_eq!(lines.len(), 2, "an empty line is no card");
+    assert!(lines[0]["theirs"].is_null() && lines[1]["theirs"] == true, "{lines:?}");
+    let going = call(&svc, "write_practice_set", json!({ "id": id })).await;
+    assert_eq!((&going["body"]["stage"], &going["work"]), (&json!("write"), &json!("prepare")));
+    assert_eq!(refused(&svc, "save_practice_plan", plan).await.code, "invalid");
+    assert_eq!(refused(&svc, "add_practice_set", json!({ "id": id })).await.code, "invalid");
+    // Nothing of it can be asked before it is added.
+    assert!(session(&svc, TODAY).await.is_empty());
 }

@@ -328,6 +328,10 @@ pub fn contents(
         );
         return Ok(out);
     }
+    if file.origin == FileOrigin::Practice {
+        refused(&mut out, "It is on a card in Practice.".to_string());
+        return Ok(out);
+    }
     let Some(format) = DocFormat::of_file(file) else {
         refused(
             &mut out,

@@ -1,4 +1,5 @@
-//! Payloads for Practice: a topic, and one card, case or round of questions.
+//! Payloads for Practice: a topic, one card, case or round of questions, and
+//! cards that were deleted together.
 //!
 //! Capture and restore live in `crate::vault::trash::practice`. A field added
 //! here later needs `#[serde(default)]`, so an entry saved before it still
@@ -22,4 +23,12 @@ pub struct TrashedPracticeTopic {
 #[serde(rename_all = "camelCase")]
 pub struct TrashedPracticeItem {
     pub item: crate::practice::PracticeItem,
+}
+
+/// Cards that were deleted at once: a whole deck or set, or the ones somebody
+/// picked. One entry, so that Recently deleted is not a thousand lines long.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrashedPracticeCards {
+    pub items: Vec<crate::practice::PracticeItem>,
 }
