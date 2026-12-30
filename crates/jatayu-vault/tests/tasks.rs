@@ -113,6 +113,47 @@ fn the_vault_rejects_tasks_that_would_be_unusable() {
     assert!(vault.blocks(&Default::default()).unwrap().is_empty());
 }
 
+/// Filing puts a task in a project while the person is still typing its
+/// notes, from a copy made before. However the two saves fall, the filing
+/// stands: a save reads what is stored and writes over it in one step.
+#[test]
+fn a_filing_is_kept_when_an_older_copy_is_saved_at_the_same_moment() {
+    use jatayu_core::filing::{FiledInto, FilingMark, FilingOutcome};
+    use jatayu_core::task::{Project, Task};
+
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = VaultConfig {
+        password: Some("correct horse battery".into()),
+        kdf: jatayu_core::crypto::KdfParams::insecure_fast(),
+        ..Default::default()
+    };
+    let vault = create(dir.path(), cfg).unwrap();
+    let taxes = Project::new("Taxes");
+    vault.save_project(&taxes).unwrap();
+
+    for round in 0..300 {
+        let task = Task::new("Find the 1099s");
+        vault.save_task(&task).unwrap();
+        let mut filed = task.clone().in_project(taxes.id);
+        filed.filed = Some(FilingMark::now(FilingOutcome::Filed {
+            into: FiledInto::Project { id: taxes.id },
+            confidence: Some(0.9),
+        }));
+        let start = std::sync::Barrier::new(2);
+        std::thread::scope(|threads| {
+            for copy in [&filed, &task] {
+                threads.spawn(|| {
+                    start.wait();
+                    vault.save_task_by_owner(copy).unwrap();
+                });
+            }
+        });
+        let stored = vault.task(task.id).unwrap();
+        assert!(stored.filed.is_some(), "round {round}: the filing was written over");
+        assert_eq!(stored.project_id, Some(taxes.id), "round {round}");
+    }
+}
+
 mod settling_blocks {
     //! A block's kind follows the clock -- see `Vault::settle_blocks`.
 
