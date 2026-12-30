@@ -136,11 +136,12 @@ as it loads.
 ## Measured
 
 On an RTX 3070 with 3.1 GB of its 8 GB free, and a Core i7-12700F, both busy
-with other work. Every clip was heard back by both Coheres.
+with other work. Both Coheres heard these two voices back word for word, but for
+one "to" that Chatterbox Turbo left out.
 
 | Pair                                 | On the card | Speaks, times real time |
 | ------------------------------------ | ----------- | ----------------------- |
-| Chatterbox Turbo and Transcribe Nano | 2.4 GB      | 4 to 6                  |
+| Chatterbox Turbo and Transcribe Nano | 2.4 GB      | 4 to 8                  |
 | Zonos3-mini and Transcribe Nano      | 3.1 GB      | 2 to 4                  |
 
 - With no graphics driver Zonos3-mini speaks at 0.3 to 1.1 times real time, and
@@ -151,6 +152,8 @@ with other work. Every clip was heard back by both Coheres.
 - Zonos3-mini's two Telugu speakers were heard back word for word by TinyASR.
 - Caramel-2 speaks at 4 to 5 times real time on the card. Maya2 did not fit
   there and speaks at 0.4 on the processor.
+- Qwen3-ASR 0.6B still hears many clips at once as it hears each alone (14 of
+  14 the same), at about 109 times real time.
 - The newer llama.cpp gives d3-nano the same top answer on all 86 messages of
   the December set, no probability moving by more than 0.01.
 - Cohere Nano makes words up for a clip of nothing but zeros, though not for the
