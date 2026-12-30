@@ -61,9 +61,9 @@ For language:
 2. In [Settings → Models](settings:models), choose it as the **Provider** for **Everyday**.
 3. Enter the **Model name** and choose **Save**.
 
-For speech, voice, pictures and sorting, turn on the model on its tab, choose the option that runs on this computer, and download it there. Speech also needs the **Speech kit** download. **Speech and voice together**, under **Speech**, picks both for you: TinyASR and Phonon for any computer, or Cohere Transcribe and Chatterbox Turbo for a graphics card. See [choosing your models](help:voice#choosing-your-models). For a voice in another language, choose Zonos3-mini.
+For speech, voice, pictures and sorting, turn on the model on its tab, choose the option that runs on this computer, and download it there. Speech also needs the **Speech kit** download. **Speech and voice together**, under **Speech**, picks both for you: TinyASR and Phonon for any computer, or Cohere Transcribe with Chatterbox Turbo or Maya2 for a graphics card. See [choosing your models](help:voice#choosing-your-models). For a voice in another language, choose Zonos3-mini, or Maya2 for an Indian one.
 
-Mail sorting, the Qwen3-ASR and Cohere speech models and the Chatterbox Turbo and Zonos3-mini voices use the graphics card on Windows, Linux and a Mac with an Apple chip, when the card has room. Otherwise they use the processor. The other speech models and voices always use the processor, and so do pictures on Windows.
+Mail sorting, the Qwen3-ASR and Cohere speech models and the Chatterbox Turbo, Zonos3-mini, Caramel-2 and Maya2 voices use the graphics card on Windows, Linux and a Mac with an Apple chip, when the card has room. Otherwise they use the processor. The other speech models and voices always use the processor, and so do pictures on Windows.
 
 ### On another computer at home
 

@@ -163,6 +163,28 @@ const voiceModels: LocalModelInfo[] = [
     progress: null,
     error: null,
   },
+  {
+    id: 'caramel2',
+    name: 'Caramel-2',
+    description:
+      'A woman and a man who change their tone with what they say. Best on a graphics card.',
+    languages: 'English',
+    bytes: 1_356_401_056,
+    installed: false,
+    progress: null,
+    error: null,
+  },
+  {
+    id: 'maya2',
+    name: 'Maya2',
+    description:
+      'Ten voices that laugh and sigh, in English and Indian languages. Best on a graphics card.',
+    languages: 'English, Telugu, Hindi and 8 other Indian languages',
+    bytes: 2_772_942_112,
+    installed: false,
+    progress: null,
+    error: null,
+  },
 ]
 
 const downloadTimers = new Map<string, ReturnType<typeof setInterval>>()

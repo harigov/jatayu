@@ -1146,6 +1146,7 @@ pub(crate) mod run {
         path: &std::path::Path,
     ) -> CommandResult<(Model, Option<String>)> {
         let would_not = |e| failed(&format!("{} would not load", which.name()), e);
+        let turn = llama::turn_on_gpus();
         let gpus = llama::gpus();
         if !gpus.is_empty() {
             let names = gpus.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(" and ");
@@ -1196,6 +1197,7 @@ pub(crate) mod run {
                 }
             }
         }
+        drop(turn);
         let model = Model::load(path, false).map_err(would_not)?;
         tracing::info!(model = which.name(), "loaded on the processor");
         Ok((model, None))

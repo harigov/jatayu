@@ -58,7 +58,7 @@ use std::ffi::{CStr, CString, c_char, c_void};
 use std::marker::PhantomData;
 use std::path::Path;
 use std::ptr::NonNull;
-use std::sync::OnceLock;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use llama_cpp_sys_2 as sys;
 
@@ -233,6 +233,15 @@ pub const LEAVE_FREE: u64 = 512 << 20;
 pub fn room_for(gpus: &[Gpu], bytes: u64) -> bool {
     let free: u64 = gpus.iter().map(|g| g.free).sum();
     free >= bytes.saturating_add(LEAVE_FREE)
+}
+
+/// A model's turn to go on the [`gpus`], held from measuring their room until
+/// the model is in it with all it works in. Two loading at once would measure
+/// the same room, and each then find too little left beside the other. One
+/// loading on the processor needs no turn.
+pub fn turn_on_gpus() -> MutexGuard<'static, ()> {
+    static TURN: Mutex<()> = Mutex::new(());
+    TURN.lock().unwrap_or_else(|e| e.into_inner())
 }
 
 /// Threads at most. Unlike the sherpa-onnx models, which stop gaining at about

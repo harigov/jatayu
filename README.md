@@ -511,7 +511,7 @@ audio headers:
 ```sh
 git clone <repository URL> jatayu && cd jatayu
 cargo build --release --locked -p jatayu-cli                       # target/release/jatayu
-cargo build --release --locked -p jatayu-cli --features decisions  # adds local sorting models, Qwen3-ASR, Cohere Transcribe, Chatterbox Turbo and Zonos3-mini
+cargo build --release --locked -p jatayu-cli --features decisions  # adds local sorting models, Qwen3-ASR, Cohere Transcribe and the voices that run on llama.cpp
 sudo install -m 755 target/release/jatayu /usr/local/bin/
 ```
 
@@ -896,8 +896,8 @@ vault and sent only to the endpoint they were saved for.
   size and SHA-256, from github.com and huggingface.co. They include speech
   recognisers (Parakeet V3, Whisper Turbo, Qwen3-ASR, Cohere Transcribe,
   TinyASR), sorting models (d3 lite, nano, mini), voices (Phonon, Kokoro,
-  Chatterbox Turbo, Zonos3-mini) and image models (FLUX.2 klein,
-  Z-Image Turbo, through sd-cli). They live in the data folder's `models/`
+  Chatterbox Turbo, Zonos3-mini, Caramel-2, Maya2) and image models (FLUX.2
+  klein, Z-Image Turbo, through sd-cli). They live in the data folder's `models/`
   (inside the default vault's folder, or beside a vault kept elsewhere).
   Backups never include them.
 - **Hardware.** The Local preset uses d3 lite under 8 GiB of RAM and d3 nano

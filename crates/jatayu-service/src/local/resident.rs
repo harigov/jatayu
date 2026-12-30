@@ -24,7 +24,8 @@
 //! lock is not held while it loads: asking for another model -- or whether
 //! one is loaded -- never waits seconds behind somebody else's load. A
 //! second caller for the same model waits for that load rather than starting
-//! one of its own.
+//! one of its own. Two that go on a graphics card take turns there, which is
+//! their loaders' business (`local::llama::turn_on_gpus`), not this list's.
 //!
 //! # Failures are not kept
 //!

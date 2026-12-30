@@ -6,11 +6,12 @@
 //! room to work aside only when there is work, and does not say when it could
 //! not. Otherwise it goes on the processor.
 //!
-//! The card is shared with Jatayu's own other models too, which are kept for a
-//! quarter of an hour after their last use. One that nobody has needed for
-//! [`NOT_NEEDED_FOR`] gives its room up to one that is needed now.
+//! The card is shared with Jatayu's own other models too. They take turns to go
+//! on it ([`turn_on_gpus`]), and are kept for a quarter of an hour after their
+//! last use. One that nobody has needed for [`NOT_NEEDED_FOR`] gives its room
+//! up to one that is needed now.
 
-use super::{LEAVE_FREE, gpus, room_for};
+use super::{LEAVE_FREE, gpus, room_for, turn_on_gpus};
 use crate::local::resident;
 use std::path::Path;
 use std::time::Duration;
@@ -39,13 +40,14 @@ pub fn place<T>(
     // A file that cannot be measured is taken to be too big.
     let size = |p: &&Path| std::fs::metadata(p).map_or(u64::MAX, |m| m.len());
     let bytes = files.iter().map(size).fold(0, u64::saturating_add);
-    let mut cards = gpus();
-    if !cards.is_empty() && !room_for(&cards, bytes) && resident::let_go(NOT_NEEDED_FOR) {
-        cards = gpus();
-    }
+    let turn = turn_on_gpus();
+    let cards = gpus();
     if !cards.is_empty() {
         let names = cards.iter().map(|g| g.name.as_str()).collect::<Vec<_>>().join(" and ");
-        match on_cards(bytes, &load) {
+        let put = on_cards(bytes, &load).or_else(|short| {
+            if resident::let_go(NOT_NEEDED_FOR) { on_cards(bytes, &load) } else { Err(short) }
+        });
+        match put {
             Ok(model) => {
                 tracing::info!(model = name, "loaded on {names}");
                 return Ok(Placed { model, gpu: Some(names) });
@@ -57,6 +59,7 @@ pub fn place<T>(
             ),
         }
     }
+    drop(turn);
     let model = load(false)?;
     tracing::info!(model = name, "loaded on the processor");
     Ok(Placed { model, gpu: None })
