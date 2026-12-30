@@ -1,6 +1,8 @@
 // Practice on a phone: the page, a topic, a session asked, answered and
-// stuck, the open case and the talk still to be had, a marked result, a round
-// of questions and its result, the sheets, and the page with nothing on it.
+// stuck, a card turned over, a set at each of its stages, a deck looked at and
+// brought in, the open case and the talk still to be had, a marked result, a
+// round of questions and its result, the sheets, and the page with nothing on
+// it.
 // See ../scenarios.mjs.
 //
 // Where somebody was, and the session under way, live in the store and so
@@ -61,6 +63,25 @@ const answered = steps(
   }),
 )
 
+const turning = store(async (practice) => {
+  const spanish = practice.topics.find((t) => t.name === 'Spanish')
+  await practice.startSession(spanish.id)
+})
+
+const sheet = (which) =>
+  store((practice, wanted) => {
+    practice.sheet = wanted
+  }, which)
+
+const importing = sheet({ kind: 'import', topicId: null, fileId: null })
+
+/** Paste a list, as somebody would from a page of vocabulary. */
+const paste = async ({ page, settle }) => {
+  const box = page.locator('.practice-form textarea').first()
+  await box.fill('hola\thello\nadiós\tgoodbye\ngracias\tthank you\n')
+  await settle(1200)
+}
+
 const toEnd = async ({ page, settle }) => {
   await page.evaluate(() => {
     for (const el of document.querySelectorAll('*')) {
@@ -118,6 +139,51 @@ export default {
         }),
       ),
     },
+
+    // A deck's cards are turned over, twenty at a time.
+    { name: 'topic-paced', run: topic('Spanish') },
+    { name: 'topic-paced-bottom', run: steps(topic('Spanish'), toEnd) },
+    { name: 'session-turn', run: turning },
+    {
+      name: 'session-turned',
+      run: steps(
+        turning,
+        store((practice) => practice.showCardAnswer()),
+      ),
+    },
+    {
+      name: 'session-turned-undo',
+      run: steps(
+        turning,
+        store(async (practice) => {
+          practice.showCardAnswer()
+          await practice.gradeCard('gotIt')
+        }),
+      ),
+    },
+
+    // A set of cards: its plan, being written, to be looked at, and added.
+    { name: 'set-plan', run: item('practice-set-poker') },
+    { name: 'set-plan-bottom', run: steps(item('practice-set-poker'), toEnd) },
+    { name: 'set-writing', run: item('practice-set-indexes') },
+    { name: 'set-ready', run: item('practice-set-first-aid') },
+    { name: 'set-ready-bottom', run: steps(item('practice-set-first-aid'), toEnd) },
+    { name: 'set-added', run: item('practice-set-modes') },
+    { name: 'new-set', run: sheet({ kind: 'set', topicId: null, about: '' }) },
+
+    // Bringing a deck in.
+    { name: 'import', run: importing },
+    { name: 'import-list', run: steps(importing, paste) },
+    { name: 'import-list-bottom', run: steps(importing, paste, toEnd) },
+    {
+      name: 'pace',
+      run: store((practice) => {
+        const { topic } = practice.home.topics.find((t) => t.topic.name === 'Spanish')
+        practice.sheet = { kind: 'pace', topic }
+      }),
+    },
+    { name: 'new-case', run: sheet({ kind: 'case', mode: 'decide', topicId: null }) },
+    { name: 'new-topic', run: sheet({ kind: 'topic', topic: null }) },
 
     // The open case, and the conversation still to be had.
     { name: 'case', run: item('practice-case-offer') },

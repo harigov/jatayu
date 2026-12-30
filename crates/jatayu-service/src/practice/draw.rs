@@ -40,7 +40,9 @@ pub(super) async fn page(desk: &Desk<'_>, subject: &Subject) -> Result<(), Troub
             (card.wanted.as_ref(), words)
         }
         PracticeBody::Case(case) => (case.wanted.as_ref(), case.brief.in_words()),
-        PracticeBody::Gaps(_) | PracticeBody::Import(_) => (None, String::new()),
+        PracticeBody::Gaps(_) | PracticeBody::Import(_) | PracticeBody::Set(_) => {
+            (None, String::new())
+        }
     };
     let Some(wanted) = wanted.filter(|_| desk.vault.supports_files()) else {
         return attach(desk, subject, None).await;
@@ -106,7 +108,7 @@ async fn attach(
                 case.wanted = None;
                 put(&mut case.brief);
             }
-            PracticeBody::Gaps(_) | PracticeBody::Import(_) => {}
+            PracticeBody::Gaps(_) | PracticeBody::Import(_) | PracticeBody::Set(_) => {}
         }
         Ok(())
     })

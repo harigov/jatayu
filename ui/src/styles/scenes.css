@@ -87,6 +87,11 @@
   --lit: 284;
   --low: 220;
 }
+[data-scene][data-app='practice'] {
+  --hue: 160;
+  --lit: 186;
+  --low: 134;
+}
 [data-scene][data-app='feed'] {
   --hue: 328;
   --lit: 0;

@@ -7,12 +7,14 @@
 //! stood before is not written into how it stands now.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use jatayu_core::PracticeItemId;
 use jatayu_core::llm::ModelTier;
 use jatayu_core::practice::{
-    CaseMode, MAX_CONTENT_BYTES, MAX_SAID_BYTES, PracticeGrade, PracticeItem, PracticePhase,
-    PracticeQuestion, PracticeTurn, Speaker, clip, session,
+    CaseMode, MAX_CONTENT_BYTES, MAX_SAID_BYTES, PracticeCard, PracticeGrade, PracticeItem,
+    PracticePhase, PracticeQuestion, PracticeTurn, Speaker, clip, session, set::SetCardDraft,
+    words_of,
 };
 use serde::{Deserialize, Serialize};
 
@@ -31,6 +33,9 @@ const ASKED_TURN_BYTES: usize = 4_000;
 const AFTER_TURNS: usize = 40;
 /// How many facts one answer may turn over.
 const FACTS_AT_ONCE: usize = 3;
+/// How long the strongest model has to look at a card again: it works things
+/// out first.
+const LOOKING_AGAIN: Duration = Duration::from_secs(120);
 
 /// What a model makes of an answer: a grade for the person to settle, and the
 /// one thing that would most improve it.
@@ -40,6 +45,26 @@ pub struct PracticeCheck {
     pub grade: PracticeGrade,
     #[serde(default)]
     pub missing: String,
+}
+
+/// What the strongest model makes of a card somebody thinks is wrong.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PracticeRecheck {
+    /// It is right as it is.
+    pub stands: bool,
+    pub why: String,
+    /// The card put right, when it does not stand and there is a better one.
+    pub statement: String,
+    pub questions: Vec<PracticeQuestion>,
+}
+
+#[derive(Deserialize)]
+struct Looked {
+    stands: bool,
+    why: String,
+    #[serde(flatten)]
+    card: SetCardDraft,
 }
 
 /// What a counterpart, or a model asked about something, says.
@@ -79,7 +104,8 @@ async fn check_with(
     said: &str,
 ) -> CommandResult<PracticeCheck> {
     let said = session::said(said)?;
-    let item = read(svc, id).await?.item;
+    let Subject { item, topic } = read(svc, id).await?;
+    let spelling = place.is_none() && topic.is_some_and(|topic| topic.spelling);
     let question = match place {
         None => card_question(&item, shown)?,
         Some((part, question)) => item
@@ -92,10 +118,78 @@ async fn check_with(
             .question
             .clone(),
     };
-    let prompt = prompts::check(&item, &question, &said);
+    if is_the_answer(&question, &said, spelling) {
+        return Ok(PracticeCheck { grade: PracticeGrade::GotIt, missing: String::new() });
+    }
+    let prompt = prompts::check(&item, &question, &said, spelling);
     let mut check: PracticeCheck = ask_for(asker, ModelTier::Medium, prompt, WAITING).await?;
     check.missing = check.missing.trim().to_string();
     Ok(check)
+}
+
+/// Whether what was said is the answer word for word, which takes no model to
+/// see. Letters and marks count only where spelling does.
+fn is_the_answer(question: &PracticeQuestion, said: &str, spelling: bool) -> bool {
+    let answer = &question.answer;
+    if !answer.media.is_empty() || answer.text.trim().is_empty() {
+        return false;
+    }
+    if spelling {
+        // An exclamation mark after anything but a letter says something: 5!
+        let bare = |text: &str| {
+            let text = text.trim().trim_end_matches(['.', '。']);
+            let less = text.trim_end_matches(['!', '?']);
+            let kept = if less.ends_with(char::is_alphabetic) { less } else { text };
+            kept.to_string()
+        };
+        return bare(&answer.text) == bare(said);
+    }
+    words_of(&answer.text) == words_of(said)
+}
+
+/// Have the strongest model look again at a card that seems wrong. Nothing is
+/// written.
+pub async fn recheck(svc: &Arc<Service>, id: PracticeItemId) -> CommandResult<PracticeRecheck> {
+    let models = Models::of(&svc.require()?);
+    recheck_with(svc, &models, id).await
+}
+
+async fn recheck_with(
+    svc: &Arc<Service>,
+    asker: &dyn Asker,
+    id: PracticeItemId,
+) -> CommandResult<PracticeRecheck> {
+    let item = read(svc, id).await?.item;
+    let card = item.card().ok_or_else(|| refused("that is not a card"))?;
+    let prompt = prompts::sets::recheck(&item, card);
+    let looked: Looked = ask_for(asker, ModelTier::Large, prompt, LOOKING_AGAIN).await?;
+    let why = looked.why.trim().to_string();
+    let better = if looked.stands { None } else { looked.card.into_words() };
+    Ok(match better {
+        Some((statement, mut questions)) => {
+            keep_media(card, &mut questions);
+            PracticeRecheck { stands: false, why, statement, questions }
+        }
+        None => PracticeRecheck {
+            stands: looked.stands,
+            why,
+            statement: String::new(),
+            questions: Vec::new(),
+        },
+    })
+}
+
+/// Put the pictures and the sound of `card` on the questions that are to take
+/// the place of its own. A model is told of them and cannot give them back.
+fn keep_media(card: &PracticeCard, questions: &mut [PracticeQuestion]) {
+    let only = questions.len() == 1 && card.questions.len() == 1;
+    for question in questions {
+        let own = card.questions.iter().find(|own| only || own.rung == question.rung);
+        if let Some(own) = own {
+            question.ask.media.clone_from(&own.ask.media);
+            question.answer.media.clone_from(&own.answer.media);
+        }
+    }
 }
 
 /// Answer a question about the card just answered. `turns` is what has been
@@ -292,7 +386,6 @@ fn moved_on() -> CommandError {
 mod tests {
     use std::collections::VecDeque;
     use std::sync::Mutex;
-    use std::time::Duration;
 
     use jatayu_core::practice::case::CASE_IS_SILENT;
     use jatayu_core::practice::{
@@ -465,6 +558,69 @@ mod tests {
         assert!(check_with(&svc, &silent, id, None, "", "  ").await.is_err());
         assert!(check_with(&svc, &silent, id, Some((0, 0)), "", "x").await.is_err());
         assert!(silent.asked().is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_answer_word_for_word_takes_no_model() {
+        let (svc, _dir) = service();
+        let id = card(&svc);
+        let silent = Scripted::default();
+        for said in ["Destructors run.", "destructors run", "  “Destructors run”  "] {
+            let check = check_with(&svc, &silent, id, None, "", said).await.unwrap();
+            assert_eq!(check.grade, PracticeGrade::GotIt, "{said}");
+        }
+        assert!(silent.asked().is_empty());
+        let answer =
+            |text: &str| PracticeQuestion { answer: PracticeContent::text(text), ..question("?") };
+        assert!(!is_the_answer(&answer("C++"), "C", false));
+        assert!(!is_the_answer(&answer("=="), "!=", false));
+        assert!(!is_the_answer(&answer(""), "", false));
+        for (right, wrong) in [
+            ("C#", "C"),
+            ("f'(x)", "f(x)"),
+            ("5!", "5"),
+            (".5", "5"),
+            ("a.b", "a b"),
+            ("&x", "x"),
+            ("(a, b]", "[a, b)"),
+            ("String?", "String"),
+        ] {
+            assert!(!is_the_answer(&answer(right), wrong, false), "{right} is not {wrong}");
+            assert!(is_the_answer(&answer(right), right, false), "{right}");
+        }
+        assert!(is_the_answer(&answer("`Vec<T>`, on the heap."), "vec<t> on the heap", false));
+        assert!(is_the_answer(&answer("The player’s, always"), "The player's always", false));
+        assert!(is_the_answer(&answer("¡Hola!"), "¡Hola", true));
+        assert!(!is_the_answer(&answer("5!"), "5", true));
+        // Where the spelling is what is learned, a capital is a letter too.
+        assert!(is_the_answer(&answer("Das Haus."), "Das Haus", true));
+        assert!(!is_the_answer(&answer("Das Haus."), "das haus", true));
+        assert!(!is_the_answer(&answer("mañana"), "manana", false));
+    }
+
+    #[tokio::test]
+    async fn looking_again_says_what_is_wrong_and_writes_nothing() {
+        let (svc, _dir) = service();
+        let id = card(&svc);
+        let before = stored(&svc, id);
+        let model = Scripted::saying([
+            json!({ "stands": true, "why": " It is right. " }),
+            json!({ "stands": false, "why": "Only when polled.", "statement": "A better one.",
+                "questions": [{ "rung": "recall", "ask": "When?", "answer": "When polled." }] }),
+            json!({ "stands": false, "why": "It is wrong.", "statement": "", "questions": [] }),
+        ]);
+        let look = || recheck_with(&svc, &model, id);
+        let first = look().await.unwrap();
+        assert_eq!((first.stands, first.why.as_str()), (true, "It is right."));
+        let second = look().await.unwrap();
+        assert_eq!((second.stands, second.questions.len()), (false, 1));
+        assert_eq!(second.statement, "A better one.");
+        let third = look().await.unwrap();
+        assert!(!third.stands && third.questions.is_empty(), "wrong, with nothing better");
+        let (tier, prompt, within) = model.asked().remove(0);
+        assert_eq!((tier, within), (ModelTier::Large, LOOKING_AGAIN));
+        assert!(prompt.user.contains("Destructors run."), "{}", prompt.user);
+        assert_eq!(stored(&svc, id), before);
     }
 
     #[tokio::test]

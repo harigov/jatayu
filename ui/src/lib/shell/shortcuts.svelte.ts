@@ -248,6 +248,19 @@ function gradingCard(): boolean {
   return !!session && !session.stuck && !!practice.sessionCard && session.answering.stage === 'told'
 }
 
+/** Is a practice session showing a card that is thought about and then turned
+ *  over, still on its question? */
+function turningCard(): boolean {
+  if (!inApp('practice')() || practice.place.at !== 'session') return false
+  const session = practice.session
+  return (
+    !!session &&
+    !session.stuck &&
+    !!practice.sessionCard?.flip &&
+    session.answering.stage === 'asked'
+  )
+}
+
 /** The thread id of the focused row in the list, if focus is on one. */
 function focusedThreadRow(): string | null {
   const el = document.activeElement as HTMLElement | null
@@ -1822,18 +1835,44 @@ export const ACTIONS: Row[] = [
 
   // ── Practice ────────────────────────────────────────────────────────
   //
-  // Only in a session, once the strong answer is showing: the grade is then
-  // all that is left to say, and a keystroke each for that and for going on
-  // is how a few cards go quickly.
+  // In a session. A card that is turned over takes Space and then a grade,
+  // which goes on by itself. One answered in words takes the grade, once the
+  // strong answer is showing, and Enter.
+  {
+    id: 'practice:show',
+    keys: 'Space',
+    label: 'Show the answer',
+    group: 'Practice',
+    // Not from a focused button, whose own Space is a press of it.
+    when: () => anywhere() && turningCard() && !focusIsControl(),
+    run: () => practice.showCardAnswer(),
+  },
   ...GRADES.map(({ grade, label }, i): Row => ({
+    id: `practice:grade${i + 1}`,
     keys: String(i + 1),
     label: `Grade it “${label}”`,
     group: 'Practice',
     when: () => anywhere() && gradingCard(),
     run: () => {
-      practice.session!.answering.grade = grade
+      if (practice.sessionCard!.flip) void practice.gradeCard(grade)
+      else practice.session!.answering.grade = grade
     },
   })),
+  // An Undo offered elsewhere keeps the key while it is up: see `app:undo`.
+  ...['z', 'mod+z'].map((keys): Row => ({
+    id: 'practice:undo',
+    keys,
+    label: 'Take back the last grade',
+    group: 'Practice',
+    when: () =>
+      anywhere() &&
+      inApp('practice')() &&
+      practice.place.at === 'session' &&
+      !!practice.session?.last &&
+      undoable() === null,
+    run: () => void practice.undoAnswer(),
+  })),
+  ...pressKeys('practice', ['p'], 'replay', 'Play the sound again'),
   {
     keys: 'Enter',
     label: 'Next card',

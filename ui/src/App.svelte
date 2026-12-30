@@ -773,7 +773,7 @@
             {@render unloadedView(panelName, panelKey)}
           </div>
         {:else}
-          <!-- The Overview and Practice are one page each and have no
+          <!-- The Overview is one page and has no
                sidebar (`hasSidebar`). The Overview's half used to be the
                widget catalogue, a column spent on every visit on a list
                somebody reads when rearranging; that is the Add button's

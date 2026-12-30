@@ -173,7 +173,8 @@ export function chordOf(event: {
   shiftKey: boolean
   altKey: boolean
 }): string | null {
-  const key = event.key
+  // Written out, as a table of keys has it: a space is what parts two steps.
+  const key = event.key === ' ' ? 'Space' : event.key
   if (key === 'Shift' || key === 'Control' || key === 'Meta' || key === 'Alt') return null
   const printable = key.length === 1
   return chord({
@@ -302,7 +303,6 @@ export function chordLabel(spec: string, mac: boolean): string {
     Enter: mac ? '↩' : 'Enter',
     Backspace: mac ? '⌫' : 'Backspace',
     Delete: mac ? '⌦' : 'Delete',
-    ' ': 'Space',
   }
   const shown = names[key] ?? (key.length === 1 ? key.toUpperCase() : key)
   const mods = parts.map((p) =>

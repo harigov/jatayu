@@ -80,13 +80,18 @@ impl Vault {
     /// go of them: a failure is logged, and the file stays in the catalog
     /// where the Files app's "Unused" view finds it.
     pub fn release_health_files(&self, dropped: &[FileId]) {
+        self.release_files_of(FileOrigin::Health, dropped);
+    }
+
+    /// The same for any app that seals files of its own.
+    pub(in crate::vault) fn release_files_of(&self, origin: FileOrigin, dropped: &[FileId]) {
         if dropped.is_empty() {
             return;
         }
         let unused = self.with_files(|s| {
             let mut unused = Vec::new();
             for entry in s.get_files(dropped)? {
-                let ours = entry.origin == FileOrigin::Health && entry.is_sealed();
+                let ours = entry.origin == origin && entry.is_sealed();
                 if ours
                     && matches!(entry.status, FileStatus::Present)
                     && s.refs_to(entry.id)?.is_empty()
@@ -99,7 +104,11 @@ impl Vault {
         let trashed = unused
             .and_then(|ids| if ids.is_empty() { Ok(Vec::new()) } else { self.trash_files(&ids) });
         if let Err(e) = trashed {
-            tracing::warn!(error = %e, "could not move Health's unused files to the trash");
+            tracing::warn!(
+                error = %e,
+                origin = origin.as_str(),
+                "could not move an app's unused files to the trash"
+            );
         }
     }
 }

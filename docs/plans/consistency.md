@@ -250,6 +250,10 @@ in Nutrition. Elsewhere it starts what the app is for.
 One exception: `V` in the Feed opens the original, as it does in every feed
 reader, because a story is not moved anywhere.
 
+In a Practice session, `Space` shows the answer of a card that is turned over,
+`1` `2` `3` grade it and `Enter` goes on from a typed one. `P` plays its sound
+and `Z` takes the last grade back, as in the table above.
+
 **In anything with days, weeks or months**: `←` `→` earlier and later, `T` today.
 
 **Everywhere**

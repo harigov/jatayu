@@ -88,6 +88,7 @@ impl TrashPayload for Trashed {
             Trashed::Event(p) => p.restore(vault),
             Trashed::PracticeTopic(p) => p.restore(vault),
             Trashed::PracticeItem(p) => p.restore(vault),
+            Trashed::PracticeCards(p) => p.restore(vault),
             Trashed::CustomCard(p) => p.restore(vault),
             Trashed::SavedSession(p) => p.restore(vault),
         }
@@ -130,6 +131,7 @@ impl TrashPayload for Trashed {
             Trashed::Event(p) => p.release(vault),
             Trashed::PracticeTopic(p) => p.release(vault),
             Trashed::PracticeItem(p) => p.release(vault),
+            Trashed::PracticeCards(p) => p.release(vault),
             Trashed::CustomCard(p) => p.release(vault),
             Trashed::SavedSession(p) => p.release(vault),
         }

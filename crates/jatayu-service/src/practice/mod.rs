@@ -10,6 +10,10 @@
 //!   whatever leaves work behind.
 //! - [`prepare`]: writing a card's questions, a case, or a round of questions.
 //! - [`import`]: reading a chapter into cards or cases.
+//! - [`sets`]: planning, writing and reviewing a set of cards, a step at a
+//!   time.
+//! - [`decks`]: bringing in a deck another program made. No model has a part
+//!   in it.
 //! - [`draw`]: the page a card or a case asked for, once its words are in use.
 //! - [`mark`]: marking a finished case.
 //! - [`live`]: what somebody is waiting for on the screen: comparing an answer
@@ -20,7 +24,8 @@
 //!
 //! Writing, marking and answering for a marked case go to Large: a question is
 //! written once and asked for years, and a mark is the thing somebody came
-//! for. What happens while somebody waits goes to Medium.
+//! for. What happens while somebody waits goes to Medium, and so do the cards
+//! of a set, which Large has planned line by line and looks over afterwards.
 //!
 //! # No tools
 //!
@@ -29,12 +34,14 @@
 //! somebody else's words, and played for days; a model with nothing to call
 //! has nothing that those words could make it do.
 
+pub mod decks;
 pub mod draw;
 pub mod import;
 pub mod live;
 pub mod mark;
 pub mod prepare;
 pub mod prompts;
+pub mod sets;
 pub mod task;
 
 use std::sync::Arc;

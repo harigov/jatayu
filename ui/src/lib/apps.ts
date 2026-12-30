@@ -133,11 +133,11 @@ export type LeftWithoutColour = Nothing<Exclude<Section, (typeof APP_COLOURS)[nu
  *  editor's keys there. */
 export const WRITING_APPS: ReadonlySet<Section> = new Set<Section>(['journal', 'notes', 'mail'])
 
-/** An app with a sidebar. The Overview and Practice are one page each. */
-export type SidebarSection = Exclude<Section, 'overview' | 'practice'>
+/** An app with a sidebar. The Overview is one page. */
+export type SidebarSection = Exclude<Section, 'overview'>
 
 export function hasSidebar(section: Section): section is SidebarSection {
-  return section !== 'overview' && section !== 'practice'
+  return section !== 'overview'
 }
 
 /** The stores an app's own entry reads its colour, its search and what it is

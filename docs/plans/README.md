@@ -138,6 +138,7 @@ line below. When a later note replaces one, say so on both lines.
 | [karma.md](karma.md)                     | Points for each day's deeds                                                                    |
 | [measures.md](measures.md)               | One schema for every tracked number, how you speak in meetings, and experiments by meeting     |
 | [practice.md](practice.md)               | Learning: cards asked back over time, cases to talk or write through, rounds of questions      |
+| [practice-sets.md](practice-sets.md)     | Practice: sets of cards planned, written and checked; decks from Anki and lists; a pace; its pages |
 
 ## Feed, reading and files
 

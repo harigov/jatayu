@@ -1,7 +1,7 @@
-//! Storage for Practice: topics, and the cards, cases, rounds of questions
-//! and chapters in them.
+//! Storage for Practice: topics, and the cards, cases, rounds of questions,
+//! chapters and sets in them.
 //!
-//! Two tables. In the clear: which topic an item is in, which of the four it
+//! Two tables. In the clear: which topic an item is in, which of the five it
 //! is, whether a model still has work to do on it, and when it was made and
 //! changed. That is what a topic's page, a topic's delete and the background
 //! sweep are queried by. Sealed: everything anybody wrote or answered, and
@@ -75,6 +75,11 @@ pub trait PracticeStore: Send + Sync {
     fn list_practice_items(&self, query: &PracticeQuery) -> Result<Vec<PracticeItem>>;
     fn get_practice_item(&self, id: PracticeItemId) -> Result<PracticeItem>;
     fn put_practice_item(&self, item: &PracticeItem) -> Result<()>;
+    /// Save all of `items`, or none of them.
+    fn put_practice_items(&self, items: &[PracticeItem]) -> Result<()>;
     /// Deleting one that is not there is not an error.
     fn delete_practice_item(&self, id: PracticeItemId) -> Result<()>;
+    /// Delete all of `ids`, or none of them. One that is not there is passed
+    /// over.
+    fn delete_practice_items(&self, ids: &[PracticeItemId]) -> Result<()>;
 }

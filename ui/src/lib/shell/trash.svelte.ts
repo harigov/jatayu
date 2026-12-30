@@ -53,6 +53,7 @@ export const KIND_LABELS: Record<TrashKind, string> = {
   event: 'Calendar event',
   practiceTopic: 'Practice topic',
   practiceItem: 'Practice item',
+  practiceCards: 'Practice cards',
   customCard: 'Custom card',
   savedSession: 'Saved session',
 }
@@ -63,7 +64,7 @@ export const KINDS_BY_APP = {
   todo: ['project', 'task', 'block', 'savedSession'],
   journal: ['entry', 'journal'],
   library: ['shelf', 'item', 'log'],
-  practice: ['practiceTopic', 'practiceItem'],
+  practice: ['practiceTopic', 'practiceItem', 'practiceCards'],
 } as const satisfies Record<string, readonly TrashKind[]>
 
 const DAY_MS = 86_400_000

@@ -1120,6 +1120,15 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
         detail: null,
       }
     }
+    case 'make_practice_set':
+      return {
+        text: running
+          ? 'Starting a set of cards'
+          : done
+            ? 'Started a set of cards'
+            : 'Start a set of cards',
+        detail: arg(args, 'about'),
+      }
     case 'add_practice_case':
       return {
         text: running ? 'Writing a case' : done ? 'Wrote a case' : 'Write a case',

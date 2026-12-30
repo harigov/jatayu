@@ -2,6 +2,7 @@
 //! is done.
 //!
 //! What belongs here: a reader or a writer of a file format (`formats`), the
+//! reader of a deck of cards (`decks`), the
 //! door the assistant's tools make and change files through (`making`), the
 //! sealed cache of what was parsed (`cache`) and the parse worker a file is
 //! read in (`worker`). Each takes bytes, or a source, and gives back a
@@ -27,6 +28,7 @@ use jatayu_service_base::error;
 use jatayu_service_infer as infer;
 
 pub mod cache;
+pub mod decks;
 pub mod formats;
 pub mod making;
 pub mod worker;

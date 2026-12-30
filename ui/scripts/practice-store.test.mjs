@@ -5,11 +5,13 @@
 // `money-store.test.mjs` is: what is worth checking here is the round trip --
 // a session from its first card to its last, an answer that no model could
 // check and can still be graded, something said that did not arrive and is
-// still in the box, two pages opened faster than the first could be read, and
-// the lock forgetting all of it.
+// still in the box, two pages opened faster than the first could be read, a
+// card turned over and taken back, a set and a deck added, and the lock
+// forgetting all of it.
 //
 // Written against the mock's seed: a Rust topic whose session is four cards,
-// the first of them one miss from stuck. The mock's background work takes
+// the first of them one miss from stuck, a Spanish topic with a daily pace, and
+// sets of cards at each stage. The mock's background work takes
 // about a second, so the waits below are for it.
 
 import assert from 'node:assert/strict'
@@ -38,7 +40,16 @@ Object.defineProperty(globalThis, 'navigator', {
 })
 
 const {
-  modules: [practiceModule, stateModule, apiModule, helpers, jobsModule],
+  modules: [
+    practiceModule,
+    stateModule,
+    apiModule,
+    helpers,
+    jobsModule,
+    notifyModule,
+    timeModule,
+    typesModule,
+  ],
   close,
 } = await load(
   [
@@ -47,13 +58,19 @@ const {
     '/src/lib/api.ts',
     '/src/lib/practice/practice.ts',
     '/src/lib/mock/mock-jobs.ts',
+    '/src/lib/ui/notify.svelte.ts',
+    '/src/lib/time.ts',
+    '/src/lib/types.ts',
   ],
   { svelte: true },
 )
 const { practice } = practiceModule
 const { app } = stateModule
 const { api } = apiModule
-const { cardOf, caseOf, gapsOf, nextGap } = helpers
+const { notify } = notifyModule
+const { VaultError } = typesModule
+const { todayIso } = timeModule
+const { cardOf, caseOf, gapsOf, nextGap, setOf, toAdd } = helpers
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
@@ -88,11 +105,12 @@ await practice.start()
 assert.equal(practice.loaded, true)
 assert.equal(practice.accent, 'var(--app-practice)')
 assert.equal(practice.depth, 0)
-assert.equal(practice.home.session.cards, 5, 'five cards, whatever is due')
-assert.equal(practice.home.session.minutes, 4)
+assert.equal(practice.home.session.cards, 20, 'twenty, with a topic that has a pace in it')
+assert.ok(practice.home.session.left > 20)
+assert.equal(practice.home.ahead.length, 14)
 assert.deepEqual(
   practice.topics.map((t) => t.name),
-  ['Decisions', 'Hard conversations', 'Rust async', 'Vocabulary', 'Music theory'],
+  ['Decisions', 'Hard conversations', 'Rust async', 'Spanish', 'Vocabulary', 'Music theory'],
   'by name, the paused one last',
 )
 assert.equal(practice.home.unsorted.cards, 2)
@@ -101,10 +119,20 @@ assert.equal(topicNamed('Hard conversations').open, 1, 'one ready to begin count
 assert.ok(topicNamed('Rust async').counts.waiting >= 3)
 assert.equal(topicNamed('Rust async').counts.stuck, 1)
 assert.deepEqual(
-  practice.home.open.map((r) => r.phase).sort(),
-  ['open', 'preparing', 'ready'],
-  'a case under way, a talk to have and a round being written',
+  Object.fromEntries(practice.home.open.map((r) => [r.id, r.stage ?? r.phase])),
+  {
+    'practice-case-offer': 'open',
+    'practice-case-deadline': 'ready',
+    'practice-gaps-streams': 'preparing',
+    'practice-set-poker': 'planned',
+    'practice-set-indexes': 'write',
+    'practice-set-first-aid': 'ready',
+  },
+  'what is under way, and no set that has been added',
 )
+assert.equal(topicNamed('Rust async').today.cards, 4)
+assert.equal(topicNamed('Spanish').counts.cards, 300)
+assert.equal(topicNamed('Spanish').counts.unasked, 160)
 
 {
   let reads = 0
@@ -212,6 +240,60 @@ assert.ok(practice.sessionCard)
 practice.showCardAnswer()
 assert.equal(practice.session.answering.stage, 'told')
 practice.endSession()
+
+// ── a card turned over, and taken back ──────────────────────────────
+
+{
+  const spanish = topicNamed('Spanish').topic.id
+  await practice.startSession(spanish)
+  assert.equal(practice.session.cards.length, 20)
+  const first = practice.sessionCard
+  assert.equal(first.flip, true)
+  assert.equal(first.days.length, 3)
+  const before = cardOf(first.item)
+
+  await practice.gradeCard('gotIt')
+  assert.equal(practice.session.at, 0, 'not before the answer has been looked at')
+  practice.showCardAnswer()
+  await practice.gradeCard('gotIt')
+  assert.equal(practice.session.at, 1, 'graded, and on to the next')
+  assert.deepEqual(practice.session.grades, ['gotIt'])
+
+  await practice.undoAnswer()
+  assert.equal(practice.session.at, 0)
+  assert.equal(practice.sessionCard.item.id, first.item.id)
+  assert.equal(practice.session.answering.stage, 'told', 'with the answer showing')
+  assert.equal(practice.session.answering.grade, null)
+  assert.deepEqual(practice.session.grades, [])
+  const after = cardOf(await api.practiceItem(first.item.id))
+  assert.deepEqual(after.memory ?? null, before.memory ?? null)
+  assert.deepEqual([after.misses, after.log.length], [before.misses, before.log.length])
+
+  await practice.gradeCard('partly')
+  assert.equal(practice.session.at, 1)
+
+  // Its words were put right since: they stay, and the answer still goes.
+  const words = (item, restart) => ({
+    id: item.id,
+    statement: 'Other words',
+    topicId: item.topicId,
+    questions: null,
+    restart,
+  })
+  assert.equal(await practice.saveCard(words(first.item, false)), true)
+  await practice.undoAnswer()
+  const undone = cardOf(await api.practiceItem(first.item.id))
+  assert.equal(undone.statement, 'Other words')
+  assert.deepEqual(undone.memory ?? null, before.memory ?? null)
+  assert.deepEqual([undone.misses, undone.log.length], [before.misses, before.log.length])
+
+  // Begun afresh, it has no answer to take back.
+  await practice.gradeCard('gotIt')
+  assert.ok(practice.session.last)
+  assert.equal(await practice.saveCard(words(first.item, true)), true)
+  assert.equal(practice.session.last, null)
+  practice.endSession()
+}
 
 // ── keeping ─────────────────────────────────────────────────────────
 
@@ -459,20 +541,16 @@ practice.endSession()
   await practice.splitCard(ids[2], ['Three, a.', 'Three, b.'])
   assert.equal(practice.sessionCard, null)
 
-  // What it offers next is counted as the session itself was: over a topic,
-  // only that topic's.
-  const asked = []
-  const plan = api.practiceSession
-  api.practiceSession = (today, topicId) => {
-    asked.push(topicId)
-    return plan(today, topicId)
-  }
+  // What it says is left of the day is counted as the session itself was:
+  // over a topic, only that topic's.
   await practice.startSession(rust)
   const { length } = practice.session.cards
   for (let i = 0; i < length; i++) practice.nextCard()
-  await until('the next is counted', () => practice.session.more > 0)
-  assert.deepEqual(asked, [rust, rust])
-  api.practiceSession = plan
+  await until('the rest is counted', () => practice.session.left > 0)
+  const { topics, session } = await api.practiceHome(todayIso())
+  const { left } = topics.find((t) => t.topic.id === rust).today
+  assert.equal(practice.session.left, left)
+  assert.ok(left < session.left)
   practice.endSession()
 }
 
@@ -527,6 +605,77 @@ practice.endSession()
   await until('it is listed', () => practice.rows?.some((r) => r.title === 'Worth keeping too.'))
 }
 
+// ── a set, added and taken out again ────────────────────────────────
+
+{
+  app.section = 'practice'
+  practice.goHome()
+  practice.openItem('practice-set-first-aid')
+  await until('the set', () => setOf(practice.item)?.stage === 'ready')
+  const cards = toAdd(setOf(practice.item))
+  const pace = { newADay: 5, mostADay: 50 }
+  assert.equal(await practice.addSet('practice-set-first-aid', null, pace), true)
+  assert.equal(practice.place.at, 'topic')
+  const { id } = practice.place
+  await settled('its topic', () => practice.rows?.length === cards + 1)
+  assert.equal(topicNamed('First aid at home').topic.id, id)
+  assert.equal(topicNamed('First aid at home').counts.unasked, cards)
+
+  const toast = notify.toasts.at(-1)
+  assert.equal(toast.action.label, 'Undo')
+  notify.act(toast)
+  await until('the topic goes', () => !topicNamed('First aid at home'))
+  await until(
+    'the set is as it was',
+    async () => setOf(await api.practiceItem('practice-set-first-aid')).stage === 'ready',
+  )
+}
+
+// ── a deck goes in when its sheet has been closed ───────────────────
+
+function deck(name) {
+  return {
+    source: { text: 'uno\tone\ndos\ttwo\ntres\tthree' },
+    choice: { decks: [], columns: null },
+    name,
+    topicId: null,
+    pace: null,
+    flip: true,
+  }
+}
+
+{
+  app.section = 'practice'
+  practice.goHome()
+  practice.sheet = { kind: 'import', topicId: null, fileId: null }
+  const adding = practice.addDeck(deck('Numbers'))
+  practice.closeSheet()
+  assert.equal(practice.adding.name, 'Numbers')
+  assert.equal(await practice.addDeck(deck('Another')), false, 'one at a time')
+  assert.equal(await adding, true)
+  assert.equal(practice.adding, null)
+  assert.deepEqual(practice.place, { at: 'home' }, 'they had gone on to something else')
+  assert.equal(notify.toasts.at(-1).title, 'Added 3 cards')
+  await until('it is listed', () => topicNamed('Numbers'))
+  practice.openTopic(topicNamed('Numbers').topic.id)
+  await settled('its topic', () => practice.rows?.length === 3)
+  assert.equal(topicNamed('Numbers').topic.flip, true)
+}
+
+// The computer that has the vault not answering says nothing about the deck.
+{
+  const { practiceDeckProgress } = api
+  let asked = 0
+  api.practiceDeckProgress = async (job) => {
+    if (++asked === 1) throw new VaultError('network', 'No answer.')
+    return practiceDeckProgress(job)
+  }
+  assert.equal(await practice.addDeck(deck('Slow line')), true)
+  assert.ok(asked > 1)
+  assert.equal(practice.problem, null)
+  api.practiceDeckProgress = practiceDeckProgress
+}
+
 // ── the lock ────────────────────────────────────────────────────────
 
 {
@@ -539,9 +688,14 @@ practice.endSession()
   practice.gap.said = 'half an answer'
   practice.create()
   practice.deleteTopic(practice.topics[0])
+  const adding = practice.addDeck(deck('Cut short'))
+  assert.ok(practice.adding)
   const reading = practice.reload()
   practice.reset()
   await reading
+  assert.equal(practice.adding, null, 'a deck on its way in is not spoken of after the lock')
+  assert.equal(await adding, false)
+  assert.equal(practice.adding, null)
   assert.equal(practice.question, null)
   assert.equal(practice.sheet, null)
   assert.deepEqual(practice.place, { at: 'home' })

@@ -5,8 +5,8 @@ use super::*;
 use crate::id::{FileId, PracticeItemId, PracticeTopicId};
 use crate::practice::{
     CaseMode, ImportMakes, PracticeBody, PracticeCard, PracticeCase, PracticeContent, PracticeGaps,
-    PracticeImport, PracticeItem, PracticeKind, PracticeOrigin, PracticeQuestion, PracticeTopic,
-    PracticeWork, Rung,
+    PracticeImport, PracticeItem, PracticeKind, PracticeOrigin, PracticeQuestion, PracticeSet,
+    PracticeTopic, PracticeWork, Rung, SetFrom,
 };
 use crate::store::practice::{PracticeQuery, PracticeStore};
 
@@ -18,6 +18,7 @@ pub fn run_practice_suite(store: &dyn PracticeStore) {
     topics_and_every_kind_of_item_round_trip(store);
     missing_practice_records_are_not_found(store);
     practice_put_is_idempotent(store);
+    many_items_are_saved_and_deleted_at_once(store);
     items_are_queried_by_topic_unsorted_kind_and_work(store);
     practice_lists_are_oldest_first(store);
     deleting_a_topic_takes_its_items_and_no_others(store);
@@ -100,6 +101,7 @@ fn topics_and_every_kind_of_item_round_trip(store: &dyn PracticeStore) {
             label: "A book, chapter 4".into(),
             make: ImportMakes::Cards,
         }),
+        PracticeBody::Set(PracticeSet::new("poker", SetFrom::Web)),
     ];
     for body in bodies {
         let mut one = item(store, Some(kept.id), body, 1);
@@ -136,6 +138,29 @@ fn practice_put_is_idempotent(store: &dyn PracticeStore) {
     store.delete_practice_item(inside.id).expect("delete_practice_item");
     super::assert_not_found(store.get_practice_item(inside.id));
     store.delete_practice_item(inside.id).expect("deleting it again is a no-op");
+    practice_cleanup(store);
+}
+
+fn many_items_are_saved_and_deleted_at_once(store: &dyn PracticeStore) {
+    let one = topic(store, "Many", 0);
+    let mut deck: Vec<PracticeItem> = (0..1_200)
+        .map(|n| PracticeItem::new(Some(one.id), PracticeOrigin::Written, card(), at(n)))
+        .collect();
+    store.put_practice_items(&deck).expect("put_practice_items");
+    let all = || store.list_practice_items(&PracticeQuery::default()).unwrap();
+    assert_eq!(all(), deck);
+
+    // Saving some of them again changes those and adds none.
+    deck[3].unseen = true;
+    store.put_practice_items(&deck[..5]).expect("second put");
+    store.put_practice_items(&[]).expect("none at all is a no-op");
+    assert_eq!(all(), deck);
+
+    let mut gone = ids(&deck[1..]);
+    gone.push(PracticeItemId::new());
+    store.delete_practice_items(&gone).expect("one that is missing is passed over");
+    store.delete_practice_items(&[]).expect("none at all is a no-op");
+    assert_eq!(all(), deck[..1]);
     practice_cleanup(store);
 }
 

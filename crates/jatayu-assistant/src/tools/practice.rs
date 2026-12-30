@@ -10,25 +10,31 @@
 //! guide and hidden facts are nobody's to read back before it is marked.
 
 use serde_json::{Map, Value, json};
+use std::collections::HashMap;
 
+use super::files::{kept_back, kept_back_error};
 use super::{
-    Args, Caller, Hears, Keeps, Tool, ToolContext, flag, limit_arg, list, one_of, schema, text,
+    Args, Caller, Hears, Keeps, Tool, ToolContext, flag, limit_arg, list, number, one_of, schema,
+    text,
 };
 use jatayu_core::agent::skill_library::same_name;
 use jatayu_core::error::{Error, Result};
-use jatayu_core::id::{PracticeItemId, PracticeTopicId};
+use jatayu_core::files::FileStatus;
+use jatayu_core::id::{FileId, PracticeItemId, PracticeTopicId};
 use jatayu_core::practice::draft::{CardDraft, CaseDraft};
+use jatayu_core::practice::set::{MAX_SET_CARDS, MIN_SET_CARDS};
 use jatayu_core::practice::view::{self, CardCounts};
 use jatayu_core::practice::{
     CardState, PracticeBody, PracticeGrade, PracticeItem, PracticeKind, PracticeOrigin,
-    PracticePhase, PracticeSource, PracticeTopic, Rung, session,
+    PracticePhase, PracticeSet, PracticeSource, PracticeTopic, Rung, SetFrom, SetStage, session,
 };
 use jatayu_core::store::practice::PracticeQuery;
 
-/// How many cards one call may add: a lesson ends with a few, and a list
-/// longer than this is a file to import.
+/// How many cards one call may add: a lesson ends with a few, and more than
+/// that is a set, which is planned and checked before it is added.
 const MOST_CARDS: usize = 20;
 
+const SET_FROM: [&str; 3] = ["knowledge", "web", "file"];
 const MODES: [&str; 3] = ["decide", "talk", "teach"];
 const RUNGS: [&str; 3] = ["recall", "explain", "apply"];
 const GRADES: [&str; 3] = ["missed", "partly", "gotIt"];
@@ -108,8 +114,64 @@ pub(super) static TOOLS: &[Tool] = &[
             ),
             "Add up to 20 cards, one idea each, that Practice asks again as they fade. In a \
              conversation, add the ones they agreed to. Working on your own, only to a topic \
-             that is there, and they wait.",
+             that is there, and they wait. For more than about ten on one subject, use \
+             make_practice_set.",
             run_add_cards
+        )
+    },
+    Tool {
+        keeps: Some(Keeps::No),
+        ..tool!(
+            "make_practice_set",
+            Write,
+            Practice,
+            schema(
+                vec![
+                    (
+                        "about",
+                        text(
+                            "What they want to learn and what for, in their words: \"Texas \
+                             hold'em, to play well in small live cash games\"."
+                        )
+                    ),
+                    ("known", text("What they know of it already, if they said.")),
+                    (
+                        "how_many",
+                        number(
+                            "How many cards, from 5 to 300, only when they named a number. \
+                             Otherwise the plan decides."
+                        )
+                    ),
+                    (
+                        "from",
+                        one_of(
+                            "What it is written from. knowledge: what the model knows. web: \
+                             pages found on the web, for a subject that changes or when they \
+                             ask for sources. file: a book or document of theirs.",
+                            &SET_FROM
+                        )
+                    ),
+                    ("file_id", text("With from: file, the file's id, from find_files.")),
+                    (
+                        "straight_on",
+                        flag("True only when they said to go ahead without showing them the plan.")
+                    ),
+                    (
+                        "topic",
+                        text(
+                            "A topic that is there, by id or name, when it belongs to one. Omit \
+                             otherwise: it gets a topic of its own."
+                        )
+                    ),
+                ],
+                &["about"]
+            ),
+            "Make a set of cards on a subject, 5 to 300 of them. The strongest model plans it, \
+             one line for each card, and shows them the plan; the cards are then written, \
+             checked, and wait for them to look at and add. It takes a few minutes and goes on \
+             in Practice by itself. Ask what it is for, or what they know already, only when \
+             the plan would be wrong without it.",
+            run_make_set
         )
     },
     Tool {
@@ -413,7 +475,31 @@ fn run_topics(ctx: &ToolContext<'_>, _args: &Args<'_>) -> Result<Value> {
         "topics": topics,
         "unsorted": counts_json(home.unsorted, due_in(ctx, &items, None)),
         "today": home.session,
+        "sets_under_way": sets_under_way(ctx, &items),
     }))
+}
+
+/// The sets of cards that are being made, and what each waits for.
+fn sets_under_way(ctx: &ToolContext<'_>, items: &[PracticeItem]) -> Vec<Value> {
+    let under_way = items.iter().filter_map(|item| {
+        let set = item.set().filter(|set| set.stage != SetStage::Added)?;
+        let stage = match set.stage {
+            _ if item.failure.is_some() => "stopped: they can press Try again",
+            SetStage::Planned => "the plan waits for them to look at",
+            SetStage::Ready => "the cards wait for them to look at and add",
+            SetStage::Research | SetStage::Plan | SetStage::Lines => "being planned",
+            _ => "being written",
+        };
+        let name = if hidden(ctx, item) { Value::Null } else { json!(item.title()) };
+        Some(json!({
+            "id": item.id.to_string(),
+            "name": name,
+            "stage": stage,
+            "planned": set.planned(),
+            "written": set.written(),
+        }))
+    });
+    under_way.collect()
 }
 
 fn card_json(ctx: &ToolContext<'_>, item: &PracticeItem, topic: Option<&str>) -> Option<Value> {
@@ -469,18 +555,22 @@ fn run_cards(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         kinds: vec![PracticeKind::Card],
         ..PracticeQuery::default()
     })?;
-    // Whatever is asked about here, nothing new begins on top of a full week.
-    let full = session::queue(&items, &topics, only, ctx.today).full;
+    // The day is settled before a search narrows it: a search does not make
+    // room for more, nor for another card of a note.
+    let day = session::queue(&items, &topics, only, ctx.today);
+    let a_session = day.next.len();
+    let today: Vec<PracticeItemId> = day.today.iter().map(|item| item.id).collect();
     items.retain(|item| only.is_none() || item.topic_id == only);
     if let Some(words) = args.opt_str("search") {
         let words = words.trim().to_lowercase();
         // Matching a withheld card would tell what it says.
         items.retain(|item| !hidden(ctx, item) && says(item, &words));
     }
-    let queue = session::queue(&items, &topics, only, ctx.today);
-    let begun = |item: &PracticeItem| item.card().is_some_and(|card| card.memory.is_some());
+    let due = session::queue(&items, &topics, only, ctx.today).due;
     let asked: Vec<&PracticeItem> = if args.bool_or("due_only", false) {
-        queue.next.iter().copied().filter(|item| !full || begun(item)).collect()
+        let left: HashMap<PracticeItemId, &PracticeItem> =
+            items.iter().map(|item| (item.id, item)).collect();
+        today.iter().filter_map(|id| left.get(id).copied()).take(a_session).collect()
     } else {
         items.iter().collect()
     };
@@ -495,7 +585,7 @@ fn run_cards(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
     Ok(json!({
         "count": cards.len(),
         "matching": asked.len(),
-        "due": queue.due,
+        "due": due,
         "cards": cards,
     }))
 }
@@ -579,6 +669,77 @@ fn run_add_cards(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
         "ids": ids,
         "topic": place.json(),
         "waiting": waiting,
+    }))
+}
+
+fn run_make_set(ctx: &ToolContext<'_>, args: &Args<'_>) -> Result<Value> {
+    if alone(ctx) {
+        return Err(args.bad(
+            "a set of cards is made when they ask for one, in a conversation. Working on your \
+             own, leave the idea for that conversation.",
+        ));
+    }
+    let about = args.str("about")?.trim();
+    let wanted = args.opt_u32("how_many");
+    if wanted.is_some_and(|n| !(MIN_SET_CARDS..=MAX_SET_CARDS).contains(&(n as usize))) {
+        return Err(args.bad(format!(
+            "a set has between {MIN_SET_CARDS} and {MAX_SET_CARDS} cards; leave `how_many` out \
+             to let the plan decide"
+        )));
+    }
+    let from = match args.opt_str("from").map_or("knowledge", str::trim) {
+        "knowledge" => SetFrom::Nothing,
+        "web" if !ctx.vault.agent_settings()?.web => {
+            return Err(args.bad(
+                "the web is turned off. Work from what you know, or have them turn on “Let \
+                 Jatayu use the web” in Settings → Web search",
+            ));
+        }
+        "web" => SetFrom::Web,
+        "file" => {
+            let file = ctx.vault.file(args.id::<FileId>("file_id", "file")?)?;
+            if kept_back(ctx.withheld, file.origin) {
+                return Err(kept_back_error(args.tool(), file.origin));
+            }
+            if !matches!(file.status, FileStatus::Present) {
+                return Err(args.bad(format!("{:?} is not in Files at the moment", file.name)));
+            }
+            SetFrom::File { file_id: file.id, section: None, label: file.name }
+        }
+        _ => return Err(args.bad("`from` must be one of knowledge, web, file")),
+    };
+    // Only a topic that is there: a set gets one of its own when it is added,
+    // and one made now would stand empty if it never is.
+    let topic = match args.opt_str("topic") {
+        None => None,
+        Some(wanted) => {
+            let topics = ctx.vault.practice_topics()?;
+            Some(find_topic(&topics, wanted).ok_or_else(|| no_topic(args, wanted))?.clone())
+        }
+    };
+    let set = PracticeSet {
+        known: args.opt_str("known").map(str::trim).unwrap_or_default().to_string(),
+        wanted,
+        straight_on: args.bool_or("straight_on", false),
+        ..PracticeSet::new(about, from)
+    };
+    let straight_on = set.straight_on;
+    let item = set.into_item(topic.as_ref().map(|topic| topic.id), ctx.now().timestamp());
+    ctx.vault.add_practice_item(&item)?;
+    Ok(json!({
+        "ok": true,
+        "action": "started",
+        "kind": "practice set",
+        "id": item.id.to_string(),
+        "name": item.title(),
+        "topic": topic.map(|topic| topic.name),
+        "note": if straight_on {
+            "It is being planned and written, which takes a few minutes. The cards then wait in \
+             Practice for them to look at and add."
+        } else {
+            "It is being planned, which takes a minute or two. The plan then waits in Practice \
+             for them to look at before anything is written, and a notice says so."
+        },
     }))
 }
 

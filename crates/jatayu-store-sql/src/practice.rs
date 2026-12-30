@@ -1,5 +1,5 @@
-//! Practice: topics, and the cards, cases, rounds of questions and chapters in
-//! them.
+//! Practice: topics, and the cards, cases, rounds of questions, chapters and
+//! sets in them.
 //!
 //! Which topic an item is in, its kind and whether a model has work to do on
 //! it are pushed down to SQL; `PracticeQuery::apply` finishes the job, so the
@@ -95,8 +95,21 @@ impl PracticeStore for SqlStore {
         self.upsert(item)
     }
 
+    fn put_practice_items(&self, items: &[PracticeItem]) -> Result<()> {
+        self.upsert_many(items)
+    }
+
     fn delete_practice_item(&self, id: PracticeItemId) -> Result<()> {
         self.delete_by_id::<PracticeItem>(id)?;
         Ok(())
+    }
+
+    fn delete_practice_items(&self, ids: &[PracticeItemId]) -> Result<()> {
+        let mut conn = self.write();
+        let mut tx = conn.begin()?;
+        for id in ids {
+            tx.execute("DELETE FROM practice_items WHERE id = ?1", &vals![id.to_string()])?;
+        }
+        tx.commit()
     }
 }

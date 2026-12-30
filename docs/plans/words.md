@@ -123,7 +123,9 @@ Calm, plain, warm, exact: a thoughtful person explaining something once.
 | shelf; item | a kind of thing in the Library; one of them | collection |
 | source; story; show; episode; Follow | in the Feed | feed (for one source), article, subscribe |
 | category; No category | in Mail, Money and Screen time | uncategorized, unsorted |
-| topic; card; case | in Practice | deck |
+| topic; card; case | in Practice | |
+| set of cards | cards on one subject that Jatayu plans, writes and checks, then you add | batch, pack |
+| deck | only what comes from somewhere else: an Anki deck you bring in | deck, for a topic or a set |
 | medication | in Health | medicine, drug |
 
 ### Your data

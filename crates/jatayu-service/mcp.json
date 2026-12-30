@@ -4947,6 +4947,56 @@
       "title": "Make document"
     },
     {
+      "domain": "practice",
+      "effect": "write",
+      "name": "make_practice_set",
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "about": {
+            "description": "What they want to learn and what for, in their words: \"Texas hold'em, to play well in small live cash games\".",
+            "type": "string"
+          },
+          "file_id": {
+            "description": "With from: file, the file's id, from find_files.",
+            "type": "string"
+          },
+          "from": {
+            "description": "What it is written from. knowledge: what the model knows. web: pages found on the web, for a subject that changes or when they ask for sources. file: a book or document of theirs.",
+            "enum": [
+              "knowledge",
+              "web",
+              "file"
+            ],
+            "type": "string"
+          },
+          "how_many": {
+            "description": "How many cards, from 5 to 300, only when they named a number. Otherwise the plan decides.",
+            "type": "integer"
+          },
+          "known": {
+            "description": "What they know of it already, if they said.",
+            "type": "string"
+          },
+          "straight_on": {
+            "description": "True only when they said to go ahead without showing them the plan.",
+            "type": "boolean"
+          },
+          "topic": {
+            "description": "A topic that is there, by id or name, when it belongs to one. Omit otherwise: it gets a topic of its own.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "about"
+        ],
+        "type": "object"
+      },
+      "scope": "practice",
+      "sensitivity": "ordinary",
+      "title": "Make practice set"
+    },
+    {
       "domain": "files",
       "effect": "write",
       "name": "make_presentation",

@@ -84,6 +84,27 @@ pub fn after(before: Option<&CardMemory>, grade: PracticeGrade, today: Date) -> 
     CardMemory { stability, difficulty, due: due_after(last, stability), last }
 }
 
+/// A memory that a program with an interval and an ease kept, in FSRS's two
+/// numbers, as Anki itself works them out: it was asked at nine in ten, so its
+/// interval was its stability, and the difficulty is the one at which FSRS
+/// would have lengthened it by the ease. `due` and `last` are its own.
+pub fn from_ease(interval_days: f64, ease: f64, due: Date, last: Date) -> CardMemory {
+    let stability = interval_days.clamp(MIN_STABILITY, 36_500.0);
+    let growth = W[8].exp() * stability.powf(-W[9]) * ((W[10] * 0.1).exp() - 1.0);
+    let difficulty = (11.0 - (ease.max(1.3) - 1.0) / growth).clamp(1.0, 10.0);
+    CardMemory { stability, difficulty, due, last }
+}
+
+/// A memory another program that runs FSRS kept, held to what is possible.
+pub fn from_fsrs(stability: f64, difficulty: f64, due: Date, last: Date) -> Option<CardMemory> {
+    (stability.is_finite() && difficulty.is_finite() && stability > 0.0).then(|| CardMemory {
+        stability: stability.clamp(MIN_STABILITY, 36_500.0),
+        difficulty: difficulty.clamp(1.0, 10.0),
+        due,
+        last,
+    })
+}
+
 fn rating(grade: PracticeGrade) -> f64 {
     match grade {
         PracticeGrade::Missed => 1.0,
@@ -215,6 +236,21 @@ mod tests {
                 assert!((1..=MAX_INTERVAL_DAYS).contains(&days), "{memory:?}");
             }
         }
+    }
+
+    #[test]
+    fn a_memory_from_elsewhere_is_held_to_what_is_possible() {
+        let due = START.checked_add(30.days()).unwrap();
+        let usual = from_ease(30.0, 2.5, due, START);
+        assert_eq!((usual.stability, usual.due), (30.0, due));
+        assert!((1.0..10.0).contains(&usual.difficulty), "{usual:?}");
+        // Lengthened by its ease when it is asked on the day it is due.
+        let next = after(Some(&usual), PracticeGrade::GotIt, due);
+        assert!((next.stability / 30.0 - 2.5).abs() < 0.1, "{next:?}");
+        assert!(from_ease(30.0, 1.3, due, START).difficulty > usual.difficulty);
+        assert_eq!(from_ease(0.0, 0.0, due, START).stability, MIN_STABILITY);
+        assert_eq!(from_fsrs(f64::NAN, 5.0, due, START), None);
+        assert_eq!(from_fsrs(1e9, 50.0, due, START).unwrap().difficulty, 10.0);
     }
 
     #[test]

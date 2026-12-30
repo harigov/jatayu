@@ -86,7 +86,7 @@ Memory fades, and being asked again is what fixes it.
 
 ## Cards and cases
 
-At the end of a lesson, propose two to five cards for what is worth still knowing in a month: one idea each, in the words they understood it in, above all what they got wrong. Show them in the conversation and let the person change or drop any. Add only the ones they agree to, with `add_practice_cards` under the course's topic, with a `source` when the words come from their book or document. Do not propose a card the topic already has.
+At the end of a lesson, propose two to five cards for what is worth still knowing in a month: one idea each, in the words they understood it in, above all what they got wrong. Show them in the conversation and let the person change or drop any. Add only the ones they agree to, with `add_practice_cards` under the course's topic, with a `source` when the words come from their book or document. Do not propose a card the topic already has. When they ask for many cards on a subject, or to have a whole one covered, start `make_practice_set` instead of writing them yourself: it plans them, shows the plan, and checks each card.
 
 When judgement is what is being learned, such as weighing a decision, holding a hard conversation or explaining to somebody who has it wrong, a case teaches better than more questions. Offer one, and if they want it, write it with `add_practice_case` under the same topic. Tell them it is waiting in Practice, and keep the guide and the hidden facts to yourself.
 

@@ -371,6 +371,81 @@
     {
       "args": [
         {
+          "name": "source",
+          "required": true,
+          "type": "PracticeDeckSource"
+        },
+        {
+          "name": "choice",
+          "required": false,
+          "type": "PracticeDeckChoice"
+        },
+        {
+          "name": "name",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "topicId",
+          "required": false,
+          "type": "PracticeTopicId | null"
+        },
+        {
+          "name": "pace",
+          "required": false,
+          "type": "PracticePace | null"
+        },
+        {
+          "name": "flip",
+          "required": false,
+          "type": "boolean"
+        }
+      ],
+      "changes": {
+        "kind": "practiceItem",
+        "op": "created"
+      },
+      "effect": "write",
+      "name": "add_practice_deck",
+      "orScope": null,
+      "returns": "string",
+      "scope": "practice",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "PracticeItemId"
+        },
+        {
+          "name": "topicId",
+          "required": false,
+          "type": "PracticeTopicId | null"
+        },
+        {
+          "name": "pace",
+          "required": false,
+          "type": "PracticePace | null"
+        }
+      ],
+      "changes": {
+        "kind": "practiceItem",
+        "op": "created"
+      },
+      "effect": "write",
+      "name": "add_practice_set",
+      "orScope": null,
+      "returns": "PracticeAdded",
+      "scope": "practice",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "endpoint",
           "required": true,
           "type": "string"
@@ -9603,6 +9678,51 @@
       "streams": false
     },
     {
+      "args": [
+        {
+          "name": "about",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "known",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "name": "wanted",
+          "required": false,
+          "type": "number | null"
+        },
+        {
+          "name": "from",
+          "required": false,
+          "type": "PracticeSetFrom"
+        },
+        {
+          "name": "straightOn",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "topicId",
+          "required": false,
+          "type": "PracticeTopicId | null"
+        }
+      ],
+      "changes": {
+        "kind": "practiceItem",
+        "op": "created"
+      },
+      "effect": "write",
+      "name": "new_practice_set",
+      "orScope": null,
+      "returns": "PracticeItem",
+      "scope": "practice",
+      "sensitive": false,
+      "streams": false
+    },
+    {
       "args": [],
       "changes": null,
       "effect": "read",
@@ -10021,6 +10141,23 @@
     {
       "args": [
         {
+          "name": "job",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "practice_deck_progress",
+      "orScope": null,
+      "returns": "PracticeDeckProgress",
+      "scope": "practice",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "today",
           "required": false,
           "type": "string | null"
@@ -10193,6 +10330,33 @@
       "orScope": null,
       "returns": "string",
       "scope": "meetings",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "source",
+          "required": true,
+          "type": "PracticeDeckSource"
+        },
+        {
+          "name": "choice",
+          "required": false,
+          "type": "PracticeDeckChoice"
+        },
+        {
+          "name": "topicId",
+          "required": false,
+          "type": "PracticeTopicId | null"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "preview_practice_deck",
+      "orScope": null,
+      "returns": "PracticeDeckPreview",
+      "scope": "practice",
       "sensitive": false,
       "streams": false
     },
@@ -10815,6 +10979,23 @@
     {
       "args": [
         {
+          "name": "id",
+          "required": true,
+          "type": "PracticeItemId"
+        }
+      ],
+      "changes": null,
+      "effect": "read",
+      "name": "recheck_practice_card",
+      "orScope": null,
+      "returns": "PracticeRecheck",
+      "scope": "practice",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "limit",
           "required": false,
           "type": "number | null"
@@ -11151,6 +11332,36 @@
     {
       "args": [
         {
+          "name": "batch",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "undo",
+          "required": false,
+          "type": "boolean"
+        },
+        {
+          "name": "topicId",
+          "required": false,
+          "type": "PracticeTopicId | null"
+        }
+      ],
+      "changes": {
+        "kind": "practiceItem",
+        "op": "deleted"
+      },
+      "effect": "destructive",
+      "name": "remove_practice_batch",
+      "orScope": null,
+      "returns": "number",
+      "scope": "practice",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "word",
           "required": true,
           "type": "string"
@@ -11371,6 +11582,31 @@
       "orScope": null,
       "returns": "FileEntry",
       "scope": "files",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "PracticeItemId"
+        },
+        {
+          "name": "wish",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "changes": {
+        "kind": "practiceItem",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "replan_practice_set",
+      "orScope": null,
+      "returns": "PracticeItem",
+      "scope": "practice",
       "sensitive": false,
       "streams": false
     },
@@ -13171,6 +13407,81 @@
       },
       "effect": "write",
       "name": "save_practice_card",
+      "orScope": null,
+      "returns": "PracticeItem",
+      "scope": "practice",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "PracticeItemId"
+        },
+        {
+          "name": "title",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "parts",
+          "required": true,
+          "type": "PracticeSetPart[]"
+        }
+      ],
+      "changes": {
+        "kind": "practiceItem",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_practice_plan",
+      "orScope": null,
+      "returns": "PracticeItem",
+      "scope": "practice",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "PracticeItemId"
+        },
+        {
+          "name": "part",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "name": "line",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "name": "statement",
+          "required": false,
+          "type": "string | null"
+        },
+        {
+          "name": "questions",
+          "required": false,
+          "type": "PracticeQuestion[] | null"
+        },
+        {
+          "name": "leftOut",
+          "required": false,
+          "type": "boolean | null"
+        }
+      ],
+      "changes": {
+        "kind": "practiceItem",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "save_practice_set_card",
       "orScope": null,
       "returns": "PracticeItem",
       "scope": "practice",
@@ -16567,6 +16878,41 @@
     {
       "args": [
         {
+          "name": "id",
+          "required": true,
+          "type": "PracticeItemId"
+        },
+        {
+          "name": "memory",
+          "required": false,
+          "type": "PracticeCardMemory | null"
+        },
+        {
+          "name": "misses",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "name": "state",
+          "required": true,
+          "type": "PracticeCardState"
+        }
+      ],
+      "changes": {
+        "kind": "practiceItem",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "undo_practice_answer",
+      "orScope": null,
+      "returns": "PracticeItem",
+      "scope": "practice",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "draftId",
           "required": true,
           "type": "DraftId"
@@ -17250,7 +17596,27 @@
       "scope": "all",
       "sensitive": false,
       "streams": false
+    },
+    {
+      "args": [
+        {
+          "name": "id",
+          "required": true,
+          "type": "PracticeItemId"
+        }
+      ],
+      "changes": {
+        "kind": "practiceItem",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "write_practice_set",
+      "orScope": null,
+      "returns": "PracticeItem",
+      "scope": "practice",
+      "sensitive": false,
+      "streams": false
     }
   ],
-  "protocol": 8
+  "protocol": 9
 }

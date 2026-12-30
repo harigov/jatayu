@@ -61,6 +61,13 @@ export interface RenderOptions {
    * for notes, mail and the help pages.
    */
   linkHosts?: boolean
+  /**
+   * Read a backslash before a mark as the mark itself. On for a card, whose
+   * words may come from a deck and be escaped where Markdown would take them
+   * for markup; off for a chat reply, where `\( x \)` is a formula somebody
+   * may want to read.
+   */
+  escapes?: boolean
 }
 
 /** Turn Markdown into HTML that is safe to put in the document. */
@@ -488,6 +495,9 @@ const SAFE_SCHEME = /^(https?:\/\/|mailto:)/i
 // A journal entry is named the same way, `[title](entry:<id>)`, and drawn as
 // the same kind of button: it wears `entry-chip` and carries `data-entry`.
 
+/** What is written with a backslash before it, or a span of code. */
+const ESCAPED = /\\(&lt;|&gt;|[\\`*_#+\-.)~=|]|\](?=\())|(`+)([^]*?)\2/g
+
 /**
  * Emphasis, code, links and the rest, in the one order that works.
  *
@@ -515,9 +525,15 @@ function inline(text: string, options: RenderOptions): string {
     return `\u0000${slots.length - 1}\u0000`
   }
 
-  let out = escapeHtml(text).replace(/(`+)([^]*?)\1/g, (_all, _ticks: string, body: string) =>
-    park(`<code>${body.trim()}</code>`),
-  )
+  const code = (body: string) => park(`<code>${body.trim()}</code>`)
+  let out = escapeHtml(text)
+  // Escapes and code in one pass: a backslash inside code is a backslash, and
+  // an escaped backtick opens none.
+  out = options.escapes
+    ? out.replace(ESCAPED, (_all, mark: string | undefined, _ticks: string, body: string) =>
+        mark ? park(mark) : code(body),
+      )
+    : out.replace(/(`+)([^]*?)\1/g, (_all, _ticks: string, body: string) => code(body))
 
   // `<https://...>`: an address written as its own link, which is how the
   // editor's copy writes one. Escaped by now, so its brackets are entities.

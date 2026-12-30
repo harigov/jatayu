@@ -14,6 +14,7 @@
 
   import { giveWord } from '../../../lib/files/handoff'
   import { dateFormat, humanBytes, plural } from '../../../lib/format'
+  import { practice } from '../../../lib/practice/practice.svelte'
   import { picksByDialog, transfer } from '../../../lib/settings/transfer.svelte'
   import { app } from '../../../lib/state.svelte'
   import Loading from '../../ui/Loading.svelte'
@@ -62,6 +63,13 @@
   function startImport() {
     if (picksByDialog) void transfer.chooseFile()
     else picker?.click()
+  }
+
+  /** Cards are brought in by Practice's own sheet, which previews them. */
+  async function importCards() {
+    if (await app.goTo('practice')) {
+      practice.sheet = { kind: 'import', topicId: null, fileId: null }
+    }
   }
 </script>
 
@@ -214,6 +222,14 @@
       disabled={transfer.busy}
       onclick={startImport}
     />
+    {#if app.canShow('practice')}
+      <ActionRow
+        label="Cards"
+        hint="An Anki deck, a spreadsheet or a list, into Practice."
+        button="Import…"
+        onclick={importCards}
+      />
+    {/if}
   {/if}
 
   {#if transfer.result}

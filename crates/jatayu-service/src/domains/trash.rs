@@ -113,7 +113,7 @@ pub(crate) fn changed_kind(kind: TrashKind) -> Option<Kind> {
         TrashKind::Workout => Kind::Workout,
         TrashKind::HealthEntry => Kind::HealthEntry,
         TrashKind::PracticeTopic => Kind::PracticeTopic,
-        TrashKind::PracticeItem => Kind::PracticeItem,
+        TrashKind::PracticeItem | TrashKind::PracticeCards => Kind::PracticeItem,
         TrashKind::CustomCard => Kind::CustomCard,
         TrashKind::SavedSession => Kind::SavedSession,
         TrashKind::MoneyCategory => Kind::MoneyCategory,

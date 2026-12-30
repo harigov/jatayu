@@ -88,6 +88,7 @@ Reproduced below in full:
   79. SPIRV-Headers — © 2015-2024 The Khronos Group Inc., https://github.com/KhronosGroup/SPIRV-Headers
   80. Vulkan-Headers — © The Khronos Group Inc., https://github.com/KhronosGroup/Vulkan-Headers
   81. Zonos3-mini (model and voices) — © Zyphra, https://huggingface.co/Zyphra/ZONOS3-Mini
+  82. ruzstd — © 2019 Moritz Borcherding, https://github.com/KillingSpark/zstd-rs
 
 The interface icons in `ui/src/lib/icons.ts` are drawn for this project, but
 follow the geometry conventions of Lucide (https://lucide.dev), which is ISC
@@ -4569,3 +4570,36 @@ A voice that runs on this computer is Zyphra's Zonos3-mini
 this application: it is downloaded on request, pinned by revision and SHA-256 in
 `local::files`, and run by llama.cpp (entry 46). Apache-2.0 licensed; see entry
 32 above for the licence text.
+
+---
+
+## 82. ruzstd
+
+The newest Anki packages are compressed with zstd, and `jatayu-service-docs`'s
+`decks::anki` reads them with `ruzstd`, a decoder in Rust
+(https://github.com/KillingSpark/zstd-rs), which brings `twox-hash`
+(https://github.com/shepmaster/twox-hash). Both are MIT licensed. ruzstd's
+licence is reproduced below, and twox-hash's is the same text with its own
+copyright line, © 2015 Jake Goulding.
+
+MIT License
+
+Copyright (c) 2019 Moritz Borcherding
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

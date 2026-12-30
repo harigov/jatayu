@@ -3,7 +3,7 @@
 //!
 //! Two records. A [`PracticeTopic`] is something somebody wants to be better
 //! at. A [`PracticeItem`] is one thing to practise, and its [`PracticeBody`]
-//! says which of four it is:
+//! says which of five it is:
 //!
 //! - a [`PracticeCard`]: something to know. Short, and it comes back for
 //!   years. When is worked out in [`fsrs`], and what a session asks in
@@ -14,6 +14,8 @@
 //!   knows, to find which parts of it are shaky. See [`gaps`].
 //! - a [`PracticeImport`]: a chapter waiting to be read into cards or cases.
 //!   It is deleted once it has been.
+//! - a [`PracticeSet`]: many cards on one subject, planned, written and
+//!   reviewed in the background, and then added all at once. See [`set`].
 //!
 //! # Who does what
 //!
@@ -34,13 +36,15 @@
 //! out until the case has been marked, and everything that leaves for an
 //! interface goes through it.
 //!
-//! See `docs/plans/practice.md` for the design.
+//! See `docs/plans/practice.md` for the design, and
+//! `docs/plans/practice-sets.md` for sets, decks and a topic's pace.
 
 pub mod case;
 pub mod draft;
 pub mod fsrs;
 pub mod gaps;
 pub mod session;
+pub mod set;
 pub mod view;
 
 use crate::error::{Error, Result};
@@ -59,6 +63,7 @@ pub use case::{
 };
 pub use fsrs::CardMemory;
 pub use gaps::{GapPart, GapQuestion, PracticeGaps};
+pub use set::{PracticeSet, SetCard, SetFrom, SetLine, SetMaterial, SetPart, SetStage};
 
 /// Longest a topic's name may be, in bytes. A label.
 pub const MAX_NAME_BYTES: usize = 200;
@@ -89,6 +94,14 @@ pub const MAX_MISTAKES: usize = 6;
 pub const MAX_SAID_BYTES: usize = 16_000;
 /// How many cards may be offered at once.
 pub const MAX_OFFERS: usize = 30;
+/// How many tags a card may have, and
+pub const MAX_TAGS: usize = 30;
+/// the longest one may be, in bytes.
+pub const MAX_TAG_BYTES: usize = 200;
+/// The most new cards a topic may begin in a day, and
+pub const MAX_NEW_A_DAY: u32 = 200;
+/// the most it may ask.
+pub const MAX_ASKED_A_DAY: u32 = 2_000;
 
 // ---- topics ----------------------------------------------------------------
 
@@ -118,8 +131,29 @@ pub struct PracticeTopic {
     /// Set aside: nothing in it is asked until it is taken up again.
     #[serde(default)]
     pub paused: bool,
+    /// How much of it there is in a day. None is the ordinary way of things:
+    /// five cards a session, two of them new. See [`session`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace: Option<PracticePace>,
+    /// Its cards are thought about and turned over, not answered in words.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub flip: bool,
+    /// Spelling and accents count in an answer that is typed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub spelling: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
+
+/// How much of a topic there is in a day.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PracticePace {
+    /// How many cards that have never been asked may be begun in a day.
+    pub new_a_day: u32,
+    /// How many cards may be asked in a day, the new ones among them.
+    pub most_a_day: u32,
 }
 
 impl PracticeTopic {
@@ -132,12 +166,23 @@ impl PracticeTopic {
             skills: Vec::new(),
             notes: String::new(),
             paused: false,
+            pace: None,
+            flip: false,
+            spelling: false,
             created_at: now,
             updated_at: now,
         }
     }
 
     pub fn validate(&self) -> Result<()> {
+        if self.pace.is_some_and(|pace| {
+            pace.new_a_day > MAX_NEW_A_DAY || !(1..=MAX_ASKED_A_DAY).contains(&pace.most_a_day)
+        }) {
+            return Err(Error::Invalid(format!(
+                "a topic may begin up to {MAX_NEW_A_DAY} cards a day and ask between 1 and \
+                 {MAX_ASKED_A_DAY}"
+            )));
+        }
         if self.name.trim().is_empty() {
             return Err(Error::Invalid("a topic needs a name".into()));
         }
@@ -361,8 +406,8 @@ impl PracticeOrigin {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum PracticeWork {
-    /// Write a card's questions, a case, a round of questions, or read a
-    /// chapter.
+    /// Write a card's questions, a case, a round of questions, read a
+    /// chapter, or do the next step of a set.
     Prepare,
     /// Draw the page that was asked for. The words are already there, so an
     /// item waiting for this can be used.
@@ -392,6 +437,7 @@ pub enum PracticeBody {
     Case(PracticeCase),
     Gaps(PracticeGaps),
     Import(PracticeImport),
+    Set(PracticeSet),
 }
 
 /// Which [`PracticeBody`] an item has. In the clear, so the database can be
@@ -404,6 +450,7 @@ pub enum PracticeKind {
     Case,
     Gaps,
     Import,
+    Set,
 }
 
 impl PracticeKind {
@@ -413,6 +460,7 @@ impl PracticeKind {
             PracticeKind::Case => "case",
             PracticeKind::Gaps => "gaps",
             PracticeKind::Import => "import",
+            PracticeKind::Set => "set",
         }
     }
 }
@@ -481,6 +529,7 @@ impl PracticeItem {
             PracticeBody::Case(_) => PracticeKind::Case,
             PracticeBody::Gaps(_) => PracticeKind::Gaps,
             PracticeBody::Import(_) => PracticeKind::Import,
+            PracticeBody::Set(_) => PracticeKind::Set,
         }
     }
 
@@ -527,6 +576,20 @@ impl PracticeItem {
         }
     }
 
+    pub fn set(&self) -> Option<&PracticeSet> {
+        match &self.body {
+            PracticeBody::Set(set) => Some(set),
+            _ => None,
+        }
+    }
+
+    pub fn set_mut(&mut self) -> Result<&mut PracticeSet> {
+        match &mut self.body {
+            PracticeBody::Set(set) => Ok(set),
+            _ => Err(Error::Invalid("that isn’t a set of cards".into())),
+        }
+    }
+
     /// How far along it is. None for a card, which is never finished.
     pub fn phase(&self) -> Option<PracticePhase> {
         match &self.body {
@@ -534,6 +597,7 @@ impl PracticeItem {
             PracticeBody::Case(case) => Some(case.phase),
             PracticeBody::Gaps(gaps) => Some(gaps.phase),
             PracticeBody::Import(_) => Some(PracticePhase::Preparing),
+            PracticeBody::Set(set) => Some(set.stage.phase()),
         }
     }
 
@@ -547,6 +611,10 @@ impl PracticeItem {
             }
             PracticeBody::Gaps(gaps) => first_line(&gaps.about),
             PracticeBody::Import(import) => import.label.trim().to_string(),
+            PracticeBody::Set(set) => {
+                let title = set.title.trim();
+                if title.is_empty() { first_line(&set.about) } else { title.to_string() }
+            }
         };
         if !title.is_empty() {
             return title;
@@ -556,6 +624,7 @@ impl PracticeItem {
             PracticeKind::Case => "A case",
             PracticeKind::Gaps => "Find my gaps",
             PracticeKind::Import => "A chapter",
+            PracticeKind::Set => "A set of cards",
         }
         .to_string()
     }
@@ -590,6 +659,11 @@ impl PracticeItem {
                 }
             }
             PracticeBody::Import(import) => files.push(import.file_id),
+            PracticeBody::Set(set) => {
+                if let SetFrom::File { file_id, .. } = &set.from {
+                    files.push(*file_id);
+                }
+            }
         }
         files.sort_unstable();
         files.dedup();
@@ -620,6 +694,7 @@ impl PracticeItem {
             PracticeBody::Case(case) => case.validate(),
             PracticeBody::Gaps(gaps) => gaps.validate(),
             PracticeBody::Import(import) => import.validate(),
+            PracticeBody::Set(set) => set.validate(),
         }
     }
 
@@ -651,8 +726,9 @@ impl PracticeItem {
         made
     }
 
-    /// Start asking a card, and have the questions it is missing written. Only
-    /// now, and not when it was brought in: a book is a few hundred cards, and
+    /// Start asking a card, and have the questions it is missing written, but
+    /// for one that is asked as it is ([`PracticeCard::as_is`]). Only now, and
+    /// not when it was brought in: a book is a few hundred cards, and
     /// most of a book is never begun.
     pub fn begin_card(&mut self) -> Result<()> {
         let card = self.card_mut()?;
@@ -664,7 +740,7 @@ impl PracticeItem {
             }
             CardState::Learning => {}
         }
-        if card.questions.len() < MAX_QUESTIONS {
+        if card.lacks_questions() {
             self.work = Some(PracticeWork::Prepare);
             self.failure = None;
         }
@@ -676,7 +752,7 @@ impl PracticeItem {
     pub fn retry(&mut self) {
         let work = match (&self.body, self.phase()) {
             _ if self.failure.is_none() => return,
-            (PracticeBody::Card(card), _) if card.questions.len() >= MAX_QUESTIONS => {
+            (PracticeBody::Card(card), _) if !card.lacks_questions() => {
                 card.wanted.is_some().then_some(PracticeWork::Draw)
             }
             (PracticeBody::Card(_), _) | (_, Some(PracticePhase::Preparing)) => {
@@ -686,6 +762,9 @@ impl PracticeItem {
             (PracticeBody::Case(case), _) if case.wanted.is_some() => Some(PracticeWork::Draw),
             _ => None,
         };
+        if let PracticeBody::Set(set) = &mut self.body {
+            set.ask_again();
+        }
         self.work = work;
         self.failure = None;
     }
@@ -742,6 +821,51 @@ pub struct PracticeCard {
     /// A page still to be drawn for it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wanted: Option<WantedPage>,
+    /// Asked with the questions it came with and no others: a deck's card, or
+    /// a set's, which were complete when they were brought in.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub as_is: bool,
+    /// What a deck's author filed it under.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    /// What it was brought in with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch: Option<CardBatch>,
+}
+
+/// Which cards came in together, and which of them were made from one note.
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CardBatch {
+    /// The same for everything that came in at once: a set's own id, or one
+    /// made for the import.
+    pub id: String,
+    /// The note in the deck it was made from, by the deck's own name for it.
+    /// Two cards of one note give each other's answers away, so they are not
+    /// asked on the same day. Empty for a card with no such note.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// Which of the note's cards this is.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub ord: u32,
+    /// What the deck had on it, as a short hash: a newer deck is told from
+    /// this one by it, and not by what the card holds, which leaves out a
+    /// picture that could not be kept.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub said: String,
+    /// How often it had been asked before it came. Its answers stay where they
+    /// were: `log` begins with the first one given here.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub asked: u32,
+    /// Its words were changed here since: bringing the deck in again leaves
+    /// them alone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub changed: bool,
+}
+
+fn is_zero(n: &u32) -> bool {
+    *n == 0
 }
 
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -886,7 +1010,38 @@ impl PracticeCard {
             misses: 0,
             log: Vec::new(),
             wanted: None,
+            as_is: false,
+            tags: Vec::new(),
+            batch: None,
         }
+    }
+
+    /// Whether there are questions still to be written for it.
+    pub fn lacks_questions(&self) -> bool {
+        let enough = if self.as_is { 1 } else { MAX_QUESTIONS };
+        self.questions.len() < enough
+    }
+
+    /// The first answer it ever had was given on `day`.
+    pub fn begun_on(&self, day: Date) -> bool {
+        let elsewhere = self.batch.as_ref().is_some_and(|batch| batch.asked > 0);
+        !elsewhere && self.log.len() == 1 && self.log[0].on == day
+    }
+
+    pub fn answered_on(&self, day: Date) -> bool {
+        self.log.last().is_some_and(|review| review.on == day)
+    }
+
+    /// Its words are not what they came as.
+    pub fn mark_changed(&mut self) {
+        if let Some(batch) = &mut self.batch {
+            batch.changed = true;
+        }
+    }
+
+    /// The note it was made from, when a deck said.
+    pub fn note(&self) -> Option<&str> {
+        self.batch.as_ref().map(|batch| batch.note.as_str()).filter(|note| !note.is_empty())
     }
 
     /// Whether what it says is still the beginning of what it was kept from,
@@ -917,6 +1072,10 @@ impl PracticeCard {
                 "a card may have at most {MAX_QUESTIONS} questions"
             )));
         }
+        if self.tags.len() > MAX_TAGS {
+            return Err(Error::Invalid(format!("a card may have at most {MAX_TAGS} tags")));
+        }
+        self.tags.iter().try_for_each(|tag| fits("a tag", tag, MAX_TAG_BYTES))?;
         self.questions.iter().try_for_each(PracticeQuestion::validate)
     }
 
@@ -986,4 +1145,25 @@ fn first_line(text: &str) -> String {
     let mut line = line.to_string();
     clip(&mut line, 160);
     line
+}
+
+/// The words of `text` in lower case, without the marks that only end or
+/// quote one: what two cards that say the same thing word for word have in
+/// common. Only ever for that. Cards that are nearly the same are often two on
+/// purpose, and any other mark can be all there is between them: C and C#,
+/// f(x) and f'(x), 5 and .5.
+pub fn words_of(text: &str) -> String {
+    const OPENS: [char; 6] = ['“', '‘', '«', '¿', '¡', '`'];
+    const CLOSES: [char; 12] = ['.', ',', ';', ':', '…', '”', '’', '»', '。', '、', '，', '`'];
+    let bare = |word: &str| {
+        let kept = word.trim_start_matches(OPENS).trim_end_matches(CLOSES);
+        let kept = if kept.is_empty() { word } else { kept };
+        let typed = kept.chars().map(|c| match c {
+            '’' => '\'',
+            '\u{2010}'..='\u{2013}' | '\u{2212}' => '-',
+            c => c,
+        });
+        typed.collect::<String>().to_lowercase()
+    };
+    text.split_whitespace().map(bare).collect::<Vec<_>>().join(" ")
 }

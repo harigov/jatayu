@@ -1,34 +1,32 @@
 <script lang="ts">
-  // One topic: what it is aiming at, what has been noticed, and everything in
-  // it. With no topic (`place.id` null) it is Unsorted, the same page with
-  // only the cards and cases.
+  // One topic: what it is aiming at, how well its cards are known and what
+  // there is of them today, what has been noticed, what is under way and done,
+  // and its cards. With no topic (`place.id` null) it is Unsorted, the same
+  // page with only the cards and cases.
   //
-  // What can be done with the topic is in the action pane, as with anything
-  // else that is open; with cards ticked the pane is theirs instead. A book
-  // brought in can be hundreds of cards, so they are drawn a hundred at a
-  // time and the ones off screen are not laid out.
+  // What can be done with the topic is said once, in the bar over the page.
+  // The cards have a list of their own (`PracticeCardList`).
 
   import { agent } from '../../lib/assistant/agent.svelte'
-  import type { ActionPaneSpec } from '../../lib/ui/action-pane'
+  import { askAssistant } from '../../lib/goals/plan-actions'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import { gaveUp, rowLine, todayLine } from '../../lib/practice/practice'
+  import { practice } from '../../lib/practice/practice.svelte'
   import { pinned } from '../../lib/shell/appwindow'
-  import { plural } from '../../lib/format'
+  import type { PracticeRow, PracticeTopic } from '../../lib/types'
+  import type { IconName } from '../../lib/icons'
+  import { toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { menu } from '../../lib/ui/menu.svelte'
-  import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
-  import { askAssistant } from '../../lib/goals/plan-actions'
-  import { gaveUp, rowLine } from '../../lib/practice/practice'
-  import { practice } from '../../lib/practice/practice.svelte'
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
-  import { todayIso } from '../../lib/time'
-  import type { PracticeItemId, PracticeRow, PracticeTopic, PracticeTopicId } from '../../lib/types'
-  import ActionPane from '../ui/ActionPane.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
+  import ListBar from '../ui/ListBar.svelte'
   import Loading from '../ui/Loading.svelte'
+  import PracticeBar from './PracticeBar.svelte'
+  import PracticeCardList from './PracticeCardList.svelte'
   import PracticeContentView from './PracticeContentView.svelte'
-
-  const PAGE = 100
 
   const id = $derived(practice.place.at === 'topic' ? practice.place.id : null)
   const summary = $derived(practice.home?.topics.find((t) => t.topic.id === id) ?? null)
@@ -36,124 +34,37 @@
   /** Deleted, on this device or another, while its page was open. */
   const gone = $derived(id !== null && practice.home !== null && !summary)
   const title = $derived(id === null ? 'No topic' : (topic?.name ?? ''))
+  const counts = $derived(id === null ? practice.home?.unsorted : summary?.counts)
 
   const rows = $derived(practice.rows)
   const cards = $derived(rows?.filter((r) => r.kind === 'card') ?? [])
   const others = $derived(rows?.filter((r) => r.kind !== 'card') ?? [])
-  /** Counted as Practice's first page counts them, and the rest beside it. */
-  const cardsLine = $derived.by(() => {
-    const away = cards.filter((r) => r.state === 'retired').length
-    const line = plural(cards.length - away, 'card')
-    return away > 0 ? `${line} · ${away} put away` : line
-  })
-
-  let filter = $state('')
-  let limit = $state(PAGE)
-  const found = $derived.by(() => {
-    const words = filter.trim().toLowerCase()
-    return words ? cards.filter((c) => c.title.toLowerCase().includes(words)) : cards
-  })
-  const shown = $derived(found.slice(0, limit))
-
-  /** Cards in no topic are asked with all the others, from the first page. One
-   *  never asked waits while a full week is due. */
-  const toGoOver = $derived(
-    id !== null &&
-      cards.some(
-        (c) =>
-          c.state === 'learning' && (c.due ? c.due <= todayIso() : !practice.home?.session.full),
-      ),
+  /** Looked at and over with. */
+  const isDone = (r: PracticeRow) =>
+    !r.unseen && !r.failure && (r.stage === 'added' || r.phase === 'done')
+  const groups = $derived(
+    [
+      { key: 'open', name: 'Under way', rows: others.filter((r) => !isDone(r)) },
+      { key: 'done', name: 'Finished', rows: others.filter(isDone) },
+    ].filter((g) => g.rows.length > 0),
   )
+  const waiting = $derived(cards.filter((r) => r.state === 'waiting').map((r) => r.id))
+
   const underWay = $derived(
     id !== null && practice.session?.topicId === id && !!practice.sessionCard,
   )
+  const today = $derived(summary?.today ?? null)
+  const canStart = $derived(underWay || (today?.cards ?? 0) > 0)
 
-  // ── Ticked cards ─────────────────────────────────────────────────────
-
-  let ticked = $state.raw<PracticeItemId[]>([])
-  /** The last one ticked, which a shift-click reaches from. */
-  let anchor: PracticeItemId | null = null
-  /** Only those still here: one deleted elsewhere is not counted. */
-  const picked = $derived(cards.filter((c) => ticked.includes(c.id)))
-  const pickedIds = $derived(picked.map((c) => c.id))
-  const selecting = $derived(picked.length > 0)
-
-  function clear() {
-    ticked = []
-    anchor = null
-  }
-
-  closesOnBack(() => selecting, clear)
-
-  function toggle(rowId: PracticeItemId) {
-    anchor = rowId
-    ticked = ticked.includes(rowId) ? ticked.filter((t) => t !== rowId) : [...ticked, rowId]
-  }
-
-  function press(e: MouseEvent, row: PracticeRow) {
-    if (e.shiftKey && anchor) {
-      const from = shown.findIndex((c) => c.id === anchor)
-      const to = shown.findIndex((c) => c.id === row.id)
-      if (from >= 0 && to >= 0) {
-        const range = shown.slice(Math.min(from, to), Math.max(from, to) + 1).map((c) => c.id)
-        ticked = [...new Set([...ticked, ...range])]
-        return
-      }
-    }
-    if (selecting || e.metaKey || e.ctrlKey) toggle(row.id)
-    else practice.openRow(row)
-  }
-
-  async function act(run: () => Promise<boolean>) {
-    if (await run()) clear()
-  }
-
-  function moveRows(ids: PracticeItemId[]): MenuItem[] {
-    const to: { id: PracticeTopicId | null; name: string }[] = [
-      ...practice.topics,
-      { id: null, name: 'No topic' },
-    ]
-    return to
-      .filter((t) => t.id !== id)
-      .map((t) => ({ label: t.name, run: () => void act(() => practice.moveItems(ids, t.id)) }))
-  }
-
-  function cardMenu(row: PracticeRow): MenuItem[] {
-    // Asked about one of the ticked, the menu is about all of them.
-    const ids = pickedIds.includes(row.id) ? pickedIds : [row.id]
-    const one = ids.length === 1
-    const states = new Set(cards.filter((c) => ids.includes(c.id)).map((c) => c.state))
-    return tidyMenu([
-      one && { label: 'Edit…', icon: 'pencil', run: () => practice.openRow(row) },
-      one &&
-        gaveUp(row) && {
-          label: 'Try again',
-          icon: 'refresh',
-          run: () => void practice.retry(row.id),
-        },
-      (states.has('waiting') || states.has('retired') || states.has('stuck')) && {
-        label: states.has('retired') ? 'Bring back' : 'Begin',
-        icon: 'play',
-        run: () => void act(() => practice.setCardState(ids, 'learning')),
-      },
-      (states.has('learning') || states.has('waiting') || states.has('stuck')) && {
-        label: 'Put away',
-        icon: 'archive',
-        run: () => void act(() => practice.setCardState(ids, 'retired')),
-      },
-      { label: 'Move to', icon: 'folder', items: moveRows(ids) },
-      !pickedIds.includes(row.id) && { label: 'Select', icon: 'tick', run: () => toggle(row.id) },
-      SEP,
-      {
-        label: 'Delete',
-        icon: 'trash',
-        danger: true,
-        run: () => void act(() => practice.deleteItems(ids)),
-      },
-    ])
+  function kindIcon(row: PracticeRow): IconName {
+    if (row.kind === 'set') return 'flashcards'
+    if (row.kind === 'gaps') return 'target'
+    if (row.kind === 'import') return 'upload'
+    return row.mode === 'talk' ? 'people' : row.mode === 'teach' ? 'mic' : 'scan'
   }
 
   function otherMenu(row: PracticeRow): MenuItem[] {
+    const to = [...practice.topics, { id: null, name: 'No topic' }].filter((t) => t.id !== id)
     return tidyMenu([
       row.kind !== 'import' && { label: 'Open', run: () => practice.openRow(row) },
       gaveUp(row) && {
@@ -161,7 +72,14 @@
         icon: 'refresh',
         run: () => void practice.retry(row.id),
       },
-      { label: 'Move to', icon: 'folder', items: moveRows([row.id]) },
+      {
+        label: 'Move to…',
+        icon: 'folder',
+        items: to.map((t) => ({
+          label: t.name,
+          run: () => void practice.moveItems([row.id], t.id),
+        })),
+      },
       SEP,
       {
         label: 'Delete',
@@ -182,6 +100,10 @@
     practice.sheet = { kind: 'gaps', topicId: id }
   }
 
+  function newSet() {
+    practice.sheet = { kind: 'set', topicId: id, about: '' }
+  }
+
   function bringIn() {
     practice.sheet = { kind: 'import', topicId: id, fileId: null }
   }
@@ -191,53 +113,30 @@
     void askAssistant(`Teach me ${about.name}.${aim}`, 'new')
   }
 
-  const pane = $derived.by<ActionPaneSpec | null>(() => {
-    const back = phone.on ? undefined : { label: 'Back to Practice', run: () => practice.back() }
-    if (selecting) {
-      return {
-        selected: picked.length,
-        back: phone.on ? undefined : { label: 'Clear selection', run: clear },
-        actions: [
-          {
-            id: 'begin',
-            label: 'Begin',
-            icon: 'play',
-            run: () => act(() => practice.setCardState(pickedIds, 'learning')),
-          },
-          {
-            id: 'archive',
-            label: 'Put away',
-            icon: 'archive',
-            run: () => act(() => practice.setCardState(pickedIds, 'retired')),
-          },
-          { id: 'move', label: 'Move to', icon: 'folder', menu: () => moveRows(pickedIds) },
-          {
-            id: 'delete',
-            label: 'Delete',
-            icon: 'trash',
-            danger: true,
-            run: () => act(() => practice.deleteItems(pickedIds)),
-          },
-        ],
-      }
-    }
-    if (id === null) {
-      return {
-        back,
-        title,
-        main: { id: 'new', label: 'New card', icon: 'plus', run: () => practice.create() },
-        actions: [{ id: 'import', label: 'Import', icon: 'upload', run: bringIn }],
-      }
-    }
-    if (!topic) return null
+  /** Everything that starts from a topic, under one button. */
+  function startMenu(): MenuItem[] {
+    return tidyMenu([
+      { label: 'Card…', icon: 'plus', run: () => practice.create() },
+      { label: 'Set of cards…', icon: 'flashcards', run: newSet },
+      { label: 'Import…', icon: 'upload', run: bringIn },
+      id !== null && SEP,
+      id !== null && { label: 'Decision…', icon: 'scan', run: () => startCase('decide') },
+      id !== null && { label: 'Conversation…', icon: 'people', run: () => startCase('talk') },
+      id !== null && { label: 'Teach it back…', icon: 'mic', run: () => startCase('teach') },
+      id !== null && { label: 'Find my gaps…', icon: 'target', run: findGaps },
+    ])
+  }
+
+  const spec = $derived.by<ListBarSpec>(() => {
     const about = topic
     return {
-      back,
-      title,
-      main: { id: 'card', label: 'New card', icon: 'plus', run: () => practice.create() },
+      title: title || 'Practice',
+      // Neutral while there is something to start: that is the filled one.
+      main: { id: 'new', label: 'New', icon: 'plus', menu: startMenu, quiet: canStart },
       actions: [
         // A window of Practice alone has no assistant beside it to answer.
-        agent.supported &&
+        about &&
+          agent.supported &&
           !pinned && {
             id: 'teach',
             label: 'Teach me',
@@ -245,45 +144,34 @@
             run: () => teachMe(about),
           },
       ],
-      more: () => [
-        {
-          label: 'Edit…',
-          icon: 'pencil',
-          run: () => (practice.sheet = { kind: 'topic', topic: about }),
-        },
-        {
-          label: about.paused ? 'Resume' : 'Pause',
-          icon: about.paused ? 'play' : 'pause',
-          run: () => void practice.saveTopic({ ...about, paused: !about.paused }),
-        },
-        SEP,
-        { label: 'Delete…', icon: 'trash', danger: true, run: () => practice.deleteTopic(about) },
-      ],
+      more: about
+        ? () => [
+            {
+              label: 'Edit…',
+              icon: 'pencil',
+              run: () => (practice.sheet = { kind: 'topic', topic: about }),
+            },
+            {
+              label: about.paused ? 'Resume' : 'Pause',
+              icon: about.paused ? 'play' : 'pause',
+              run: () => void practice.saveTopic({ ...about, paused: !about.paused }),
+            },
+            SEP,
+            {
+              label: 'Delete…',
+              icon: 'trash',
+              danger: true,
+              run: () => practice.deleteTopic(about),
+            },
+          ]
+        : undefined,
     }
   })
 
-  /** Everything that starts from a topic, under one button. */
-  function startMenu(): MenuItem[] {
-    return [
-      { label: 'New card', icon: 'plus', run: () => practice.create() },
-      SEP,
-      { label: 'Decision…', icon: 'scan', run: () => startCase('decide') },
-      { label: 'Conversation…', icon: 'people', run: () => startCase('talk') },
-      { label: 'Teach it back…', icon: 'mic', run: () => startCase('teach') },
-      { label: 'Find my gaps…', icon: 'target', run: findGaps },
-      SEP,
-      { label: 'Import…', icon: 'upload', run: bringIn },
-    ]
-  }
-
-  inTopBar(() =>
-    selecting
-      ? { title: `${picked.length} selected`, back: { label: 'Clear selection', run: clear } }
-      : {
-          title: title || 'Practice',
-          back: { label: 'Back to Practice', run: () => practice.back() },
-        },
-  )
+  inTopBar(() => {
+    const back = { label: 'Back to Practice', run: () => practice.back() }
+    return gone ? { title: 'Practice', back } : { ...toTopBar(spec), back }
+  })
 
   // ── What has been noticed ────────────────────────────────────────────
 
@@ -300,15 +188,12 @@
   }
 </script>
 
-{#if pane && !gone}
-  <ActionPane
-    spec={pane}
-    label={selecting ? 'Actions for these cards' : 'Actions for this topic'}
-  />
+{#if !phone.on && !gone}
+  <ListBar {spec} />
 {/if}
 
 <div class="scroll topic-page" use:pullToRefresh={{ refresh: () => practice.reload() }}>
-  <div class="page-column narrow">
+  <div class="page-column">
     {#if practice.problem && !practice.sheet}
       <p class="error" role="alert">{practice.problem}</p>
     {/if}
@@ -320,37 +205,74 @@
         {/snippet}
       </EmptyState>
     {:else}
-      {#if topic?.aim || topic?.paused || (topic && !selecting)}
+      {#if topic?.aim || topic?.paused}
         <header>
-          {#if topic?.aim}<p class="aim">{topic.aim}</p>{/if}
-          {#if topic?.paused}
-            <p class="quiet">Paused. These cards are asked only when you start them here.</p>
-          {/if}
-          {#if topic && !selecting}
-            <div class="buttons">
-              <button
-                class="btn btn-sm btn-outline start"
-                aria-haspopup="menu"
-                onclick={(e) => menu.show(e, startMenu())}
-              >
-                New
-                <Icon name="chevron" size={12} />
-              </button>
-            </div>
+          {#if topic.aim}<p class="aim">{topic.aim}</p>{/if}
+          {#if topic.paused}
+            <p class="hint">Paused. These cards are asked only when you start them here.</p>
           {/if}
         </header>
       {/if}
 
-      {#if underWay || toGoOver}
-        <section class="page-card today" aria-label="This topic’s cards">
-          <p>{underWay ? 'You have a session in progress.' : 'Cards are due.'}</p>
-          <button class="btn btn-primary" onclick={() => void practice.startSession(id)}>
-            {underWay ? 'Continue' : 'Start'}
-          </button>
+      {#if counts && counts.cards > 0}
+        <section class="page-card" aria-label="This topic’s cards">
+          <PracticeBar {counts} legend />
+          {#if today}
+            <div class="today">
+              <div class="words" aria-live="polite">
+                <p class="count">
+                  {#if underWay}
+                    You have a session in progress
+                  {:else if today.left > 0}
+                    {today.left.toLocaleString('en-US')} left today · {todayLine(today)}
+                  {:else}
+                    Nothing due today
+                  {/if}
+                </p>
+                {#if today.full}
+                  <p class="hint">
+                    {topic?.pace
+                      ? `No new cards today: ${today.due.toLocaleString('en-US')} due`
+                      : 'No new cards while you have a backlog.'}
+                  </p>
+                {/if}
+              </div>
+              {#if canStart}
+                <button class="btn btn-primary" onclick={() => void practice.startSession(id)}>
+                  {underWay ? 'Continue' : 'Start'}
+                </button>
+              {/if}
+            </div>
+          {/if}
+          {#if waiting.length > 0}
+            <div class="today">
+              <p class="hint">
+                {waiting.length === 1
+                  ? '1 card is waiting to be begun.'
+                  : `${waiting.length.toLocaleString('en-US')} cards are waiting to be begun.`}
+              </p>
+              <button
+                class="btn btn-sm"
+                onclick={() => void practice.setCardState(waiting, 'learning')}
+              >
+                Begin all
+              </button>
+            </div>
+          {/if}
+          {#if topic}
+            <button class="pace" onclick={() => (practice.sheet = { kind: 'pace', topic })}>
+              <span>
+                {topic.pace
+                  ? `${topic.pace.newADay} new a day, ${topic.pace.mostADay.toLocaleString('en-US')} at most`
+                  : 'Five cards a session, two of them new'}
+              </span>
+              <Icon name="chevron" size={12} />
+            </button>
+          {/if}
         </section>
       {/if}
 
-      {#if topic}
+      {#if topic && (topic.notes.trim() || rows?.length)}
         <section class="page-card" aria-labelledby="practice-noticed">
           <div class="head">
             <h2 class="eyebrow" id="practice-noticed">Weak spots</h2>
@@ -372,7 +294,7 @@
           {:else if topic.notes.trim()}
             <PracticeContentView content={{ text: topic.notes }} compact />
           {:else}
-            <p class="quiet">Weak spots from your rounds and cases appear here.</p>
+            <p class="hint">Weak spots from your rounds and cases appear here.</p>
           {/if}
         </section>
       {/if}
@@ -384,28 +306,31 @@
           {#snippet note()}
             {id === null
               ? 'Cards without a topic appear here.'
-              : 'Find my gaps asks a few questions and makes cards for what’s shaky.'}
+              : 'Make a set of cards, or press New for the other ways to begin.'}
           {/snippet}
           {#snippet action()}
             {#if id === null}
               <button class="btn" onclick={() => practice.create()}>Write a card</button>
             {:else}
-              <button class="btn" onclick={findGaps}>Find my gaps</button>
+              <button class="btn" onclick={newSet}>Set of cards…</button>
             {/if}
           {/snippet}
         </EmptyState>
       {:else}
-        {#if others.length > 0}
-          <section class="page-card" aria-labelledby="practice-cases">
-            <h2 class="eyebrow" id="practice-cases">Cases and gap checks</h2>
+        {#each groups as group (group.key)}
+          <section class="page-card" aria-labelledby="practice-{group.key}">
+            <h2 class="eyebrow" id="practice-{group.key}">{group.name}</h2>
             <ul>
-              {#each others as row (row.id)}
+              {#each group.rows as row (row.id)}
                 <li>
                   <button
                     class="list-row row"
                     onclick={() => practice.openRow(row)}
                     oncontextmenu={(e) => menu.show(e, otherMenu(row))}
                   >
+                    <span class="kind" aria-hidden="true">
+                      <Icon name={kindIcon(row)} size={18} />
+                    </span>
                     <span class="text">
                       <span class="name">{row.title}</span>
                       <span class="line" class:failed={gaveUp(row)}>
@@ -419,64 +344,10 @@
               {/each}
             </ul>
           </section>
-        {/if}
+        {/each}
 
         {#if cards.length > 0}
-          <section class="page-card" aria-labelledby="practice-cards">
-            <h2 class="eyebrow" id="practice-cards">{cardsLine}</h2>
-            {#if cards.length > 6 || filter}
-              <input
-                class="field"
-                type="search"
-                aria-label="Find a card"
-                placeholder="Find a card"
-                autocomplete="off"
-                bind:value={filter}
-                oninput={() => (limit = PAGE)}
-              />
-            {/if}
-            {#if found.length === 0}
-              <p class="quiet">No card matches “{filter.trim()}”.</p>
-            {/if}
-            <ul>
-              {#each shown as row (row.id)}
-                {@const on = ticked.includes(row.id)}
-                <li class="card-row">
-                  <button
-                    class="list-row row"
-                    class:sel={on}
-                    aria-pressed={selecting ? on : undefined}
-                    onclick={(e) => press(e, row)}
-                    oncontextmenu={(e) => menu.show(e, cardMenu(row))}
-                  >
-                    {#if selecting}
-                      <span class="tick" class:on aria-hidden="true">
-                        {#if on}<Icon name="tick" size={12} weight={2.2} />{/if}
-                      </span>
-                    {/if}
-                    <span class="text">
-                      <span class="name">{row.title}</span>
-                      <span class="line" class:failed={gaveUp(row)}>{rowLine(row)}</span>
-                    </span>
-                  </button>
-                  {#if row.state === 'waiting' && !selecting}
-                    <button
-                      class="btn btn-sm"
-                      aria-label="Begin {row.title}"
-                      onclick={() => void practice.setCardState([row.id], 'learning')}
-                    >
-                      Begin
-                    </button>
-                  {/if}
-                </li>
-              {/each}
-            </ul>
-            {#if found.length > shown.length}
-              <button class="btn btn-outline more" onclick={() => (limit += PAGE)}>
-                Show more
-              </button>
-            {/if}
-          </section>
+          <PracticeCardList rows={cards} topicId={id} />
         {/if}
       {/if}
     {/if}
@@ -496,11 +367,8 @@
   .aim {
     color: var(--fg-muted);
   }
-  .quiet {
+  .hint {
     margin: 0;
-    color: var(--fg-subtle);
-    font-size: var(--text-sm);
-    line-height: var(--leading-normal);
   }
 
   .page-card {
@@ -512,13 +380,35 @@
     margin: 0;
   }
   .today {
-    flex-direction: row;
+    display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: var(--sp-3);
   }
-  .today p {
+  .words {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-1);
+  }
+  .count {
     margin: 0;
+    font-size: var(--text-md);
+    font-weight: 600;
+  }
+  .pace {
+    display: flex;
+    align-self: flex-start;
+    align-items: center;
+    gap: var(--sp-2);
+    min-height: 32px;
+    padding: 0;
+    text-align: left;
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+  }
+  .pace:hover {
+    color: var(--fg);
   }
   .head,
   .buttons {
@@ -532,13 +422,6 @@
   .buttons {
     justify-content: flex-end;
   }
-  header .buttons {
-    justify-content: flex-start;
-    margin-top: var(--sp-1);
-  }
-  .start :global(svg) {
-    rotate: 90deg;
-  }
   li + li {
     border-top: 1px solid var(--border);
   }
@@ -547,18 +430,8 @@
     padding: 0;
     list-style: none;
   }
-  .card-row {
-    display: flex;
-    align-items: center;
-    gap: var(--sp-2);
-    /* What is off screen is not laid out, which is what keeps a book's worth
-       of cards quick to scroll. */
-    content-visibility: auto;
-    contain-intrinsic-size: auto 52px;
-  }
   .row {
     display: flex;
-    flex: 1;
     align-items: center;
     gap: var(--sp-3);
     width: 100%;
@@ -567,7 +440,11 @@
     margin: 0;
     padding: var(--sp-2);
     text-align: left;
-    user-select: none;
+  }
+  .kind {
+    display: flex;
+    flex: none;
+    color: var(--fg-subtle);
   }
   .text {
     display: flex;
@@ -597,33 +474,11 @@
     color: var(--danger);
     white-space: normal;
   }
-  .tick {
-    display: grid;
-    flex: none;
-    place-items: center;
-    width: 20px;
-    height: 20px;
-    border: 1.5px solid var(--border-strong);
-    border-radius: var(--radius-sm);
-    color: var(--fg-on-accent);
-  }
-  .tick.on {
-    border-color: var(--accent);
-    background: var(--accent);
-  }
-  .more {
-    align-self: center;
-  }
 
   :global([data-phone]) .row {
     min-height: 52px;
   }
-  /* A card is one sentence, and its end is often what tells two apart. */
-  :global([data-phone]) .card-row .name {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    white-space: normal;
+  :global([data-phone]) .pace {
+    min-height: 44px;
   }
 </style>

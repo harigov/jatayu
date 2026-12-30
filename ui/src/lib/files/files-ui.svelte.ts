@@ -559,6 +559,7 @@ export const ORIGIN_LABELS: Record<FileOrigin, string> = {
   jobs: 'Background work',
   health: 'Health',
   feed: 'Feed',
+  practice: 'Practice',
 }
 
 /** A film's or recording's length: `2:05`, `1:02:05`. */

@@ -27,8 +27,9 @@ use std::io::Read;
 const MAX_PAGE: u32 = 5000;
 
 /// Origins the mirror never sees, whoever asks: what Health keeps is sealed
-/// on purpose and has gates of its own.
-const NEVER_MIRRORED: [FileOrigin; 1] = [FileOrigin::Health];
+/// on purpose and has gates of its own, and a deck's pictures and recordings
+/// are thousands that are nothing without their cards.
+const NEVER_MIRRORED: [FileOrigin; 2] = [FileOrigin::Health, FileOrigin::Practice];
 
 /// A page size the index will serve: at least one row, at most [`MAX_PAGE`].
 fn clamp_limit(limit: u32) -> u32 {
@@ -255,7 +256,8 @@ mod tests {
     }
 
     #[test]
-    fn health_is_never_among_what_a_mirror_reads() {
+    fn neither_health_nor_a_decks_files_are_among_what_a_mirror_reads() {
         assert!(NEVER_MIRRORED.contains(&FileOrigin::Health));
+        assert!(NEVER_MIRRORED.contains(&FileOrigin::Practice));
     }
 }

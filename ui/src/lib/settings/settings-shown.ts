@@ -156,6 +156,8 @@ export function settingsEntryShown(entry: SettingsEntry): boolean {
   if (entry.only === 'phone' && !mobileShell) return false
   if (entry.only === 'iphone' && !(mobileShell && isIOS())) return false
   if (!settingsTabShown(entry.tab)) return false
+  // One row of a section that is otherwise everybody's.
+  if (entry.tab === 'data' && entry.label === 'Cards' && !app.canShow('practice')) return false
   if (entry.part && !settingsPartShown(entry.tab, entry.part)) return false
   return !entry.at || sectionShown(entry.tab, entry.at)
 }

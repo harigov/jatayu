@@ -260,9 +260,10 @@ const REFUSED_WHILE_DRAFTING: &[&str] = &[
     "write_period_plan",
     "agree_period_plan",
     "review_period_plan",
-    // A card or a case is added when they agree to one, and an answer is only
-    // ever one they gave: neither is something a dream proposes.
+    // A card, a set or a case is added when they agree to one, and an answer
+    // is only ever one they gave: neither is something a dream proposes.
     "add_practice_cards",
+    "make_practice_set",
     "add_practice_case",
     "record_practice_answer",
     // A session is gone through by the person, now: nothing starts one, ticks

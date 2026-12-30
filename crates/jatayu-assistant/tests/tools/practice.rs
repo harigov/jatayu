@@ -264,3 +264,29 @@ fn a_lesson_of_their_own_is_judged_on_its_points() {
     );
     assert_eq!(items(&vault)[0].case().unwrap().judged_on, ["Says what polling is"]);
 }
+
+#[test]
+fn a_set_is_asked_for_once_and_waits_for_its_plan() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = vault(dir.path());
+    let args = json!({ "about": "Texas hold'em, to play well in small cash games",
+        "known": "the rules", "how_many": 100 });
+    let made = call(&vault, "make_practice_set", args.clone());
+    let kept = items(&vault);
+    assert_eq!(kept.len(), 1, "{made}");
+    let set = kept[0].set().unwrap();
+    assert_eq!((set.wanted, set.known.as_str(), set.straight_on), (Some(100), "the rules", false));
+    assert!(kept[0].work.is_some());
+    let topics = call(&vault, "list_practice_topics", json!({}));
+    assert_eq!(topics["sets_under_way"].as_array().unwrap().len(), 1, "{topics}");
+
+    for bad in [
+        json!({ "about": "  " }),
+        json!({ "about": "poker", "how_many": 2_000 }),
+        json!({ "about": "poker", "from": "file" }),
+        json!({ "about": "poker", "topic": "Nothing called this" }),
+    ] {
+        call_err(&vault, "make_practice_set", bad);
+    }
+    assert_eq!(items(&vault).len(), 1);
+}

@@ -185,7 +185,8 @@
       </label>
 
       {#if item}
-        {#each questions as q, i (q.rung)}
+        <!-- By place: a set's or a deck's card can ask two things of one kind. -->
+        {#each questions as q, i (i)}
           <fieldset>
             <legend>{RUNG_LABELS[q.rung]}</legend>
             <label>
@@ -228,8 +229,13 @@
           <blockquote>{card.passage}</blockquote>
         </div>
       {/if}
+      {#if card?.tags?.length}
+        <p class="hint">Tags: {card.tags.join(', ')}</p>
+      {/if}
       {#if card?.source}
         <p class="hint"><PracticeSourceLink source={card.source} plain={unsaved} /></p>
+      {:else if item?.origin.type === 'imported'}
+        <p class="hint">Imported from {item.origin.from}</p>
       {/if}
 
       {#if history.length > 0}
