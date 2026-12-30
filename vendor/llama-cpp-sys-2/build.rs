@@ -1306,26 +1306,30 @@ fn main() {
         println!("cargo:rustc-link-lib=dylib=mkl_rt");
     }
 
-    // MTMD depends on the hashing functionality.
+    // What MTMD is built from that llama.cpp compiles but does not install.
+    // Every one is named, needed or not: MSVC's linker looks for a missing
+    // name before it drops unused code, the others after.
     if cfg!(feature = "mtmd") && !build_shared_libs {
-        let dir = build_dir
-            .join("build")
-            .join("vendor")
-            .join("hash")
-            .join("**");
-        let vendor_hash_libs = extract_lib_names(&dir, &target_os, false);
-        assert_eq!(
-            vendor_hash_libs.len(),
-            1,
-            "unknown vendor-hash archive found in {dir:?}: {vendor_hash_libs:?}",
-        );
+        for vendored in ["hash", "wuffs"] {
+            let dir = build_dir
+                .join("build")
+                .join("vendor")
+                .join(vendored)
+                .join("**");
+            let libs = extract_lib_names(&dir, &target_os, false);
+            assert_eq!(
+                libs.len(),
+                1,
+                "expected one vendor-{vendored} archive in {dir:?}: {libs:?}",
+            );
 
-        let lib = &vendor_hash_libs[0];
-        println!(
-            "cargo:rustc-link-search=native={}",
-            lib.parent().unwrap().display()
-        );
-        println!("cargo:rustc-link-lib=static={}", lib_name(lib));
+            let lib = &libs[0];
+            println!(
+                "cargo:rustc-link-search=native={}",
+                lib.parent().unwrap().display()
+            );
+            println!("cargo:rustc-link-lib=static={}", lib_name(lib));
+        }
     }
 
     // Link libraries

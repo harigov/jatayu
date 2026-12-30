@@ -32,7 +32,9 @@ one, and run it.
   before it was configured, on some runs.
 
 In the crate itself, `build.rs` no longer looks for a Vulkan SDK, its headers or
-a loader to link, for the reason above, and `Cargo.toml` is cut to what is used.
+a loader to link, for the reason above, and links the picture library (`wuffs`)
+newer llama.cpp reads images with, without which nothing links on Windows.
+`Cargo.toml` is cut to what is used.
 
 Goes when the published bindings carry a llama.cpp that has all of this. The
 first two would be worth offering upstream.
