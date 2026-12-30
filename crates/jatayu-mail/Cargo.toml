@@ -44,7 +44,7 @@ ammonia = "=4.1.11"
 # is the feature that lets it resolve `display: none` from inline and
 # document styles, which is load-bearing -- see `text.rs`'s module docs on
 # hidden content.
-html2text = { version = "=0.17.1", default-features = false, features = ["css"] }
+html2text = { version = "=0.17.5", default-features = false, features = ["css"] }
 
 # HTML out, for the assistant's Markdown prompts later.
 htmd = "=0.5.5"

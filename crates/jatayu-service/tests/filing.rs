@@ -198,14 +198,24 @@ async fn a_new_task_is_put_in_the_project_the_model_picks() {
     }
 }
 
-#[tokio::test(flavor = "multi_thread")]
+// Its own workers: the fake holds one while it waits to answer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn saving_a_task_again_does_not_ask_again() {
-    let fake = fake_decisions(Box::new(|b| (starting(b, "Project: Taxes"), 0.9))).await;
+    // No answer until both saves are in: a second one after the filing would
+    // put back the task as it was before it, which is rightly asked about.
+    let (both_saved, wait) = std::sync::mpsc::channel::<()>();
+    let wait = Mutex::new(wait);
+    let fake = fake_decisions(Box::new(move |b| {
+        let _ = wait.lock().unwrap().recv();
+        (starting(b, "Project: Taxes"), 0.9)
+    }))
+    .await;
     let (svc, _dir) = env(&fake.url);
     svc.get().unwrap().save_project(&Project::new("Taxes")).unwrap();
     let task = Task::new("Find the 1099s");
     save_task(&svc, &task).await;
     save_task(&svc, &task).await;
+    drop(both_saved);
     let filed = task_when(&svc, task.id, |t| t.filed.is_some()).await;
     // Saving what the person has now: the mark is there, so nothing is asked.
     save_task(&svc, &filed).await;
