@@ -3203,11 +3203,15 @@ Recognisers: Parakeet, Whisper, Qwen3-ASR, Cohere Transcribe and Cohere
 Transcribe Nano (14 languages, no word times, not told words to expect) and
 TinyASR (a pack of languages at a time, 73 in all, Telugu among them, on the
 processor). Voices: Phonon and Kokoro on the processor, and Chatterbox Turbo
-(English, one speaker, laughs and sighs) and Zonos3-mini (43 languages, 27
-speakers, two of them Telugu; only reads). llama.cpp runs Qwen, Cohere and
-these two, on a graphics card when the model fits with 512 MB to spare and
-passes a short trial there, and otherwise on the processor. When one does not
+(English, one speaker, laughs and sighs), Zonos3-mini (43 languages, 27
+speakers, two of them Telugu; only reads), Caramel-2 (English, two speakers, a
+tone for a line) and Maya2 (English and ten Indian languages, ten speakers,
+laughs and sighs). llama.cpp runs Qwen, Cohere and these four, on a graphics
+card when the model fits with 512 MB to spare and passes a short trial there,
+and otherwise on the processor. They go on it one at a time. When one does not
 fit, models on the card that nobody has used for two minutes are let go first.
+Caramel-2 and Maya2 are downloaded from this repository's `voice-models-1`
+release, the rest from where they are published.
 **Speech and voice together** (Small, Medium, Large) at the top of the Speech
 tab picks a recogniser and a voice that have the chosen language, in one press,
 and downloads what is missing.

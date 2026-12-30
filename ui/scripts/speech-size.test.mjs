@@ -17,7 +17,9 @@ const kit = model('speechKit')
 const western = pack('tinyAsr.en-es-it-pt', ['en', 'es', 'it', 'pt'])
 const south = pack('tinyAsr.ta-te-kn-ml', ['ta', 'te', 'kn', 'ml'])
 const speech = [kit, model('parakeetV3'), model('cohereNano'), model('cohereLarge'), western, south]
-const voices = ['phonon', 'kokoro', 'chatterboxTurbo', 'zonos3Mini'].map((id) => model(id))
+const voices = ['phonon', 'kokoro', 'chatterboxTurbo', 'zonos3Mini', 'caramel2', 'maya2'].map(
+  (id) => model(id),
+)
 const ids = (list) => list.map((m) => m.id)
 
 const local = (m, language = null) => ({ transcriber: { type: 'local', model: m }, language })
@@ -34,7 +36,7 @@ const SMALL = ['small', 'tinyAsr', 'phonon']
 const ENGLISH = [
   SMALL,
   ['medium', 'cohereNano', 'chatterboxTurbo'],
-  ['large', 'cohereLarge', 'chatterboxTurbo'],
+  ['large', 'cohereLarge', 'maya2'],
 ]
 assert.deepEqual(offered(null), ENGLISH)
 assert.deepEqual(offered('en-GB'), ENGLISH)
@@ -45,19 +47,20 @@ assert.deepEqual(
 )
 assert.deepEqual(
   offered('te-IN'),
-  [SMALL, ['medium', 'tinyAsr', 'zonos3Mini']],
-  'Cohere does not hear Telugu, and Large would be Medium again',
+  [SMALL, ['medium', 'tinyAsr', 'zonos3Mini'], ['large', 'tinyAsr', 'maya2']],
+  'Cohere does not hear Telugu',
 )
-assert.deepEqual(offered('te', speech, [...voices, model('maya2')]), [
-  SMALL,
-  ['medium', 'tinyAsr', 'zonos3Mini'],
-  ['large', 'tinyAsr', 'maya2'],
-])
+const withoutMaya = voices.filter((m) => m.id !== 'maya2')
+assert.deepEqual(
+  offered('te', speech, withoutMaya),
+  [SMALL, ['medium', 'tinyAsr', 'zonos3Mini']],
+  'a server without it: Large would be Medium again',
+)
 assert.deepEqual(offered('xx'), ENGLISH, 'a language nothing here has')
 assert.deepEqual(offered(null, [western, model('cohereLarge')]), [
   SMALL,
   ['medium', 'tinyAsr', 'chatterboxTurbo'],
-  ['large', 'cohereLarge', 'chatterboxTurbo'],
+  ['large', 'cohereLarge', 'maya2'],
 ])
 assert.deepEqual(offered(null, speech, [model('phonon')]), [SMALL])
 assert.deepEqual(offered(null, [], []), [])
@@ -69,6 +72,8 @@ const sizeOf = (s, v) =>
 assert.equal(sizeOf(local('tinyAsr'), spoken('kokoro')), 'small')
 assert.equal(sizeOf(local('cohereNano'), spoken('chatterboxTurbo')), 'medium')
 assert.equal(sizeOf(local('cohereNano'), spoken('zonos3Mini', 3)), 'medium')
+assert.equal(sizeOf(local('cohereNano'), spoken('caramel2', 1)), 'medium')
+assert.equal(sizeOf(local('cohereLarge'), spoken('maya2', 4)), 'large')
 assert.equal(sizeOf(local('cohereLarge'), spoken('chatterboxTurbo')), 'large')
 assert.equal(sizeOf(local('tinyAsr', 'te'), spoken('zonos3Mini', 10)), 'medium')
 assert.equal(sizeOf(local('tinyAsr'), spoken('zonos3Mini')), undefined, 'a mix of one’s own')
@@ -84,8 +89,12 @@ const pick = (id, draft = {}, w = voices) =>
     z.sizesFor(draft.speech?.language, speech, w).find((s) => s.id === id),
     draft,
   )
-assert.deepEqual(pick('large'), { speech: local('cohereLarge'), voice: spoken('chatterboxTurbo') })
-assert.equal(pick('large', {}, [...voices, model('maya2')]).voice.synthesiser.voice, 'maya2')
+assert.deepEqual(pick('large'), { speech: local('cohereLarge'), voice: spoken('maya2') })
+assert.deepEqual(
+  pick('large', { speech: local('cohereNano'), voice: spoken('chatterboxTurbo') }).voice,
+  spoken('chatterboxTurbo'),
+  'a voice that is the size already stays, over the one it would pick',
+)
 assert.deepEqual(
   pick('small', { speech: local('parakeetV3', 'te'), voice: spoken('kokoro', 7, 1.5) }),
   { speech: local('tinyAsr', 'te'), voice: spoken('kokoro', 7, 1.5) },

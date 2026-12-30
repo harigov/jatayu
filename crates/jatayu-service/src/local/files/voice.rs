@@ -361,6 +361,70 @@ const ZONOS_3_MINI_SOURCES: &[Source] = &[
     },
 ];
 
+pub(super) const CARAMEL_2: ModelSpec = ModelSpec {
+    id: "caramel2",
+    kind: ModelKind::Voice,
+    name: "Caramel-2",
+    description: "A woman and a man who change their tone with what they say. Best on a graphics card.",
+    languages: "English",
+    sources: CARAMEL_2_SOURCES,
+};
+
+/// Naklecha's Caramel-2 (Apache-2.0), made 8-bit by
+/// `vendor/llama-cpp-sys-2/convert/caramel_2.py`: the language model, and the
+/// half that makes the sound and holds the speakers. Nobody else publishes it
+/// for llama.cpp, so it is a release of this repository's, as Maya2 is.
+const CARAMEL_2_SOURCES: &[Source] = &[
+    Source::File {
+        url: "https://github.com/harigov/jatayu/releases/download/voice-models-1/caramel-2-Q8_0.gguf",
+        file: ModelFile {
+            dest: LLAMA_MODEL_FILE,
+            sha256: "53aa3690cd7517475eaa0f3ffe4478e066907c8a0be9ac1e920ec86e9eeec968",
+            bytes: 582_879_616,
+        },
+    },
+    Source::File {
+        url: "https://github.com/harigov/jatayu/releases/download/voice-models-1/mmproj-caramel-2-Q8_0.gguf",
+        file: ModelFile {
+            dest: LLAMA_MMPROJ_FILE,
+            sha256: "92b0b9418a8ca79875b1a6e7a3cd41739693330c627143b63503ad39f2c0deef",
+            bytes: 773_521_440,
+        },
+    },
+];
+
+pub(super) const MAYA_2: ModelSpec = ModelSpec {
+    id: "maya2",
+    kind: ModelKind::Voice,
+    name: "Maya2",
+    description: "Ten voices that laugh and sigh, in English and Indian languages. Best on a graphics card.",
+    languages: "English, Telugu, Hindi and 8 other Indian languages",
+    sources: MAYA_2_SOURCES,
+};
+
+/// Maya Research's Maya2 Native (Apache-2.0), as HV3002 converted it for
+/// llama.cpp, with the language model made 8-bit by upstream's
+/// `llama-quantize`: the smaller files published are in types only that
+/// conversion's own llama.cpp reads.
+const MAYA_2_SOURCES: &[Source] = &[
+    Source::File {
+        url: "https://github.com/harigov/jatayu/releases/download/voice-models-1/maya2-native-Q8_0.gguf",
+        file: ModelFile {
+            dest: LLAMA_MODEL_FILE,
+            sha256: "116243edd42e6f8b7e08af4178cf978013a05a5a7b0f4f5d330411c037407f20",
+            bytes: 1_934_675_744,
+        },
+    },
+    Source::File {
+        url: "https://github.com/harigov/jatayu/releases/download/voice-models-1/mmproj-maya2-native-Q8_0.gguf",
+        file: ModelFile {
+            dest: LLAMA_MMPROJ_FILE,
+            sha256: "74ec2714340f82b3bc2f818ff52d2fa46a952adb4dcabed5aff66e19c119fc7b",
+            bytes: 838_266_368,
+        },
+    },
+];
+
 /// This voice's files, all present and checked.
 pub fn voice_installed(voice: LocalVoice) -> bool {
     spec(voice.id()).is_some_and(is_installed)
@@ -453,10 +517,7 @@ mod tests {
     #[test]
     fn every_local_voice_has_a_catalogue_entry_of_its_kind() {
         let listed: Vec<_> = catalogue_of(ModelKind::Voice).map(|spec| spec.id).collect();
-        // Those with no public home for their files yet, so not offered.
-        let waiting = [LocalVoice::Caramel2, LocalVoice::Maya2];
-        let offered = LocalVoice::ALL.into_iter().filter(|voice| !waiting.contains(voice));
-        assert_eq!(listed, offered.map(LocalVoice::id).collect::<Vec<_>>());
+        assert_eq!(listed, LocalVoice::ALL.map(LocalVoice::id));
         let spec = spec(LocalVoice::Kokoro.id()).unwrap();
         let dests: Vec<&str> = spec.files().iter().map(|f| f.dest).collect();
         assert_eq!(dests, ["model.onnx", "voices.bin", "tokens.txt"]);

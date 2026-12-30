@@ -6,7 +6,8 @@ Vendored from crates.io's `llama-cpp-sys-2` 0.1.161 (see the workspace
 `Cargo.toml`, `[patch.crates-io]`), whose llama.cpp is of October 2026. This
 one is llama.cpp's tag `b13808` (`llama.cpp/COMMIT`), for the Cohere
 recognisers and the voices it has learned since, and is patched to run two more
-voices and to build with Vulkan where there is no Vulkan SDK.
+voices, to build with Vulkan where there is no Vulkan SDK, and to go on when a
+graphics card is full.
 
 `refresh.sh` makes `llama.cpp/` again from a checkout of upstream: it copies
 what the build reads, without the backends Jatayu does not build, and applies
@@ -30,6 +31,9 @@ one, and run it.
   starts on a computer without Vulkan and uses its processor. The build's steps
   run in order on Windows, where the shader compiler was otherwise installed
   before it was configured, on some runs.
+- **`0004-mtmd-no-room.patch`**: the half of a model that hears or speaks
+  answers that it could not be loaded when a graphics card has no room for it.
+  It aborted the whole program.
 
 In the crate itself, `build.rs` no longer looks for a Vulkan SDK, its headers or
 a loader to link, for the reason above, and links the picture library (`wuffs`)
@@ -37,4 +41,4 @@ newer llama.cpp reads images with, without which nothing links on Windows.
 `Cargo.toml` is cut to what is used.
 
 Goes when the published bindings carry a llama.cpp that has all of this. The
-first two would be worth offering upstream.
+first two and the last would be worth offering upstream.

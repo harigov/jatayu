@@ -41,7 +41,7 @@ const PLANS: readonly Plan[] = [
     label: 'Large',
     hears: ['cohereLarge', 'tinyAsr'],
     speaks: ['maya2', 'chatterboxTurbo', 'zonos3Mini'],
-    needs: 'Best on a graphics card with 5 GB free.',
+    needs: 'Best on a graphics card with 6 GB free.',
   },
 ]
 

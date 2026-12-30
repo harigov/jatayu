@@ -30,16 +30,18 @@ The quickest way is **Speech and voice together**, at the top of **Speech** in [
 | ------ | ------------------------------------------- | -------------------------------------------------- |
 | Small  | TinyASR and Phonon                          | Any processor, and under half a gigabyte of memory |
 | Medium | Cohere Transcribe Nano and Chatterbox Turbo | Best on a graphics card with 3 GB free             |
-| Large  | Cohere Transcribe and Chatterbox Turbo      | Best on a graphics card with 5 GB free             |
+| Large  | Cohere Transcribe and Maya2                 | Best on a graphics card with 6 GB free             |
 
 Medium and Large also suit a Mac with an Apple chip.
 
-If you set a **Language**, a size picks what works in it. For French, Medium and Large speak with Zonos3-mini. For Telugu or Hindi, Medium is TinyASR and Zonos3-mini.
+If you set a **Language**, a size picks what works in it. For French, Medium and Large speak with Zonos3-mini. For Telugu or Hindi, Medium is TinyASR and Zonos3-mini, and Large is TinyASR and Maya2.
 
 - **TinyASR** hears one language at a time, out of 73, Telugu among them, and takes about 120 MB of memory. Choose your **Language** and download it. With no language chosen, it works out which of your downloaded languages you are speaking.
 - **Cohere Transcribe** and **Nano** hear 14 languages. Telugu isn’t one of them.
 - **Chatterbox Turbo** is one lifelike voice that can laugh and sigh when Jatayu answers you. It speaks English.
 - **Zonos3-mini** speaks 43 languages in 27 voices, two of them Telugu and two Hindi. It doesn’t laugh. Choose a voice made for your language: it sounds best there.
+- **Caramel-2** is a woman and a man who change their tone with what they say. It speaks English.
+- **Maya2** speaks English and ten Indian languages, Telugu and Hindi among them, in ten voices that can laugh and sigh. It is the largest: it needs a graphics card to keep up with a conversation.
 - **Parakeet**, **Whisper**, **Qwen3-ASR** and the voices **Phonon** and **Kokoro** are there to choose too.
 
 **Phonon** and **Kokoro** speak English only. The first time a model runs on a graphics card, it can take up to half a minute to get ready. That happens once.
