@@ -15,6 +15,7 @@
 
 use super::download::is_installed;
 use super::{ModelFile, ModelKind, ModelSpec, Source};
+use jatayu_core::speech::primary_language;
 use std::path::PathBuf;
 
 /// One group of languages: what it hears, and its download.
@@ -31,18 +32,6 @@ pub struct PackPaths {
     pub recogniser: PathBuf,
     pub vad: PathBuf,
     pub language_id: PathBuf,
-}
-
-/// The part of a language code that names the language: `"en"` of `"en-US"`,
-/// `"sr"` of `"sr_latn"`, lower case. Norwegian and Kurdish go by one name
-/// each, though their ways of writing have codes of their own.
-pub fn primary_language(code: &str) -> String {
-    let primary = code.trim().split(['-', '_']).next().unwrap_or_default().to_ascii_lowercase();
-    match primary.as_str() {
-        "nb" | "nn" => "no".into(),
-        "kmr" | "ckb" => "ku".into(),
-        _ => primary,
-    }
 }
 
 /// The packs' code for the way of writing a language that `code` asks for,

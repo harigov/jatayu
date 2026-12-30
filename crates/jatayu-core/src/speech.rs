@@ -944,10 +944,38 @@ pub fn validate_pronunciations(list: &[Pronunciation]) -> Result<()> {
     Ok(())
 }
 
+/// The part of a language code that names the language: `"en"` of `"en-US"`,
+/// `"sr"` of `"sr_latn"`, lower case. Norwegian and Kurdish go by one name
+/// each, though their ways of writing have codes of their own.
+pub fn primary_language(code: &str) -> String {
+    let primary = code.trim().split(['-', '_']).next().unwrap_or_default().to_ascii_lowercase();
+    match primary.as_str() {
+        "nb" | "nn" => "no".into(),
+        "kmr" | "ckb" => "ku".into(),
+        _ => primary,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::llm::LLMProviderConfig;
+
+    #[test]
+    fn a_code_names_one_language_however_it_is_written() {
+        for (code, language) in [
+            ("en", "en"),
+            (" en-GB ", "en"),
+            ("sr_latn", "sr"),
+            ("zh-Hant", "zh"),
+            ("NB-no", "no"),
+            ("nn", "no"),
+            ("ckb", "ku"),
+            ("", ""),
+        ] {
+            assert_eq!(primary_language(code), language, "{code}");
+        }
+    }
 
     #[test]
     fn a_pronunciation_is_tidied_and_checked() {

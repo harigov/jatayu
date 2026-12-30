@@ -48,6 +48,7 @@ use serde::Deserialize;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::http;
 use jatayu_core::llm::vendor;
+use jatayu_core::speech::primary_language;
 
 use super::{BoxFuture, Hints, Limits, RawSegment, SpeechChunk, Transcriber};
 
@@ -117,8 +118,9 @@ impl OpenAiTranscriber {
                 CommandError::new(codes::INTERNAL, format!("could not prepare the upload: {e}"))
             })?;
         let mut form = Form::new().part("file", part).text("model", self.model.clone());
+        // Asked for as ISO 639-1: a region or a way of writing is refused.
         if let Some(language) = &hints.language {
-            form = form.text("language", language.clone());
+            form = form.text("language", primary_language(language));
         }
         // The diarize model rejects `prompt` outright; every other model on
         // this endpoint accepts it.
@@ -552,7 +554,7 @@ mod tests {
         let base = spawn(captured.clone()).await;
         let t = OpenAiTranscriber::new(base, Some("sk-secret".into()), "whisper-1");
         let hints = Hints {
-            language: Some("en".into()),
+            language: Some("en-GB".into()),
             prompt: "Design sync, with Petra".into(),
             ..Hints::default()
         };

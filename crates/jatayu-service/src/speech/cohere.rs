@@ -10,6 +10,7 @@
 //! it answers is the words alone. It takes no words to expect.
 
 use super::on_llama::Family;
+use jatayu_core::speech::primary_language;
 
 pub(super) const FAMILY: Family =
     Family { prompt, words, tokens_a_second, expects: 0, together: false };
@@ -22,7 +23,7 @@ const LANGUAGES: &[&str] =
 /// The language `code` names as the model's tag spells it -- `en-IN` is `en`
 /// -- or `None` for one it does not write, which it is then left to find.
 fn tag(code: &str) -> Option<&'static str> {
-    let primary = code.trim().split(['-', '_']).next()?.to_ascii_lowercase();
+    let primary = primary_language(code);
     LANGUAGES.iter().find(|known| **known == primary).copied()
 }
 

@@ -94,7 +94,7 @@ pub use self::speech::{
     RecogniserPaths, SPEECH_KIT_ID, SpeechKitPaths, installed, installed_for, recogniser_of,
     recogniser_paths, speech_kit_installed, speech_kit_paths,
 };
-pub use self::tiny::{PACKS, Pack, PackPaths, installed_packs, pack, pack_for, primary_language};
+pub use self::tiny::{PACKS, Pack, PackPaths, installed_packs, pack, pack_for};
 pub use self::voice::{
     KokoroPaths, LlamaVoicePaths, PhononPaths, kokoro_paths, llama_voice_paths, phonon_paths,
     voice_installed,

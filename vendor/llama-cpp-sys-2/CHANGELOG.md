@@ -27,7 +27,9 @@ one, and run it.
   by the build, pinned by SHA-256, as the shader compiler already is; and the
   Vulkan loader is opened when a program first asks what graphics cards there
   are, instead of being linked. So a build needs nothing installed, and the app
-  starts on a computer without Vulkan and uses its processor.
+  starts on a computer without Vulkan and uses its processor. The build's steps
+  run in order on Windows, where the shader compiler was otherwise installed
+  before it was configured, on some runs.
 
 In the crate itself, `build.rs` no longer looks for a Vulkan SDK, its headers or
 a loader to link, for the reason above, and `Cargo.toml` is cut to what is used.

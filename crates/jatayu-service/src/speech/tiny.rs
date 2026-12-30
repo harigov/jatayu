@@ -11,7 +11,8 @@
 //! reads no prompt, so it cannot write one back.
 
 use crate::error::{CommandError, CommandResult, codes};
-use crate::local::files::{Pack, pack_for, primary_language};
+use crate::local::files::{Pack, pack_for};
+use jatayu_core::speech::primary_language;
 
 #[cfg(feature = "speech")]
 pub use engine::Tiny;

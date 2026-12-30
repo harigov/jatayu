@@ -17,6 +17,7 @@
 //! marker.
 
 use super::on_llama::Family;
+use jatayu_core::speech::primary_language;
 
 pub(super) const FAMILY: Family =
     Family { prompt, words, tokens_a_second, expects: MAX_CONTEXT_BYTES, together: true };
@@ -59,7 +60,7 @@ const LANGUAGES: &[(&str, &str)] = &[
 /// What Qwen calls the language `code` names -- `en-IN` is English --
 /// or `None` for one it does not know, which it is then left to detect.
 fn language_name(code: &str) -> Option<&'static str> {
-    let primary = code.trim().split(['-', '_']).next()?.to_ascii_lowercase();
+    let primary = primary_language(code);
     let primary = match primary.as_str() {
         "tl" => "fil",
         "cmn" => "zh",

@@ -44,7 +44,15 @@
  }
 --- a/ggml/src/ggml-vulkan/CMakeLists.txt
 +++ b/ggml/src/ggml-vulkan/CMakeLists.txt
-@@ -8,7 +8,6 @@
+@@ -1,14 +1,10 @@
+ cmake_minimum_required(VERSION 3.22.1)
+-if (POLICY CMP0147)
+-    # Parallel build custom build steps
+-    cmake_policy(SET CMP0147 NEW)
+-endif()
++# CMP0147 stays unset: with it Visual Studio runs build steps side by side, and installs an external project before it is configured.
+ 
+ if (GGML_STATIC AND GGML_VULKAN_SHADERC_SHARED AND UNIX AND NOT APPLE AND NOT CYGWIN)
      message(FATAL_ERROR "GGML_STATIC uses -static and cannot link a shared Shaderc wrapper. Disable GGML_VULKAN_SHADERC_SHARED or GGML_STATIC.")
  endif()
  
@@ -52,7 +60,7 @@
  # clang-cl's checked STL iterators break the Vulkan backend in Debug builds.
  # Set the flag here so the separately built Shaderc library uses the same STL ABI.
  if (MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-@@ -53,7 +52,7 @@
+@@ -53,7 +49,7 @@
                        CXX_VISIBILITY_PRESET hidden
                        VISIBILITY_INLINES_HIDDEN ON)
  

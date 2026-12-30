@@ -1,8 +1,5 @@
 cmake_minimum_required(VERSION 3.22.1)
-if (POLICY CMP0147)
-    # Parallel build custom build steps
-    cmake_policy(SET CMP0147 NEW)
-endif()
+# CMP0147 stays unset: with it Visual Studio runs build steps side by side, and installs an external project before it is configured.
 
 if (GGML_STATIC AND GGML_VULKAN_SHADERC_SHARED AND UNIX AND NOT APPLE AND NOT CYGWIN)
     message(FATAL_ERROR "GGML_STATIC uses -static and cannot link a shared Shaderc wrapper. Disable GGML_VULKAN_SHADERC_SHARED or GGML_STATIC.")

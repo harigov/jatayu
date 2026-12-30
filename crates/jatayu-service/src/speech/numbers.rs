@@ -12,6 +12,12 @@
 /// account rather than a quantity, and so are read one by one.
 const LONG_RUN: usize = 7;
 
+/// The words "90s" follows when it is not a length of time.
+const TENS_OF: [&str; 14] = [
+    "the", "early", "mid", "late", "low", "lower", "upper", "high", "my", "your", "his", "her",
+    "our", "their",
+];
+
 /// The fewest digits that are a phone number when the first of them are in
 /// brackets.
 const AREA_AND_NUMBER: usize = 10;
@@ -169,6 +175,7 @@ fn phone(text: &str) -> Option<(String, usize)> {
 /// an ordinal, a decade, a year, a code. `ahead` is the text before it.
 fn figure(rest: &str, ahead: &str) -> (String, usize) {
     let letter_before = ahead.ends_with(char::is_alphabetic);
+    let in_a_code = ahead.strip_suffix('-').is_some_and(|code| code.ends_with(char::is_alphabetic));
     let (digits, mut len) = integer(rest);
     let commas = len != digits.len();
     let after = &rest[len..];
@@ -185,9 +192,16 @@ fn figure(rest: &str, ahead: &str) -> (String, usize) {
             return (ordinal(&whole(&digits)), len + suffix.len());
         }
     }
-    let decade = digits.len() == 4 || (digits.len() == 2 && names_years(ahead));
-    if !commas && decade && digits.ends_with('0') && ends_word(after, "s") {
+    let many = match digits.len() {
+        2 => names_tens(ahead),
+        // "100s of people": any other, "120s of rest", is seconds.
+        3 => digits == "100" && after.starts_with("s of "),
+        length => length == 4,
+    };
+    if !commas && many && digits.ends_with('0') && ends_word(after, "s") {
         let said = match digits.parse() {
+            Ok(100) => "hundred".into(),
+            Ok(1000) => "thousand".into(),
             Ok(year) if YEARS.contains(&year) => year_words(year),
             _ => whole(&digits),
         };
@@ -213,26 +227,20 @@ fn figure(rest: &str, ahead: &str) -> (String, usize) {
     if percent {
         said.push_str(" percent");
         len += 1;
-    } else if !letter_before
-        && !ahead.ends_with('-')
-        && digits.len() <= 3
-        && ends_word(&rest[len..], "s")
-        && !rest[len + 1..].starts_with(" of ")
-    {
+    } else if !letter_before && !in_a_code && digits.len() <= 3 && ends_word(&rest[len..], "s") {
         said.push_str(if said == ONES[1] { " second" } else { " seconds" });
         len += 1;
     }
     (said, len)
 }
 
-/// Whether what is ahead of "90s" makes it years rather than seconds: "the
-/// 90s", "late 90s", "’90s", "in her 30s".
-fn names_years(ahead: &str) -> bool {
+/// Whether what is ahead of "90s" makes it ninety and a little, of years or
+/// degrees, rather than seconds: "the 90s", "late 90s", "’90s", "in her 30s",
+/// "low 70s".
+fn names_tens(ahead: &str) -> bool {
     let word = ahead.trim_end_matches([' ', '-']).rsplit(|c: char| !c.is_alphabetic()).next();
     ahead.ends_with(['\'', '’', '‘'])
-        || ["the", "early", "mid", "late", "my", "your", "his", "her", "our", "their"]
-            .iter()
-            .any(|known| word.is_some_and(|word| word.eq_ignore_ascii_case(known)))
+        || word.is_some_and(|word| TENS_OF.iter().any(|known| word.eq_ignore_ascii_case(known)))
 }
 
 /// The digits at the front of `text`.
@@ -389,9 +397,18 @@ fn money(text: &str, currency: &Currency) -> Option<(String, usize)> {
     if let Some(dash) = range_dash(&text[len..], true)
         && text[len + dash..].starts_with(|c: char| c.is_ascii_digit())
     {
-        let (most, taken) = amount(&text[len + dash..], currency);
-        let least = quantity(&digits, whole != digits.len());
-        return Some((format!("{least}{fraction} to {most}"), len + dash + taken));
+        let next = &text[len + dash..];
+        let (most, taken) = amount(next, currency);
+        let (_, next_whole) = integer(next);
+        let (_, next_part) = self::fraction(&next[next_whole..]);
+        // Cents are said with their dollars, unless both are of millions.
+        let cents = part == ".50".len() && magnitude(&next[next_whole + next_part..]).is_none();
+        let least = if cents {
+            amount(&text[..len], currency).0
+        } else {
+            quantity(&digits, whole != digits.len()) + &fraction
+        };
+        return Some((format!("{least} to {most}"), len + dash + taken));
     }
     Some(amount(text, currency))
 }
@@ -427,12 +444,15 @@ fn amount(text: &str, currency: &Currency) -> (String, usize) {
 /// The word for how many an amount is in, written after it: " million",
 /// "k", "bn".
 fn magnitude(text: &str) -> Option<(&'static str, usize)> {
-    for word in ["thousand", "million", "billion", "trillion", "lakh", "lakhs", "crore", "crores"] {
-        if text.strip_prefix(' ').is_some_and(|rest| ends_word(rest, word)) {
-            return Some((word, 1 + word.len()));
-        }
-    }
     [
+        (" thousand", "thousand"),
+        (" million", "million"),
+        (" billion", "billion"),
+        (" trillion", "trillion"),
+        (" lakh", "lakh"),
+        (" lakhs", "lakh"),
+        (" crore", "crore"),
+        (" crores", "crore"),
         ("bn", "billion"),
         ("k", "thousand"),
         ("K", "thousand"),
@@ -441,8 +461,8 @@ fn magnitude(text: &str) -> Option<(&'static str, usize)> {
         ("B", "billion"),
     ]
     .into_iter()
-    .find(|(short, _)| ends_word(text, short))
-    .map(|(short, word)| (word, short.len()))
+    .find(|(written, _)| ends_word(text, written))
+    .map(|(written, word)| (word, written.len()))
 }
 
 /// A quantity written as `digits`: digit by digit when it starts with a zero,
@@ -606,6 +626,8 @@ mod tests {
             ("the 90s", "the nineties"),
             ("in her late 30s", "in her late thirties"),
             ("mid-90s, ’80s", "mid-nineties, ’eighties"),
+            ("a high in the low 70s", "a high in the low seventies"),
+            ("100s of people, 1000s of birds", "hundreds of people, thousands of birds"),
             ("2,026", "two thousand twenty-six"),
             ("3000", "three thousand"),
             ("2026%", "two thousand twenty-six percent"),
@@ -638,6 +660,9 @@ mod tests {
             ("1s", "one second"),
             ("2.5s", "two point five seconds"),
             ("an F-16s", "an F-sixteen s"),
+            ("30s of rest", "thirty seconds of rest"),
+            ("rest 60-90s", "rest sixty to ninety seconds"),
+            ("rest 60–90s", "rest sixty to ninety seconds"),
         ]);
     }
 
@@ -660,9 +685,11 @@ mod tests {
             ("$5-$10", "five dollars to ten dollars"),
             ("$5-10", "five to ten dollars"),
             ("$1.5-2 million", "one point five to two million dollars"),
+            ("$1.25-1.75 million", "one point two five to one point seven five million dollars"),
+            ("$1.50-2.50", "one dollar and fifty cents to two dollars and fifty cents"),
             ("₹1,00,000", "one hundred thousand rupees"),
             ("₹5 lakh", "five lakh rupees"),
-            ("₹2.5 crores", "two point five crores rupees"),
+            ("₹2.5 crores", "two point five crore rupees"),
             ("a $ sign", "a $ sign"),
         ]);
     }
