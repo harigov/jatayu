@@ -68,7 +68,7 @@ jobs:
             archive: sherpa-onnx-v{version}-win-x64-static-MT-Release-lib.tar.bz2
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The version `rust-toolchain.toml` pins, with its components: a target or
       # component added to any other toolchain is not the one cargo uses here.
@@ -146,7 +146,7 @@ jobs:
       IPHONEOS_DEPLOYMENT_TARGET: "16.0"
       CARGO_BUILD_JOBS: "3"
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Rust toolchain
         run: |
@@ -194,7 +194,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Rust toolchain
         run: |
