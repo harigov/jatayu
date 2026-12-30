@@ -92,13 +92,26 @@ const pick = (id, draft = {}, w = voices) =>
 assert.deepEqual(pick('large'), { speech: local('cohereLarge'), voice: spoken('maya2') })
 assert.deepEqual(
   pick('large', { speech: local('cohereNano'), voice: spoken('chatterboxTurbo') }).voice,
-  spoken('chatterboxTurbo'),
-  'a voice that is the size already stays, over the one it would pick',
+  spoken('maya2'),
+  'Large’s own voice, though Medium’s would do there too',
 )
 assert.deepEqual(
-  pick('small', { speech: local('parakeetV3', 'te'), voice: spoken('kokoro', 7, 1.5) }),
+  pick('large', { speech: local('cohereLarge'), voice: spoken('chatterboxTurbo') }).voice,
+  spoken('chatterboxTurbo'),
+  'the size it is at already changes nothing',
+)
+const telugu = pick('large', { speech: local('tinyAsr', 'te'), voice: spoken('zonos3Mini', 10) })
+assert.equal(telugu.voice.synthesiser.voice, 'maya2')
+assert.equal(sizeOf(telugu.speech, telugu.voice), 'large', 'where both sizes hear with TinyASR')
+assert.deepEqual(
+  pick('large', { speech: local('cohereNano', 'fr'), voice: spoken('zonos3Mini', 5) }),
+  { speech: local('cohereLarge', 'fr'), voice: spoken('zonos3Mini', 5) },
+  'a voice both sizes pick keeps its speaker',
+)
+assert.deepEqual(
+  pick('small', { speech: local('tinyAsr', 'te'), voice: spoken('kokoro', 7, 1.5) }),
   { speech: local('tinyAsr', 'te'), voice: spoken('kokoro', 7, 1.5) },
-  'the language, the speed and a voice already in the size stay',
+  'the language and the speed stay',
 )
 assert.deepEqual(
   pick('small', { voice: spoken('chatterboxTurbo', 0, 1.2) }).voice,

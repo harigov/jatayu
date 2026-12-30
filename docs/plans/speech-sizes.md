@@ -14,14 +14,16 @@ synth::on_llama}`, `jatayu_service::local`, `vendor/llama-cpp-sys-2`,
 - One set of tags for that, however each model is asked.
 
 Everything runs on the computer. Nothing new leaves the device; downloads come
-from huggingface.co and are pinned by SHA-256.
+from huggingface.co and github.com and are pinned by SHA-256.
 
 ## The sizes
 
 **Speech and voice together**, at the top of the Speech tab, sets a recogniser
 and a voice in one press, and **Download** fetches what is still missing (the
-speech kit too). Either can be changed afterwards. A voice that already belongs
-to the size is kept, as are the language and the speed.
+speech kit too). Either can be changed afterwards. The language and the speed
+stay, and so does the voice when the size picks that one or is the size it is at
+already: Medium to Large in English changes Chatterbox Turbo for Maya2. A pair
+that two sizes have is the smaller's.
 
 | Size   | Hears                  | Speaks           | Needs                                  |
 | ------ | ---------------------- | ---------------- | -------------------------------------- |
@@ -39,7 +41,7 @@ to the size is kept, as are the language and the speed.
 - **Large: Cohere Transcribe**, about 1.2 GB and more accurate, with **Maya2**,
   2.8 GB: English and ten Indian languages, ten speakers, laughs and sighs.
   Somebody who picked Large in beta.7, before Maya2 was offered, keeps
-  Chatterbox Turbo.
+  Chatterbox Turbo until they choose Maya2 under **Voice**.
 
 **In another language** a size picks what has it (`sizesFor`): the first
 recogniser and the first voice in its lists that know the language Settings has,

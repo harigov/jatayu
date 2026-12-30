@@ -50,7 +50,8 @@ export interface Size extends Pick<Plan, 'id' | 'label' | 'needs'> {
   hears: LocalModel
   /** What it picks. */
   speaks: LocalVoice
-  /** What it picks among: any of these with the language is the size too. */
+  /** Its voices: any of these with what it hears is the size too, and no
+   *  smaller one. */
   voices: LocalVoice[]
 }
 
@@ -58,7 +59,8 @@ export interface Size extends Pick<Plan, 'id' | 'label' | 'needs'> {
 type Draft = { speech?: SpeechConfig | null; voice?: VoiceConfig | null }
 
 /** The sizes this copy lists both halves of, for somebody who speaks
- *  `language`; two that come to the same thing are the smaller. */
+ *  `language`. A pair that two of them have is the smaller's, and one left
+ *  with no pair of its own is not a size. */
 export function sizesFor(
   language: string | null | undefined,
   speech: LocalModelInfo[],
@@ -76,19 +78,13 @@ export function sizesFor(
   const sizes: Size[] = []
   for (const { id, label, needs, ...plan } of PLANS) {
     const heard = plan.hears.filter(offers)
+    const hears = heard.find(understands) ?? heard[0]
     const spoken = plan.speaks.filter((v) => voices.some((m) => m.id === v))
     const fluent = spoken.filter((v) => speaksLanguage(v, language))
-    const size = {
-      id,
-      label,
-      needs,
-      hears: heard.find(understands) ?? heard[0],
-      speaks: fluent[0] ?? spoken[0],
-      voices: fluent.length ? fluent : spoken,
-    }
-    const { hears, speaks } = size
-    if (!hears || !speaks || sizes.some((s) => s.hears === hears && s.speaks === speaks)) continue
-    sizes.push({ ...size, hears, speaks })
+    const own = (fluent.length ? fluent : spoken).filter(
+      (v) => !sizes.some((s) => s.hears === hears && s.voices.includes(v)),
+    )
+    if (hears && own[0]) sizes.push({ id, label, needs, hears, speaks: own[0], voices: own })
   }
   return sizes
 }
@@ -102,22 +98,23 @@ export function sizeOf(sizes: Size[], draft: Draft): Size | undefined {
   return sizes.find((size) => size.hears === t.model && size.voices.includes(s.voice))
 }
 
-/** The draft moved to `size`. The language and the speed stay, and so does a
- *  voice (with its speaker) that already belongs to the size. */
+/** The draft moved to `size`. The language and the speed stay, and so does the
+ *  voice, with its speaker, when it is the one `size` picks or the draft is at
+ *  `size` already. */
 export function atSize(size: Size, draft: Draft): { speech: SpeechConfig; voice: VoiceConfig } {
   const language = draft.speech?.language ?? null
   const now = draft.voice?.synthesiser
+  const stays = now?.type === 'local' && (now.voice === size.speaks || !!sizeOf([size], draft))
   return {
     speech: { transcriber: { type: 'local', model: size.hears }, language },
     voice: {
-      synthesiser:
-        now?.type === 'local' && size.voices.includes(now.voice)
-          ? now
-          : {
-              type: 'local',
-              voice: size.speaks,
-              speaker: startingSpeaker(size.speaks, language),
-            },
+      synthesiser: stays
+        ? now
+        : {
+            type: 'local',
+            voice: size.speaks,
+            speaker: startingSpeaker(size.speaks, language),
+          },
       speed: draft.voice?.speed ?? 1,
     },
   }
