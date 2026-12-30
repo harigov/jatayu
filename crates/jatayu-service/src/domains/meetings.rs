@@ -26,7 +26,7 @@
 //!
 //! [`usable`] decides whether the switch may be turned on from plain
 //! booleans -- whether a local recogniser and the speech kit are installed
-//! -- rather than calling [`crate::local::files::installed`] or
+//! -- rather than calling [`crate::local::files::installed_for`] or
 //! [`crate::local::files::speech_kit_installed`] itself, so the decision
 //! stays unit tested without a real vault or a real download. [`view`] is
 //! the one place, reached only once a speech model is actually chosen, that
@@ -44,8 +44,8 @@ use jatayu_core::id::EventId;
 use jatayu_core::meeting::parts::MicHeard;
 use jatayu_core::meeting::speaking;
 use jatayu_core::meeting::{
-    LeftOutStep, MeetingSettings, Recording, RecordingNote, Stage, Track, TranscriberConfig,
-    Transcript, Voiceprint,
+    LeftOutStep, LocalModel, MeetingSettings, Recording, RecordingNote, Stage, Track,
+    TranscriberConfig, Transcript, Voiceprint,
 };
 use jatayu_core::speech::SpeechConfig;
 use jatayu_core::store::meetings::RecordingQuery;
@@ -389,10 +389,13 @@ fn usable(
                 ));
             }
             if !local_recogniser_installed {
-                return Err(format!(
-                    "{} isn’t downloaded yet. Download it {FIX_IN_MODELS}",
-                    model.as_str()
-                ));
+                // TinyASR is downloaded by the language, so it may be here
+                // for another.
+                let what = match model {
+                    LocalModel::TinyAsr => "TinyASR for your language",
+                    _ => model.as_str(),
+                };
+                return Err(format!("{what} isn’t downloaded yet. Download it {FIX_IN_MODELS}"));
             }
             if !speech_kit_installed {
                 return Err(format!(
@@ -447,11 +450,12 @@ fn usable(
 /// place this module calls into the speech agent's stubs. Only reached once
 /// a speech model is actually chosen, so the common "not set up yet" case
 /// never touches them.
-fn installation_state(transcriber: &TranscriberConfig) -> (bool, bool) {
-    match transcriber {
-        TranscriberConfig::Local { model } => {
-            (crate::local::files::installed(*model), crate::local::files::speech_kit_installed())
-        }
+fn installation_state(speech: &SpeechConfig) -> (bool, bool) {
+    match &speech.transcriber {
+        TranscriberConfig::Local { model } => (
+            crate::local::files::installed_for(*model, speech.language.as_deref()),
+            crate::local::files::speech_kit_installed(),
+        ),
         TranscriberConfig::Builtin => (
             crate::speech::builtin::availability().0.available,
             crate::local::files::speech_kit_installed(),
@@ -476,7 +480,7 @@ pub(crate) fn view(
     let (usable, problem) = match &speech {
         None => (false, Some(format!("Choose a speech model {FIX_IN_MODELS} first."))),
         Some(s) => {
-            let (local_installed, speech_kit) = installation_state(&s.transcriber);
+            let (local_installed, speech_kit) = installation_state(s);
             match self::usable(&s.transcriber, has_key, local_installed, speech_kit) {
                 Ok(()) => (true, None),
                 Err(reason) => (false, Some(reason)),
@@ -1098,7 +1102,6 @@ pub static COMMANDS: &[crate::command::Command] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jatayu_core::meeting::LocalModel;
 
     fn openai(model: &str) -> TranscriberConfig {
         TranscriberConfig::OpenAi { model: model.into() }

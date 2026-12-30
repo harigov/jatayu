@@ -2,7 +2,10 @@
 //! recognisers. Their entries, and where their files are once installed.
 
 use super::download::is_installed;
-use super::{ModelFile, ModelKind, ModelSpec, Source, spec};
+use super::tiny::{installed_packs, pack};
+use super::{
+    LLAMA_MMPROJ_FILE, LLAMA_MODEL_FILE, ModelFile, ModelKind, ModelSpec, Source, models_dir, spec,
+};
 use jatayu_core::meeting::LocalModel;
 use std::path::PathBuf;
 
@@ -141,12 +144,6 @@ const WHISPER_TURBO_SOURCES: &[Source] = &[Source::Archive {
     ],
 }];
 
-/// What a Qwen3-ASR recogniser's two files are called inside its
-/// directory: the language model, and the audio encoder llama.cpp calls a
-/// multimodal projector.
-const QWEN_MODEL_FILE: &str = "model.gguf";
-const QWEN_MMPROJ_FILE: &str = "mmproj.gguf";
-
 pub(super) const QWEN3_ASR_17B: ModelSpec = ModelSpec {
     id: "qwen3Asr17b",
     kind: ModelKind::Speech,
@@ -166,7 +163,7 @@ const QWEN3_ASR_17B_SOURCES: &[Source] = &[
     Source::File {
         url: "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/36a678687ba7d07a74ca70ccb0e36902e005fb80/Qwen3-ASR-1.7B-Q8_0.gguf",
         file: ModelFile {
-            dest: QWEN_MODEL_FILE,
+            dest: LLAMA_MODEL_FILE,
             sha256: "58e22d0532d4eacaf034cfac17a6fed159f37c41390c710186783be439d1fc57",
             bytes: 2_165_034_944,
         },
@@ -174,7 +171,7 @@ const QWEN3_ASR_17B_SOURCES: &[Source] = &[
     Source::File {
         url: "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/36a678687ba7d07a74ca70ccb0e36902e005fb80/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf",
         file: ModelFile {
-            dest: QWEN_MMPROJ_FILE,
+            dest: LLAMA_MMPROJ_FILE,
             sha256: "46c1d533af3f354ceb37ce855dbceff7da7fa7cf1e6a523df3b13440bd164c0d",
             bytes: 355_709_344,
         },
@@ -194,7 +191,7 @@ const QWEN3_ASR_06B_SOURCES: &[Source] = &[
     Source::File {
         url: "https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF/resolve/928ab958557df9aa2ef1c93e0e83c7ad0933fae2/Qwen3-ASR-0.6B-Q8_0.gguf",
         file: ModelFile {
-            dest: QWEN_MODEL_FILE,
+            dest: LLAMA_MODEL_FILE,
             sha256: "bca259818b50ca7c4c05e9bdb35a5dc04fa039653a6d6f3f0f331f96f6aa1971",
             bytes: 804_749_248,
         },
@@ -202,9 +199,70 @@ const QWEN3_ASR_06B_SOURCES: &[Source] = &[
     Source::File {
         url: "https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF/resolve/928ab958557df9aa2ef1c93e0e83c7ad0933fae2/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf",
         file: ModelFile {
-            dest: QWEN_MMPROJ_FILE,
+            dest: LLAMA_MMPROJ_FILE,
             sha256: "41a342b5e4c514e968cb756de6cd1b7be39eff43c44c57a2ef5fc6522e36603d",
             bytes: 214_392_480,
+        },
+    },
+];
+
+pub(super) const COHERE_NANO: ModelSpec = ModelSpec {
+    id: "cohereNano",
+    kind: ModelKind::Speech,
+    name: "Cohere Transcribe Nano",
+    description: "Small and accurate: close to the largest models here in about half a gigabyte. Quick on a graphics card.",
+    languages: "English, Spanish, French, German and 10 other languages",
+    sources: COHERE_NANO_SOURCES,
+};
+
+/// Cohere's recogniser, nano: llama.cpp's own conversion of Cohere's
+/// Apache-2.0 weights, both halves 8-bit.
+const COHERE_NANO_SOURCES: &[Source] = &[
+    Source::File {
+        url: "https://huggingface.co/ggml-org/cohere-transcribe-2.0-nano-GGUF/resolve/b136349f147af4160b079e667e00601eda37a4a8/cohere-transcribe-2.0-nano-Q8_0.gguf",
+        file: ModelFile {
+            dest: LLAMA_MODEL_FILE,
+            sha256: "f74c2d3aad7fd4d21a35d4f073c52f773174f23f08e45714310defbc5ca711b7",
+            bytes: 89_564_544,
+        },
+    },
+    Source::File {
+        url: "https://huggingface.co/ggml-org/cohere-transcribe-2.0-nano-GGUF/resolve/b136349f147af4160b079e667e00601eda37a4a8/mmproj-cohere-transcribe-2.0-nano-Q8_0.gguf",
+        file: ModelFile {
+            dest: LLAMA_MMPROJ_FILE,
+            sha256: "8d63b09ac86cea21f190e35a3e7dabd0a1357499590fa9c7984c6e72c51ef90c",
+            bytes: 383_457_888,
+        },
+    },
+];
+
+pub(super) const COHERE_LARGE: ModelSpec = ModelSpec {
+    id: "cohereLarge",
+    kind: ModelKind::Speech,
+    name: "Cohere Transcribe",
+    description: "The full-size Cohere recognizer: more accurate than Nano, and more than twice the size. Best on a graphics card.",
+    languages: "English, Spanish, French, German and 10 other languages",
+    sources: COHERE_LARGE_SOURCES,
+};
+
+/// The large one, 4-bit. llama.cpp's own conversion stops at 8-bit for the
+/// audio encoder, where nearly all of the size is, so this is somebody
+/// else's, of the same Apache-2.0 weights.
+const COHERE_LARGE_SOURCES: &[Source] = &[
+    Source::File {
+        url: "https://huggingface.co/strangelab/Cohere-Transcribe-2.0-llama.cpp-GGUF-Q4/resolve/cf11facf6f5fc17fee4f6445ea92ae7d560a7d1d/cohere-transcribe-2.0-Q4_K_M.gguf",
+        file: ModelFile {
+            dest: LLAMA_MODEL_FILE,
+            sha256: "17d2989a8e34ae64cc43a476fdd8c754be95facb701b35d820f8d371b2e65d3c",
+            bytes: 94_622_048,
+        },
+    },
+    Source::File {
+        url: "https://huggingface.co/strangelab/Cohere-Transcribe-2.0-llama.cpp-GGUF-Q4/resolve/cf11facf6f5fc17fee4f6445ea92ae7d560a7d1d/mmproj-cohere-transcribe-2.0-Q4_K.gguf",
+        file: ModelFile {
+            dest: LLAMA_MMPROJ_FILE,
+            sha256: "11ad9efb36a39ecde4a3ba43cd87c3cc777650c01bd0a38ee2320f978e7f3ec6",
+            bytes: 1_118_844_288,
         },
     },
 ];
@@ -214,9 +272,31 @@ pub fn speech_kit_installed() -> bool {
     spec(SPEECH_KIT_ID).is_some_and(is_installed)
 }
 
-/// This recogniser's files, all present and checked.
+/// This recogniser's files, all present and checked -- for TinyASR, at least
+/// one of its packs.
 pub fn installed(model: LocalModel) -> bool {
-    spec(model.id()).is_some_and(is_installed)
+    match model {
+        LocalModel::TinyAsr => !installed_packs().is_empty(),
+        _ => spec(model.id()).is_some_and(is_installed),
+    }
+}
+
+/// Whether `model` can hear `language` with what is downloaded: [`installed`],
+/// except that TinyASR needs a pack with that language. `None` is a language
+/// still to be detected.
+pub fn installed_for(model: LocalModel, language: Option<&str>) -> bool {
+    match (model, language) {
+        (LocalModel::TinyAsr, Some(language)) => {
+            installed_packs().iter().any(|p| p.code_for(language).is_some())
+        }
+        _ => installed(model),
+    }
+}
+
+/// The recogniser a catalogue id is the files of, or part of them: a
+/// recogniser's own id, or one of TinyASR's packs'.
+pub fn recogniser_of(id: &str) -> Option<LocalModel> {
+    LocalModel::from_id(id).or_else(|| pack(id).map(|_| LocalModel::TinyAsr))
 }
 
 // ---------------------------------------------------------------------------
@@ -247,8 +327,9 @@ pub fn speech_kit_paths() -> Option<SpeechKitPaths> {
 }
 
 /// Where a recogniser's files are, once [`installed`]. The local
-/// recognisers are different model families -- a transducer, Whisper, and
-/// an audio language model -- so they are pointed at differently; see
+/// recognisers are different model families -- a transducer, Whisper, an
+/// audio language model, and TinyASR's packs -- so they are pointed at
+/// differently; see
 /// `speech::local::Recogniser`.
 pub enum RecogniserPaths {
     Transducer {
@@ -268,14 +349,16 @@ pub enum RecogniserPaths {
         model: PathBuf,
         mmproj: PathBuf,
     },
+    /// TinyASR, whose files are its packs', each loaded when its language is
+    /// first heard: see [`Pack::paths`](super::Pack::paths).
+    Packs,
 }
 
 pub fn recogniser_paths(model: LocalModel) -> Option<RecogniserPaths> {
-    let spec = spec(model.id())?;
-    if !is_installed(spec) {
+    if !installed(model) {
         return None;
     }
-    let dir = spec.dir();
+    let dir = models_dir().join(model.id());
     Some(match model {
         LocalModel::ParakeetV3 => RecogniserPaths::Transducer {
             encoder: dir.join("encoder.int8.onnx"),
@@ -288,9 +371,13 @@ pub fn recogniser_paths(model: LocalModel) -> Option<RecogniserPaths> {
             decoder: dir.join("turbo-decoder.int8.onnx"),
             tokens: dir.join("turbo-tokens.txt"),
         },
-        LocalModel::Qwen3Asr17b | LocalModel::Qwen3Asr06b => RecogniserPaths::Llama {
-            model: dir.join(QWEN_MODEL_FILE),
-            mmproj: dir.join(QWEN_MMPROJ_FILE),
+        LocalModel::Qwen3Asr17b
+        | LocalModel::Qwen3Asr06b
+        | LocalModel::CohereNano
+        | LocalModel::CohereLarge => RecogniserPaths::Llama {
+            model: dir.join(LLAMA_MODEL_FILE),
+            mmproj: dir.join(LLAMA_MMPROJ_FILE),
         },
+        LocalModel::TinyAsr => RecogniserPaths::Packs,
     })
 }

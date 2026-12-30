@@ -181,6 +181,12 @@ pub struct Reach {
     /// the panel. Read for whether they asked for a change to their mail (see
     /// `ConfirmGate::asked_to_clear_mail`), and for nothing else.
     pub asked: Option<String>,
+    /// What the voice that will say a spoken turn's reply can act, which the
+    /// turn is told it may write: see [`Synthesiser::cues`]. Empty for a turn
+    /// nothing says.
+    ///
+    /// [`Synthesiser::cues`]: crate::speech::synth::Synthesiser::cues
+    pub cues: &'static [jatayu_core::speech::Cue],
 }
 
 /// Confirmations waiting on a person, and the turns that could be stopped.

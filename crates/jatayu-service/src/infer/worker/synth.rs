@@ -11,6 +11,7 @@
 //! makes, so each request builds a small current-thread runtime to wait on it.
 
 use super::dispatch::{Answer, State};
+use crate::infer::Kind;
 use crate::infer::wire::Req;
 
 #[cfg(not(feature = "speech"))]
@@ -23,7 +24,7 @@ impl Voices {
 }
 
 #[cfg(not(feature = "speech"))]
-pub(super) fn handle(_state: &State, _req: Req) -> Answer {
+pub(super) fn handle(_state: &State, _kind: Kind, _req: Req) -> Answer {
     super::dispatch::err(
         crate::error::codes::UNSUPPORTED,
         "this copy of Jatayu was built without voices that run on this computer",
@@ -68,13 +69,17 @@ fn wait_for<F: std::future::Future>(future: F) -> Result<F::Output, crate::infer
 }
 
 #[cfg(feature = "speech")]
-pub(super) fn handle(state: &State, req: Req) -> Answer {
+pub(super) fn handle(state: &State, kind: Kind, req: Req) -> Answer {
     use super::dispatch::{err, ok, stale};
     use crate::error::codes;
     use crate::infer::wire;
 
     match req {
         Req::SayOpen { voice, speaker, speed } => {
+            // llama.cpp and ONNX runtime must not share a process again.
+            if voice.on_llama() != (kind == Kind::Llama) {
+                return err(codes::INVALID, "that voice belongs to the other engine");
+            }
             let synth = wait_for(crate::speech::synth::local::build_local(voice, speaker, speed))??;
             let handle = state.new_handle();
             state.voices.held().insert(handle, synth);

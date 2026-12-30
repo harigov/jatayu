@@ -106,6 +106,7 @@ line below. When a later note replaces one, say so on both lines.
 | [words-as-you-speak.md](words-as-you-speak.md) | Dictated words in the field while they are said; conversations named by the small model |
 | [writing-tools.md](writing-tools.md)         | Rewriting selected text in any application                          |
 | [listen.md](listen.md)                       | Listening to mail and articles, and writing mail by voice           |
+| [speech-sizes.md](speech-sizes.md)           | Small, Medium and Large on this computer: new recognisers, voices that act, graphics cards |
 
 ## Mail and accounts
 

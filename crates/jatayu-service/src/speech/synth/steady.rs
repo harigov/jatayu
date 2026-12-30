@@ -28,6 +28,7 @@
 use super::{Speech, Synthesiser};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::speech::transcribe::BoxFuture;
+use jatayu_core::speech::Cue;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::OnceCell;
@@ -179,6 +180,11 @@ impl Synthesiser for Steady {
 
     fn standing_in(&self) -> bool {
         self.failing() && self.backup.get().is_some()
+    }
+
+    /// The chosen voice's: what the one standing in cannot do, it leaves out.
+    fn cues(&self) -> &'static [Cue] {
+        self.voice.cues()
     }
 }
 

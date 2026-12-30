@@ -71,28 +71,18 @@ CARGO_PROFILE := --profile $(PROFILE)
 export JATAYU_PROFILE := $(PROFILE)
 
 # What building the desktop shell needs on Linux beyond Rust and a C++
-# compiler: the WebKitGTK headers, and -- for the llama.cpp it builds with
-# Vulkan, see crates/jatayu-service/Cargo.toml -- the Vulkan headers,
-# SPIRV-Headers and `glslc`, from the distribution or from a Vulkan SDK named
-# by VULKAN_SDK (scripts/vulkan-sdk.sh fetches one). APP_MISSING names what
-# is not here; it is empty when nothing is missing, and off Linux. `make
-# setup` installs both.
+# compiler: the WebKitGTK headers. APP_MISSING names what is not here; it is
+# empty when nothing is missing, and off Linux. `make setup` installs them.
 ifeq ($(shell uname -s),Linux)
 HAVE_WEBKIT := $(shell pkg-config --exists webkit2gtk-4.1 2>/dev/null && echo yes)
-HAVE_VULKAN := $(or $(VULKAN_SDK),$(shell command -v glslc >/dev/null \
-	&& [ -f /usr/include/vulkan/vulkan.hpp ] \
-	&& [ -f /usr/include/spirv/unified1/spirv.hpp ] && echo yes))
-APP_MISSING := $(strip $(if $(HAVE_WEBKIT),,WebKitGTK) $(if $(HAVE_VULKAN),,Vulkan))
+APP_MISSING := $(if $(HAVE_WEBKIT),,WebKitGTK)
 endif
-# Printed in single quotes, so the command in it is shown, not run.
-VULKAN_HINT := or set VULKAN_SDK to a Vulkan SDK: export VULKAN_SDK=$$(scripts/vulkan-sdk.sh ~/.cache/vulkan-sdk)
 
-# Stops a build that would otherwise fail minutes in, at a pkg-config or
-# CMake error, and says what to install instead.
+# Stops a build that would otherwise fail minutes in, at a pkg-config error,
+# and says what to install instead.
 app-deps:
 	@if [ -n "$(APP_MISSING)" ]; then \
 		echo "Building the app needs the $(APP_MISSING) development files: run make setup" >&2; \
-		$(if $(findstring Vulkan,$(APP_MISSING)),echo '$(VULKAN_HINT)' >&2;) \
 		exit 1; \
 	fi
 
@@ -308,19 +298,14 @@ test-mail: ## Run the mail sync engine's end-to-end suite against throwaway Dove
 # `crates/jatayu-service/Cargo.toml`'s own comment on that dependency.
 # The `decisions` feature (`local::decide`; see docs/plans/mail-sorting.md)
 # compiles llama.cpp from source, which needs CMake (point `CMAKE` at one
-# that is not on PATH) and a C++ compiler -- and on Linux, where it is built
-# with Vulkan, the Vulkan headers and `glslc` too (HAVE_VULKAN above).
+# that is not on PATH) and a C++ compiler, and on Linux and Windows downloads
+# the Vulkan headers and the shader compiler it is built with.
 # Neither `test` nor `lint` below build them, on purpose: a plain clone's
 # first `make test` must not need that download or a native toolchain it may
 # not have. This is the manual equivalent of .github/workflows/check.yml's
 # separate `rust-speech` job, and the one job of the three there that `lint`
 # does not otherwise mirror.
 test-speech: ## Clippy and test the local-model features (downloads sherpa-onnx, builds llama.cpp)
-	@if [ "$$(uname -s)" = Linux ] && [ -z "$(HAVE_VULKAN)" ]; then \
-		echo "llama.cpp is built with Vulkan here: run make setup," >&2; \
-		echo '$(VULKAN_HINT)' >&2; \
-		exit 1; \
-	fi
 	cargo clippy $(CARGO_PROFILE) -p jatayu-service --all-targets --features speech,decisions -- -D warnings
 	cargo test $(CARGO_PROFILE) -p jatayu-service --features speech,decisions
 
@@ -342,8 +327,8 @@ lint: $(UI_DIR)/node_modules ## Format check, clippy and interface typecheck -- 
 	cargo fmt --all -- --check
 	cargo clippy $(CARGO_PROFILE) --all-targets -- -D warnings
 	@# The shell links the platform webview, so it is not a workspace default
-	@# member and cannot be linted on a machine without those headers, or
-	@# the Vulkan ones (APP_MISSING).
+	@# member and cannot be linted on a machine without those headers
+	@# (APP_MISSING).
 	@if [ -z "$(APP_MISSING)" ]; then \
 		cargo clippy $(CARGO_PROFILE) -p jatayu-app --all-targets -- -D warnings; \
 	else \

@@ -23,7 +23,6 @@ const ALLOWED: &[(&str, usize, &str)] = &[
     ("jatayu-service/src/host/pages/mod.rs", 2, "which renderer a host has until told otherwise"),
     ("jatayu-service/src/local/decide.rs", 1, "called only by the Unix worker"),
     ("jatayu-service/src/local/files/sd_cli.rs", 4, "a table of downloads for each system"),
-    ("jatayu-service/src/speech/local.rs", 2, "called only by the Unix worker"),
     ("jatayu-store-postgres/src/lib.rs", 1, "a kind of address only Unix has"),
 ];
 

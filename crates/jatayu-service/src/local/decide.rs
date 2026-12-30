@@ -776,7 +776,8 @@ pub(crate) mod run {
     /// too, and cost a failed try on top of each answer.
     const CARD_REST: Duration = Duration::from_secs(2 * 60);
 
-    static DECIDERS: Resident<LocalDecisionModel, Decider> = Resident::new("Sorting model");
+    static DECIDERS: Resident<LocalDecisionModel, Decider> =
+        Resident::new("Sorting model").on_card(|decider| decider.gpu.is_some());
 
     /// How long a model that failed to load is left alone before the next
     /// try. A load reads gigabytes; trying again for every message of every

@@ -59,6 +59,10 @@ pub struct LocalModelInfo {
     pub languages: String,
     pub bytes: u64,
     pub installed: bool,
+    /// The codes one of TinyASR's packs hears; absent on every other model,
+    /// which is what tells a pack from a recogniser.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub language_codes: Option<Vec<String>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<DownloadProgress>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -75,6 +79,8 @@ pub fn info(spec: &models::ModelSpec) -> LocalModelInfo {
         languages: spec.languages.to_string(),
         bytes: spec.bytes(),
         installed: status.as_ref().is_some_and(|s| s.installed),
+        language_codes: models::pack(spec.id)
+            .map(|pack| pack.languages.iter().map(|code| code.to_string()).collect()),
         progress: status
             .as_ref()
             .and_then(|s| s.progress)
@@ -113,27 +119,21 @@ fn parse_local_model(id: &str) -> CommandResult<LocalModel> {
         .ok_or_else(|| CommandError::new(codes::INVALID, format!("{id} is not a local recognizer")))
 }
 
-/// Whether this copy could run the speech model `id`: every one but a
-/// recogniser on llama.cpp, which needs the `decisions` feature too -- the
-/// desktop app has it, the server does not. The speech kit and the
-/// sherpa-onnx recognisers stay listed in a copy without `speech`, which
-/// still answers what one would need.
-fn runs_here(id: &str) -> bool {
-    cfg!(feature = "decisions") || parse_local_model(id).map_or(true, |m| !m.on_llama())
-}
-
 async fn speech_models(
     _svc: Arc<Service>,
     _ctx: Ctx,
     _args: super::Nothing,
 ) -> CommandResult<Vec<LocalModelInfo>> {
-    Ok(models::catalogue_of(ModelKind::Speech).filter(|s| runs_here(s.id)).map(info).collect())
+    Ok(models::catalogue_of(ModelKind::Speech)
+        .filter(|s| models::runs_here(s.id))
+        .map(info)
+        .collect())
 }
 
 async fn download_speech_model(_svc: Arc<Service>, ctx: Ctx, args: ModelRef) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
     let id = speech_id(&args.id)?;
-    if !runs_here(id) {
+    if !models::runs_here(id) {
         return Err(CommandError::new(
             codes::UNSUPPORTED,
             format!("this copy of Jatayu cannot run {id}"),
@@ -159,19 +159,18 @@ async fn cancel_speech_model_download(
 async fn delete_speech_model(_svc: Arc<Service>, ctx: Ctx, args: ModelRef) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
     let id = speech_id(&args.id)?;
-    // On a server whose engines run in workers, a worker has the model's files
-    // mapped: have it let go first, or the deletion fails on a busy file.
-    // Nothing happens anywhere else, and no worker is started to be asked.
-    #[cfg(feature = "speech")]
-    {
-        let what = id.to_string();
-        crate::service::blocking(move || {
-            crate::speech::local::release_in_workers(&what);
-            Ok(())
-        })
-        .await?;
-    }
-    models::delete(id).map_err(|e| CommandError::new(codes::INVALID, e))
+    delete_model(id.to_string()).await
+}
+
+/// Delete the speech model or voice `id`, let go of first: one still loaded
+/// has its files mapped, which on Windows keeps them from being deleted.
+pub(super) async fn delete_model(id: String) -> CommandResult<()> {
+    crate::service::blocking(move || {
+        #[cfg(feature = "speech")]
+        crate::speech::local::release(&id);
+        models::delete(&id).map_err(|e| CommandError::new(codes::INVALID, e))
+    })
+    .await
 }
 
 #[cfg(feature = "speech")]
@@ -185,6 +184,14 @@ async fn benchmark_speech_model(
     use jatayu_core::meeting::SAMPLE_RATE;
 
     let model = parse_local_model(&args.id)?;
+    // What is timed below is noise, which TinyASR's own voice detector takes
+    // for nothing to hear: the figure would say nothing of speech.
+    if model == LocalModel::TinyAsr {
+        return Err(CommandError::new(
+            codes::UNSUPPORTED,
+            "TinyASR is small enough to need no speed check",
+        ));
+    }
     let recogniser = speech::recogniser_async(model).await?;
 
     // Ten seconds of deterministic pseudo-noise. A recogniser's own forward
@@ -297,10 +304,10 @@ mod tests {
 
     #[test]
     fn only_a_copy_with_llama_cpp_offers_the_recognisers_on_it() {
-        assert!(runs_here(models::SPEECH_KIT_ID));
-        assert!(runs_here("parakeetV3") && runs_here("whisperTurbo"));
+        assert!(models::runs_here(models::SPEECH_KIT_ID));
+        assert!(models::runs_here("parakeetV3") && models::runs_here("whisperTurbo"));
         for model in LocalModel::ALL.into_iter().filter(LocalModel::on_llama) {
-            assert_eq!(runs_here(model.id()), cfg!(feature = "decisions"));
+            assert_eq!(models::runs_here(model.id()), cfg!(feature = "decisions"));
         }
     }
 

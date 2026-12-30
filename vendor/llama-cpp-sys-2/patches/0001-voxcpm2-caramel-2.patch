@@ -1,0 +1,378 @@
+--- a/tools/mtmd/models/models.h
++++ b/tools/mtmd/models/models.h
+@@ -925,8 +925,9 @@
+ //
+ struct mtmd_graph_voxcpm2_gen : mtmd_graph {
+     mtmd_graph_voxcpm2_gen(mtmd_subcontext * ctx, const mtmd_image_f32 & img, mtmd_subctx_gen_process gen_process,
+-                           int n_rows, bool audio_row, int n_steps, float cfg_scale)
+-        : mtmd_graph(ctx, img), gen_process(gen_process), n_rows(n_rows), audio_row(audio_row), n_steps(n_steps), cfg_scale(cfg_scale) {}
++                           int n_rows, bool audio_row, int n_steps, float cfg_scale, float cfg_scale_end)
++        : mtmd_graph(ctx, img), gen_process(gen_process), n_rows(n_rows), audio_row(audio_row), n_steps(n_steps),
++          cfg_scale(cfg_scale), cfg_scale_end(cfg_scale_end) {}
+     ggml_cgraph * build() override;
+ 
+     static constexpr int   n_latent        = 64;     // feat_dim
+@@ -955,6 +956,7 @@
+     bool  audio_row;
+     int   n_steps;
+     float cfg_scale;
++    float cfg_scale_end; // guidance of the last step, the steps between follow half a cosine
+ 
+     // bidirectional MiniCPM layers, x: [n_embd, n_tok, n_seq]
+     ggml_tensor * tfm(ggml_tensor * x, const std::vector<mtmd_layer> & layers, ggml_tensor * norm_w, ggml_tensor * pos) const;
+--- a/tools/mtmd/models/voxcpm2-gen.cpp
++++ b/tools/mtmd/models/voxcpm2-gen.cpp
+@@ -168,7 +168,9 @@
+         ggml_tensor * st  = ggml_div(ctx0, ggml_sum(ctx0, ggml_mul(ctx0, v_c, v_u)),
+                                            ggml_scale_bias(ctx0, ggml_sum(ctx0, ggml_sqr(ctx0, v_u)), 1.0f, 1e-8f));
+         ggml_tensor * v_s = ggml_mul(ctx0, v_u, st);
+-        ggml_tensor * v   = ggml_add(ctx0, v_s, ggml_scale(ctx0, ggml_sub(ctx0, v_c, v_s), cfg_scale));
++        const double  u   = 0.5 - 0.5 * std::cos(M_PI * (s - n_zero) / std::max(1, n_steps - n_zero - 1));
++        const float   cfg = cfg_scale + (cfg_scale_end - cfg_scale) * (float) u;
++        ggml_tensor * v   = ggml_add(ctx0, v_s, ggml_scale(ctx0, ggml_sub(ctx0, v_c, v_s), cfg));
+         x = ggml_add(ctx0, x, ggml_scale(ctx0, v, t[s + 1] - t[s]));
+     }
+     GGML_ASSERT(x != noise && "voxcpm2: not enough flow steps");
+--- a/tools/mtmd/mtmd.cpp
++++ b/tools/mtmd/mtmd.cpp
+@@ -3590,6 +3590,11 @@
+             inp.temp      = 1.0f;
+             inp.n_steps   = mtmd_graph_voxcpm2_gen::n_steps_default;
+             inp.cfg_scale = mtmd_graph_voxcpm2_gen::cfg_default;
++            if (ctx->ctx_gen_a->model.hparams.gen_model_variant == "caramel-2") {
++                // schedule "cosine125_180" of https://huggingface.co/naklecha/caramel-2/blob/main/caramel.py
++                inp.cfg_scale     = 1.25f;
++                inp.cfg_scale_end = 1.80f;
++            }
+             break;
+         case PROJECTOR_TYPE_MINIMAX_MUSIC3_GEN:
+             // top-k 50 is fixed in the graph, like the reference
+@@ -3725,6 +3730,108 @@
+     state->flow_prev_cond.clear();
+ }
+ 
++// fill a sequence with KV cells at positions 0..n_pos-1, laid out as llama_state_seq_get_data() writes them
++// k and v: [n_head_kv * head_dim, n_pos, n_layer]
++static bool mtmd_seq_set_kv(llama_context * lctx, llama_seq_id seq_id, uint32_t n_pos, const std::vector<float> & k, const std::vector<float> & v) {
++    const uint32_t n_layer = (uint32_t) llama_model_n_layer(llama_get_model(lctx));
++    const uint32_t n_row   = (uint32_t) (k.size() / n_layer / n_pos);
++
++    // the state of an empty sequence is what comes before the cells, then a cell count of zero
++    llama_memory_seq_rm(llama_get_memory(lctx), seq_id, -1, -1);
++    std::vector<uint8_t> head(llama_state_seq_get_size(lctx, seq_id));
++    head.resize(llama_state_seq_get_data(lctx, head.data(), head.size(), seq_id));
++    if (head.size() < sizeof(uint32_t)) {
++        return false;
++    }
++    head.resize(head.size() - sizeof(uint32_t));
++
++    auto cells = [&](bool v_trans) {
++        std::vector<uint8_t> out = head;
++        auto put = [&out](const auto & value) {
++            const auto * p = reinterpret_cast<const uint8_t *>(&value);
++            out.insert(out.end(), p, p + sizeof(value));
++        };
++        put(n_pos);
++        for (uint32_t i = 0; i < n_pos; i++) {
++            put((llama_pos) i);
++            put((uint32_t) 1); // n_seq_id
++            put((llama_seq_id) 0);
++        }
++        put((uint32_t) v_trans);
++        put(n_layer);
++        put((uint32_t) 0); // n_rot_k, n_rot_v: only a quantized cache is rotated
++        put((uint32_t) 0);
++        const uint64_t row_size = ggml_row_size(GGML_TYPE_F16, n_row);
++        for (uint32_t il = 0; il < n_layer; il++) {
++            put((int32_t) GGML_TYPE_F16);
++            put(row_size);
++            for (size_t i = 0; i < (size_t) n_pos * n_row; i++) {
++                put(ggml_fp32_to_fp16(k[(size_t) il * n_pos * n_row + i]));
++            }
++        }
++        for (uint32_t il = 0; il < n_layer; il++) {
++            const float * rows = v.data() + (size_t) il * n_pos * n_row;
++            put((int32_t) GGML_TYPE_F16);
++            if (!v_trans) {
++                put(row_size);
++                for (size_t i = 0; i < (size_t) n_pos * n_row; i++) {
++                    put(ggml_fp32_to_fp16(rows[i]));
++                }
++            } else {
++                put((uint32_t) sizeof(ggml_fp16_t));
++                put(n_row);
++                for (uint32_t j = 0; j < n_row; j++) {
++                    for (uint32_t i = 0; i < n_pos; i++) {
++                        put(ggml_fp32_to_fp16(rows[(size_t) i * n_row + j]));
++                    }
++                }
++            }
++        }
++        return out;
++    };
++    // the values are transposed when the context runs without flash attention
++    for (bool v_trans : { false, true }) {
++        const std::vector<uint8_t> data = cells(v_trans);
++        if (llama_state_seq_set_data(lctx, data.data(), data.size(), seq_id) == data.size()) {
++            return true;
++        }
++    }
++    return false;
++}
++
++int32_t mtmd_gen_state_set_voice(mtmd_context * ctx, mtmd_gen_state * state, llama_context * lctx, llama_seq_id seq_id, const char * name) {
++    using g = mtmd_graph_voxcpm2_gen;
++    const auto & model = ctx->ctx_gen_a->model;
++    if (!state->voxcpm2_res || !name || model.gen_voices.find(name) == model.gen_voices.end()) {
++        LOG_ERR("%s: no such voice: %s\n", __func__, name ? name : "(none)");
++        return -1;
++    }
++    uint32_t n_pos = 0;
++    auto set = [&](llama_context * dst, llama_seq_id dst_seq, const char * k_name, const char * v_name) {
++        auto read = [&](const char * suffix) {
++            const std::string tensor = std::string("voice.") + name + "." + suffix;
++            std::vector<float> data(model.cbx_read_tensor(tensor.c_str(), nullptr, 0));
++            model.cbx_read_tensor(tensor.c_str(), data.data(), data.size());
++            return data;
++        };
++        const llama_model * lm = llama_get_model(dst);
++        const std::vector<float> k = read(k_name);
++        const std::vector<float> v = read(v_name);
++        const size_t n_cell = (size_t) llama_model_n_layer(lm) * llama_model_n_head_kv(lm) * g::head_dim;
++        if (k.empty() || k.size() != v.size() || k.size() % n_cell != 0 || (n_pos != 0 && k.size() != n_pos * n_cell)) {
++            return false;
++        }
++        n_pos = (uint32_t) (k.size() / n_cell);
++        return mtmd_seq_set_kv(dst, dst_seq, n_pos, k, v);
++    };
++    if (!set(lctx, seq_id, "k", "v") || !set(state->voxcpm2_res.get(), 0, "res_k", "res_v")) {
++        LOG_ERR("%s: cannot load the voice %s, the contexts must use an F16 KV cache\n", __func__, name);
++        return -1;
++    }
++    state->voxcpm2_n_past = (llama_pos) n_pos;
++    return (int32_t) n_pos;
++}
++
+ // zonos3 GEN_WAV: n_codes == 0 flushes and resets the state
+ static int32_t mtmd_gen_wav_zonos3(mtmd_context * ctx, mtmd_gen_state * state, const mtmd_gen_inp * inp, mtmd_gen_out * out) {
+     mtmd_subcontext * sctx = ctx->ctx_gen_a.get();
+@@ -4453,6 +4560,7 @@
+         params.temp        = inp->temp;
+         params.n_steps     = n_steps;
+         params.cfg_scale   = inp->cfg_scale > 0.0f ? inp->cfg_scale : g::cfg_default;
++        params.cfg_scale_end = inp->cfg_scale_end;
+         params.out_embd    = &next_embd;
+         params.out_feats   = &patch;
+         params.gen_state   = state->gen_state;
+--- a/tools/mtmd/mtmd-graph.cpp
++++ b/tools/mtmd/mtmd-graph.cpp
+@@ -1090,7 +1090,8 @@
+                 const bool  audio_row = gen_process == MTMD_SUBCTX_GEN_PROCESS_RES_INP && params->feats != nullptr;
+                 const int   n_steps   = params && params->n_steps > 0 ? params->n_steps : g::n_steps_default;
+                 const float cfg_scale = params && params->cfg_scale > 0.0f ? params->cfg_scale : g::cfg_default;
+-                builder = std::make_unique<mtmd_graph_voxcpm2_gen>(ctx, img, gen_process, n_rows, audio_row, n_steps, cfg_scale);
++                const float cfg_end   = params && params->cfg_scale_end > 0.0f ? params->cfg_scale_end : cfg_scale;
++                builder = std::make_unique<mtmd_graph_voxcpm2_gen>(ctx, img, gen_process, n_rows, audio_row, n_steps, cfg_scale, cfg_end);
+             } break;
+         case PROJECTOR_TYPE_REVERB_GEN:
+             {
+--- a/tools/mtmd/mtmd.h
++++ b/tools/mtmd/mtmd.h
+@@ -578,6 +578,8 @@
+     // minimax_music3 GEN_CODE: feats holds the backbone hidden rows, cond then uncond with guidance
+     // classifier-free guidance scale, <= 0 = model default (minimax_music3 residual codes: 1.5, voxcpm2 GEN_CODE: 2.0)
+     float cfg_scale;
++    // voxcpm2 GEN_CODE: the scale rises from cfg_scale to this over the steps, along half a cosine; <= 0 = the same at every step
++    float cfg_scale_end;
+ };
+ 
+ struct mtmd_gen_out {
+@@ -614,6 +616,12 @@
+ // returns non-zero if the last encode produced no such data
+ MTMD_API int32_t          mtmd_gen_state_set_ref(mtmd_context * ctx, mtmd_gen_state * state);
+ 
++// voxcpm2 (caramel-2): put a predefined voice into the backbone sequence and the state, in place of what they held
++// such a voice is the KV cells of both language models, not rows to decode; the F16 KV cache of lctx receives them
++// returns the number of positions the voice takes, < 0 on error
++MTMD_API int32_t          mtmd_gen_state_set_voice(mtmd_context * ctx, mtmd_gen_state * state, struct llama_context * lctx,
++                                                   llama_seq_id seq_id, const char * name);
++
+ // codes of the reference held by the state (frame-major, e.g. drama3: 10 per frame), NULL if it has none
+ // valid until the next mtmd_gen_state_set_ref() / mtmd_gen_state_free() on this state
+ MTMD_API const int32_t *  mtmd_gen_state_get_ref_codes(const mtmd_gen_state * state, size_t * n_codes);
+--- a/tools/mtmd/mtmd-helper-gen.cpp
++++ b/tools/mtmd/mtmd-helper-gen.cpp
+@@ -5066,6 +5066,7 @@
+ 
+ // VoxCPM2: the backbone emits no token, mtmd turns each hidden state into a patch of AudioVAE latents
+ // every backbone row also goes through the residual LM inside mtmd, see mtmd_gen_code_voxcpm2()
++// Caramel-2 is the same network, with a start token, pauses written as tokens and voices saved as KV cells
+ class voxcpm2_gen_audio_pipeline : public mtmd_gen_audio_pipeline {
+ public:
+     using mtmd_gen_audio_pipeline::mtmd_gen_audio_pipeline;
+@@ -5109,6 +5110,10 @@
+         if (inp->speaker_ref_text) {
+             LOG_WRN("mtmd_helper_gen_audio: voxcpm2 clones the voice without its transcript, the speaker text is ignored\n");
+         }
++        if (caramel && !(inp->speaker_ref && mtmd_bitmap_is_voice(inp->speaker_ref))) {
++            LOG_ERR("mtmd_helper_gen_audio: caramel-2 speaks with one of its own voices only\n");
++            return 2;
++        }
+         if (!ensure_cache()) {
+             return 1;
+         }
+@@ -5123,16 +5128,34 @@
+             }
+             space = is_space;
+         }
+-        std::vector<llama_token> ids = tokenize(text);
++        std::vector<llama_token> ids = caramel ? tokenize_with_pauses(text) : tokenize(text);
+         if (ids.empty()) {
+             LOG_ERR("mtmd_helper_gen_audio: empty prompt\n");
+             return 1;
+         }
++        if (caramel) {
++            ids.insert(ids.begin(), llama_vocab_bos(vocab));
++        }
+         // retry_badcase_ratio_threshold * text length + 10, capped by max_len of the reference
+         max_len = std::min((int) ids.size() * 6 + 10, 4096);
+ 
++        // the voice of caramel-2 is in the KV cache before the first row
++        if (!llama_memory_seq_rm(llama_get_memory(lctx), seq_id, 0, -1)) {
++            LOG_ERR("mtmd_helper_gen_audio: cannot reset the sequence\n");
++            return 1;
++        }
++        if (!init_gen_state(inp->seed)) {
++            return 1;
++        }
++        if (caramel) {
++            pos = mtmd_gen_state_set_voice(mctx, gen_state.get(), lctx, seq_id, mtmd_bitmap_get_id(inp->speaker_ref));
++            if (pos < 0) {
++                return 1;
++            }
++        }
++
+         // [<|audio_prompt_start|>, voice rows, <|audio_prompt_end|>,] text, <|audio_start|>
+-        if (inp->speaker_ref) {
++        if (inp->speaker_ref && !caramel) {
+             if (!encode_speaker(inp->speaker_ref, voice)) {
+                 return 1;
+             }
+@@ -5148,19 +5171,16 @@
+         rows.push_back({ tok_audio_start, -1 });
+ 
+         // the residual LM reads the prompt rows, then one row per frame after the first
+-        max_len = std::min(max_len, n_ctx_res + 1 - (int) rows.size());
++        const int n_prompt = pos + (int) rows.size();
++        max_len = std::min(max_len, n_ctx_res + 1 - n_prompt);
+         if (max_len <= 0) {
+             LOG_ERR("mtmd_helper_gen_audio: the prompt is too long for the residual LM (%d rows)\n", n_ctx_res);
+             return 1;
+         }
+-        if (rows.size() + (size_t) max_len >= llama_n_ctx_seq(lctx)) {
++        if ((uint32_t) (n_prompt + max_len) >= llama_n_ctx_seq(lctx)) {
+             LOG_WRN("mtmd_helper_gen_audio: the context may be too small for the prompt and %d frames\n", max_len);
+         }
+-        if (!llama_memory_seq_rm(llama_get_memory(lctx), seq_id, 0, -1)) {
+-            LOG_ERR("mtmd_helper_gen_audio: cannot reset the sequence\n");
+-            return 1;
+-        }
+-        return init_gen_state(inp->seed) ? 0 : 1;
++        return 0;
+     }
+ 
+     // the residual LM reads every prompt row but the last, which makes the first frame
+@@ -5332,7 +5352,7 @@
+         tok_audio_start = find_special_token(vocab, "<|audio_start|>");
+         tok_ref_start   = find_special_token(vocab, "<|audio_prompt_start|>");
+         tok_ref_end     = find_special_token(vocab, "<|audio_prompt_end|>");
+-        if (tok_audio_start == LLAMA_TOKEN_NULL || tok_ref_start == LLAMA_TOKEN_NULL || tok_ref_end == LLAMA_TOKEN_NULL) {
++        if (tok_audio_start == LLAMA_TOKEN_NULL || (!caramel && (tok_ref_start == LLAMA_TOKEN_NULL || tok_ref_end == LLAMA_TOKEN_NULL))) {
+             LOG_ERR("mtmd_helper_gen_audio: missing voxcpm2 audio tokens in vocab\n");
+             return false;
+         }
+@@ -5409,6 +5429,36 @@
+         return out;
+     }
+ 
++    // caramel-2: <p:200>, <p:500> and <p:900> are tokens, the text on either side of one is tokenized by itself
++    std::vector<llama_token> tokenize_with_pauses(const std::string & text) const {
++        std::vector<llama_token> out;
++        size_t from = 0;
++        while (from <= text.size()) {
++            size_t      to = text.size();
++            std::string pause;
++            for (const char * p : { "<p:200>", "<p:500>", "<p:900>" }) {
++                const size_t at = text.find(p, from);
++                if (at < to) {
++                    to    = at;
++                    pause = p;
++                }
++            }
++            std::string part = text.substr(from, to - from);
++            part.erase(0, part.find_first_not_of(' '));
++            part.erase(part.find_last_not_of(' ') + 1);
++            if (!part.empty()) {
++                const std::vector<llama_token> ids = tokenize(part);
++                out.insert(out.end(), ids.begin(), ids.end());
++            }
++            if (pause.empty()) {
++                break;
++            }
++            out.push_back(find_special_token(vocab, pause.c_str()));
++            from = to + pause.size();
++        }
++        return out;
++    }
++
+     // backbone rows through mtmd: code0 < 0 for n_rows prompt rows, else one row and the next frame goes to out
+     bool run_row(const float * h, const float * x, int32_t code0, mtmd_gen_out * out = nullptr, int n_rows = 1) {
+         mtmd_gen_inp inp = mtmd_gen_inp_default(mctx);
+@@ -5425,7 +5475,8 @@
+             inp.n_steps = flow_steps;
+         }
+         if (cfg_scale > 0.0f) {
+-            inp.cfg_scale = cfg_scale;
++            inp.cfg_scale     = cfg_scale;
++            inp.cfg_scale_end = 0.0f;
+         }
+         mtmd_gen_out tmp{};
+         if (mtmd_gen_audio_process(mctx, gen_state.get(), &inp, out ? out : &tmp) != 0) {
+@@ -5460,6 +5511,8 @@
+     static constexpr size_t stream_frames = 2;      // frames per decoder call when streaming (0.32 s)
+     static constexpr int    n_ctx_res     = 8192;   // rows of the residual LM, see mtmd_graph_voxcpm2_gen::n_ctx_res
+ 
++    const bool caramel = info.model_variant && std::string(info.model_variant) == "caramel-2";
++
+     llama_token tok_audio_start = LLAMA_TOKEN_NULL;
+     llama_token tok_ref_start   = LLAMA_TOKEN_NULL;
+     llama_token tok_ref_end     = LLAMA_TOKEN_NULL;
+--- a/tools/mtmd/mtmd-model.cpp
++++ b/tools/mtmd/mtmd-model.cpp
+@@ -3351,6 +3351,16 @@
+                             model.layers.empty() || model.layers[0].q_w->ne[1] != (int64_t) g::head_dim * hparams.n_head) {
+                         throw std::runtime_error(mtmd_format("%s: voxcpm2: unexpected tensor shapes\n", __func__));
+                     }
++
++                    // caramel-2: a voice is what the two language models remember after reading its reference,
++                    // voice.<name>.{k,v} for the backbone and .{res_k,res_v} for the residual LM, see mtmd_gen_state_set_voice()
++                    for (int64_t i = 0; i < gguf_get_n_tensors(ctx_gguf.get()); ++i) {
++                        const std::string name = gguf_get_tensor_name(ctx_gguf.get(), i);
++                        if (name.rfind("voice.", 0) == 0) {
++                            model.cbx_tensors[name] = get_tensor(name);
++                            model.gen_voices[name.substr(6, name.rfind('.') - 6)] = {};
++                        }
++                    }
+                 } break;
+             case PROJECTOR_TYPE_VOXCPM2_SPKENC:
+                 {
+--- a/tools/mtmd/mtmd-subcontext.h
++++ b/tools/mtmd/mtmd-subcontext.h
+@@ -187,6 +187,7 @@
+     std::vector<float> * out_feats = nullptr; // continuous counterpart of out_codes
+     float   temp = 0.0f;                      // sampling temperature, noise scale for flow-matching decoders
+     float   cfg_scale = 1.0f;                 // classifier-free guidance, 1.0 = off
++    float   cfg_scale_end = 0.0f;             // guidance of the last step, 0 = cfg_scale at every step (voxcpm2)
+     float   flow_t = 0.0f;                    // FLOW_STEP: flow-matching time, 0 = noise
+     int     n_steps   = 0;                    // steps of the flow-matching ODE solver (voxcpm2)
+     bool * out_is_eos = nullptr;

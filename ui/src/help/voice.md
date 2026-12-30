@@ -20,7 +20,29 @@ You can talk to Jatayu and hear it answer, type by speaking in any app, and have
 
 On a phone that keeps its own vault, the phone’s own speech recognition and voice are used until you choose others.
 
-Models that run on your computer keep the sound on it. With a provider, the audio or the words are sent there. The voice on your computer speaks English only.
+Models that run on your computer keep the sound on it. With a provider, the audio or the words are sent there.
+
+## Choosing your models
+
+The quickest way is **Speech and voice together**, at the top of **Speech** in [Settings → Models](settings:models). Choose a **Size**, then press **Download** to fetch what is still missing. You can change the speech model or the voice afterwards.
+
+| Size   | Speech model and voice                      | What it needs                                      |
+| ------ | ------------------------------------------- | -------------------------------------------------- |
+| Small  | TinyASR and Phonon                          | Any processor, and under half a gigabyte of memory |
+| Medium | Cohere Transcribe Nano and Chatterbox Turbo | Best on a graphics card with 3 GB free             |
+| Large  | Cohere Transcribe and Chatterbox Turbo      | Best on a graphics card with 5 GB free             |
+
+Medium and Large also suit a Mac with an Apple chip.
+
+If you set a **Language**, a size picks what works in it. For French, Medium and Large speak with Zonos3-mini. For Telugu or Hindi, Medium is TinyASR and Zonos3-mini.
+
+- **TinyASR** hears one language at a time, out of 73, Telugu among them, and takes about 120 MB of memory. Choose your **Language** and download it. With no language chosen, it works out which of your downloaded languages you are speaking.
+- **Cohere Transcribe** and **Nano** hear 14 languages. Telugu isn’t one of them.
+- **Chatterbox Turbo** is one lifelike voice that can laugh and sigh when Jatayu answers you. It speaks English.
+- **Zonos3-mini** speaks 43 languages in 27 voices, two of them Telugu and two Hindi. It doesn’t laugh. Choose a voice made for your language: it sounds best there.
+- **Parakeet**, **Whisper**, **Qwen3-ASR** and the voices **Phonon** and **Kokoro** are there to choose too.
+
+**Phonon** and **Kokoro** speak English only. The first time a model runs on a graphics card, it can take up to half a minute to get ready. That happens once.
 
 ## Talking to Jatayu
 
@@ -66,7 +88,7 @@ Choose **Listen** on a story in the [Feed](help:feed), **Listen** on a brief, or
 
 - On a computer, under **Microphone** in [Settings → Keyboard & voice](settings:keys), record your voice and turn on **Only listen to my voice** to leave out other people and the television.
 - **Stronger noise filter** helps in a noisy room.
-- Add names under **Words to spell right** in [Settings → Models](settings:models).
+- Add names under **Words to spell right** in [Settings → Models](settings:models). The Cohere speech models can’t be told them.
 - To fix how Jatayu says a word, add it under **Pronunciations** there, or correct it while you talk.
 
 These filters don’t affect meeting recordings. For those, see [Meetings](help:meetings).

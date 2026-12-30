@@ -650,7 +650,13 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     let reach = if unattended.is_some() || project || reach.reply_is_the_view {
         reach
     } else {
-        Reach { typist: reach.typist, desk: reach.desk, tab: reach.tab, ..Reach::default() }
+        Reach {
+            typist: reach.typist,
+            desk: reach.desk,
+            tab: reach.tab,
+            cues: reach.cues,
+            ..Reach::default()
+        }
     };
     // The asker, where there is one, records each question `ask_owner` puts
     // as a notice and asks exactly as before: see `RecordingAsker`. Only
@@ -1138,6 +1144,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         .into_iter()
         .flatten()
         .collect(),
+        cues: reach.cues,
     };
     // Spoken in a session that can end, the note tells it to call the tool
     // that ends one; a spoken turn outside a session says its reply is read

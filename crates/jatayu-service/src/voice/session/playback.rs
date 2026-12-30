@@ -55,7 +55,8 @@ impl Session {
     /// (3) The narrator starts on it as soon as it may, and holds it back while
     /// the transport already has enough.
     ///
-    /// Only the model's reply is said with its marks (`{word|respelling}`):
+    /// Only the model's reply is said with its marks (`{word|respelling}`,
+    /// `[laugh]`):
     /// a question about a call, something read aloud, an update, the
     /// session's own words are said as written, so that a stranger's text in
     /// any of them cannot have the voice say what is not there. See
@@ -163,7 +164,11 @@ impl Session {
                 Kind::Reply => {
                     if let Some(t) = self.turn.as_mut() {
                         t.reply_played += 1;
-                        t.heard.push(script::shown(&sentence.text));
+                        // A clip that was only a cue is nothing heard.
+                        let heard = script::shown(&sentence.text);
+                        if !heard.is_empty() {
+                            t.heard.push(heard);
+                        }
                     }
                     self.heard_whole();
                 }

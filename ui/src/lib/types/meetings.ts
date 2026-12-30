@@ -517,13 +517,16 @@ export interface MeetingNow {
 /** A downloadable model on this computer: a recogniser, the speech kit, or a
  *  decision model. */
 export interface LocalModelInfo {
-  /** `LocalModel` for a recogniser, `"speechKit"`, or a `LocalDecisionModel`. */
+  /** `LocalModel` for a recogniser, `"speechKit"`, a `LocalDecisionModel`, or
+   *  `"tinyAsr.…"` for one of TinyASR's packs. */
   id: string
   name: string
   description: string
   languages: string
   bytes: number
   installed: boolean
+  /** The codes one of TinyASR's packs hears; absent on every other model. */
+  languageCodes?: string[]
   /** Present while a download is running. */
   progress?: { done: number; total: number } | null
   /** The last download's failure, if it failed. */

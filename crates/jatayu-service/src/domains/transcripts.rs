@@ -207,7 +207,9 @@ async fn test_transcriber(svc: Arc<Service>, _ctx: Ctx, _args: Nothing) -> Comma
     let access = blocking(move || Ok(vault.speech_access()?)).await?;
 
     match access.config.transcriber {
-        jatayu_core::meeting::TranscriberConfig::Local { model } => test_local(model).await,
+        jatayu_core::meeting::TranscriberConfig::Local { model } => {
+            test_local(model, access.config.language).await
+        }
         _ => {
             let transcriber = crate::speech::transcribe::build_transcriber_for(access)?;
             probe(transcriber.as_ref()).await
@@ -230,17 +232,23 @@ async fn probe(transcriber: &dyn Transcriber) -> CommandResult<()> {
 }
 
 #[cfg(feature = "speech")]
-async fn test_local(model: jatayu_core::meeting::LocalModel) -> CommandResult<()> {
+async fn test_local(
+    model: jatayu_core::meeting::LocalModel,
+    language: Option<String>,
+) -> CommandResult<()> {
     let recogniser = speech::recogniser_async(model).await?;
     blocking(move || {
         let silence = vec![0i16; jatayu_core::meeting::SAMPLE_RATE as usize];
-        recogniser.transcribe(&silence, None).map(drop)
+        recogniser.transcribe(&silence, language.as_deref()).map(drop)
     })
     .await
 }
 
 #[cfg(not(feature = "speech"))]
-async fn test_local(_model: jatayu_core::meeting::LocalModel) -> CommandResult<()> {
+async fn test_local(
+    _model: jatayu_core::meeting::LocalModel,
+    _language: Option<String>,
+) -> CommandResult<()> {
     Err(CommandError::new(codes::UNSUPPORTED, "this copy of Jatayu has no built-in speech"))
 }
 

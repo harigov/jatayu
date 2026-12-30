@@ -10,6 +10,7 @@
     type ModelsDraft,
   } from '../../../lib/models/models-draft.svelte'
   import { models } from '../../../lib/models/models.svelte'
+  import { packsToShow, tinyLanguages } from '../../../lib/models/tiny-asr'
   import { app } from '../../../lib/state.svelte'
   import type { LocalModelInfo, TranscriberConfig } from '../../../lib/types'
   import DeviceSpeechCard from '../parts/DeviceSpeechCard.svelte'
@@ -27,6 +28,7 @@
   import NameRow from './NameRow.svelte'
   import { serverBadge } from './ServerBadge.svelte'
   import SpeechKitRow from './SpeechKitRow.svelte'
+  import SpeechSize from './SpeechSize.svelte'
 
   let { form }: { form: ModelsDraft } = $props()
   // The pane draws a tab only once there is a draft.
@@ -99,6 +101,8 @@
   {#if models.localSpeech}<SpeechKitRow {form} />{/if}
 {/snippet}
 
+<SpeechSize {form} />
+
 <SettingsSection
   title="Speech to text"
   info="Meeting notes, voice typing and talking to Jatayu all use this. Silence is cut from a recorded call on {app.vaultPlace} before it’s transcribed."
@@ -170,14 +174,17 @@
               picked={t.model === m.id}
               onpick={() => (speech.transcriber = { type: 'local', model: m.id })}
             >
-              <Download
-                {form}
-                {info}
-                cancel={() => models.cancelSpeech(m.id)}
-                remove={() => models.deleteSpeech(m.id)}
-                get={() => models.downloadSpeech(m.id)}
-                check={{ busy: speechTiming === m.id, run: () => form.checkSpeechSpeed(m.id) }}
-              />
+              <!-- TinyASR is downloaded by the language, under the menu below. -->
+              {#if m.id !== 'tinyAsr'}
+                <Download
+                  {form}
+                  {info}
+                  cancel={() => models.cancelSpeech(m.id)}
+                  remove={() => models.deleteSpeech(m.id)}
+                  get={() => models.downloadSpeech(m.id)}
+                  check={{ busy: speechTiming === m.id, run: () => form.checkSpeechSpeed(m.id) }}
+                />
+              {/if}
             </PickRow>
             <DownloadFailed error={info?.error} />
           </div>
@@ -232,13 +239,43 @@
       />
     {/if}
 
-    <TextRow
-      label="Language"
-      hint="A code such as en or de. Leave empty to detect it."
-      value={speech.language ?? ''}
-      placeholder="Detect automatically"
-      oninput={(v: string) => (speech.language = v.trim() || null)}
-    />
+    {#if t.type === 'local' && t.model === 'tinyAsr'}
+      <ChoiceRow
+        label="Language"
+        hint="TinyASR hears one language at a time."
+        value={speech.language ?? ''}
+        options={tinyLanguages(models.speech, speech.language)}
+        onchange={(v: string) => (speech.language = v || null)}
+      />
+      {#each packsToShow(models.speech, speech.language) as pack (pack.id)}
+        <div>
+          <SettingRow label={pack.name} hint={humanBytes(pack.bytes)}>
+            <Download
+              {form}
+              info={pack}
+              cancel={() => models.cancelSpeech(pack.id)}
+              remove={() => models.deleteSpeech(pack.id)}
+              get={() => models.downloadSpeech(pack.id)}
+            />
+          </SettingRow>
+          <DownloadFailed error={pack.error} />
+        </div>
+      {:else}
+        <p class="set-pad">
+          {speech.language
+            ? 'TinyASR doesn’t know this language. Choose another, or another speech model.'
+            : 'Choose a language to download it.'}
+        </p>
+      {/each}
+    {:else}
+      <TextRow
+        label="Language"
+        hint="A code such as en or de. Leave empty to detect it."
+        value={speech.language ?? ''}
+        placeholder="Detect automatically"
+        oninput={(v: string) => (speech.language = v.trim() || null)}
+      />
+    {/if}
 
     <SettingRow label="Test the speech model" hint="Uses your saved settings.">
       <button

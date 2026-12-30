@@ -3,7 +3,13 @@
   import { HOME_NETWORK_NOTE, isHomeHttp, needsNoKey } from '../../../lib/models/address'
   import { agent } from '../../../lib/assistant/agent.svelte'
   import { humanBytes } from '../../../lib/format'
-  import { GOOGLE_VOICES, LOCAL_VOICES } from '../../../lib/models/local-voices'
+  import {
+    GOOGLE_VOICES,
+    LOCAL_VOICES,
+    speakersByGroup,
+    speaksLanguage,
+    startingSpeaker,
+  } from '../../../lib/models/local-voices'
   import {
     namesAt,
     onDevice,
@@ -65,10 +71,9 @@
         }
   }
 
-  /** A voice on this computer, at the speaker it starts at --
-   *  `LocalVoice::default_speaker`. */
+  /** A voice on this computer, at the speaker it starts at. */
   function localVoice(voice: LocalVoice): SynthesiserConfig {
-    return { type: 'local', voice, speaker: LOCAL_VOICES[voice].defaultSpeaker }
+    return { type: 'local', voice, speaker: startingSpeaker(voice, draft.speech?.language) }
   }
 
   /** Choosing where the voice is made. The speed stays: it is about how it
@@ -92,11 +97,21 @@
     { kind: 'compatible', label: 'Compatible server' },
   ]
 
-  /** Whether the speech model is told a language other than English -- one
-   *  the built-in voice, which speaks only English, would read wrongly. */
-  function speaksOtherThanEnglish(language: string | null | undefined): boolean {
-    const code = (language ?? '').trim().toLowerCase()
-    return code !== '' && !code.startsWith('en')
+  /** The voices to list: those this copy offers, and the one already chosen.
+   *  The service leaves out what this build cannot run and what cannot be
+   *  downloaded yet. */
+  function voicesToList(chosen: LocalVoice): LocalVoice[] {
+    return (Object.keys(LOCAL_VOICES) as LocalVoice[]).filter(
+      (id) => id === chosen || models.voiceModels.some((m) => m.id === id),
+    )
+  }
+
+  /** The voices on this computer that speak `language`, by name. */
+  function speakersOf(language: string | null | undefined): string {
+    return models.voiceModels
+      .filter((m) => m.id in LOCAL_VOICES && speaksLanguage(m.id as LocalVoice, language))
+      .map((m) => m.name)
+      .join(' or ')
   }
 
   /** Where the voice card points as saved -- what its key commands act on. */
@@ -185,7 +200,8 @@
         </p>
       {/if}
       <div role="radiogroup" aria-label="Voice on {computer}" class="set-rows">
-        {#each Object.entries(LOCAL_VOICES) as [id, v] (id)}
+        {#each voicesToList(t.voice) as id (id)}
+          {@const v = LOCAL_VOICES[id]}
           {@const m = models.voiceModels.find((m) => m.id === id)}
           <div>
             <PickRow
@@ -194,8 +210,7 @@
               hint={m ? `${m.description} · ${humanBytes(m.bytes)}` : null}
               picked={t.voice === id}
               onpick={() => {
-                if (draft?.voice && t.voice !== id)
-                  draft.voice.synthesiser = localVoice(id as LocalVoice)
+                if (draft?.voice && t.voice !== id) draft.voice.synthesiser = localVoice(id)
               }}
             >
               {#if m}
@@ -212,28 +227,36 @@
           </div>
         {/each}
       </div>
-      <p class="set-pad">English only. Nothing is spoken until the voice is downloaded.</p>
-      {@const speakers = LOCAL_VOICES[t.voice].speakers}
-      <SettingRow label="Voice" for="voice-speaker">
-        <select
-          id="voice-speaker"
-          class="field set-select"
-          value={t.speaker}
-          onchange={(e) => (t.speaker = Number(e.currentTarget.value))}
-        >
-          {#each ['American', 'British'] as accent (accent)}
-            <optgroup label={accent}>
-              {#each speakers.filter((s) => s.accent === accent) as speaker (speaker.value)}
-                <option value={speaker.value}>{speaker.label}</option>
-              {/each}
-            </optgroup>
-          {/each}
-        </select>
-      </SettingRow>
-      {#if speaksOtherThanEnglish(draft.speech?.language)}
+      {@const chosen = LOCAL_VOICES[t.voice]}
+      <p class="set-pad">{chosen.languages}. Nothing is spoken until the voice is downloaded.</p>
+      {#if chosen.speakers.length > 1}
+        <SettingRow label="Voice" for="voice-speaker">
+          <select
+            id="voice-speaker"
+            class="field set-select"
+            value={t.speaker}
+            onchange={(e) => (t.speaker = Number(e.currentTarget.value))}
+          >
+            {#each speakersByGroup(chosen.speakers) as group (group.group)}
+              {#if group.group}
+                <optgroup label={group.group}>
+                  {#each group.speakers as speaker (speaker.value)}
+                    <option value={speaker.value}>{speaker.label}</option>
+                  {/each}
+                </optgroup>
+              {:else}
+                {#each group.speakers as speaker (speaker.value)}
+                  <option value={speaker.value}>{speaker.label}</option>
+                {/each}
+              {/if}
+            {/each}
+          </select>
+        </SettingRow>
+      {/if}
+      {#if !speaksLanguage(t.voice, draft.speech?.language)}
         <p class="set-pad">
-          Your speech language is “{draft.speech?.language}”, but this voice only speaks English.
-          For other languages, choose OpenAI or a compatible server above.
+          Your speech language is “{draft.speech?.language}”, but {chosen.name} can’t speak it. Choose
+          {speakersOf(draft.speech?.language) || 'OpenAI or a compatible server'} above.
         </p>
       {/if}
     {:else if t.type !== 'builtin'}

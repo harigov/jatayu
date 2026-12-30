@@ -87,7 +87,7 @@ async fn load(service: &Arc<Service>) -> CommandResult<Held> {
     let voice = blocking(move || Ok(vault.voice_access()?)).await?;
     let mut held: Held = Vec::new();
     if let Some(model) = speech.config.transcriber.local_model()
-        && crate::local::files::installed(model)
+        && crate::local::files::installed_for(model, speech.config.language.as_deref())
     {
         held.push(Box::new(crate::speech::local::recogniser_async(model).await?));
     }

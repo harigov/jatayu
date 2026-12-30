@@ -19,7 +19,8 @@
 //! test WAVs); [`Source::Archive`] downloads the whole archive, checks *its*
 //! hash, and extracts only the named members, each checked again on its own.
 //! The two Qwen3-ASR recognisers are two GGUF files each, run by llama.cpp
-//! as the decision models are.
+//! as the decision models are. TinyASR is many models, one for each group of
+//! languages ([`PACKS`]), each file published gzipped ([`Source::Gzip`]).
 //!
 //! **Decision**, per `docs/plans/mail-sorting.md`: the three
 //! [`LocalDecisionModel`](jatayu_core::llm::LocalDecisionModel)s, each one GGUF file from llama.cpp's own
@@ -65,9 +66,10 @@
 //! # The files here
 //!
 //! Each kind of model has a file with its entries and what answers for their
-//! paths: `speech`, `filters`, `decision`, `voice` and `image`. `download` is
-//! the engine that fetches any of them. A new model is an entry in its kind's
-//! file and its place in [`CATALOGUE`].
+//! paths: `speech`, `tiny`, `filters`, `decision`, `voice` and `image`.
+//! `download` is the engine that fetches any of them. A new model is an entry
+//! in its kind's file and its place in [`CATALOGUE`]; TinyASR's packs are a
+//! table of their own, which [`catalogue`] lists after it.
 
 mod decision;
 mod download;
@@ -75,6 +77,7 @@ mod filters;
 mod image;
 mod sd_cli;
 mod speech;
+mod tiny;
 mod voice;
 
 pub use self::decision::{decision_installed, decision_model_path};
@@ -88,11 +91,17 @@ pub use self::filters::{
 };
 pub use self::image::{EngineArchive, ImageWeightPaths, SD_CLI_ID, image_paths, sd_cli_archive};
 pub use self::speech::{
-    RecogniserPaths, SPEECH_KIT_ID, SpeechKitPaths, installed, recogniser_paths,
-    speech_kit_installed, speech_kit_paths,
+    RecogniserPaths, SPEECH_KIT_ID, SpeechKitPaths, installed, installed_for, recogniser_of,
+    recogniser_paths, speech_kit_installed, speech_kit_paths,
 };
-pub use self::voice::{KokoroPaths, PhononPaths, kokoro_paths, phonon_paths, voice_installed};
+pub use self::tiny::{PACKS, Pack, PackPaths, installed_packs, pack, pack_for};
+pub use self::voice::{
+    KokoroPaths, LlamaVoicePaths, PhononPaths, kokoro_paths, llama_voice_paths, phonon_paths,
+    voice_installed,
+};
 
+use jatayu_core::meeting::LocalModel;
+use jatayu_core::speech::LocalVoice;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -147,13 +156,16 @@ pub enum Source {
         bytes: u64,
         members: &'static [(&'static str, ModelFile)],
     },
+    /// One gzipped file, downloaded, hashed as it arrived, unpacked to
+    /// `file.dest` and hashed again, and the download discarded.
+    Gzip { url: &'static str, sha256: &'static str, bytes: u64, file: ModelFile },
 }
 
 impl Source {
     fn download_bytes(&self) -> u64 {
         match self {
             Source::File { file, .. } => file.bytes,
-            Source::Archive { bytes, .. } => *bytes,
+            Source::Archive { bytes, .. } | Source::Gzip { bytes, .. } => *bytes,
         }
     }
 }
@@ -203,7 +215,7 @@ impl ModelSpec {
         self.sources
             .iter()
             .flat_map(|s| match s {
-                Source::File { file, .. } => vec![file],
+                Source::File { file, .. } | Source::Gzip { file, .. } => vec![file],
                 Source::Archive { members, .. } => members.iter().map(|(_, f)| f).collect(),
             })
             .collect()
@@ -220,6 +232,12 @@ impl ModelSpec {
 // assets do not consistently ship one).
 // ---------------------------------------------------------------------------
 
+/// What the two files of a recogniser or voice llama.cpp runs are called
+/// inside its directory: the language model, and the half that hears or speaks,
+/// which llama.cpp calls a multimodal projector.
+const LLAMA_MODEL_FILE: &str = "model.gguf";
+const LLAMA_MMPROJ_FILE: &str = "mmproj.gguf";
+
 /// Every downloadable model, in the order the settings panes list them.
 pub static CATALOGUE: &[ModelSpec] = &[
     speech::SPEECH_KIT,
@@ -227,6 +245,8 @@ pub static CATALOGUE: &[ModelSpec] = &[
     speech::WHISPER_TURBO,
     speech::QWEN3_ASR_17B,
     speech::QWEN3_ASR_06B,
+    speech::COHERE_NANO,
+    speech::COHERE_LARGE,
     filters::VOICE_ISOLATION,
     filters::NOISE_FILTER,
     filters::TURN_DETECTOR,
@@ -235,28 +255,40 @@ pub static CATALOGUE: &[ModelSpec] = &[
     decision::D3_MINI,
     voice::PHONON,
     voice::KOKORO,
+    voice::CHATTERBOX_TURBO,
+    voice::ZONOS_3_MINI,
     image::SD_CLI,
     image::FLUX2_KLEIN_Q4,
     image::Z_IMAGE_TURBO_Q4,
 ];
 
-pub fn catalogue() -> &'static [ModelSpec] {
-    CATALOGUE
+/// Everything that can be downloaded: [`CATALOGUE`], then TinyASR's packs.
+pub fn catalogue() -> impl Iterator<Item = &'static ModelSpec> {
+    CATALOGUE.iter().chain(PACKS.iter().map(|p| &p.spec))
 }
 
 pub fn spec(id: &str) -> Option<&'static ModelSpec> {
-    CATALOGUE.iter().find(|s| s.id == id)
+    catalogue().find(|s| s.id == id)
+}
+
+/// Whether this copy could run the recogniser or voice `id`: every one but
+/// those on llama.cpp, which need the `decisions` feature too -- the desktop
+/// app has it, the server does not. The rest stay listed in a copy without
+/// `speech`, which still answers what one would need.
+pub fn runs_here(id: &str) -> bool {
+    let on_llama = LocalModel::from_id(id).is_some_and(|m| m.on_llama())
+        || LocalVoice::from_id(id).is_some_and(LocalVoice::on_llama);
+    cfg!(feature = "decisions") || !on_llama
 }
 
 /// The models of one kind, in catalogue order.
 pub fn catalogue_of(kind: ModelKind) -> impl Iterator<Item = &'static ModelSpec> {
-    CATALOGUE.iter().filter(move |s| s.kind == kind)
+    catalogue().filter(move |s| s.kind == kind)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jatayu_core::meeting::LocalModel;
 
     #[test]
     fn every_catalogue_id_is_unique_and_matches_local_model() {
@@ -266,15 +298,18 @@ mod tests {
         }
         assert_eq!(LocalModel::ParakeetV3.id(), "parakeetV3");
         assert_eq!(LocalModel::WhisperTurbo.id(), "whisperTurbo");
-        for model in LocalModel::ALL {
+        // TinyASR is downloaded by the pack, under the packs' own ids.
+        for model in LocalModel::ALL.into_iter().filter(|m| *m != LocalModel::TinyAsr) {
             assert!(spec(model.id()).is_some(), "{} has no catalogue entry", model.as_str());
         }
+        assert!(spec(LocalModel::TinyAsr.id()).is_none());
+        assert!(PACKS.iter().all(|p| recogniser_of(p.id()) == Some(LocalModel::TinyAsr)));
     }
 
     /// The settings panes list the models in the catalogue's order.
     #[test]
     fn the_catalogue_lists_the_models_in_this_order() {
-        let ids: Vec<&str> = catalogue().iter().map(|s| s.id).collect();
+        let ids: Vec<&str> = CATALOGUE.iter().map(|s| s.id).collect();
         assert_eq!(
             ids,
             [
@@ -283,6 +318,8 @@ mod tests {
                 "whisperTurbo",
                 "qwen3Asr17b",
                 "qwen3Asr06b",
+                "cohereNano",
+                "cohereLarge",
                 "voiceIsolation",
                 "noiseFilter",
                 "turnDetector",
@@ -291,6 +328,8 @@ mod tests {
                 "d3Mini",
                 "phonon",
                 "kokoro",
+                "chatterboxTurbo",
+                "zonos3Mini",
                 "sdCli",
                 "flux2KleinQ4",
                 "zImageTurboQ4",

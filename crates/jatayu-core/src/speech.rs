@@ -35,7 +35,10 @@
 //! a transcriber, for a destination no mail goes to -- and it is counted only
 //! where a key may be kept for it: [`crate::llm::ModelSettings::all_endpoints`].
 
+pub mod cue;
 pub mod words;
+
+pub use cue::Cue;
 
 use crate::error::{Error, Result};
 use crate::reach::{Reach, validate_server};
@@ -65,15 +68,27 @@ pub enum LocalModel {
     /// third of the size.
     #[serde(rename = "qwen3Asr06b")]
     Qwen3Asr06b,
+    /// Cohere Transcribe 2.0 Nano, by llama.cpp: an encoder and a small
+    /// decoder, fourteen languages, quick on a graphics card.
+    CohereNano,
+    /// The larger Cohere Transcribe 2.0, four bits to a weight.
+    CohereLarge,
+    /// TinyASR: a small recogniser for the processor, about 120 MB in
+    /// memory, downloaded a group of languages at a time and told which one
+    /// it is hearing.
+    TinyAsr,
 }
 
 impl LocalModel {
     /// Every local recogniser, in the order Settings lists them.
-    pub const ALL: [LocalModel; 4] = [
+    pub const ALL: [LocalModel; 7] = [
         LocalModel::ParakeetV3,
         LocalModel::WhisperTurbo,
         LocalModel::Qwen3Asr17b,
         LocalModel::Qwen3Asr06b,
+        LocalModel::CohereNano,
+        LocalModel::CohereLarge,
+        LocalModel::TinyAsr,
     ];
 
     /// What it is called in the model catalogue and on the wire. Spelled out
@@ -85,6 +100,9 @@ impl LocalModel {
             LocalModel::WhisperTurbo => "whisperTurbo",
             LocalModel::Qwen3Asr17b => "qwen3Asr17b",
             LocalModel::Qwen3Asr06b => "qwen3Asr06b",
+            LocalModel::CohereNano => "cohereNano",
+            LocalModel::CohereLarge => "cohereLarge",
+            LocalModel::TinyAsr => "tinyAsr",
         }
     }
 
@@ -99,6 +117,9 @@ impl LocalModel {
             LocalModel::WhisperTurbo => "whisper-large-v3-turbo",
             LocalModel::Qwen3Asr17b => "qwen3-asr-1.7b",
             LocalModel::Qwen3Asr06b => "qwen3-asr-0.6b",
+            LocalModel::CohereNano => "cohere-transcribe-2.0-nano",
+            LocalModel::CohereLarge => "cohere-transcribe-2.0",
+            LocalModel::TinyAsr => "tinyasr",
         }
     }
 
@@ -106,14 +127,15 @@ impl LocalModel {
     /// needs both the `speech` and `decisions` features of
     /// `jatayu-service` to run it.
     pub fn on_llama(&self) -> bool {
-        matches!(self, LocalModel::Qwen3Asr17b | LocalModel::Qwen3Asr06b)
+        self.reads_prompt() || matches!(self, LocalModel::CohereNano | LocalModel::CohereLarge)
     }
 
     /// Whether it reads the words to expect as a prompt, and so may write
     /// that prompt back over silence: Qwen. Parakeet is told them as words to
-    /// boost, which it cannot read back, and Whisper here is told nothing.
+    /// boost, which it cannot read back, as TinyASR is, and Whisper and
+    /// Cohere are told nothing.
     pub fn reads_prompt(&self) -> bool {
-        self.on_llama()
+        matches!(self, LocalModel::Qwen3Asr17b | LocalModel::Qwen3Asr06b)
     }
 }
 
@@ -313,24 +335,64 @@ pub enum LocalVoice {
     /// times quicker than it speaks on a CPU. Slower than Phonon and a larger
     /// download, with a different set of voices.
     Kokoro,
+    /// Resemble AI's Chatterbox Turbo: English, one speaker, who laughs and
+    /// sighs. Wants a graphics card, as do those after it; all of them run on
+    /// llama.cpp ([`Self::on_llama`]).
+    ChatterboxTurbo,
+    /// Zyphra's Zonos3-mini: forty-three languages, Telugu and Hindi among
+    /// them, by the [`ZONOS_3_MINI_SPEAKERS`]. It only reads.
+    Zonos3Mini,
+    /// Naklecha's Caramel-2: English, the [`CARAMEL_2_SPEAKERS`], who change
+    /// their tone.
+    Caramel2,
+    /// Maya Research's Maya2 Native: English and ten Indian languages, Telugu
+    /// and Hindi among them, by the [`MAYA_2_SPEAKERS`].
+    Maya2,
 }
 
 impl LocalVoice {
+    pub const ALL: [LocalVoice; 6] = [
+        LocalVoice::Phonon,
+        LocalVoice::Kokoro,
+        LocalVoice::ChatterboxTurbo,
+        LocalVoice::Zonos3Mini,
+        LocalVoice::Caramel2,
+        LocalVoice::Maya2,
+    ];
+
     /// What it is called in the model catalogue and on the wire.
     pub fn id(self) -> &'static str {
         match self {
             LocalVoice::Phonon => "phonon",
             LocalVoice::Kokoro => "kokoro",
+            LocalVoice::ChatterboxTurbo => "chatterboxTurbo",
+            LocalVoice::Zonos3Mini => "zonos3Mini",
+            LocalVoice::Caramel2 => "caramel2",
+            LocalVoice::Maya2 => "maya2",
         }
     }
 
     /// The voice [`id`](Self::id) names, spelled exactly.
     pub fn from_id(id: &str) -> Option<Self> {
-        match id {
-            "phonon" => Some(Self::Phonon),
-            "kokoro" => Some(Self::Kokoro),
-            _ => None,
+        Self::ALL.into_iter().find(|voice| voice.id() == id)
+    }
+
+    /// What it is called in a sentence.
+    pub fn name(self) -> &'static str {
+        match self {
+            LocalVoice::Phonon => "Phonon",
+            LocalVoice::Kokoro => "Kokoro",
+            LocalVoice::ChatterboxTurbo => "Chatterbox Turbo",
+            LocalVoice::Zonos3Mini => "Zonos3-mini",
+            LocalVoice::Caramel2 => "Caramel-2",
+            LocalVoice::Maya2 => "Maya2",
         }
+    }
+
+    /// Whether llama.cpp runs it, which a copy of the app may have been built
+    /// without, and which puts it on a graphics card when there is one.
+    pub fn on_llama(self) -> bool {
+        !matches!(self, LocalVoice::Phonon | LocalVoice::Kokoro)
     }
 
     /// The names of its speakers, in the order a
@@ -339,6 +401,10 @@ impl LocalVoice {
         match self {
             LocalVoice::Phonon => &PHONON_SPEAKERS,
             LocalVoice::Kokoro => &KOKORO_SPEAKERS,
+            LocalVoice::ChatterboxTurbo => &CHATTERBOX_TURBO_SPEAKERS,
+            LocalVoice::Zonos3Mini => &ZONOS_3_MINI_SPEAKERS,
+            LocalVoice::Caramel2 => &CARAMEL_2_SPEAKERS,
+            LocalVoice::Maya2 => &MAYA_2_SPEAKERS,
         }
     }
 
@@ -348,13 +414,60 @@ impl LocalVoice {
         self.speaker_names().len() as u32
     }
 
-    /// The speaker it starts at when it is chosen: Phonon's first, and
-    /// Kokoro's best, which is not its first.
+    /// The [`Cue`]s it can be asked for. Some only read, and pause where they
+    /// are punctuated to; what each of the others acts is what it was taught a
+    /// way of being asked for, which
+    /// `jatayu_service::speech::synth::on_llama` spells.
+    pub fn cues(self) -> &'static [Cue] {
+        match self {
+            LocalVoice::Phonon | LocalVoice::Kokoro | LocalVoice::Zonos3Mini => PAUSE_ONLY,
+            LocalVoice::ChatterboxTurbo => &[Cue::Laugh, Cue::Sigh, Cue::Pause],
+            LocalVoice::Caramel2 => {
+                &[Cue::Pause, Cue::Happy, Cue::Excited, Cue::Serious, Cue::Thoughtful]
+            }
+            LocalVoice::Maya2 => &[Cue::Laugh, Cue::Sigh, Cue::Pause, Cue::Excited],
+        }
+    }
+
+    /// The speaker it starts at when it is chosen: its first, or Kokoro's
+    /// best, which is not its first.
     pub fn default_speaker(self) -> u32 {
         match self {
-            LocalVoice::Phonon => 0,
             LocalVoice::Kokoro => KOKORO_DEFAULT_SPEAKER,
+            LocalVoice::Phonon
+            | LocalVoice::ChatterboxTurbo
+            | LocalVoice::Zonos3Mini
+            | LocalVoice::Caramel2
+            | LocalVoice::Maya2 => 0,
         }
+    }
+}
+
+/// What a voice that only reads can do: wait.
+const PAUSE_ONLY: &[Cue] = &[Cue::Pause];
+
+/// The [`Cue`]s OpenAI's `model` can be asked for: the `gpt-` voices take
+/// instructions on how to sound, which is how a tone is asked for.
+fn openai_cues(model: &str) -> &'static [Cue] {
+    if model.trim().starts_with("gpt-") {
+        &[Cue::Pause, Cue::Happy, Cue::Excited, Cue::Serious, Cue::Thoughtful]
+    } else {
+        PAUSE_ONLY
+    }
+}
+
+/// The [`Cue`]s Google's `model` can be asked for: those its documentation
+/// gives a tag for, model by model. A tag a model was not taught may be read
+/// out as a word, so a model not named here is only paused. How each tag is
+/// spelled is `jatayu_service::speech::synth::gemini`'s.
+fn google_cues(model: &str) -> &'static [Cue] {
+    let model = model.trim();
+    if model.starts_with("gemini-3.1-") {
+        &[Cue::Laugh, Cue::Sigh, Cue::Pause, Cue::Happy, Cue::Excited, Cue::Serious]
+    } else if model.starts_with("gemini-3.8-") || model.starts_with("gemini-2.5-") {
+        &[Cue::Laugh, Cue::Sigh, Cue::Pause]
+    } else {
+        PAUSE_ONLY
     }
 }
 
@@ -436,6 +549,55 @@ pub const KOKORO_SPEAKERS: [&str; 28] = [
 /// `af_heart`, the speaker hexgrad grades best.
 const KOKORO_DEFAULT_SPEAKER: u32 = 3;
 
+/// Chatterbox Turbo's one speaker, by the name in its file.
+pub const CHATTERBOX_TURBO_SPEAKERS: [&str; 1] = ["default"];
+
+/// Zonos3-mini's speakers, as its own file names them: a name, the language
+/// the speaker was recorded in with an accent or a manner, and who it is.
+/// Any of them can read any of its languages, best their own. Those of one
+/// language are together, English first.
+pub const ZONOS_3_MINI_SPEAKERS: [&str; 27] = [
+    "Savannah_en-American_F_1",
+    "Wyatt_en-American_M_1",
+    "Imogen_en-British_F_1",
+    "Rupert_en-British_M_1",
+    "Cillian_en-Irish_M_1",
+    "Jett_en-energetic_M_1",
+    "Thaddeus_en-announcervoice_M_1",
+    "Willow_en-asrm_F_1",
+    "Sakura_en-anime_F_1",
+    "Morgana_en-witch_F_1",
+    "Sravya_te_F_1",
+    "Chaitanya_te_M_1",
+    "Ananya_hi_F_1",
+    "Arjun_hi_M_1",
+    "Ximena_es_F_1",
+    "Rodrigo_es_M_1",
+    "Gaspard_fr_M_1",
+    "Liesel_de_F_1",
+    "Wolfgang_de_M_1",
+    "Ginevra_it_F_1",
+    "Lorenzo_it_M_1",
+    "Leonor_pt_F_1",
+    "Thiago_pt_M_1",
+    "Meilin_zh-energetic_F_1",
+    "Haoran_zh-energetic_M_1",
+    "Seoyeon_ko_F_1",
+    "Minjun_ko_M_1",
+];
+
+/// Caramel-2's speakers, by the names in its file.
+pub const CARAMEL_2_SPEAKERS: [&str; 2] = ["caramel-2-female", "caramel-2-male"];
+
+/// Maya2's speakers, by the names it was taught them by: those who speak
+/// English and all but one or two of its ten Indian languages, five women and
+/// then five men. It knows ten more, who speak one to three languages each and
+/// are not offered.
+pub const MAYA_2_SPEAKERS: [&str; 10] = [
+    "Ahana", "Vaidehi", "Malini", "Charvi", "Jahnavi", "Anirban", "Nakul", "Vasant", "Siddhant",
+    "Satvik",
+];
+
 /// Who turns the assistant's words into speech: this computer, OpenAI, or
 /// anything that speaks OpenAI's `/v1/audio/speech` -- which is how an
 /// open-source voice run as a server of its own (Kokoro-FastAPI, Speaches,
@@ -501,6 +663,20 @@ impl SynthesiserConfig {
     /// Whether the assistant's words leave the machine.
     pub fn is_remote(&self) -> bool {
         self.reach().is_remote()
+    }
+
+    /// The [`Cue`]s the voice can be asked for, which is what the assistant
+    /// is told about. A compatible server's model is anybody's guess, so it
+    /// is only paused; a voice that came with the device is handed to the
+    /// system, which is asked for nothing.
+    pub fn cues(&self) -> &'static [Cue] {
+        match self {
+            SynthesiserConfig::Local { voice, .. } => voice.cues(),
+            SynthesiserConfig::OpenAi { model, .. } => openai_cues(model),
+            SynthesiserConfig::Google { model, .. } => google_cues(model),
+            SynthesiserConfig::Compatible { .. } => PAUSE_ONLY,
+            SynthesiserConfig::Builtin { .. } => &[],
+        }
     }
 
     /// Which voice on this computer, when it is one.
@@ -768,10 +944,38 @@ pub fn validate_pronunciations(list: &[Pronunciation]) -> Result<()> {
     Ok(())
 }
 
+/// The part of a language code that names the language: `"en"` of `"en-US"`,
+/// `"sr"` of `"sr_latn"`, lower case. Norwegian and Kurdish go by one name
+/// each, though their ways of writing have codes of their own.
+pub fn primary_language(code: &str) -> String {
+    let primary = code.trim().split(['-', '_']).next().unwrap_or_default().to_ascii_lowercase();
+    match primary.as_str() {
+        "nb" | "nn" => "no".into(),
+        "kmr" | "ckb" => "ku".into(),
+        _ => primary,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::llm::LLMProviderConfig;
+
+    #[test]
+    fn a_code_names_one_language_however_it_is_written() {
+        for (code, language) in [
+            ("en", "en"),
+            (" en-GB ", "en"),
+            ("sr_latn", "sr"),
+            ("zh-Hant", "zh"),
+            ("NB-no", "no"),
+            ("nn", "no"),
+            ("ckb", "ku"),
+            ("", ""),
+        ] {
+            assert_eq!(primary_language(code), language, "{code}");
+        }
+    }
 
     #[test]
     fn a_pronunciation_is_tidied_and_checked() {
@@ -859,6 +1063,23 @@ mod tests {
     }
 
     #[test]
+    fn each_voice_is_asked_only_for_what_it_can_do() {
+        let openai =
+            |model: &str| SynthesiserConfig::OpenAi { model: model.into(), voice: "coral".into() };
+        let google =
+            |model: &str| SynthesiserConfig::Google { model: model.into(), voice: "Kore".into() };
+        let told = openai("gpt-4o-mini-tts");
+        assert!(told.cues().iter().filter(|c| c.is_tone()).count() == 4);
+        assert!(!told.cues().contains(&Cue::Laugh));
+        assert_eq!(openai("tts-1-hd").cues(), [Cue::Pause]);
+        assert_eq!(google("gemini-3.8-flash-tts").cues(), [Cue::Laugh, Cue::Sigh, Cue::Pause]);
+        assert!(google("gemini-3.1-flash-tts-preview").cues().contains(&Cue::Excited));
+        assert_eq!(google("some-other-tts").cues(), [Cue::Pause]);
+        assert_eq!(LocalVoice::Kokoro.cues(), [Cue::Pause]);
+        assert!(SynthesiserConfig::Builtin { voice: None }.cues().is_empty());
+    }
+
+    #[test]
     fn a_local_voice_speaker_is_one_it_has() {
         let speakers = LocalVoice::Phonon.speakers();
         assert_eq!(speakers, 25);
@@ -872,7 +1093,7 @@ mod tests {
     fn every_local_voice_has_speakers_and_starts_at_one_of_them() {
         assert_eq!(LocalVoice::Kokoro.speakers(), 28);
         assert_eq!(KOKORO_SPEAKERS[LocalVoice::Kokoro.default_speaker() as usize], "af_heart");
-        for voice in [LocalVoice::Phonon, LocalVoice::Kokoro] {
+        for voice in LocalVoice::ALL {
             assert_eq!(LocalVoice::from_id(voice.id()), Some(voice));
             let first = SynthesiserConfig::Local { voice, speaker: voice.default_speaker() };
             assert!(first.validate().is_ok(), "{voice:?}");
@@ -913,6 +1134,9 @@ mod tests {
             (LocalModel::WhisperTurbo, "whisperTurbo"),
             (LocalModel::Qwen3Asr17b, "qwen3Asr17b"),
             (LocalModel::Qwen3Asr06b, "qwen3Asr06b"),
+            (LocalModel::CohereNano, "cohereNano"),
+            (LocalModel::CohereLarge, "cohereLarge"),
+            (LocalModel::TinyAsr, "tinyAsr"),
         ] {
             assert_eq!(serde_json::to_value(model).unwrap(), id);
             assert_eq!(serde_json::from_value::<LocalModel>(id.into()).unwrap(), model);
@@ -921,6 +1145,8 @@ mod tests {
         }
         assert!(LocalModel::Qwen3Asr17b.on_llama() && LocalModel::Qwen3Asr06b.on_llama());
         assert!(!LocalModel::ParakeetV3.on_llama() && !LocalModel::WhisperTurbo.on_llama());
+        assert!(!LocalModel::TinyAsr.on_llama() && !LocalModel::TinyAsr.reads_prompt());
+        assert!(LocalModel::CohereNano.on_llama() && !LocalModel::CohereNano.reads_prompt());
     }
 
     /// A new recogniser has to be given a place here, which the compiler
@@ -932,6 +1158,9 @@ mod tests {
             LocalModel::WhisperTurbo => 1,
             LocalModel::Qwen3Asr17b => 2,
             LocalModel::Qwen3Asr06b => 3,
+            LocalModel::CohereNano => 4,
+            LocalModel::CohereLarge => 5,
+            LocalModel::TinyAsr => 6,
         };
         for (i, model) in LocalModel::ALL.into_iter().enumerate() {
             assert_eq!(place(model), i, "{model:?}");

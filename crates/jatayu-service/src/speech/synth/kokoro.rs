@@ -28,11 +28,14 @@
 //! read as a word, and the neural fallback guesses at it as it guessed at
 //! the name -- "shih-VAWN" came out with the capitals read as letters.
 //!
+//! Kokoro acts nothing, so of the [`Cue`]s only a pause is kept, as the
+//! ellipsis misaki waits at, and the rest are left out.
+//!
 //! Everything that needs the model is behind the `speech` feature, as for
 //! [`super::local`].
 
-use crate::speech::script::{self, Piece};
-use jatayu_core::speech::KOKORO_SPEAKERS;
+use crate::speech::script;
+use jatayu_core::speech::{Cue, KOKORO_SPEAKERS};
 
 /// What sherpa-onnx is asked to keep of a pause: all of it. See the module
 /// docs.
@@ -91,27 +94,28 @@ fn pieces(phonemes: &str) -> Vec<Vec<i32>> {
 /// see the module docs. `sound` turns a respelling into phonemes.
 #[cfg_attr(not(feature = "speech"), allow(dead_code))]
 fn for_misaki(text: &str, sound: impl Fn(&str) -> String) -> String {
-    let mut out = String::with_capacity(text.len());
-    for piece in script::pieces(text) {
-        match piece {
-            Piece::Plain(plain) => out.push_str(&mended(plain)),
-            Piece::Say { word, sound: respelling } => {
-                let phonemes = sound(respelling);
-                // misaki's mark ends its word at `]` and its phonemes at
-                // `)`; neither may be in them.
-                let word: String =
-                    word.chars().filter(|c| !matches!(c, '[' | ']' | '(' | ')')).collect();
-                let phonemes: String =
-                    phonemes.chars().filter(|c| !matches!(c, '(' | ')' | '/')).collect();
-                if phonemes.trim().is_empty() || word.trim().is_empty() {
-                    out.push_str(&mended(&script::respelled(respelling)));
-                } else {
-                    out.push_str(&format!("[{}](/{}/)", word.trim(), phonemes.trim()));
-                }
+    script::rendered(
+        text,
+        mended,
+        |word, respelling| {
+            let phonemes = sound(respelling);
+            // misaki's mark ends its word at `]` and its phonemes at `)`;
+            // neither may be in them.
+            let word: String =
+                word.chars().filter(|c| !matches!(c, '[' | ']' | '(' | ')')).collect();
+            let phonemes: String =
+                phonemes.chars().filter(|c| !matches!(c, '(' | ')' | '/')).collect();
+            if phonemes.trim().is_empty() || word.trim().is_empty() {
+                mended(&script::respelled(respelling))
+            } else {
+                format!("[{}](/{}/)", word.trim(), phonemes.trim())
             }
-        }
-    }
-    out
+        },
+        |cue| match cue {
+            Cue::Pause => Some("..."),
+            _ => None,
+        },
+    )
 }
 
 /// Prose with the marks misaki drops made ones it keeps: `…` as `...`, and a
@@ -200,7 +204,7 @@ fn consonants(syllable: &str) -> String {
 }
 
 #[cfg(feature = "speech")]
-pub(super) use engine::KokoroSynthesiser;
+pub(super) use engine::{KokoroSynthesiser, unload};
 
 #[cfg(feature = "speech")]
 mod engine {
@@ -250,6 +254,11 @@ mod engine {
     }
 
     static VOICES: Resident<LocalVoice, Engine> = Resident::new("voice");
+
+    /// See [`crate::speech::synth::local::unload`].
+    pub fn unload() -> bool {
+        VOICES.forget(&LocalVoice::Kokoro)
+    }
 
     fn load() -> CommandResult<Engine> {
         let paths = models::kokoro_paths().ok_or_else(|| {
@@ -408,6 +417,7 @@ mod tests {
         assert_eq!(for_misaki("{Odd|keen}", |_| String::new()), "keen");
         assert_eq!(for_misaki("plain words.", sound), "plain words.");
         assert_eq!(for_misaki("It takes 10 - 15 minutes.", sound), "It takes 10 to 15 minutes.");
+        assert_eq!(for_misaki("Wait [pause] then [laugh].", sound), "Wait ... then.");
     }
 
     #[test]

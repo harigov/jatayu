@@ -326,6 +326,7 @@ async fn a_timer_said_to_voice_mode_is_set_on_this_computer() {
         conversation: ConversationId::new(),
         typist: None,
         woken: false,
+        cues: &[],
         seat: jatayu_service::voice::assistant::Seat::Here,
         first_turn_done: Default::default(),
     };

@@ -196,6 +196,7 @@ async fn a_spoken_turn_that_says_goodbye_ends_the_conversation_out_loud() {
         conversation,
         typist: None,
         woken: false,
+        cues: &[],
         seat: jatayu_service::voice::assistant::Seat::Here,
         first_turn_done: Default::default(),
     };
@@ -221,6 +222,7 @@ async fn a_spoken_turn_that_carries_on_does_not() {
         conversation: ConversationId::new(),
         typist: None,
         woken: false,
+        cues: &[],
         seat: jatayu_service::voice::assistant::Seat::Here,
         first_turn_done: Default::default(),
     };
@@ -285,6 +287,7 @@ async fn a_spoken_turn_uses_the_voice_mode_model_and_its_effort() {
         conversation: ConversationId::new(),
         typist: None,
         woken: false,
+        cues: &[],
         seat: jatayu_service::voice::assistant::Seat::Here,
         first_turn_done: Default::default(),
     };

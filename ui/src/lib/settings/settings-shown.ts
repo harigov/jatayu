@@ -138,6 +138,9 @@ function sectionShown(tab: SettingsTab, title: string): boolean {
       return !servesNothing()
     case 'web/Sites read in your browser':
       return app.can('serveOthers')
+    // A phone with its own vault runs neither kind of model itself.
+    case 'models/Speech and voice together':
+      return !phoneVault()
     case 'meetings/Meeting notes':
       return app.can('recordMeetings')
     case 'feed/Downloads':

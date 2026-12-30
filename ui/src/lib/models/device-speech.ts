@@ -8,6 +8,8 @@
 // that is none of those, its own kind (`compatible`).
 
 import { LOCAL_RECOGNISERS } from '../meetings/meetings-format'
+import { LOCAL_VOICES, startingSpeaker } from './local-voices'
+import { isDownloaded } from './tiny-asr'
 import type {
   DeviceSpeech,
   DeviceSpeechView,
@@ -36,14 +38,7 @@ export const SAME = 'same'
 export const OPENAI_SPEECH_MODEL = 'gpt-4o-transcribe-diarize'
 export const GOOGLE_SPEECH_MODEL = 'gemini-2.5-flash'
 
-/** The voices on this computer and the speaker each starts at -- the same
- *  as `LOCAL_VOICES` in `local-voices.ts` and `LocalVoice::default_speaker`. */
-export const LOCAL_VOICE_STARTS: Record<LocalVoice, { name: string; speaker: number }> = {
-  phonon: { name: 'Phonon 31M', speaker: 0 },
-  kokoro: { name: 'Kokoro 82M', speaker: 3 },
-}
-
-const LOCAL_VOICE_IDS = Object.keys(LOCAL_VOICE_STARTS) as LocalVoice[]
+const LOCAL_VOICE_IDS = Object.keys(LOCAL_VOICES) as LocalVoice[]
 
 /** The voice card's OpenAI and Google starting points. */
 export const OPENAI_VOICE: SynthesiserConfig = {
@@ -110,7 +105,7 @@ function transcriberLabel(t: TranscriberConfig, remote: boolean): string {
 function synthesiserLabel(s: SynthesiserConfig, remote: boolean): string {
   switch (s.type) {
     case 'local':
-      return `${LOCAL_VOICE_STARTS[s.voice]?.name ?? s.voice} ${where(remote)}`
+      return `${LOCAL_VOICES[s.voice]?.name ?? s.voice} ${where(remote)}`
     case 'builtin':
       return 'Built into this device'
     case 'openAi':
@@ -138,7 +133,7 @@ export function speechOptions(view: DeviceSpeechView, installed: LocalModelInfo[
     })
   }
   for (const m of LOCAL_RECOGNISERS) {
-    if (!installed.some((i) => i.id === m.id && i.installed)) continue
+    if (!isDownloaded(installed, m.id)) continue
     out.push({ value: `local:${m.id}`, label: `${m.name} ${where(remote)}` })
   }
   out.push({ value: 'openAi', label: 'OpenAI' }, { value: 'google', label: 'Google' })
@@ -162,7 +157,7 @@ export function voiceOptions(view: DeviceSpeechView, installed: LocalModelInfo[]
   }
   for (const id of LOCAL_VOICE_IDS) {
     if (!installed.some((i) => i.id === id && i.installed)) continue
-    out.push({ value: `local:${id}`, label: `${LOCAL_VOICE_STARTS[id].name} ${where(remote)}` })
+    out.push({ value: `local:${id}`, label: `${LOCAL_VOICES[id].name} ${where(remote)}` })
   }
   out.push({ value: 'openAi', label: 'OpenAI' }, { value: 'google', label: 'Google' })
   const saved = view.choice.voice
@@ -205,7 +200,7 @@ export function pickVoice(choice: DeviceSpeech, value: string): DeviceSpeech {
   else if (value === 'google') synthesiser = { ...GOOGLE_VOICE }
   else if (value.startsWith('local:')) {
     const voice = value.slice(6) as LocalVoice
-    synthesiser = { type: 'local', voice, speaker: LOCAL_VOICE_STARTS[voice]?.speaker ?? 0 }
+    synthesiser = { type: 'local', voice, speaker: startingSpeaker(voice, speech?.language) }
   } else return { ...choice, speech }
   return { speech, voice: { synthesiser, speed } }
 }

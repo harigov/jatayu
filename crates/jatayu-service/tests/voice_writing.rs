@@ -359,6 +359,7 @@ fn assistant(svc: &Arc<Service>, desk: &Arc<Desk>, woken: bool) -> ServiceAssist
         conversation: ConversationId::new(),
         typist: Some(desk.clone() as Arc<dyn Typist>),
         woken,
+        cues: &[],
         seat: jatayu_service::voice::assistant::Seat::Here,
         first_turn_done: Default::default(),
     }
@@ -399,6 +400,7 @@ async fn neither_is_offered_without_a_typist_or_to_a_typed_turn_or_a_call() {
         conversation: ConversationId::new(),
         typist: None,
         woken: false,
+        cues: &[],
         seat: jatayu_service::voice::assistant::Seat::Here,
         first_turn_done: Default::default(),
     };
@@ -442,6 +444,7 @@ async fn neither_is_offered_without_a_typist_or_to_a_typed_turn_or_a_call() {
         conversation: ConversationId::new(),
         typist: Some(selecting("") as Arc<dyn Typist>),
         woken: false,
+        cues: &[],
         seat: jatayu_service::voice::assistant::Seat::Away,
         first_turn_done: Default::default(),
     }

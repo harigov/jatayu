@@ -13,6 +13,7 @@ use jatayu_core::agent::{
 };
 use jatayu_core::plan::Attention;
 use jatayu_core::purpose::Forecast;
+use jatayu_core::speech::Cue;
 
 /// Render the index of enabled skills, or nothing at all when there are
 /// none — the same "say nothing for an empty group" rule
@@ -1060,6 +1061,10 @@ pub struct NoteParts<'a> {
     /// turn that can type is told, the background work, the files that came
     /// with the message.
     pub more: Vec<&'a str>,
+    /// What the voice that will say a spoken turn's reply can act, which the
+    /// turn is told it may write. Nothing for a turn that is typed, or a
+    /// voice that only reads.
+    pub cues: &'a [Cue],
 }
 
 /// The name of the tool a spoken turn ends the conversation out loud with,
@@ -1099,8 +1104,8 @@ macro_rules! spoken_answer_first {
 }
 
 /// What a spoken turn is told about saying it well, besides how the reply
-/// reaches the person and how the conversation ends: shared by
-/// [`SPOKEN_NOTE`] and [`VOICE_MESSAGE_NOTE`].
+/// reaches the person and how the conversation ends: the list of how to make
+/// it easy to hear, shared by [`SPOKEN_NOTE`] and [`VOICE_MESSAGE_NOTE`].
 macro_rules! spoken_rules {
     () => {
         concat!(
@@ -1121,23 +1126,30 @@ macro_rules! spoken_rules {
              screen. Leave everyday words alone. If they tell you a word is said differently, \
              call ",
             pronunciation_tool!(),
-            " with how they say it.\n\n\
-             What they say reaches you through speech recognition, which mishears -- names, \
-             numbers and unusual words most of all. Read it in the likeliest sense, using what \
-             their records hold: their contacts, projects and calendar. If a misheard word would \
-             change what you do -- who a message goes to, an amount, a day -- check that one \
-             detail in a few words before acting. Otherwise act, and say the detail back as you \
-             confirm: \"Done. The dentist is now Friday at three.\"\n\n\
-             What they ask you out loud to do with their tasks, calendar, library or notes -- \
-             add, finish, move, schedule, reschedule, cancel, remove, record -- they have \
-             already said yes to: do it without asking them to confirm, then say in a few words \
-             what you did.\n\n\
-             They are not watching a screen: there are no choice buttons and no checklist. When \
-             a choice comes down to taste, say two or three options in one sentence that ends in \
-             the question, and act on the answer. For a long job, say the steps in one sentence \
-             before you start. When you make a picture, say what it is and where they will find \
-             it."
+            " with how they say it."
         )
+    };
+}
+
+/// What a spoken turn is told about being talked with rather than typed to,
+/// shared by [`SPOKEN_NOTE`] and [`VOICE_MESSAGE_NOTE`].
+macro_rules! spoken_talk {
+    () => {
+        "What they say reaches you through speech recognition, which mishears -- names, \
+         numbers and unusual words most of all. Read it in the likeliest sense, using what \
+         their records hold: their contacts, projects and calendar. If a misheard word would \
+         change what you do -- who a message goes to, an amount, a day -- check that one \
+         detail in a few words before acting. Otherwise act, and say the detail back as you \
+         confirm: \"Done. The dentist is now Friday at three.\"\n\n\
+         What they ask you out loud to do with their tasks, calendar, library or notes -- \
+         add, finish, move, schedule, reschedule, cancel, remove, record -- they have \
+         already said yes to: do it without asking them to confirm, then say in a few words \
+         what you did.\n\n\
+         They are not watching a screen: there are no choice buttons and no checklist. When \
+         a choice comes down to taste, say two or three options in one sentence that ends in \
+         the question, and act on the answer. For a long job, say the steps in one sentence \
+         before you start. When you make a picture, say what it is and where they will find \
+         it."
     };
 }
 
@@ -1165,24 +1177,29 @@ macro_rules! spoken_rules {
 /// model is told to read them in the likeliest sense and to check the one
 /// detail that would change what it does; and that ids, addresses and paths
 /// are never read out.
-const SPOKEN_NOTE: &str = concat!(
-    "The person is talking to you, and your reply is read aloud exactly as written. Keep the \
+const SPOKEN_NOTE: SpokenNote = SpokenNote {
+    rules: concat!(
+        "The person is talking to you, and your reply is read aloud exactly as written. Keep the \
      personality they asked for; this is only about what works out loud.\n\n",
-    spoken_answer_first!(),
-    " The voice already fills a wait with a few words of its own, so don't say you are \
+        spoken_answer_first!(),
+        " The voice already fills a wait with a few words of its own, so don't say you are \
      thinking, looking or checking: just answer.\n\n",
-    spoken_rules!(),
-    "\n\n\
+        spoken_rules!()
+    ),
+    rest: concat!(
+        spoken_talk!(),
+        "\n\n\
      Whenever they make clear they are done talking for now, however they put it -- \"that's \
      all\", \"nothing else\", \"I don't have anything else\", \"no, that's it\", \"I'm done\", \
      \"we're done\", \"bye\", \"talk to you later\", or no when you asked whether there is \
      anything else -- call ",
-    end_voice_tool!(),
-    " and say a short goodbye. Don't call it when they only pause, thank you in the middle of a \
+        end_voice_tool!(),
+        " and say a short goodbye. Don't call it when they only pause, thank you in the middle of a \
      conversation, tell you to stop talking, or say \"that's it!\" of an answer that was right. \
      And don't end your answers by asking whether there is anything else: they will say when \
      there is."
-);
+    ),
+};
 
 /// [`SPOKEN_NOTE`] for a voice message sent through a chat: what they said
 /// was heard from a recording, and the reply goes back as text and as a
@@ -1190,18 +1207,69 @@ const SPOKEN_NOTE: &str = concat!(
 /// no voice filling the wait -- the tool [`SPOKEN_NOTE`] names for ending
 /// one is not offered there, and a note that told the model to call it would
 /// only have it try a tool it was not given.
-const VOICE_MESSAGE_NOTE: &str = concat!(
-    "The person sent you this as a voice message, and your reply goes back to them as a voice \
+const VOICE_MESSAGE_NOTE: SpokenNote = SpokenNote {
+    rules: concat!(
+        "The person sent you this as a voice message, and your reply goes back to them as a voice \
      message too, read aloud exactly as written. Keep the personality they asked for; this is \
      only about what works out loud.\n\n",
-    spoken_answer_first!(),
-    " Don't say you are thinking, looking or checking: just answer.\n\n",
-    spoken_rules!()
-);
+        spoken_answer_first!(),
+        " Don't say you are thinking, looking or checking: just answer.\n\n",
+        spoken_rules!()
+    ),
+    rest: spoken_talk!(),
+};
+
+/// What a spoken turn is told, in two halves: what the voice can act, which
+/// differs from voice to voice, is one more item of the list the first ends
+/// with.
+#[derive(Clone, Copy)]
+struct SpokenNote {
+    rules: &'static str,
+    rest: &'static str,
+}
+
+impl SpokenNote {
+    /// The whole note for a voice that can act `cues`.
+    fn with(self, cues: &[Cue]) -> String {
+        let acting = acting_rule(cues).map(|rule| format!("\n{rule}")).unwrap_or_default();
+        format!("{}{acting}\n\n{}", self.rules, self.rest)
+    }
+}
+
+/// The rule that tells a spoken turn what its voice can do besides say words,
+/// naming only `cues`; `None` when there is nothing, so that no tag is ever
+/// suggested to a voice that would drop it. See
+/// [`jatayu_core::speech::Cue`].
+fn acting_rule(cues: &[Cue]) -> Option<String> {
+    let listed = |of: &dyn Fn(Cue) -> bool, last: &str| -> Option<(String, bool)> {
+        let tags: Vec<String> =
+            cues.iter().copied().filter(|&cue| of(cue)).map(Cue::written).collect();
+        let (end, start) = tags.split_last()?;
+        let said = if start.is_empty() {
+            end.clone()
+        } else {
+            format!("{} {last} {end}", start.join(", "))
+        };
+        Some((said, start.is_empty()))
+    };
+    let sounds = listed(&|cue| matches!(cue, Cue::Laugh | Cue::Sigh), "and")
+        .map(|(tags, one)| format!("{tags} {} the sound", if one { "makes" } else { "make" }));
+    let pause =
+        listed(&|cue| cue == Cue::Pause, "and").map(|(tags, _)| format!("{tags} waits a moment"));
+    let tones = listed(&Cue::is_tone, "or")
+        .map(|(tags, _)| format!("{tags} at the start of a sentence sets how it is said"));
+    let mut does: Vec<String> = [sounds, pause, tones].into_iter().flatten().collect();
+    let last = does.pop()?;
+    let does = if does.is_empty() { last } else { format!("{}, and {last}", does.join(", ")) };
+    Some(format!(
+        "- The voice can also act: {does}. Use one only where a person really would, never more \
+         than one or two in a reply. They are heard, not shown. Write no other tags."
+    ))
+}
 
 /// What a turn is told, with `spoken` -- [`SPOKEN_NOTE`] or
 /// [`VOICE_MESSAGE_NOTE`] -- after the screen when it is talked.
-fn note_with(now: &jiff::Zoned, parts: &NoteParts<'_>, spoken: Option<&str>) -> String {
+fn note_with(now: &jiff::Zoned, parts: &NoteParts<'_>, spoken: Option<SpokenNote>) -> String {
     let mut out = format!(
         "<{NOTE_TAG}>\nIt is {}, {} in {}.",
         now.strftime("%A %-d %B %Y"),
@@ -1222,7 +1290,7 @@ fn note_with(now: &jiff::Zoned, parts: &NoteParts<'_>, spoken: Option<&str>) -> 
         paragraph(screen);
     }
     if let Some(spoken) = spoken {
-        paragraph(spoken);
+        paragraph(&spoken.with(parts.cues));
     }
     for more in &parts.more {
         paragraph(more);

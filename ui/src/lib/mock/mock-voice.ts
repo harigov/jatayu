@@ -143,6 +143,26 @@ const voiceModels: LocalModelInfo[] = [
     progress: null,
     error: null,
   },
+  {
+    id: 'chatterboxTurbo',
+    name: 'Chatterbox Turbo',
+    description: 'One lifelike voice that laughs and sighs. Best on a graphics card.',
+    languages: 'English',
+    bytes: 1_037_163_104,
+    installed: false,
+    progress: null,
+    error: null,
+  },
+  {
+    id: 'zonos3Mini',
+    name: 'Zonos3-mini',
+    description: '27 voices, two of them Telugu and two Hindi. Best on a graphics card.',
+    languages: 'English, Telugu, Hindi and 40 other languages',
+    bytes: 1_997_229_088,
+    installed: false,
+    progress: null,
+    error: null,
+  },
 ]
 
 const downloadTimers = new Map<string, ReturnType<typeof setInterval>>()

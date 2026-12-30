@@ -77,6 +77,17 @@ Reproduced below in full:
   68. matrixmultiply — © 2016 bluss, https://github.com/bluss/matrixmultiply
   69. Symphonia — © 2019-2022 The Project Symphonia Developers, https://github.com/pdeljanov/Symphonia
   70. Ready-made skills — adapted from Jane Street's socratic-tutor (© 2026 Jane Street Group, LLC), Matt Pocock's skills (© 2026 Matt Pocock), Andy Bird's premortem (© 2026 Andy Bird), SkillHub's meal-and-grocery-planner (© 2026 SkillHub contributors), Murph's health skills, Cat Hicks's informed-patient, Open Accountant's skills (© 2026 Open Accountant) and Erich Owens's personal-finance-coach (© 2025 Erich Owens)
+  71. TinyASR (the tinyasr library and its models) — © the tinyasr authors, https://github.com/dkaraush/tinyasr and https://huggingface.co/TelegramMessenger/TinyASR
+  72. Cohere Transcribe 2.0 and 2.0 Nano (models) — © Cohere and Cohere Labs, https://huggingface.co/CohereLabs
+  73. Chatterbox Turbo (model) — © 2025 Resemble AI, https://github.com/resemble-ai/chatterbox
+  74. Caramel-2 (model) — © 2026 Cloudy Softwares Inc., by naklecha, https://huggingface.co/naklecha/caramel-2
+  75. Maya2 Native (model) and the code that runs it — © Maya Research, https://huggingface.co/maya-research/maya2-native, and ROCmFPX, © 2023-2026 The ggml authors, https://github.com/HV3002/ROCmFPX
+  76. Shaderc — © Google Inc., https://github.com/google/shaderc
+  77. glslang — © 3Dlabs Inc. Ltd., LunarG, Inc., Google, Inc., The Khronos Group Inc., NVIDIA Corporation and others, https://github.com/KhronosGroup/glslang
+  78. SPIRV-Tools — © The Khronos Group Inc. and others, https://github.com/KhronosGroup/SPIRV-Tools
+  79. SPIRV-Headers — © 2015-2024 The Khronos Group Inc., https://github.com/KhronosGroup/SPIRV-Headers
+  80. Vulkan-Headers — © The Khronos Group Inc., https://github.com/KhronosGroup/Vulkan-Headers
+  81. Zonos3-mini (model and voices) — © Zyphra, https://huggingface.co/Zyphra/ZONOS3-Mini
 
 The interface icons in `ui/src/lib/icons.ts` are drawn for this project, but
 follow the geometry conventions of Lucide (https://lucide.dev), which is ISC
@@ -3631,8 +3642,10 @@ SOFTWARE.
 
 `local::decide` (feature `decisions`) runs the decision models that sort mail
 on this computer through llama.cpp and the ggml tensor library beneath it
-(https://github.com/ggml-org/llama.cpp), compiled from the source
-`llama-cpp-sys-2` ships and linked statically. MIT licensed.
+(https://github.com/ggml-org/llama.cpp), compiled from the copy of its source
+in `vendor/llama-cpp-sys-2/llama.cpp` and linked statically. That copy is
+upstream's tag `b13808`, without the parts Jatayu does not build, and with the
+changes in `vendor/llama-cpp-sys-2/patches`. MIT licensed.
 
 MIT License
 
@@ -3656,13 +3669,50 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
+Two small libraries from its `vendor/` folder are compiled in with it. Wuffs
+(https://github.com/google/wuffs), which reads pictures, is © 2023 The Wuffs
+Authors and used under the same MIT licence. The hashing library is made of
+rotate-bits, © 2021 William Casarin, under the same MIT licence; SHA-1 and
+SHA-256 code in the public domain; and xxHash
+(https://github.com/Cyan4973/xxHash), BSD-2-Clause licensed:
+
+```
+xxHash Library
+Copyright (c) 2012-2021 Yann Collet
+All rights reserved.
+
+BSD 2-Clause License (https://www.opensource.org/licenses/bsd-license.php)
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice, this
+  list of conditions and the following disclaimer in the documentation and/or
+  other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR
+ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON
+ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
 ---
 
 ## 47. llama-cpp-sys-2
 
 The raw Rust bindings `local::llama` calls llama.cpp through
 (https://github.com/utilityai/llama-cpp-rs), dual-licensed MIT or
-Apache-2.0; used here under MIT.
+Apache-2.0; used here under MIT. Version 0.1.161, vendored in
+`vendor/llama-cpp-sys-2` with its copy of llama.cpp replaced (entry 46).
 
 MIT License
 
@@ -4263,3 +4313,259 @@ The MIT licence text, which each of the MIT sources is under:
     LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE.
+
+## 71. TinyASR
+
+`speech::tiny` (feature `speech`) runs the TinyASR recognizer with `tinyasr`
+(https://github.com/dkaraush/tinyasr), vendored in `vendor/tinyasr`, and the
+models its authors publish at
+https://huggingface.co/TelegramMessenger/TinyASR, which `local::files`
+downloads at run time when somebody asks for one. The library and the models
+are Apache-2.0 licensed; see entry 32 above for the licence text. The
+recognizer models were trained primarily on YODAS v3
+(https://huggingface.co/datasets/espnet/yodas3, ESPnet, CC BY 3.0), and the
+Uzbek one in collaboration with kotib.ai. Each download also holds Silero VAD
+(entry 34, MIT).
+
+## 72. Cohere Transcribe 2.0 and 2.0 Nano (models)
+
+Two of the local recognisers are Cohere and Cohere Labs' Transcribe 2.0 and
+Transcribe 2.0 Nano (https://huggingface.co/CohereLabs), as 8-bit and 4-bit
+GGUF files converted by others: `ggml-org/cohere-transcribe-2.0-nano-GGUF` and
+`strangelab/Cohere-Transcribe-2.0-llama.cpp-GGUF-Q4`, each a language model and
+its audio encoder. They are not part of this application: they are downloaded
+on request, pinned by revision and SHA-256 in `local::files`, and run by
+llama.cpp (entry 46). Apache-2.0 licensed; see entry 32 above for the licence
+text. Used as those conversions publish them.
+
+---
+
+## 73. Chatterbox Turbo (model)
+
+A voice that runs on this computer is Resemble AI's Chatterbox Turbo
+(https://github.com/resemble-ai/chatterbox), as llama.cpp's own GGUF conversion
+(`ggml-org/chatterbox-turbo-GGUF`). It is not part of this application: it is
+downloaded on request, pinned by revision and SHA-256 in `local::files`, and
+run by llama.cpp (entry 46).
+
+MIT License, Copyright (c) 2025 Resemble AI. See entry 46 above for the licence
+text.
+
+---
+
+## 74. Caramel-2 (model)
+
+Caramel-2 is a voice by naklecha (https://huggingface.co/naklecha/caramel-2),
+distilled from OpenBMB's VoxCPM2 (https://github.com/OpenBMB/VoxCPM,
+Apache-2.0). It is not part of this application; Jatayu's llama.cpp can run it,
+with the changes in
+`vendor/llama-cpp-sys-2/patches/0001-voxcpm2-caramel-2.patch`. Apache-2.0
+licensed; see entry 32 above for the licence text. Its NOTICE file, which asks
+for Cloudy to be credited:
+
+    Caramel-2
+    Copyright 2026 Cloudy Softwares Inc. (https://cloudy.so)
+
+    This product includes the Caramel-2 model weights and inference code developed by
+    Cloudy (https://cloudy.so).
+
+    Licensed under the Apache License, Version 2.0. Any redistribution, modification,
+    fine-tune, or commercial deployment of Caramel-2 or its derivatives must retain
+    this NOTICE file and credit Cloudy (https://cloudy.so) as required by Section 4(d)
+    of the Apache License, Version 2.0.
+
+    Distilled from VoxCPM2 by OpenBMB (Apache License 2.0).
+
+---
+
+## 75. Maya2 Native (model) and the code that runs it
+
+Maya2 Native is a voice by Maya Research
+(https://huggingface.co/maya-research/maya2-native), Apache-2.0 licensed; see
+entry 32 above for the licence text. It is not part of this application;
+Jatayu's llama.cpp can run it. It is built on:
+
+- Qwen3 (`Qwen3-1.7B-Base`, https://huggingface.co/Qwen/Qwen3-1.7B-Base),
+  © Alibaba Cloud, Apache-2.0 (entry 32);
+- Kyutai's Mimi audio codec (https://huggingface.co/kyutai/mimi), © Kyutai,
+  CC BY 4.0 (entry 37 above has the licence text);
+- SpeechBrain's ECAPA-TDNN speaker encoder
+  (https://huggingface.co/speechbrain/spkrec-ecapa-voxceleb), Apache-2.0
+  (entry 32).
+
+The code that runs it, in `vendor/llama-cpp-sys-2/patches/0002-maya2.patch`, is
+adapted from ROCmFPX (https://github.com/HV3002/ROCmFPX, commit
+`ded52d24dd68ab27e44e47f4848558fdd4609283`).
+
+MIT License, Copyright (c) 2023-2026 The ggml authors. See entry 46 above for
+the licence text.
+
+---
+
+## 76. Shaderc
+
+On Linux and Windows, llama.cpp's Vulkan backend
+(`vendor/llama-cpp-sys-2/llama.cpp/ggml/src/ggml-vulkan`) compiles its shaders
+while the application runs, with Shaderc (https://github.com/google/shaderc,
+© Google Inc.), linked statically together with glslang, SPIRV-Tools and
+SPIRV-Headers (entries 77 to 79). The build fetches all four at the revisions
+Shaderc v2026.4 names, and Vulkan-Headers (entry 80), pinned by SHA-256 in that
+folder's `cmake/shaderc/sources.json`. Apache-2.0 licensed; see entry 32 above for the
+licence text.
+
+---
+
+## 77. glslang
+
+The GLSL front end and SPIR-V generator inside Shaderc (entry 76),
+https://github.com/KhronosGroup/glslang. Most of it is BSD-3-Clause licensed:
+
+Copyright (C) 2002-2005 3Dlabs Inc. Ltd.
+Copyright (C) 2013-2016 LunarG, Inc.
+Copyright (C) 2014-2016 The Khronos Group Inc.
+Copyright (C) 2015-2020 Google, Inc.
+Copyright (C) 2017, 2022-2025 Arm Limited.
+Modifications Copyright (C) 2020 Advanced Micro Devices, Inc.
+Copyright (C) various other dates and companies
+
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+   Redistributions of source code must retain the above copyright
+   notice, this list of conditions and the following disclaimer.
+
+   Redistributions in binary form must reproduce the above
+   copyright notice, this list of conditions and the following
+   disclaimer in the documentation and/or other materials provided
+   with the distribution.
+
+   Neither the name of 3Dlabs Inc. Ltd. nor the names of its
+   contributors may be used to endorse or promote products derived
+   from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+"AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS
+FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE
+COPYRIGHT HOLDERS OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT,
+INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING,
+BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN
+ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+POSSIBILITY OF SUCH DAMAGE.
+
+Other files are under the 2-Clause BSD licence (Copyright 2020 The Khronos Group
+Inc), which is the first two conditions above with the same disclaimer; the MIT
+licence (Copyright 2020 The Khronos Group Inc; entry 46 above has the text); or
+Apache-2.0 (entry 32). The grammar's parser was generated by GNU Bison, whose
+exception lets it be distributed under these terms rather than the GPL. The
+preprocessor also carries NVIDIA's licence:
+
+Copyright (c) 2002, NVIDIA Corporation.
+
+NVIDIA Corporation("NVIDIA") supplies this software to you in
+consideration of your agreement to the following terms, and your use,
+installation, modification or redistribution of this NVIDIA software
+constitutes acceptance of these terms.  If you do not agree with these
+terms, please do not use, install, modify or redistribute this NVIDIA
+software.
+
+In consideration of your agreement to abide by the following terms, and
+subject to these terms, NVIDIA grants you a personal, non-exclusive
+license, under NVIDIA's copyrights in this original NVIDIA software (the
+"NVIDIA Software"), to use, reproduce, modify and redistribute the
+NVIDIA Software, with or without modifications, in source and/or binary
+forms; provided that if you redistribute the NVIDIA Software, you must
+retain the copyright notice of NVIDIA, this notice and the following
+text and disclaimers in all such redistributions of the NVIDIA Software.
+Neither the name, trademarks, service marks nor logos of NVIDIA
+Corporation may be used to endorse or promote products derived from the
+NVIDIA Software without specific prior written permission from NVIDIA.
+Except as expressly stated in this notice, no other rights or licenses
+express or implied, are granted by NVIDIA herein, including but not
+limited to any patent rights that may be infringed by your derivative
+works or by other works in which the NVIDIA Software may be
+incorporated. No hardware is licensed hereunder.
+
+THE NVIDIA SOFTWARE IS BEING PROVIDED ON AN "AS IS" BASIS, WITHOUT
+WARRANTIES OR CONDITIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+INCLUDING WITHOUT LIMITATION, WARRANTIES OR CONDITIONS OF TITLE,
+NON-INFRINGEMENT, MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, OR
+ITS USE AND OPERATION EITHER ALONE OR IN COMBINATION WITH OTHER
+PRODUCTS.
+
+IN NO EVENT SHALL NVIDIA BE LIABLE FOR ANY SPECIAL, INDIRECT,
+INCIDENTAL, EXEMPLARY, CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+TO, LOST PROFITS; PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF
+USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) OR ARISING IN ANY WAY
+OUT OF THE USE, REPRODUCTION, MODIFICATION AND/OR DISTRIBUTION OF THE
+NVIDIA SOFTWARE, HOWEVER CAUSED AND WHETHER UNDER THEORY OF CONTRACT,
+TORT (INCLUDING NEGLIGENCE), STRICT LIABILITY OR OTHERWISE, EVEN IF
+NVIDIA HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+---
+
+## 78. SPIRV-Tools
+
+The SPIR-V optimiser and validator inside Shaderc (entry 76),
+https://github.com/KhronosGroup/SPIRV-Tools, © The Khronos Group Inc. and
+others. Apache-2.0 licensed; see entry 32 above for the licence text.
+
+---
+
+## 79. SPIRV-Headers
+
+The SPIR-V headers Shaderc, SPIRV-Tools and the Vulkan backend are compiled
+against (https://github.com/KhronosGroup/SPIRV-Headers). MIT licensed, in the
+Khronos Group's wording:
+
+Copyright (c) 2015-2024 The Khronos Group Inc.
+
+Permission is hereby granted, free of charge, to any person obtaining a
+copy of this software and/or associated documentation files (the
+"Materials"), to deal in the Materials without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Materials, and to
+permit persons to whom the Materials are furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be included
+in all copies or substantial portions of the Materials.
+
+MODIFICATIONS TO THIS FILE MAY MEAN IT NO LONGER ACCURATELY REFLECTS
+KHRONOS STANDARDS. THE UNMODIFIED, NORMATIVE VERSIONS OF KHRONOS
+SPECIFICATIONS AND HEADER INFORMATION ARE LOCATED AT
+   https://www.khronos.org/registry/
+
+THE MATERIALS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+MATERIALS OR THE USE OR OTHER DEALINGS IN THE MATERIALS.
+
+---
+
+## 80. Vulkan-Headers
+
+The headers, and Vulkan-Hpp among them, that llama.cpp's Vulkan backend is
+compiled against, https://github.com/KhronosGroup/Vulkan-Headers, © The Khronos
+Group Inc. and others. Apache-2.0 OR MIT, at your choice; taken here under
+Apache-2.0: see entry 32 above for the licence text.
+
+---
+
+## 81. Zonos3-mini (model and voices)
+
+A voice that runs on this computer is Zyphra's Zonos3-mini
+(https://huggingface.co/Zyphra/ZONOS3-Mini), as llama.cpp's own GGUF conversion
+(`ggml-org/ZONOS3-Mini-GGUF`), which also holds its speakers. It is not part of
+this application: it is downloaded on request, pinned by revision and SHA-256 in
+`local::files`, and run by llama.cpp (entry 46). Apache-2.0 licensed; see entry
+32 above for the licence text.

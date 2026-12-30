@@ -124,6 +124,11 @@ assert.deepEqual(d.pickVoice({}, 'local:kokoro').voice.synthesiser, {
   speaker: 3,
 })
 assert.deepEqual(d.pickVoice({}, 'local:phonon').voice.synthesiser.speaker, 0)
+assert.equal(
+  values(d.voiceOptions(view(), installed('chatterboxTurbo')))[2],
+  'local:chatterboxTurbo',
+)
+assert.equal(d.pickVoice({}, 'local:maya2').voice.synthesiser.speaker, 0)
 assert.deepEqual(d.pickVoice({}, 'google').voice.synthesiser, {
   type: 'google',
   model: 'gemini-3.8-flash-tts',

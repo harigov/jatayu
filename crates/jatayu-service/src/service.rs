@@ -85,7 +85,10 @@ pub use jatayu_service_base::blocking;
 ///
 /// 7: the record of what happened -- `list_activity`, `get_activity` and how
 /// long it is kept -- and `touch` says which app is on screen.
-pub const PROTOCOL: u32 = 7;
+///
+/// 8: TinyASR, the Cohere recognisers and three more voices can be chosen and
+/// downloaded, a TinyASR language by its pack's id.
+pub const PROTOCOL: u32 = 8;
 
 /// The oldest [`PROTOCOL`] this build still speaks with, as a server and as a
 /// client. It rises only when a command, an argument or a result is removed

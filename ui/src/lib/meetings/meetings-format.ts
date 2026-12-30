@@ -144,6 +144,10 @@ export function speakerNameStyle(how: Attribution): 'plain' | 'guessed' | 'unkno
   return 'plain'
 }
 
+/** What the Cohere recognisers hear: `LANGUAGES` in
+ *  `crates/jatayu-service/src/speech/cohere.rs`. */
+const COHERE_LANGUAGES = 'ar de el en es fr it ja ko nl pl pt vi zh'.split(' ')
+
 /**
  * The recognisers that run on this computer, as the speech card in Settings →
  * Models lists them and as a sentence names them -- `LocalModel` in
@@ -155,6 +159,8 @@ export const LOCAL_RECOGNISERS: {
   name: string
   blurb: string
   llama?: boolean
+  /** The languages it hears, for one that is a poor choice in any other. */
+  codes?: readonly string[]
 }[] = [
   { id: 'parakeetV3', name: 'Parakeet TDT v3', blurb: 'English & European languages, faster' },
   { id: 'whisperTurbo', name: 'Whisper large-v3 turbo', blurb: 'Any language, slower' },
@@ -169,6 +175,25 @@ export const LOCAL_RECOGNISERS: {
     name: 'Qwen3-ASR 0.6B',
     blurb: 'Smaller and quicker Qwen3-ASR, less accurate',
     llama: true,
+  },
+  {
+    id: 'cohereNano',
+    name: 'Cohere Transcribe Nano',
+    blurb: 'Accurate and quick on a graphics card. 14 languages',
+    llama: true,
+    codes: COHERE_LANGUAGES,
+  },
+  {
+    id: 'cohereLarge',
+    name: 'Cohere Transcribe',
+    blurb: 'More accurate than Nano, and larger. 14 languages',
+    llama: true,
+    codes: COHERE_LANGUAGES,
+  },
+  {
+    id: 'tinyAsr',
+    name: 'TinyASR',
+    blurb: 'Small, about 120 MB of memory. 73 languages, Telugu among them, one at a time',
   },
 ]
 

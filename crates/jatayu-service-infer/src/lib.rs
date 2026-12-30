@@ -125,7 +125,8 @@ use std::time::Duration;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
-    /// llama.cpp: the decision models and the Qwen3-ASR recognisers. The only
+    /// llama.cpp: the decision models, and the recognisers and voices that run
+    /// on it. The only
     /// one that uses the graphics card.
     Llama,
     /// ONNX runtime: Parakeet, Whisper, the speech kit, the streaming voice
