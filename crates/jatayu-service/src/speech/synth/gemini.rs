@@ -5,6 +5,8 @@
 //! answer's first part is audio, inline as base64. The words are a verbatim
 //! transcript -- the model reads what it is given and is sent no instruction
 //! about how to sound, since anything beside the words may be read aloud.
+//! What a model can be asked to act is written among the words as its own
+//! tags, which differ by model ([`dialect_for`]).
 //!
 //! Gemini 3.8 answers a plain request with a WAV; the older speech models
 //! answered with bare 24 kHz 16-bit mono PCM, which is still read.
@@ -12,11 +14,11 @@
 use super::{Speech, Synthesiser, nothing_to_say};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::http;
-use crate::speech::script;
+use crate::speech::script::{self, Dialect};
 use crate::speech::transcribe::BoxFuture;
 use crate::speech::wav;
 use base64::Engine;
-use jatayu_core::speech::GOOGLE_ENDPOINT;
+use jatayu_core::speech::{Cue, GOOGLE_ENDPOINT};
 use std::time::Duration;
 
 /// The rate Gemini's bare PCM is at: what an older model sends with no header.
@@ -28,6 +30,59 @@ const MAX_RESPONSE_BYTES: usize = 48 * 1024 * 1024;
 
 /// As [`OpenAiSynthesiser`](super::OpenAiSynthesiser)'s: somebody is waiting.
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// The square brackets prose may not have before a model that reads them as
+/// tags.
+const SQUARE: &[(char, char)] = &[('[', '('), (']', ')')];
+
+/// How `model` is written to, by Google's documentation for it: the 3.8
+/// models take tags in angle brackets, for sounds and pauses alone, and read
+/// what is between pipes as something other than words; the 3.1 and 2.5
+/// models take them in square ones, 3.1 with a few for tone as well. A model
+/// not named here is written to plainly. Which cues each can do is also what
+/// `SynthesiserConfig::cues` tells the assistant.
+fn dialect_for(model: &str) -> Dialect {
+    let model = model.trim();
+    if model.starts_with("gemini-3.8-") {
+        Dialect {
+            cue: |cue| match cue {
+                Cue::Laugh => Some("<laugh>"),
+                Cue::Sigh => Some("<sigh>"),
+                Cue::Pause => Some("<short pause>"),
+                _ => None,
+            },
+            reserved: &[('<', '‹'), ('>', '›'), ('|', ',')],
+            ..script::PLAIN
+        }
+    } else if model.starts_with("gemini-3.1-") {
+        Dialect {
+            cue: |cue| match cue {
+                Cue::Laugh => Some("[laughs]"),
+                Cue::Sigh => Some("[sigh]"),
+                Cue::Pause => Some("[short pause]"),
+                Cue::Happy => Some("[happy]"),
+                Cue::Excited => Some("[excitement]"),
+                Cue::Serious => Some("[seriousness]"),
+                Cue::Thoughtful => None,
+            },
+            reserved: SQUARE,
+            ..script::PLAIN
+        }
+    } else if model.starts_with("gemini-2.5-") {
+        Dialect {
+            cue: |cue| match cue {
+                Cue::Laugh => Some("[laughing]"),
+                Cue::Sigh => Some("[sigh]"),
+                Cue::Pause => Some("[short pause]"),
+                _ => None,
+            },
+            reserved: SQUARE,
+            ..script::PLAIN
+        }
+    } else {
+        script::PLAIN
+    }
+}
 
 /// One of Google's prebuilt voices, speaking at [`GOOGLE_ENDPOINT`].
 ///
@@ -100,7 +155,7 @@ impl GeminiSynthesiser {
     }
 
     async fn speak(&self, text: &str) -> CommandResult<Speech> {
-        let text = script::as_read(text);
+        let text = script::written(text, &dialect_for(&self.model));
         if text.trim().is_empty() {
             return Err(nothing_to_say());
         }
@@ -154,6 +209,7 @@ impl Synthesiser for GeminiSynthesiser {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use jatayu_core::speech::SynthesiserConfig;
 
     fn answer(bytes: &[u8]) -> Vec<u8> {
         let data = base64::engine::general_purpose::STANDARD.encode(bytes);
@@ -175,6 +231,32 @@ mod tests {
         assert_eq!(body["contents"][0]["parts"].as_array().unwrap().len(), 1);
         assert_eq!(body["generationConfig"]["responseModalities"][0], "AUDIO");
         assert_eq!(body["generationConfig"]["speechConfig"]["voiceConfig"]["voice"], "Kore");
+    }
+
+    #[test]
+    fn each_model_is_written_to_in_its_own_tags() {
+        let said =
+            |model: &str| script::written("[happy] Oh [laugh] that <b> [1].", &dialect_for(model));
+        assert_eq!(said("gemini-3.8-flash-tts"), "Oh <laugh> that ‹b› [1].");
+        assert_eq!(said("gemini-3.1-flash-tts-preview"), "[happy] Oh [laughs] that <b> (1).");
+        assert_eq!(said("gemini-2.5-pro-preview-tts"), "Oh [laughing] that <b> (1).");
+        assert_eq!(said("some-other-tts"), "Oh that <b> [1].");
+    }
+
+    #[test]
+    fn a_model_spells_exactly_the_cues_the_assistant_is_told_of() {
+        for model in [
+            "gemini-3.8-flash-tts",
+            "gemini-3.1-flash-tts-preview",
+            "gemini-2.5-flash-preview-tts",
+            "some-other-tts",
+        ] {
+            let config = SynthesiserConfig::Google { model: model.into(), voice: "Kore".into() };
+            for cue in Cue::ALL {
+                let spelled = (dialect_for(model).cue)(cue).is_some();
+                assert_eq!(spelled, config.cues().contains(&cue), "{model} {cue:?}");
+            }
+        }
     }
 
     #[test]

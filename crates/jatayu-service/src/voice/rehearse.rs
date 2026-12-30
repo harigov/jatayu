@@ -18,6 +18,7 @@
 use crate::error::CommandResult;
 use crate::speech::synth::{Speech, Synthesiser};
 use crate::speech::transcribe::BoxFuture;
+use jatayu_core::speech::Cue;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio::sync::OnceCell;
@@ -93,6 +94,10 @@ impl Synthesiser for Rehearsed {
 
     fn standing_in(&self) -> bool {
         self.voice.standing_in()
+    }
+
+    fn cues(&self) -> &'static [Cue] {
+        self.voice.cues()
     }
 }
 

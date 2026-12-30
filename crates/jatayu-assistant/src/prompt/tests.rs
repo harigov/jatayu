@@ -4,6 +4,7 @@ use super::*;
 use jatayu_core::agent::*;
 use jatayu_core::plan::Attention;
 use jatayu_core::purpose::Forecast;
+use jatayu_core::speech::Cue;
 use jiff::civil::date;
 
 /// A fixed instant in a named zone, so the prompt tests are about the
@@ -77,6 +78,7 @@ fn everything_the_application_says_is_inside_the_tags_and_nothing_inside_can_clo
             "  ",
             "[They attached a file to this message: \"a.pdf\" (document, 1 KB, files:x).]",
         ],
+        ..NoteParts::default()
     };
     for note in [turn_note(&at(9, 0, "UTC"), &parts), spoken_turn_note(&at(9, 0, "UTC"), &parts)] {
         assert!(note.starts_with("<application_note>\nIt is"), "{note}");
@@ -127,6 +129,31 @@ fn a_spoken_turn_is_told_every_way_of_saying_goodbye_and_not_to_ask_for_more() {
     // Only a spoken turn is told any of it.
     let typed = turn_note(&at(9, 0, "UTC"), &nothing());
     assert!(!typed.contains(END_VOICE_TOOL), "{typed}");
+}
+
+#[test]
+fn a_spoken_turn_is_told_only_what_its_voice_can_act() {
+    let all = NoteParts { cues: &Cue::ALL, ..NoteParts::default() };
+    let note = spoken_turn_note(&at(9, 0, "UTC"), &all);
+    assert!(
+        note.contains(
+            "with how they say it.\n- The voice can also act: [laugh] and [sigh] make the sound, \
+             [pause] waits a moment, and [happy], [excited], [serious] or [thoughtful] at the \
+             start of a sentence sets how it is said. Use one only where a person really would, \
+             never more than one or two in a reply. They are heard, not shown. Write no other \
+             tags.\n\nWhat they say"
+        ),
+        "{note}"
+    );
+    let pause = NoteParts { cues: &[Cue::Pause], ..NoteParts::default() };
+    let note = voice_message_turn_note(&at(9, 0, "UTC"), &pause);
+    assert!(note.contains("can also act: [pause] waits a moment. Use one"), "{note}");
+    assert!(!note.contains("[laugh]") && !note.contains("[happy]"), "{note}");
+    // A voice that only reads is offered nothing, and a typed turn never is.
+    let none = spoken_turn_note(&at(9, 0, "UTC"), &nothing());
+    assert!(!none.contains("can also act"), "{none}");
+    assert!(none.contains("with how they say it.\n\nWhat they say"), "{none}");
+    assert!(!turn_note(&at(9, 0, "UTC"), &all).contains("[laugh]"));
 }
 
 #[test]

@@ -104,9 +104,12 @@ impl OpenAiSynthesiser {
     }
 
     async fn speak(&self, text: &str) -> CommandResult<Speech> {
+        // The first tone the clip asks for is how the whole of it is to
+        // sound: one request says one clip.
+        let tone = script::tones(text).into_iter().find_map(|(tone, _)| tone);
         // A word marked with how it is said is sent as its respelling: a
         // server reads letters, and nothing else.
-        let text = script::as_read(text);
+        let text = script::written(text, &script::PLAIN);
         if text.trim().is_empty() {
             return Err(nothing_to_say());
         }
@@ -118,7 +121,11 @@ impl OpenAiSynthesiser {
             "response_format": "wav",
         });
         if let Some(instructions) = &self.instructions {
-            body["instructions"] = serde_json::Value::String(instructions.clone());
+            let instructions = match tone {
+                Some(tone) => format!("{instructions} Say this one sounding {}.", tone.word()),
+                None => instructions.clone(),
+            };
+            body["instructions"] = serde_json::Value::String(instructions);
         }
         // At OpenRouter, only to providers that keep nothing of the words.
         if jatayu_core::llm::openrouter::is_openrouter(&self.base_url) {
@@ -243,6 +250,12 @@ mod tests {
         let body = captured.body.lock().unwrap().clone().unwrap();
         assert!(body["instructions"].as_str().is_some_and(|i| i.contains("warm")), "{body}");
         assert_eq!(instructions_for("tts-1-hd"), None);
+
+        told.synthesise("[excited] It worked! [laugh]").await.unwrap();
+        let body = captured.body.lock().unwrap().clone().unwrap();
+        assert_eq!(body["input"], "It worked!");
+        let how = body["instructions"].as_str().unwrap();
+        assert!(how.ends_with("Say this one sounding excited."), "{how}");
     }
 
     #[tokio::test]

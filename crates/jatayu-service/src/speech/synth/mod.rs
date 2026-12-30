@@ -13,8 +13,9 @@
 //! - **Gemini's speech models** ([`gemini`]): `generateContent` asked for
 //!   audio, one of Google's prebuilt voices by name, read as WAV or bare PCM.
 //! - **A voice on this computer** ([`local`], feature `speech`): Gradium's
-//!   Phonon 31M, run by `ptts`, or hexgrad's Kokoro 82M, run by sherpa-onnx
-//!   ([`kokoro`]), both English. Held in a
+//!   Phonon 31M, run by `ptts`, hexgrad's Kokoro 82M, run by sherpa-onnx
+//!   ([`kokoro`]), or one of three that act, run by llama.cpp ([`on_llama`]):
+//!   Chatterbox Turbo, Caramel-2 and Maya2. Held in a
 //!   [`Resident`](crate::local::resident::Resident), so it is loaded for the
 //!   first sentence and let go of once nobody has needed a voice for a while.
 //!
@@ -26,11 +27,13 @@
 //! the voice, and the pause after each sentence cut to the one its ending
 //! asks for ([`pace`]). The text a voice is handed is a sentence in
 //! [`script`](crate::speech::script)'s terms -- prose, and perhaps a
-//! `{word|respelling}` -- which each voice says in its own way.
+//! `{word|respelling}` or a cue such as `[laugh]` -- which each voice says in
+//! its own way, or leaves out.
 
 mod gemini;
 mod kokoro;
 pub(crate) mod local;
+mod on_llama;
 mod pace;
 mod remote;
 mod steady;
@@ -42,7 +45,7 @@ pub use steady::{MakeBackup, Steady};
 use super::script::{self, Book, LINE_END};
 use super::transcribe::BoxFuture;
 use crate::error::{CommandError, CommandResult, codes};
-use jatayu_core::speech::{SynthesiserConfig, VoiceAccess};
+use jatayu_core::speech::{Cue, SynthesiserConfig, VoiceAccess};
 use jatayu_core::usage::{Counts, Meter};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, LazyLock, Mutex};
@@ -83,6 +86,14 @@ pub trait Synthesiser: Send + Sync {
     /// kept as the chosen voice's. One that wraps another answers for it.
     fn standing_in(&self) -> bool {
         false
+    }
+
+    /// What it can be asked to do besides say words, which is what the
+    /// assistant is told it may write for it
+    /// ([`SynthesiserConfig::cues`]). A voice from [`build_synthesiser`]
+    /// answers for its own; one that wraps another answers for it.
+    fn cues(&self) -> &'static [Cue] {
+        &[]
     }
 }
 
@@ -171,6 +182,7 @@ pub async fn build_synthesiser_with(
     let VoiceAccess { config, key, pronunciations: _, meter } = access;
     let speed = config.speed;
     let rate = rate_of(engine_of(&config.synthesiser));
+    let cues = config.synthesiser.cues();
     let voice: Arc<dyn Synthesiser> = match config.synthesiser {
         SynthesiserConfig::Local { voice, speaker } => local::build(voice, speaker, speed).await?,
         SynthesiserConfig::OpenAi { model, voice } => Arc::new(
@@ -198,7 +210,7 @@ pub async fn build_synthesiser_with(
         Some(meter) => Arc::new(MeteredSynth { inner: voice, meter }),
         None => voice,
     };
-    Ok(Arc::new(Delivery { voice, book, speed, rate }))
+    Ok(Arc::new(Delivery { voice, book, speed, rate, cues }))
 }
 
 /// [`build_synthesiser_with`], for a voice of a connected device's own,
@@ -212,12 +224,13 @@ pub(crate) fn build_client_synthesiser(
 ) -> CommandResult<Arc<dyn Synthesiser>> {
     let speed = access.config.speed;
     let rate = rate_of(format!("their {}", engine_of(&access.config.synthesiser)));
+    let cues = access.config.synthesiser.cues();
     let voice = match access.config.synthesiser {
         SynthesiserConfig::Builtin { voice } => voice,
         _ => None,
     };
     let voice = crate::speech::builtin::synthesiser_of(engines, voice, speed)?;
-    Ok(Arc::new(Delivery { voice, book, speed, rate }))
+    Ok(Arc::new(Delivery { voice, book, speed, rate, cues }))
 }
 
 /// A voice that asks the meter before each request and counts the characters
@@ -243,6 +256,10 @@ impl Synthesiser for MeteredSynth {
     fn rate(&self) -> Option<f64> {
         self.inner.rate()
     }
+
+    fn cues(&self) -> &'static [Cue] {
+        self.inner.cues()
+    }
 }
 
 /// A voice as everything that talks uses it.
@@ -252,11 +269,17 @@ impl Synthesiser for MeteredSynth {
 /// voice's own silence round it replaced by the pause the sentence's ending
 /// asks for -- shorter at a faster speed, as everything else is. And times
 /// the voice ([`Synthesiser::rate`]).
+///
+/// A sentence with no words and nothing this voice can act -- a tone with
+/// nothing to colour, a pause, a laugh a voice cannot make -- is not handed
+/// over: it is a beat of silence, longer for a pause. Not an error, since
+/// nothing went wrong: the narrator would sound its trouble tone for one.
 struct Delivery {
     voice: Arc<dyn Synthesiser>,
     book: Book,
     speed: f32,
     rate: Arc<Mutex<Rate>>,
+    cues: &'static [Cue],
 }
 
 impl Synthesiser for Delivery {
@@ -265,11 +288,27 @@ impl Synthesiser for Delivery {
             let ended_line = text.trim_end().ends_with(LINE_END);
             let words: String = text.chars().filter(|&c| c != LINE_END).collect();
             let shown = script::shown(&words);
+            let speed = self.speed.clamp(0.5, 2.0);
             if shown.trim().is_empty() {
-                return Err(nothing_to_say());
+                let cues: Vec<Cue> = script::pieces(&words)
+                    .into_iter()
+                    .filter_map(|piece| match piece {
+                        script::Piece::Cue(cue) => Some(cue),
+                        _ => None,
+                    })
+                    .collect();
+                if cues.is_empty() {
+                    return Err(nothing_to_say());
+                }
+                let heard = |cue: &Cue| matches!(cue, Cue::Laugh | Cue::Sigh);
+                if !cues.iter().any(|cue| heard(cue) && self.cues.contains(cue)) {
+                    let beat = if cues.contains(&Cue::Pause) { "…" } else { "" };
+                    let pause = script::pause_after_shown(beat, ended_line).div_f32(speed);
+                    let nothing = Speech { samples: Vec::new(), sample_rate: SILENCE_RATE };
+                    return Ok(pace::paced(nothing, pause));
+                }
             }
-            let pause =
-                script::pause_after_shown(&shown, ended_line).div_f32(self.speed.clamp(0.5, 2.0));
+            let pause = script::pause_after_shown(&shown, ended_line).div_f32(speed);
             let started = Instant::now();
             let speech = self.voice.synthesise(&self.book.mark(&words)).await?;
             let chars = words.chars().count();
@@ -283,7 +322,15 @@ impl Synthesiser for Delivery {
     fn rate(&self) -> Option<f64> {
         self.rate.lock().unwrap_or_else(|e| e.into_inner()).rate()
     }
+
+    fn cues(&self) -> &'static [Cue] {
+        self.cues
+    }
 }
+
+/// The rate silence made here is at: anything does, whoever plays it
+/// resamples.
+const SILENCE_RATE: u32 = 24_000;
 
 /// What every voice answers to words with nothing in them.
 fn nothing_to_say() -> CommandError {
@@ -314,7 +361,13 @@ mod tests {
 
     fn delivery(heard: Arc<Heard>, speed: f32) -> Delivery {
         let pronunciations = [Pronunciation::new("Nguyen", "win").unwrap()];
-        Delivery { voice: heard, book: Book::new(&pronunciations), speed, rate: Arc::default() }
+        Delivery {
+            voice: heard,
+            book: Book::new(&pronunciations),
+            speed,
+            rate: Arc::default(),
+            cues: LocalVoice::Phonon.cues(),
+        }
     }
 
     /// A voice that takes a hundredth of a second over each character.
@@ -336,6 +389,7 @@ mod tests {
             book: Book::new(&[]),
             speed: 1.0,
             rate: Arc::default(),
+            cues: &[],
         };
         assert_eq!(voice.rate(), None);
         voice.synthesise("Okay, one sec.").await.unwrap();
@@ -385,6 +439,22 @@ mod tests {
         let err = voice.synthesise(" ¶").await.unwrap_err();
         assert_eq!(err.code, codes::INVALID);
         assert_eq!(heard.0.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn a_cue_alone_that_the_voice_cannot_do_is_a_beat_of_silence() {
+        let heard = Arc::new(Heard::default());
+        let voice = delivery(heard.clone(), 1.0);
+        let tone = voice.synthesise("[happy]").await.unwrap();
+        let pause = voice.synthesise("[pause]¶").await.unwrap();
+        assert!(!tone.samples.is_empty() && tone.samples.iter().all(|&s| s == 0));
+        assert!(pause.samples.len() > tone.samples.len());
+        assert!(voice.synthesise("[laugh]").await.is_ok());
+        assert!(heard.0.lock().unwrap().is_empty(), "the voice is asked for none of it");
+
+        let actor = Delivery { cues: &[Cue::Laugh], ..delivery(heard.clone(), 1.0) };
+        actor.synthesise("[laugh]").await.unwrap();
+        assert_eq!(*heard.0.lock().unwrap(), ["[laugh]"]);
     }
 
     #[tokio::test]

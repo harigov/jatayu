@@ -82,7 +82,6 @@ pub(super) fn handle(state: &State, kind: Kind, req: Req, payload: &[u8]) -> Ans
     use crate::infer::wire::{self, RecMode};
     use crate::local::files;
     use crate::speech::local;
-    use jatayu_core::meeting::LocalModel;
     use jatayu_core::speech::words::Expected;
 
     let samples = || {
@@ -146,7 +145,7 @@ pub(super) fn handle(state: &State, kind: Kind, req: Req, payload: &[u8]) -> Ans
         Req::UnloadAll { what } => {
             let freed = if what == files::SPEECH_KIT_ID {
                 local::unload_kit()
-            } else if let Some(model) = LocalModel::from_id(&what) {
+            } else if let Some(model) = files::recogniser_of(&what) {
                 state.recs.close_model(model);
                 local::unload_recogniser(model)
             } else {

@@ -646,9 +646,16 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
   e(
     'models',
     'speech',
+    'Speech and voice together',
+    'Speech and voice together',
+    'size small medium large local offline',
+  ),
+  e(
+    'models',
+    'speech',
     null,
     'Speech to text',
-    'transcription whisper parakeet recognise language',
+    'transcription whisper parakeet cohere tinyasr qwen telugu recognise language',
   ),
   e(
     'models',
@@ -662,7 +669,7 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     'voice',
     null,
     'The voice Jatayu speaks in',
-    'text to speech tts kokoro speaker speed',
+    'text to speech tts kokoro chatterbox zonos phonon laugh telugu hindi speaker speed',
   ),
   e('models', 'voice', 'Pronunciations', 'Pronunciations', 'say name sounds'),
   e('models', 'image', null, 'Image model', 'pictures draw generate flux'),

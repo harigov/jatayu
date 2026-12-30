@@ -31,7 +31,8 @@ goes into the same thread as what is typed.
   processing. A browser brings its own.
 - **Voices are a setting**, the sixth card in Settings → Models: OpenAI, any
   server that speaks OpenAI's `/v1/audio/speech` (how open-source voices such as
-  Kokoro run), or Phonon 31M or Kokoro 82M on this computer.
+  Kokoro run), or Phonon 31M or Kokoro 82M on this computer. Voices that act
+  joined them in Dec 2026: [speech-sizes.md](speech-sizes.md).
 - **Spoken turns have their own model card and think by default** (Dec 2026).
   **Voice mode**, in the Language tab, is an optional `LLMConfig`
   (`ModelSettings.voice_mode`): when set, a spoken turn -- voice mode at the
@@ -265,6 +266,23 @@ goes into the same thread as what is typed.
   turn. The list is shared by every voice the service builds
   (`Service::pronunciations`), so a word corrected mid-conversation is said
   the new way from the next sentence.
+- **One set of tags, said each voice's own way** (Dec 29 2026). Voices have
+  started to act, and no two are asked alike. Jatayu has its own set
+  (`jatayu_core::speech::Cue`): `[laugh]`, `[sigh]`, `[pause]`, and `[happy]`,
+  `[excited]`, `[serious]`, `[thoughtful]` for the sentence they open. Exactly
+  those words; any other bracket is only a bracket. What each voice can do is
+  `SynthesiserConfig::cues`: Phonon, Kokoro, a compatible server and OpenAI's
+  `tts-1` only pause; OpenAI's `gpt-` voices also take the tones, through
+  `instructions` (one tone a clip); Google's models take the tags their
+  documentation names, in angle brackets for 3.8 and square ones for 3.1 and
+  2.5; the device's own voice does nothing. The note to a spoken turn names
+  only those (`Synthesiser::cues` of the session's voice), so the model is
+  never offered a tag that would be dropped. Each wrapper writes its model's
+  spelling (`script::Dialect`) and replaces whatever prose could be read as
+  one of that model's tags. The splitter never cuts inside a cue and keeps one
+  with its sentence; a clip left with nothing to say is a beat of silence,
+  not a failure. Cues are taken out of everything shown and kept, with the
+  space they leave, and a stranger's text is made inert as with pronunciations.
 - **Audio is not kept.** The thread holds words only.
 - **This computer only, for now.** A window connected to a remote vault, and the
   web interface, have no voice mode. A call from the phone app is answered by
@@ -292,7 +310,8 @@ meant to be built on them without new plumbing.
 | `synth` | Words into audio, through any configured voice, Phonon and Kokoro included |
 | `tempo` | Speech sped up or slowed down without changing its pitch, for the local voice |
 | `text` | Writing made fit to hear, cut into sentences |
-| `script` | The marks in a sentence that say how it is said -- a word and its respelling, and a line's end -- the pause after it, and what of it is shown |
+| `script` | The marks in a sentence that say how it is said -- a word and its respelling, a cue, and a line's end -- how each model is written to, the pause after it, and what of it is shown |
+| `numbers` | Figures as a person says them, for a voice that is handed words |
 | `narrate` | Sentences into audio in order, a limited way ahead of playback |
 | `pcm`, `wav` | Sample and file conversions everything shares |
 

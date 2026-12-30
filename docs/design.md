@@ -1836,7 +1836,8 @@ as soon as it is heard, and an episode somebody is partway through is begun a
 little before where they are, with its beginning heard after. The episode being
 played goes ahead of the others waiting. Several pieces are heard at once: four
 requests at a time to OpenAI or Gemini, and a batch on the graphics card with
-Qwen. Parakeet and Whisper on this computer still hear one piece at a time.
+Qwen. Parakeet, Whisper, Cohere and TinyASR on this computer still hear one
+piece at a time.
 Dictation, voice mode and a meeting never wait for an episode: Qwen leaves the
 batch after the word it is on, answers them, and goes back to it.
 
@@ -3187,6 +3188,30 @@ so the answer is what is left to read. A model that streams its reasoning
 done is kept, a question it was waiting on is withdrawn as though declined,
 and the box stays writable throughout, so the next question can be typed
 while this one is answered.
+
+### What a voice can act
+
+A spoken reply may carry a few tags of Jatayu's own (`[laugh]`, `[sigh]`,
+`[pause]`, `[happy]`, `[excited]`, `[serious]`, `[thoughtful]`). The turn is
+told only of the ones its voice can do, each voice's wrapper writes them as
+its model takes them or leaves them out, and they are never shown or kept
+(`docs/plans/voice.md`, `speech/script.rs`).
+
+### The models on this computer
+
+Recognisers: Parakeet, Whisper, Qwen3-ASR, Cohere Transcribe and Cohere
+Transcribe Nano (14 languages, no word times, not told words to expect) and
+TinyASR (a pack of languages at a time, 73 in all, Telugu among them, on the
+processor). Voices: Phonon and Kokoro on the processor, and Chatterbox Turbo
+(English, one speaker, laughs and sighs) and Zonos3-mini (43 languages, 27
+speakers, two of them Telugu; only reads). llama.cpp runs Qwen, Cohere and
+these two, on a graphics card when the model fits with 512 MB to spare and
+passes a short trial there, and otherwise on the processor. When one does not
+fit, models on the card that nobody has used for two minutes are let go first.
+**Speech and voice together** (Small, Medium, Large) at the top of the Speech
+tab picks a recogniser and a voice that have the chosen language, in one press,
+and downloads what is missing.
+The reasons are in [speech-sizes](plans/speech-sizes.md).
 
 ### A build without the local speech models
 
@@ -5255,7 +5280,7 @@ its own schema.
 ### Run it
 
 ```sh
-make setup    # WebKitGTK and Vulkan headers on Linux, CMake on macOS, npm packages (the Tauri CLI is one of them)
+make setup    # WebKitGTK headers on Linux, CMake on macOS, npm packages (the Tauri CLI is one of them)
 make run      # the desktop app, with hot reload
 ```
 
@@ -5269,11 +5294,11 @@ Metal there.
 system of its own: `make run` is `./scripts/dev.sh`, `make test` is
 `./scripts/test.sh`. Use the scripts directly if you prefer them.
 
-On Linux the app builds llama.cpp with Vulkan, so a Sorting model can run on
-a graphics card. That needs the Vulkan headers, SPIRV-Headers and `glslc`,
-which `make setup` installs. Where the distribution has no `glslc` (Ubuntu
-22.04), or there is no root to install with, use LunarG's SDK instead:
-`export VULKAN_SDK=$(scripts/vulkan-sdk.sh ~/.cache/vulkan-sdk)`.
+On Linux and Windows the app builds llama.cpp with Vulkan, so a Sorting,
+speech or voice model can run on a graphics card. Its build downloads the
+Vulkan headers and the shader compiler it uses, pinned by SHA-256, so nothing
+has to be installed for it. The app opens the card's driver library when it
+first needs it and starts just the same where there is none.
 
 ### Build it
 

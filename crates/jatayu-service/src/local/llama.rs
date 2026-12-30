@@ -1,15 +1,16 @@
-//! The few parts of llama.cpp a decision model and a Qwen3-ASR recogniser
+//! The few parts of llama.cpp a decision model, a recogniser and a voice
 //! need, called straight through `llama-cpp-sys-2`: load a GGUF, read its
 //! metadata, tokenize, read the logits at the last token of one prompt, and
 //! -- with `speech` as well -- hear a clip through `mtmd` and write what the
-//! model answers. Feature `decisions`.
+//! model answers, or say something ([`Voicing`]). Feature `decisions`.
 //!
 //! # Graphics cards
 //!
-//! A build with a GPU backend -- Metal on Apple Silicon, Vulkan on Linux --
-//! lists the cards it can drive in [`gpus`], and [`Model::load`] puts a
-//! model's layers on them or keeps it off them entirely. Which, and what to
-//! do when a card runs out of room, is `local::decide`'s business.
+//! A build with a GPU backend -- Metal on Apple Silicon, Vulkan on Linux and
+//! Windows -- lists the cards it can drive in [`gpus`], and [`Model::load`]
+//! puts a model's layers on them or keeps it off them entirely. Which, and what to
+//! do when a card runs out of room, is `local::decide`'s business, and
+//! [`place`]'s for speech.
 //!
 //! # Why not `llama-cpp-2`
 //!
@@ -28,17 +29,18 @@
 //! llama.cpp is C++, and its Vulkan backend throws when a card runs out of
 //! room in the middle of reading a prompt, or fails the work it was given.
 //! A C++ exception that reaches Rust ends the process, so the calls that
-//! can let one out -- `llama_decode`, `llama_memory_clear` and `_seq_rm`,
-//! `mtmd_helper_eval_chunks`, `llama_synchronize` -- go through
-//! `guard.cpp`, which catches it, and come back as an `Err` with what it
-//! said. A decode on the card returns before the card has finished it:
+//! can let one out -- `llama_process`, `llama_memory_clear` and `_seq_rm`,
+//! `mtmd_helper_eval_chunks`, `llama_synchronize`, and everything a voice
+//! does to say something -- go through `guard.cpp`, which catches it, and
+//! come back as an `Err` with what it said. A decode on the card returns
+//! before the card has finished it:
 //! reading the logits waits for it (submitting what was left queued, which
 //! can throw too), and so does freeing a context, in a destructor, where a
 //! throw ends the process whatever catches it. So both are preceded by a
 //! guarded `llama_synchronize`, which leaves them nothing to wait for, and a
 //! context whose wait fails even then is not freed at all. llama.cpp
 //! promises nothing about a context a call threw out of: `local::decide`
-//! makes a context for each prompt, and `speech::qwen` lets go of a copy on
+//! makes a context for each prompt, and `speech::on_llama` lets go of a copy on
 //! the card the first time a clip fails there. Loading a model and making a
 //! context catch their own.
 //!
@@ -59,6 +61,16 @@ use std::ptr::NonNull;
 use std::sync::OnceLock;
 
 use llama_cpp_sys_2 as sys;
+
+#[cfg(feature = "speech")]
+mod place;
+#[cfg(feature = "speech")]
+mod voicing;
+
+#[cfg(feature = "speech")]
+pub use place::{Placed, place};
+#[cfg(feature = "speech")]
+pub use voicing::{Sampling, Saying, Unsaid, Voicing};
 
 /// llama.cpp's process-wide state, started once, its log sent to `tracing`
 /// under the `llama.cpp` target.
@@ -97,7 +109,8 @@ unsafe extern "C" fn log(level: sys::ggml_log_level, text: *const c_char, _: *mu
 unsafe extern "C" {
     fn jatayu_llama_decode(
         ctx: *mut sys::llama_context,
-        batch: sys::llama_batch,
+        entries: *const Entry,
+        n: usize,
         why: *mut c_char,
         len: usize,
     ) -> i32;
@@ -130,6 +143,16 @@ unsafe extern "C" {
         why: *mut c_char,
         len: usize,
     ) -> i32;
+}
+
+/// One token of a batch, as `guard.cpp` takes them.
+#[repr(C)]
+struct Entry {
+    token: sys::llama_token,
+    pos: sys::llama_pos,
+    lane: sys::llama_seq_id,
+    /// Whether what is likeliest after it will be asked for.
+    asked: bool,
 }
 
 /// What a `guard.cpp` call answers in place of its own result when the call
@@ -212,6 +235,19 @@ pub fn room_for(gpus: &[Gpu], bytes: u64) -> bool {
     free >= bytes.saturating_add(LEAVE_FREE)
 }
 
+/// Threads at most. Unlike the sherpa-onnx models, which stop gaining at about
+/// four, llama.cpp on the processor keeps getting quicker; half the machine, up
+/// to this, leaves the rest for the person using it.
+#[cfg(feature = "speech")]
+const MAX_THREADS: usize = 8;
+
+/// The threads a model that hears or speaks works with.
+#[cfg(feature = "speech")]
+pub fn threads() -> i32 {
+    let cores = std::thread::available_parallelism().map(|n| n.get()).unwrap_or(2);
+    (cores / 2).clamp(1, MAX_THREADS) as i32
+}
+
 /// A loaded GGUF.
 pub struct Model(NonNull<sys::llama_model>);
 
@@ -260,6 +296,24 @@ impl Model {
     pub fn n_vocab(&self) -> usize {
         // SAFETY: as `vocab`.
         unsafe { sys::llama_vocab_n_tokens(self.vocab()) }.max(0) as usize
+    }
+
+    /// The tokens its makers say it is never to pick, each made impossible. A
+    /// voice lists all of its text there: what it writes is sound.
+    #[cfg(feature = "speech")]
+    fn never_picked(&self) -> Vec<sys::llama_logit_bias> {
+        let mut n = 0;
+        // SAFETY: a live vocabulary, which keeps the list; null and none of
+        // them when the model has no such list.
+        let tokens = unsafe {
+            let tokens = sys::llama_vocab_get_suppress_tokens(self.vocab(), &mut n);
+            if tokens.is_null() || n <= 0 {
+                return Vec::new();
+            }
+            std::slice::from_raw_parts(tokens, n as usize)
+        };
+        let never = |&token| sys::llama_logit_bias { token, bias: f32::NEG_INFINITY };
+        tokens.iter().map(never).collect()
     }
 
     /// One metadata value, as text. `None` when the key is absent.
@@ -350,6 +404,22 @@ impl Model {
         lanes: u32,
         threads: i32,
     ) -> Result<Context<'_>, String> {
+        self.context_with(size, batch, threads, |params| {
+            params.n_seq_max = lanes.max(1);
+            // One pool, not an equal share of it for each lane.
+            params.kv_unified = lanes > 1;
+        })
+    }
+
+    /// A context of `size` tokens read `batch` at a time, with whatever else
+    /// `set` says of it.
+    fn context_with(
+        &self,
+        size: u32,
+        batch: u32,
+        threads: i32,
+        set: impl FnOnce(&mut sys::llama_context_params),
+    ) -> Result<Context<'_>, String> {
         let batch = batch.clamp(1, size.max(1));
         // SAFETY: llama.cpp's own defaults, with the sizes and threads set.
         let ptr = unsafe {
@@ -357,11 +427,9 @@ impl Model {
             params.n_ctx = size;
             params.n_batch = batch;
             params.n_ubatch = batch;
-            params.n_seq_max = lanes.max(1);
-            // One pool, not an equal share of it for each lane.
-            params.kv_unified = lanes > 1;
             params.n_threads = threads;
             params.n_threads_batch = threads;
+            set(&mut params);
             sys::llama_init_from_model(self.0.as_ptr(), params)
         };
         let ptr = NonNull::new(ptr).ok_or("llama.cpp could not make room for the prompt")?;
@@ -399,22 +467,22 @@ impl Model {
     }
 }
 
-/// llama.cpp's encoder for what a model hears (its multimodal projector,
-/// `mtmd`), loaded beside the [`Model`] it feeds. Feature `speech` as well
-/// as `decisions`: only a recogniser asks for one.
+/// The half of a model that turns sound into what the language model reads, or
+/// what the language model answers into sound: llama.cpp's multimodal
+/// projector (`mtmd`), loaded beside the [`Model`] it goes with.
 #[cfg(feature = "speech")]
-pub struct Hearing(NonNull<sys::mtmd_context>);
+struct Projector(NonNull<sys::mtmd_context>);
 
-// SAFETY: as `Model` -- the encoder's weights are not changed after it
-// loads. Encoding a clip is not safe from two threads at once; whoever
-// holds one runs one clip at a time (`speech::qwen`).
+// SAFETY: as `Model` -- its weights are not changed after it loads. Running it
+// is not safe from two threads at once; whoever holds one does one thing at a
+// time with it (`speech::on_llama`, `speech::synth::on_llama`).
 #[cfg(feature = "speech")]
-unsafe impl Send for Hearing {}
+unsafe impl Send for Projector {}
 #[cfg(feature = "speech")]
-unsafe impl Sync for Hearing {}
+unsafe impl Sync for Projector {}
 
 #[cfg(feature = "speech")]
-impl Drop for Hearing {
+impl Drop for Projector {
     fn drop(&mut self) {
         // SAFETY: made by `load`, freed once, here.
         unsafe { sys::mtmd_free(self.0.as_ptr()) }
@@ -422,13 +490,13 @@ impl Drop for Hearing {
 }
 
 #[cfg(feature = "speech")]
-impl Hearing {
-    /// Load the encoder at `path` for `model`, on the [`gpus`] or off them
-    /// as `model` was. Refuses one that cannot hear. `model` must outlive
-    /// it: whoever holds both drops this first.
-    pub fn load(path: &Path, model: &Model, on_gpu: bool, threads: i32) -> Result<Self, String> {
+impl Projector {
+    /// Load the one at `path` for `model`, on the [`gpus`] or off them as
+    /// `model` was. `model` must outlive it: whoever holds both drops this
+    /// first.
+    fn load(path: &Path, model: &Model, on_gpu: bool, threads: i32) -> Result<Self, String> {
         init();
-        let path = path.to_str().ok_or("the encoder’s path is not text")?;
+        let path = path.to_str().ok_or("the model’s path is not text")?;
         let path = CString::new(path).map_err(|e| e.to_string())?;
         // SAFETY: a valid C string, a live model, and mtmd's own default
         // parameters with the placement and threads set.
@@ -442,19 +510,37 @@ impl Hearing {
             params.warmup = false;
             sys::mtmd_init_from_file(path.as_ptr(), model.0.as_ptr(), params)
         };
-        let hearing =
-            NonNull::new(ptr).map(Self).ok_or("llama.cpp could not load the audio encoder")?;
+        NonNull::new(ptr).map(Self).ok_or_else(|| "llama.cpp could not load its audio half".into())
+    }
+}
+
+/// llama.cpp's encoder for what a model hears. Feature `speech` as well as
+/// `decisions`: only a recogniser asks for one.
+#[cfg(feature = "speech")]
+pub struct Hearing(Projector);
+
+#[cfg(feature = "speech")]
+impl Hearing {
+    /// Load the encoder at `path` for `model`, on the [`gpus`] or off them
+    /// as `model` was. Refuses one that cannot hear. `model` must outlive
+    /// it: whoever holds both drops this first.
+    pub fn load(path: &Path, model: &Model, on_gpu: bool, threads: i32) -> Result<Self, String> {
+        let hearing = Self(Projector::load(path, model, on_gpu, threads)?);
         // SAFETY: a live context.
-        if !unsafe { sys::mtmd_support_audio(hearing.0.as_ptr()) } {
+        if !unsafe { sys::mtmd_support_audio(hearing.ptr()) } {
             return Err("the encoder does not take audio".into());
         }
         Ok(hearing)
     }
 
+    fn ptr(&self) -> *mut sys::mtmd_context {
+        self.0.0.as_ptr()
+    }
+
     /// The rate, in samples a second, the audio it is given must be at.
     pub fn sample_rate(&self) -> u32 {
         // SAFETY: a live context.
-        u32::try_from(unsafe { sys::mtmd_get_audio_sample_rate(self.0.as_ptr()) }).unwrap_or(0)
+        u32::try_from(unsafe { sys::mtmd_get_audio_sample_rate(self.ptr()) }).unwrap_or(0)
     }
 
     /// The text that stands for the clip in a prompt, where it goes.
@@ -493,7 +579,7 @@ impl Hearing {
             };
             let bitmaps = [bitmap.as_ptr() as *const sys::mtmd_bitmap];
             let result =
-                sys::mtmd_tokenize(self.0.as_ptr(), heard.0.as_ptr(), &input, bitmaps.as_ptr(), 1);
+                sys::mtmd_tokenize(self.ptr(), heard.0.as_ptr(), &input, bitmaps.as_ptr(), 1);
             sys::mtmd_bitmap_free(bitmap.as_ptr());
             match result {
                 0 => Ok(heard),
@@ -578,54 +664,6 @@ impl Drop for Context<'_> {
 // every method that touches it takes `&mut self`. It is not `Sync`.
 unsafe impl Send for Context<'_> {}
 
-/// A batch of one token for each of up to some number of lanes, made once and
-/// filled for each step of writing.
-#[cfg(feature = "speech")]
-pub struct Step {
-    batch: sys::llama_batch,
-    room: usize,
-}
-
-// SAFETY: the batch is memory of its own, touched only through `&mut self`.
-#[cfg(feature = "speech")]
-unsafe impl Send for Step {}
-
-#[cfg(feature = "speech")]
-impl Step {
-    pub fn new(lanes: usize) -> Self {
-        let room = lanes.max(1);
-        // SAFETY: a batch for `room` tokens of one sequence each, freed by
-        // `Drop`.
-        Self { batch: unsafe { sys::llama_batch_init(room as i32, 0, 1) }, room }
-    }
-
-    /// The token each lane goes on with, their logits asked for. At most as
-    /// many as it was made for.
-    fn set(&mut self, next: &[Next]) -> sys::llama_batch {
-        assert!(next.len() <= self.room, "more lanes than the batch has room for");
-        for (i, n) in next.iter().enumerate() {
-            // SAFETY: `i` is below `room`, which `new` made every field for.
-            unsafe {
-                *self.batch.token.add(i) = n.token;
-                *self.batch.pos.add(i) = n.past;
-                *self.batch.n_seq_id.add(i) = 1;
-                **self.batch.seq_id.add(i) = n.lane;
-                *self.batch.logits.add(i) = 1;
-            }
-        }
-        self.batch.n_tokens = next.len() as i32;
-        self.batch
-    }
-}
-
-#[cfg(feature = "speech")]
-impl Drop for Step {
-    fn drop(&mut self) {
-        // SAFETY: made by `new`, freed once, here.
-        unsafe { sys::llama_batch_free(self.batch) }
-    }
-}
-
 /// A token to go on with: whose answer it belongs to, and where in it.
 #[cfg(feature = "speech")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -633,6 +671,21 @@ pub struct Next {
     pub lane: i32,
     pub token: i32,
     pub past: i32,
+}
+
+#[cfg(feature = "speech")]
+impl Context<'_> {
+    /// This context, no longer borrowing its model.
+    ///
+    /// # Safety
+    ///
+    /// A context borrows its model only in name -- it holds llama.cpp's own
+    /// pointer, which moving the [`Model`] does not move -- so whoever holds
+    /// both must only drop the context first.
+    pub unsafe fn unborrowed(self) -> Context<'static> {
+        // SAFETY: only the lifetime differs, and the caller answers for it.
+        unsafe { std::mem::transmute::<Context<'_>, Context<'static>>(self) }
+    }
 }
 
 impl Context<'_> {
@@ -695,32 +748,30 @@ impl Context<'_> {
     /// in one batch of sequence 0, asking for the logits of the last of them
     /// when `logits`.
     fn decode(&mut self, tokens: &[i32], from: usize, logits: bool) -> Result<(), String> {
-        let n = tokens.len() as i32;
-        // SAFETY: a batch for `n` tokens of one sequence, every field
-        // written for each of them before it is decoded, freed after.
-        unsafe {
-            let batch = sys::llama_batch_init(n, 0, 1);
-            for (i, token) in tokens.iter().enumerate() {
-                *batch.token.add(i) = *token;
-                *batch.pos.add(i) = (from + i) as i32;
-                *batch.n_seq_id.add(i) = 1;
-                **batch.seq_id.add(i) = 0;
-                *batch.logits.add(i) = i8::from(logits && i + 1 == tokens.len());
-            }
-            let mut batch = batch;
-            batch.n_tokens = n;
-            // A live context and the batch just filled.
-            let result =
-                guarded(|why, len| jatayu_llama_decode(self.ptr.as_ptr(), batch, why, len));
-            sys::llama_batch_free(batch);
-            let result =
-                result.map_err(|said| format!("llama.cpp could not read the prompt ({said})"))?;
-            if result != 0 {
-                return Err(format!("llama.cpp could not read the prompt ({result})"));
-            }
-        }
-        Ok(())
+        let last = tokens.len().saturating_sub(1);
+        let entries: Vec<Entry> = tokens
+            .iter()
+            .enumerate()
+            .map(|(i, &token)| Entry {
+                token,
+                pos: (from + i) as i32,
+                lane: 0,
+                asked: logits && i == last,
+            })
+            .collect();
+        self.run(&entries).map_err(|said| format!("llama.cpp could not read the prompt ({said})"))
     }
+
+    /// Run `entries` through the model in one batch.
+    fn run(&mut self, entries: &[Entry]) -> Result<(), String> {
+        // SAFETY: a live context, and as many entries as said, which are only
+        // read during the call.
+        let result = guarded(|why, len| unsafe {
+            jatayu_llama_decode(self.ptr.as_ptr(), entries.as_ptr(), entries.len(), why, len)
+        })?;
+        if result == 0 { Ok(()) } else { Err(result.to_string()) }
+    }
+
     /// Read `heard` -- a prompt with a clip in it -- and write what the
     /// model answers after it, the likeliest token each time, until it ends
     /// or has written `max_tokens`. Refuses a prompt and answer that would
@@ -751,7 +802,6 @@ impl Context<'_> {
         self.clear()?;
         let read = self.read(hearing, heard, 0)?;
         let mut written = Vec::new();
-        let mut step = Step::new(1);
         let mut ended = false;
         for (n, past) in (0..max_tokens).zip(read..) {
             let Some(token) = self.likeliest(model, -1, n < at_least)? else {
@@ -759,7 +809,7 @@ impl Context<'_> {
                 break;
             };
             written.extend(model.piece(token));
-            self.go_on(&mut step, &[Next { lane: 0, token, past }])?;
+            self.go_on(&[Next { lane: 0, token, past }])?;
         }
         Ok((String::from_utf8_lossy(&written).into_owned(), !ended && max_tokens > 0))
     }
@@ -797,7 +847,7 @@ impl Context<'_> {
             // model, and a batch size above zero (`context_shared` clamps
             // it).
             jatayu_mtmd_helper_eval_chunks(
-                hearing.0.as_ptr(),
+                hearing.ptr(),
                 self.ptr.as_ptr(),
                 heard.0.as_ptr(),
                 0,
@@ -820,17 +870,12 @@ impl Context<'_> {
     /// for eight answers in about the time it takes for one. What is
     /// likeliest after `next[i]` is then [`Self::likeliest`] of `i`.
     #[cfg(feature = "speech")]
-    pub fn go_on(&mut self, step: &mut Step, next: &[Next]) -> Result<(), String> {
-        let batch = step.set(next);
-        // SAFETY: a live context and a batch filled for each of `next`, at
-        // the next position of a lane it was made with.
-        let result =
-            guarded(|why, len| unsafe { jatayu_llama_decode(self.ptr.as_ptr(), batch, why, len) })
-                .map_err(|said| format!("llama.cpp could not go on ({said})"))?;
-        if result != 0 {
-            return Err(format!("llama.cpp could not go on ({result})"));
-        }
-        Ok(())
+    pub fn go_on(&mut self, next: &[Next]) -> Result<(), String> {
+        let entries: Vec<Entry> = next
+            .iter()
+            .map(|n| Entry { token: n.token, pos: n.past, lane: n.lane, asked: true })
+            .collect();
+        self.run(&entries).map_err(|said| format!("llama.cpp could not go on ({said})"))
     }
 
     /// The likeliest token after the `i`th of the last batch (-1, its last),

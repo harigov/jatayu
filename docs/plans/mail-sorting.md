@@ -348,6 +348,7 @@ llama.cpp does not read -- the one to swap in once it does.
     (`scripts/vulkan-sdk.sh`, pinned by SHA-256). The release uses the SDK,
     so its shaders come from one pinned compiler. `make build` stops early,
     saying what to install, when neither is there.
+    Replaced in Dec 2026: see [speech-sizes.md](speech-sizes.md).
   - **Cost.** The app links `libvulkan.so.1` (a dependency of the .deb and
     .rpm) and carries about 45 MB more of compiled shaders.
   - **Measured.** d3-nano on an 8 GB desktop GPU against the same machine's
@@ -457,9 +458,7 @@ two-batch reading stays, for a model that names that mode in its GGUF.
 
 ## Not done
 
-- A graphics card on Windows: the same Vulkan build, once the Windows
-  release runner installs LunarG's SDK (the bindings read `VULKAN_SDK`
-  there too).
+- A graphics card on Windows: done in Dec 2026, see [speech-sizes.md](speech-sizes.md).
 - Part of a model on the card: one that does not fit whole goes wholly on
   the processor, where llama.cpp could split it by layer.
 - A switch to keep the model off the card: on a laptop with a separate card

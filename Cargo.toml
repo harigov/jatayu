@@ -69,7 +69,7 @@ default-members = [
 exclude = ["vendor"]
 
 [workspace.package]
-version = "1.0.0-beta.6"
+version = "1.0.0-beta.7"
 edition = "2024"
 rust-version = "1.96"
 license = "MIT"
@@ -151,10 +151,17 @@ tracing = "0.1"
 # start, now that windows open at the size they had. Goes when upstream does
 # all four.
 #
+# llama-cpp-sys-2 0.1.161 is the newest on crates.io and ships the llama.cpp of
+# 5 October, which knows neither Cohere's recognisers nor any voice.
+# `vendor/llama-cpp-sys-2` is the same bindings round a newer llama.cpp, with
+# the backends we do not build left out and the patches in its `patches/` on
+# top (its CHANGELOG says which and why). Goes when upstream has all of that.
+#
 # mail-parser 0.11.9 reads mail inside mail as deep as the sender wrote it.
 # `vendor/mail-parser` stops at 64 (its CHANGELOG says how). Goes when upstream
 # limits it.
 [patch.crates-io]
+llama-cpp-sys-2 = { path = "vendor/llama-cpp-sys-2" }
 mail-parser = { path = "vendor/mail-parser" }
 sherpa-onnx = { path = "vendor/sherpa-onnx" }
 tao = { path = "vendor/tao" }

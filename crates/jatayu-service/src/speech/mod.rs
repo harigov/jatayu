@@ -11,11 +11,15 @@
 //!
 //!   detect      where speech starts and ends   text      writing made fit to hear
 //!                                              script    how it is said, and what is shown
+//!                                              numbers   figures as they are said
 //!   utterance   one stretch of speech -> words synth     words -> audio
 //!   live        a stream -> words as they come narrate   sentences -> audio, in order
 //!   transcribe  chunks of a recording -> words
 //!   local       the models on this computer    tempo     audio faster or slower, same pitch
-//!   qwen        Qwen3-ASR, which local runs through llama.cpp
+//!   on_llama    the recognisers local runs through llama.cpp
+//!   qwen        what Qwen3-ASR is asked, and how it answers
+//!   cohere      what Cohere is asked, and how it answers
+//!   tiny        TinyASR, a pack for each group of languages
 //!   builtin     the recogniser and voices the device came with
 //!   expect      the words to expect, from the vault
 //!   hotwords    how Parakeet is told them
@@ -32,6 +36,7 @@ pub mod access;
 pub mod builtin;
 #[cfg(feature = "speech")]
 pub mod cleanup;
+mod cohere;
 pub mod decode;
 pub mod detect;
 pub mod dictate;
@@ -42,11 +47,13 @@ pub mod live;
 #[cfg(feature = "speech")]
 pub mod local;
 pub mod narrate;
+pub mod numbers;
+pub mod on_llama;
 #[cfg(feature = "speech")]
 pub mod opus;
 pub mod owner;
 pub mod pcm;
-pub mod qwen;
+mod qwen;
 pub mod ready;
 pub mod recording;
 pub mod render;
@@ -59,6 +66,7 @@ pub mod spotter;
 pub mod synth;
 pub mod tempo;
 pub mod text;
+mod tiny;
 pub mod transcribe;
 #[cfg(feature = "speech")]
 pub mod turn;

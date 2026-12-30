@@ -1,0 +1,171 @@
+--- a/ggml/src/ggml-vulkan/cmake/shaderc/CMakeLists.txt
++++ b/ggml/src/ggml-vulkan/cmake/shaderc/CMakeLists.txt
+@@ -19,20 +19,20 @@
+ 
+ if (GGML_VULKAN_SHADERC_SOURCE_DIR)
+     set(shaderc_SOURCE_DIR "${GGML_VULKAN_SHADERC_SOURCE_DIR}")
+-    foreach(dep IN ITEMS glslang spirv-tools spirv-headers)
++    foreach(dep IN ITEMS glslang spirv-tools spirv-headers vulkan-headers)
+         set(${dep}_SOURCE_DIR "${shaderc_SOURCE_DIR}/third_party/${dep}")
+     endforeach()
+-    foreach(dep IN ITEMS shaderc glslang spirv-tools spirv-headers)
++    foreach(dep IN ITEMS shaderc glslang spirv-tools spirv-headers vulkan-headers)
+         if (NOT EXISTS "${${dep}_SOURCE_DIR}/CMakeLists.txt")
+             message(FATAL_ERROR "Missing ${dep} at ${${dep}_SOURCE_DIR}. Point GGML_VULKAN_SHADERC_SOURCE_DIR at a Shaderc checkout populated with utils/git-sync-deps.")
+         endif()
+     endforeach()
+ else()
+-    # Shaderc v2026.4 and its DEPS revisions, shared with the Nix package.
++    # Shaderc v2026.4 and its DEPS revisions, shared with the Nix package, and Vulkan-Headers v1.4.341.
+     set(manifest "${CMAKE_CURRENT_SOURCE_DIR}/sources.json")
+     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${manifest}")
+     file(READ "${manifest}" sources)
+-    foreach(dep IN ITEMS shaderc glslang spirv-tools spirv-headers)
++    foreach(dep IN ITEMS shaderc glslang spirv-tools spirv-headers vulkan-headers)
+         ggml_vk_shaderc_source(${dep})
+     endforeach()
+ endif()
+@@ -115,3 +115,4 @@
+ endforeach()
+ configure_file("${spirv-tools_SOURCE_DIR}/include/spirv-tools/libspirv.h" "include/spirv-tools/libspirv.h" COPYONLY)
+ configure_file("${spirv-headers_SOURCE_DIR}/include/spirv/unified1/spirv.hpp" "include/spirv/unified1/spirv.hpp" COPYONLY)
++file(COPY "${vulkan-headers_SOURCE_DIR}/include/" DESTINATION "${CMAKE_BINARY_DIR}/include")
+--- a/ggml/src/ggml-vulkan/cmake/shaderc/sources.json
++++ b/ggml/src/ggml-vulkan/cmake/shaderc/sources.json
+@@ -14,5 +14,9 @@
+   "spirv-headers": {
+     "url": "https://codeload.github.com/KhronosGroup/SPIRV-Headers/tar.gz/04fd3caa1e8267e4d95c806cad901181728e1006",
+     "sha256": "392f4801409aad9c4f1b77745f179952fd6264e4c8bd0fc1bc45dfa6807bf6d0"
++  },
++  "vulkan-headers": {
++    "url": "https://codeload.github.com/KhronosGroup/Vulkan-Headers/tar.gz/b5c8f996196ba4aa6d8f97e52b5d3b6e70f7e4e2",
++    "sha256": "7937d8ec21785736436d9ff52564db7d55992070b5ac98324472cce6e425a7ba"
+   }
+ }
+--- a/ggml/src/ggml-vulkan/CMakeLists.txt
++++ b/ggml/src/ggml-vulkan/CMakeLists.txt
+@@ -8,7 +8,6 @@
+     message(FATAL_ERROR "GGML_STATIC uses -static and cannot link a shared Shaderc wrapper. Disable GGML_VULKAN_SHADERC_SHARED or GGML_STATIC.")
+ endif()
+ 
+-find_package(Vulkan REQUIRED)
+ # clang-cl's checked STL iterators break the Vulkan backend in Debug builds.
+ # Set the flag here so the separately built Shaderc library uses the same STL ABI.
+ if (MSVC AND CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
+@@ -53,7 +52,7 @@
+                       CXX_VISIBILITY_PRESET hidden
+                       VISIBILITY_INLINES_HIDDEN ON)
+ 
+-target_link_libraries(ggml-vulkan PRIVATE Vulkan::Vulkan)
++target_link_libraries(ggml-vulkan PRIVATE ${CMAKE_DL_LIBS})
+ target_include_directories(ggml-vulkan PRIVATE ${CMAKE_CURRENT_BINARY_DIR})
+ 
+ if (GGML_VULKAN_CHECK_RESULTS)
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-buffers.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-buffers.cpp
+@@ -505,7 +505,7 @@
+     VkBufferCopy buf_copy{ 0, offset, copy_size };
+ 
+     ggml_vk_sync_buffers(ctx, subctx);
+-    vkCmdCopyBuffer(subctx->s->buffer->buf, (VkBuffer)staging->buffer, (VkBuffer)dst->buffer, 1, &buf_copy);
++    VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdCopyBuffer(subctx->s->buffer->buf, (VkBuffer)staging->buffer, (VkBuffer)dst->buffer, 1, &buf_copy);
+ 
+     for (uint64_t i3 = 0; i3 < ne3; i3++) {
+         for (uint64_t i2 = 0; i2 < ne2; i2++) {
+@@ -765,7 +765,7 @@
+ 
+     VkBufferCopy bc{ src_offset, dst_offset, size };
+ 
+-    vkCmdCopyBuffer(ctx->s->buffer->buf, (VkBuffer)src->buffer, (VkBuffer)dst->buffer, 1, &bc);
++    VULKAN_HPP_DEFAULT_DISPATCHER.vkCmdCopyBuffer(ctx->s->buffer->buf, (VkBuffer)src->buffer, (VkBuffer)dst->buffer, 1, &bc);
+ }
+ 
+ void ggml_vk_buffer_copy(vk_buffer& dst, size_t dst_offset, vk_buffer& src, size_t src_offset, size_t size) {
+--- a/ggml/src/ggml-vulkan/ggml-vulkan.cpp
++++ b/ggml/src/ggml-vulkan/ggml-vulkan.cpp
+@@ -6140,7 +6140,7 @@
+             device_extensions.push_back("VK_EXT_device_fault");
+         }
+ 
+-        vkGetPhysicalDeviceFeatures2(device->physical_device, &device_features2);
++        VULKAN_HPP_DEFAULT_DISPATCHER.vkGetPhysicalDeviceFeatures2(device->physical_device, &device_features2);
+ 
+         device->device_fault = device->device_fault && fault_features.deviceFault;
+ 
+@@ -6434,7 +6434,7 @@
+             std::vector<VkCooperativeMatrixPropertiesKHR> cm_props;
+ 
+             PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR pfn_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR =
+-                (PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR)vkGetInstanceProcAddr(vk_instance.instance, "vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR");
++                (PFN_vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR)VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkGetPhysicalDeviceCooperativeMatrixPropertiesKHR");
+ 
+             uint32_t cm_props_num;
+ 
+@@ -6572,7 +6572,7 @@
+ 
+         if (device->device_fault) {
+             device->pfn_vkGetDeviceFaultInfoEXT = (PFN_vkGetDeviceFaultInfoEXT)
+-                vkGetDeviceProcAddr(device->device, "vkGetDeviceFaultInfoEXT");
++                VULKAN_HPP_DEFAULT_DISPATCHER.vkGetDeviceProcAddr(device->device, "vkGetDeviceFaultInfoEXT");
+         }
+ 
+         // Queues
+@@ -6929,7 +6929,7 @@
+         last_struct = (VkBaseOutStructure *)&shader_float8_features;
+     }
+ 
+-    vkGetPhysicalDeviceFeatures2(physical_device, &device_features2);
++    VULKAN_HPP_DEFAULT_DISPATCHER.vkGetPhysicalDeviceFeatures2(physical_device, &device_features2);
+ 
+     fp16 = fp16 && vk12_features.shaderFloat16;
+ 
+@@ -7009,7 +7009,9 @@
+     VK_LOG_DEBUG("ggml_vk_instance_init()");
+ 
+     // See https://github.com/KhronosGroup/Vulkan-Hpp?tab=readme-ov-file#extensions--per-device-function-pointers-
+-    ggml_vk_default_dispatcher_instance.init(vkGetInstanceProcAddr);
++    // Throws where there is no Vulkan. Never closed: the devices are let go of after a static would be.
++    static const auto * loader = new vk::detail::DynamicLoader();
++    ggml_vk_default_dispatcher_instance.init(*loader);
+ 
+     // vkEnumerateInstanceVersion is Vulkan 1.1. A null value indicated Vulkan 1.0.
+     if (ggml_vk_default_dispatcher_instance.vkEnumerateInstanceVersion == nullptr) {
+@@ -7072,12 +7074,12 @@
+ 
+     if (debug_utils_ext) {
+         vk_instance.debug_utils_support              = true;
+-        vk_instance.pfn_vkSetDebugUtilsObjectNameEXT = (PFN_vkSetDebugUtilsObjectNameEXT) vkGetInstanceProcAddr(vk_instance.instance, "vkSetDebugUtilsObjectNameEXT");
+-        vk_instance.pfn_vkQueueBeginDebugUtilsLabelEXT = (PFN_vkQueueBeginDebugUtilsLabelEXT) vkGetInstanceProcAddr(vk_instance.instance, "vkQueueBeginDebugUtilsLabelEXT");
+-        vk_instance.pfn_vkQueueEndDebugUtilsLabelEXT = (PFN_vkQueueEndDebugUtilsLabelEXT) vkGetInstanceProcAddr(vk_instance.instance, "vkQueueEndDebugUtilsLabelEXT");
+-        vk_instance.pfn_vkCmdBeginDebugUtilsLabelEXT = (PFN_vkCmdBeginDebugUtilsLabelEXT) vkGetInstanceProcAddr(vk_instance.instance, "vkCmdBeginDebugUtilsLabelEXT");
+-        vk_instance.pfn_vkCmdEndDebugUtilsLabelEXT =   (PFN_vkCmdEndDebugUtilsLabelEXT) vkGetInstanceProcAddr(vk_instance.instance, "vkCmdEndDebugUtilsLabelEXT");
+-        vk_instance.pfn_vkCmdInsertDebugUtilsLabelEXT = (PFN_vkCmdInsertDebugUtilsLabelEXT) vkGetInstanceProcAddr(vk_instance.instance, "vkCmdInsertDebugUtilsLabelEXT");
++        vk_instance.pfn_vkSetDebugUtilsObjectNameEXT = (PFN_vkSetDebugUtilsObjectNameEXT) VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkSetDebugUtilsObjectNameEXT");
++        vk_instance.pfn_vkQueueBeginDebugUtilsLabelEXT = (PFN_vkQueueBeginDebugUtilsLabelEXT) VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkQueueBeginDebugUtilsLabelEXT");
++        vk_instance.pfn_vkQueueEndDebugUtilsLabelEXT = (PFN_vkQueueEndDebugUtilsLabelEXT) VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkQueueEndDebugUtilsLabelEXT");
++        vk_instance.pfn_vkCmdBeginDebugUtilsLabelEXT = (PFN_vkCmdBeginDebugUtilsLabelEXT) VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkCmdBeginDebugUtilsLabelEXT");
++        vk_instance.pfn_vkCmdEndDebugUtilsLabelEXT =   (PFN_vkCmdEndDebugUtilsLabelEXT) VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkCmdEndDebugUtilsLabelEXT");
++        vk_instance.pfn_vkCmdInsertDebugUtilsLabelEXT = (PFN_vkCmdInsertDebugUtilsLabelEXT) VULKAN_HPP_DEFAULT_DISPATCHER.vkGetInstanceProcAddr(vk_instance.instance, "vkCmdInsertDebugUtilsLabelEXT");
+     }
+ 
+     vk_perf_logger_enabled = getenv("GGML_VK_PERF_LOGGER") != nullptr;
+@@ -21205,7 +21207,7 @@
+     vk11_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+     device_features2.pNext = &vk11_features;
+ 
+-    vkGetPhysicalDeviceFeatures2(vkdev, &device_features2);
++    VULKAN_HPP_DEFAULT_DISPATCHER.vkGetPhysicalDeviceFeatures2(vkdev, &device_features2);
+ 
+     return vk11_features.storageBuffer16BitAccess;
+ }
+--- a/ggml/src/ggml-vulkan/ggml-vulkan-types.h
++++ b/ggml/src/ggml-vulkan/ggml-vulkan-types.h
+@@ -2,6 +2,8 @@
+ 
+ #include "ggml-vulkan.h"
+ 
++// The loader is opened when it is first needed, so that nothing links it.
++#define VK_NO_PROTOTYPES 1
+ #include <vulkan/vulkan_core.h>
+ 
+ #if defined(GGML_VULKAN_RUN_TESTS) || defined(GGML_VULKAN_CHECK_RESULTS)

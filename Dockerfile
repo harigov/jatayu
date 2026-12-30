@@ -24,12 +24,11 @@ COPY ui/ ./
 RUN npm run build
 
 # 2. The server binary, with the local decision models and recognisers
-# (`decisions`: llama.cpp with its Vulkan backend, hence the Vulkan headers,
-# SPIRV-Headers and glslc). Keep this tag in step with rust-toolchain.toml.
+# (`decisions`: llama.cpp with its Vulkan backend). Keep this tag in step with
+# rust-toolchain.toml.
 FROM rust:1.99-trixie AS build
 RUN apt-get update \
  && apt-get install -y --no-install-recommends cmake pkg-config libdbus-1-dev libclang-dev \
-      libvulkan-dev glslc spirv-headers \
  && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY . .

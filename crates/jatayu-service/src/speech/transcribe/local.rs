@@ -130,14 +130,13 @@ impl Transcriber for LocalTranscriber {
         false
     }
 
-    /// Qwen hears several clips together; Parakeet and Whisper have one
-    /// session, which hears one at a time -- and so has an engine that is a
-    /// process of its own, on a server holding several people.
+    /// Qwen hears several clips together; the others hear one at a time, and
+    /// so does an engine that is a process of its own, on a server holding
+    /// several people.
     fn at_once(&self) -> usize {
         match self.model {
             _ if crate::infer::pool().is_some() => 1,
-            LocalModel::Qwen3Asr17b | LocalModel::Qwen3Asr06b => crate::speech::qwen::AT_ONCE,
-            _ => 1,
+            model => crate::speech::on_llama::at_once(model),
         }
     }
 
@@ -173,6 +172,8 @@ mod tests {
         assert!(LocalTranscriber::new(LocalModel::Qwen3Asr06b).at_once() > 1);
         assert_eq!(LocalTranscriber::new(LocalModel::ParakeetV3).at_once(), 1);
         assert_eq!(LocalTranscriber::new(LocalModel::WhisperTurbo).at_once(), 1);
+        assert_eq!(LocalTranscriber::new(LocalModel::TinyAsr).at_once(), 1);
+        assert_eq!(LocalTranscriber::new(LocalModel::CohereNano).at_once(), 1);
     }
 
     #[test]

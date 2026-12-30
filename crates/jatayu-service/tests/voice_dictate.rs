@@ -219,6 +219,7 @@ fn assistant(svc: &Arc<Service>, typist: Option<Arc<Keyboard>>) -> ServiceAssist
         conversation: ConversationId::new(),
         typist: typist.map(|k| k as Arc<dyn Typist>),
         woken: false,
+        cues: &[],
         seat: jatayu_service::voice::assistant::Seat::Here,
         first_turn_done: Default::default(),
     }
@@ -313,6 +314,7 @@ async fn a_typed_turn_is_not_offered_dictation_even_with_a_typist_about() {
         spoken: false,
         voice_approves: false,
         woken: false,
+        cues: &[],
         reach: Reach { typist: Some(keyboard()), ..Reach::default() },
         job: None,
         follow_up: None,
@@ -345,6 +347,7 @@ async fn a_remote_call_is_not_offered_dictation() {
         conversation: ConversationId::new(),
         typist: Some(keyboard as Arc<dyn Typist>),
         woken: false,
+        cues: &[],
         seat: jatayu_service::voice::assistant::Seat::Away,
         first_turn_done: Default::default(),
     };

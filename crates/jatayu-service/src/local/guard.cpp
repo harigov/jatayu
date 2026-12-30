@@ -5,9 +5,9 @@
 // ggml's Vulkan backend allocates some of its working memory on the card in
 // the middle of a computation, and when the card has no room left it throws
 // (`vk::OutOfDeviceMemoryError`). llama.cpp catches that while it loads a
-// model or makes a context, but not in `llama_decode` -- nor in
-// `mtmd_helper_eval_chunks`, which decodes, in `llama_memory_clear`, which
-// writes to the card, or in `llama_synchronize`, which submits what a decode
+// model or makes a context, but not in `llama_process` -- nor in
+// `mtmd_helper_eval_chunks` or a voice's `mtmd_helper_gen_audio_*`, which
+// decode, in `llama_memory_clear`, which writes to the card, or in `llama_synchronize`, which submits what a decode
 // left queued and waits for the card to finish it (and which reading the
 // logits and freeing a context both do first). Rust cannot catch a C++
 // exception: one that reaches it ends the whole app ("Rust cannot catch
@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <cstring>
 #include <exception>
+#include <memory>
 #include <system_error>
 
 #include "llama.h"
@@ -32,6 +33,10 @@ namespace {
 // Answered in place of a call's own result when it threw. None of the calls
 // here answers it for itself.
 constexpr int32_t JATAYU_THREW = INT32_MIN;
+
+// Answered for tokens llama.cpp would not take into a batch: more of them than
+// one holds, or a sequence the context was not made with.
+constexpr int32_t JATAYU_NOT_A_BATCH = INT32_MIN + 1;
 
 // Copy what the exception said into `why`, `len` bytes, cut short if need be
 // and always ended with a NUL.
@@ -59,8 +64,76 @@ int32_t guarded(char * why, size_t len, Call call) noexcept {
 
 extern "C" {
 
-int32_t jatayu_llama_decode(llama_context * ctx, llama_batch batch, char * why, size_t len) noexcept {
-    return guarded(why, len, [&] { return llama_decode(ctx, batch); });
+// One token of a batch: whose sequence it goes on with, where in it, and
+// whether what comes after it is asked for. `local::llama`'s `Entry`.
+struct jatayu_entry {
+    llama_token token;
+    llama_pos pos;
+    llama_seq_id lane;
+    bool asked;
+};
+
+// `n` tokens through the model in one batch.
+int32_t jatayu_llama_decode(llama_context * ctx, const jatayu_entry * entries, size_t n, char * why, size_t len) noexcept {
+    return guarded(why, len, [&]() -> int32_t {
+        const std::unique_ptr<llama_batch_ext, decltype(&llama_batch_ext_free)> batch(llama_batch_ext_init(ctx),
+                                                                                      llama_batch_ext_free);
+        for (size_t i = 0; i < n; i++) {
+            const int32_t at = llama_batch_ext_add_token(batch.get(), entries[i].lane, entries[i].token);
+            if (at < 0 || !llama_batch_ext_set_pos(batch.get(), at, &entries[i].pos) ||
+                !llama_batch_ext_set_output_logits(batch.get(), at, entries[i].asked)) {
+                return JATAYU_NOT_A_BATCH;
+            }
+        }
+        return llama_process(ctx, LLAMA_PROCESS_TYPE_DECODE, batch.get());
+    });
+}
+
+// Say one text with a model that speaks: read it, then make the sound a frame
+// at a time until the model ends it or there are `most`. `sampler` picks each
+// frame's token for a model that wants one picked, and is null for one that
+// picks its own. The
+// samples are the generator's, good until it is next used. 0, or which part
+// could not be done: 1, the text is not one the model takes; 2, reading it;
+// 3, making the sound.
+int32_t jatayu_mtmd_say(mtmd_helper_gen_audio * generator,
+                        llama_context * ctx,
+                        llama_sampler * sampler,
+                        const mtmd_helper_gen_audio_inp * inp,
+                        int32_t most,
+                        int32_t * rate,
+                        const char ** samples,
+                        size_t * bytes,
+                        char * why,
+                        size_t len) noexcept {
+    return guarded(why, len, [&]() -> int32_t {
+        const int32_t taken = mtmd_helper_gen_audio_set_input(generator, inp);
+        if (taken != 0) {
+            // 2 is what it answers for a text it does not take.
+            return taken == 2 ? 1 : 2;
+        }
+        int32_t left = 0;
+        do {
+            left = mtmd_helper_gen_audio_step_prompt(generator, (int32_t) llama_n_batch(ctx));
+        } while (left > 0);
+        if (left < 0) {
+            return 2;
+        }
+        const float * state = llama_get_embeddings_ith(ctx, -1);
+        bool over = false;
+        for (int32_t made = 0; !over && made < most; made++) {
+            const llama_token token = sampler != nullptr ? llama_sampler_sample(sampler, ctx, -1) : LLAMA_TOKEN_NULL;
+            const float * next = nullptr;
+            if (mtmd_helper_gen_audio_step_gen(generator, token, state, &next, &over) != 0) {
+                return 3;
+            }
+            if (next == nullptr) {
+                break;
+            }
+            state = next;
+        }
+        return mtmd_helper_gen_audio_get_output(generator, rate, samples, bytes, nullptr) == 0 ? 0 : 3;
+    });
 }
 
 int32_t jatayu_llama_synchronize(llama_context * ctx, char * why, size_t len) noexcept {

@@ -1,0 +1,952 @@
+--- a/src/llama-arch.cpp
++++ b/src/llama-arch.cpp
+@@ -186,6 +186,7 @@
+     { LLM_ARCH_NANBEIGE,         "nanbeige"         },
+     { LLM_ARCH_QWEN3TTS,         "qwen3tts"         },
+     { LLM_ARCH_POCKETTTS,        "pockettts"        },
++    { LLM_ARCH_MAYA2,            "maya2"            },
+     { LLM_ARCH_MOSHI,            "moshi"            },
+     { LLM_ARCH_ZONOS3,           "zonos3"           },
+     { LLM_ARCH_KOKORO,           "kokoro"           },
+@@ -1715,6 +1716,7 @@
+         case LLM_ARCH_NEMOCHONK:
+         case LLM_ARCH_GLM_LOOP:
+         case LLM_ARCH_INKLING2_LOOP: // the loop tensors are not saved and the cache slots are expanded at load
++        case LLM_ARCH_MAYA2: // the code head is smaller than the vocab
+         case LLM_ARCH_VLLM_DECISION2:
+             return false;
+         default:
+--- a/src/llama-arch.h
++++ b/src/llama-arch.h
+@@ -187,6 +187,7 @@
+     LLM_ARCH_NANBEIGE,
+     LLM_ARCH_QWEN3TTS,
+     LLM_ARCH_POCKETTTS,
++    LLM_ARCH_MAYA2,
+     LLM_ARCH_MOSHI,
+     LLM_ARCH_ZONOS3,
+     LLM_ARCH_KOKORO,
+--- a/src/llama-model.cpp
++++ b/src/llama-model.cpp
+@@ -386,6 +386,8 @@
+             return new llama_model_clef2(params);
+         case LLM_ARCH_VLLM_DECISION2:
+             return new llama_model_vllm_decision2(params);
++        case LLM_ARCH_MAYA2:
++            return new llama_model_maya2(params);
+         case LLM_ARCH_CLOVER_MOE:
+             return new llama_model_clover_moe(params);
+         case LLM_ARCH_QWEN4EXP:
+@@ -3563,6 +3565,7 @@
+         case LLM_ARCH_QWEN3:
+         case LLM_ARCH_AION:
+         case LLM_ARCH_VLLM_DECISION2:
++        case LLM_ARCH_MAYA2:
+         case LLM_ARCH_FLINT:
+         case LLM_ARCH_QWEN3MOE:
+         case LLM_ARCH_LLADA_MOE:
+--- a/src/models/maya2.cpp
++++ b/src/models/maya2.cpp
+@@ -0,0 +1,60 @@
++#include "models.h"
++
++#include <cmath>
++
++void llama_model_maya2::load_arch_tensors(llama_model_loader & ml) {
++    LLAMA_LOAD_LOCALS;
++
++    // one row per code of codebook 0, then the end of audio: far fewer than the text vocab
++    const auto * w_out = ml.get_weight(tn(LLM_TENSOR_OUTPUT, "weight").str().c_str());
++    if (w_out == nullptr) {
++        throw std::runtime_error("the code head (output.weight) is missing");
++    }
++    const int64_t n_code = w_out->tensor->ne[1];
++    if (n_code <= 0 || n_code > n_vocab) {
++        throw std::runtime_error("the code head must have between 1 and n_vocab rows");
++    }
++
++    tok_embd    = create_tensor(tn(LLM_TENSOR_TOKEN_EMBD,  "weight"), {n_embd, n_vocab}, 0);
++    output_norm = create_tensor(tn(LLM_TENSOR_OUTPUT_NORM, "weight"), {n_embd}, 0);
++    output      = create_tensor(tn(LLM_TENSOR_OUTPUT,      "weight"), {n_embd, n_code}, 0);
++
++    for (int i = 0; i < n_layer; ++i) {
++        auto & layer = layers[i];
++
++        layer.attn_norm = create_tensor(tn(LLM_TENSOR_ATTN_NORM, "weight", i), {n_embd}, 0);
++
++        create_tensor_qkv(layer, i, n_embd, n_embd_head_k * n_head, n_embd_gqa, n_embd_gqa, 0);
++        layer.wo = create_tensor(tn(LLM_TENSOR_ATTN_OUT, "weight", i), {n_embd_head_k * n_head, n_embd}, 0);
++
++        layer.attn_k_norm = create_tensor(tn(LLM_TENSOR_ATTN_K_NORM, "weight", i), {n_embd_head_k}, 0);
++        layer.attn_q_norm = create_tensor(tn(LLM_TENSOR_ATTN_Q_NORM, "weight", i), {n_embd_head_k}, 0);
++
++        layer.ffn_norm = create_tensor(tn(LLM_TENSOR_FFN_NORM, "weight", i), {n_embd}, 0);
++        layer.ffn_gate = create_tensor(tn(LLM_TENSOR_FFN_GATE, "weight", i), {n_embd,   n_ff}, 0);
++        layer.ffn_down = create_tensor(tn(LLM_TENSOR_FFN_DOWN, "weight", i), {  n_ff, n_embd}, 0);
++        layer.ffn_up   = create_tensor(tn(LLM_TENSOR_FFN_UP,   "weight", i), {n_embd,   n_ff}, 0);
++    }
++}
++
++std::unique_ptr<llm_graph_context> llama_model_maya2::build_arch_graph(const llm_graph_params & params) const {
++    return std::make_unique<graph>(params);
++}
++
++llama_model_maya2::graph::graph(const llm_graph_params & params) : llama_model_qwen3::graph(params, no_build()) {
++    ggml_tensor * cur = build_backbone();
++
++    cur = build_lora_mm(model.output, cur);
++
++    // the caller reads n_vocab logits, the ones past the codes are never picked
++    const int64_t n_pad = model.tok_embd->ne[1] - model.output->ne[1];
++    if (n_pad > 0) {
++        ggml_tensor * pad = ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, n_pad, cur->ne[1]);
++        cur = ggml_concat(ctx0, cur, ggml_fill(ctx0, pad, -INFINITY), 0);
++    }
++
++    cb(cur, "result_output", -1);
++    res->t_logits = cur;
++
++    ggml_build_forward_expand(gf, cur);
++}
+--- a/src/models/models.h
++++ b/src/models/models.h
+@@ -673,6 +673,18 @@
+     std::unique_ptr<llm_graph_context> build_arch_graph(const llm_graph_params & params) const override;
+ };
+ 
++// maya2 TTS backbone: Qwen3 whose output head gives audio codebook 0 and the end of audio
++struct llama_model_maya2 : public llama_model_qwen3 {
++    llama_model_maya2(const struct llama_model_params & params) : llama_model_qwen3(params) {}
++    void load_arch_tensors(llama_model_loader & ml) override;
++
++    struct graph : public llama_model_qwen3::graph {
++        graph(const llm_graph_params & params);
++    };
++
++    std::unique_ptr<llm_graph_context> build_arch_graph(const llm_graph_params & params) const override;
++};
++
+ struct llama_model_qwen3moe : public llama_model_base {
+     llama_model_qwen3moe(const struct llama_model_params & params) : llama_model_base(params) {}
+     void load_arch_hparams(llama_model_loader & ml) override;
+--- a/src/models/moshi.cpp
++++ b/src/models/moshi.cpp
+@@ -1,5 +1,7 @@
+ #include "models.h"
+ 
++#include "llama-kv-cache.h"
++
+ // backbone of the Moshi family (e.g. Hibiki): one position per audio frame, the input rows (text + audio codes)
+ // are built by mtmd, the head predicts the next text token. Every layer attends to the same sliding window, see create_memory().
+ 
+--- a/tools/mtmd/CMakeLists.txt
++++ b/tools/mtmd/CMakeLists.txt
+@@ -99,6 +99,7 @@
+             models/pockettts-seanet.cpp
+             models/pockettts-spkenc.cpp
+             models/pockettts-gen.cpp
++            models/maya2-gen.cpp
+             models/moshi.cpp
+             models/soprano.cpp
+             models/kokoro.cpp
+--- a/tools/mtmd/models/maya2-gen.cpp
++++ b/tools/mtmd/models/maya2-gen.cpp
+@@ -0,0 +1,131 @@
++#include "models.h"
++
++#include <cmath>
++
++// the depth decoder predicts level L from the rows [h, code 0 .. code L-1]
++// a row is embedded from its slot alone and the attention is causal, so a level is one pass over L + 1 rows
++// through the blocks of its weight group
++
++ggml_tensor * mtmd_graph_maya2_gen::depth_trunk(ggml_tensor * x, int group) const {
++    const auto &  depth    = model.depth;
++    const int     n_blocks = (int) depth.cross_w->ne[1];
++    const int64_t dim      = x->ne[0];
++    const int64_t n_row    = x->ne[1];
++    const int64_t n_h      = dim / d_head;
++    const size_t  es       = ggml_element_size(x);
++
++    ggml_tensor * ones    = ggml_fill(ctx0, ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, n_row, n_row), 1.0f);
++    ggml_tensor * kq_mask = ggml_log(ctx0, ggml_tri(ctx0, ones, GGML_TRI_TYPE_LOWER_DIAG)); // 0 = keep, -inf = masked
++    if (flash_attn_type == MTMD_FLASH_ATTN_TYPE_ENABLED) {
++        kq_mask = ggml_cast(ctx0, kq_mask, GGML_TYPE_F16);
++    }
++
++    for (int il = 0; il < n_blocks; il++) {
++        const auto & layer = depth.blocks[group * n_blocks + il];
++        ggml_tensor * inp = x;
++
++        ggml_tensor * cur = build_norm(x, layer.ln_1_w, layer.ln_1_b, NORM_TYPE_NORMAL, 1e-5f, il);
++        ggml_tensor * qkv = build_mm(layer.qkv_w, cur); // [3 * dim, n_row]
++
++        // no positional encoding, the slot is part of the row
++        ggml_tensor * q = ggml_view_3d(ctx0, qkv, d_head, n_h, n_row, d_head * es, qkv->nb[1], 0);
++        ggml_tensor * k = ggml_view_3d(ctx0, qkv, d_head, n_h, n_row, d_head * es, qkv->nb[1], dim * es);
++        ggml_tensor * v = ggml_view_3d(ctx0, qkv, d_head, n_h, n_row, d_head * es, qkv->nb[1], 2 * dim * es);
++
++        cur = build_attn(layer.o_w, nullptr, q, k, v, kq_mask, 1.0f / sqrtf((float) d_head), il);
++        x   = ggml_add(ctx0, cur, inp);
++
++        inp = x;
++        cur = build_norm(x, layer.ln_2_w, layer.ln_2_b, NORM_TYPE_NORMAL, 1e-5f, il);
++        cur = build_ffn(cur, layer.ff_up_w, nullptr, nullptr, nullptr, layer.ff_down_w, nullptr, FFN_GELU_ERF, il);
++        x   = ggml_add(ctx0, cur, inp);
++
++        x = ggml_add(ctx0, x, ggml_view_1d(ctx0, depth.cross_w, dim, (size_t) il * depth.cross_w->nb[1]));
++    }
++    return x;
++}
++
++ggml_cgraph * mtmd_graph_maya2_gen::build() {
++    if (gen_process == MTMD_SUBCTX_GEN_PROCESS_GEN_WAV) {
++        // codebook-major: row k holds codebook k of every frame
++        ggml_tensor * inp_codes = ggml_new_tensor_2d(ctx0, GGML_TYPE_I32, n_frames, n_level + 1);
++        ggml_set_name(inp_codes, "inp_codes");
++        ggml_set_input(inp_codes);
++
++        mtmd_graph_qwen3tts_gen::code2wav c2w(*this);
++        ggml_tensor * cur = c2w.quant_decode(inp_codes);
++
++        mtmd_graph_pockettts_seanet seanet(*this);
++        seanet.tfm_rope_type = GGML_ROPE_TYPE_NEOX;
++        seanet.tfm_ffn_type  = FFN_GELU_ERF;
++        seanet.state_inputs(list_pockettts_state_slots(hparams, model));
++        cur = seanet.mimi_decode(cur, n_head, eps);
++        seanet.state_outputs(gf);
++
++        cur = ggml_clamp(ctx0, ggml_reshape_1d(ctx0, cur, cur->ne[0]), -1.0f, 1.0f);
++        ggml_set_name(cur, "out_audio");
++        ggml_set_output(cur);
++        ggml_build_forward_expand(gf, cur);
++        return gf;
++    }
++
++    const auto &  depth  = model.depth;
++    const int64_t dim    = model.gen_code_proj_in_w->ne[1];
++    const int64_t n_code = model.gen_code_head_w->ne[1];
++
++    // rows [n_code * k, n_code * (k + 1)) of a table with one part per codebook
++    auto part = [&](ggml_tensor * table, int64_t k) {
++        return ggml_view_2d(ctx0, table, table->ne[0], n_code, table->nb[1], (size_t) (k * n_code) * table->nb[1]);
++    };
++    auto level_embd = [&](int64_t slot) {
++        return ggml_view_1d(ctx0, depth.level_embd_w, dim, (size_t) slot * depth.level_embd_w->nb[1]);
++    };
++
++    // the backbone hidden state arrives as the single batch entry
++    ggml_tensor * h = ggml_reshape_2d(ctx0, build_inp_raw(1), n_mmproj_embd, 1);
++
++    ggml_tensor * inp_code0 = ggml_new_tensor_1d(ctx0, GGML_TYPE_I32, 1);
++    ggml_set_name(inp_code0, "inp_code0");
++    ggml_set_input(inp_code0);
++
++    ggml_tensor * inp_rand = ggml_new_tensor_1d(ctx0, GGML_TYPE_F32, n_level);
++    ggml_set_name(inp_rand, "inp_rand");
++    ggml_set_input(inp_rand);
++
++    mtmd_graph_qwen3tts_gen::code_gen cg(*this, top_k, 1.0f);
++
++    ggml_tensor * code      = inp_code0;
++    ggml_tensor * out_codes = inp_code0;
++    ggml_tensor * embd = ggml_get_rows(ctx0, part(model.gen_code_out_embd_w, 0), code);
++    ggml_tensor * x    = ggml_add(ctx0, build_mm(model.gen_code_proj_in_w, h), level_embd(0));
++    for (int level = 1; level <= n_level; level++) {
++        ggml_tensor * row = build_mm(depth.code_up_w, ggml_get_rows(ctx0, part(depth.code_lo_w, level - 1), code));
++        x = ggml_concat(ctx0, x, ggml_add(ctx0, row, level_embd(level)), 1); // [dim, level + 1]
++
++        ggml_tensor * cur = depth_trunk(x, group_of_level(level));
++        cur = ggml_view_2d(ctx0, cur, dim, 1, cur->nb[1], (size_t) level * cur->nb[1]);
++        cur = build_norm(cur, depth.norm_w, depth.norm_b, NORM_TYPE_NORMAL, 1e-5f, -1);
++
++        ggml_tensor * head = model.gen_code_head_w;
++        head = ggml_view_2d(ctx0, head, dim, n_code, head->nb[1], (size_t) (level - 1) * head->nb[2]);
++        ggml_tensor * logits = ggml_scale(ctx0, ggml_mul_mat(ctx0, head, cur), 1.0f / temp);
++        cb(logits, "depth_logits", level);
++
++        code      = cg.do_sampling(logits, ggml_view_1d(ctx0, inp_rand, 1, (size_t) (level - 1) * sizeof(float)));
++        out_codes = ggml_concat(ctx0, out_codes, ggml_reshape_1d(ctx0, code, 1), 0);
++        embd      = ggml_add(ctx0, embd, ggml_get_rows(ctx0, part(model.gen_code_out_embd_w, level), code));
++    }
++
++    ggml_set_name(out_codes, "out_codes");
++    ggml_set_output(out_codes);
++    ggml_build_forward_expand(gf, out_codes);
++
++    // the next backbone input, RMSNorm(sum of the code rows / sqrt(number of codes))
++    // eps is the default of nn.RMSNorm, the float32 machine epsilon
++    embd = ggml_scale(ctx0, embd, 1.0f / sqrtf((float) (n_level + 1)));
++    embd = ggml_mul(ctx0, ggml_rms_norm(ctx0, embd, 1.1920929e-07f), depth.embd_norm_w);
++    cb(embd, "gen_audio_out", -1);
++    ggml_build_forward_expand(gf, embd);
++
++    return gf;
++}
+--- a/tools/mtmd/models/models.h
++++ b/tools/mtmd/models/models.h
+@@ -612,6 +612,10 @@
+     std::map<std::string, ggml_tensor *> state_in;
+     mutable std::vector<std::pair<std::string, ggml_tensor *>> state_out;
+ 
++    // the mimi transformer of maya2 comes from hf: q/k are in the rotate_half layout and the gelu is exact
++    int         tfm_rope_type = GGML_ROPE_TYPE_NORMAL;
++    ffn_op_type tfm_ffn_type  = FFN_GELU;
++
+     // the "state_in_<slot>" inputs of the slots, then the "state_out_<slot>" outputs written by the graph
+     void state_inputs(const std::vector<c2w_state_slot> & slots);
+     void state_outputs(ggml_cgraph * graph) const;
+@@ -715,6 +719,33 @@
+     ggml_tensor * feedback(const std::vector<ggml_tensor *> & codes);
+ };
+ 
++//
++// maya2 generation:
++// GEN_CODE = depth decoder, backbone hidden state + code 0 -> codes 1..31 + the next backbone input
++// GEN_WAV  = mimi decoder, a window of 32-code frames -> PCM
++//
++struct mtmd_graph_maya2_gen : mtmd_graph {
++    mtmd_graph_maya2_gen(mtmd_subcontext * ctx, const mtmd_image_f32 & img, mtmd_subctx_gen_process gen_process, int n_frames, int top_k, float temp)
++        : mtmd_graph(ctx, img), gen_process(gen_process), n_frames(n_frames), top_k(top_k), temp(temp) {}
++    ggml_cgraph * build() override;
++
++    static constexpr int n_group = 11; // weight groups of the depth decoder
++    static constexpr int n_level = 31; // codebooks it predicts
++    static constexpr int d_head  = 64;
++    // GEN_WAV: frames per graph, a longer input is decoded in pieces
++    static constexpr int n_frames_max = 12;
++
++    // levels 1-8 have a group each, 9-16, 17-24 and 25-31 share one
++    static int group_of_level(int level) { return level <= 8 ? level - 1 : 8 + (level - 9) / 8; }
++
++    mtmd_subctx_gen_process gen_process;
++    int   n_frames; // GEN_WAV only
++    int   top_k;    // GEN_CODE only
++    float temp;     // GEN_CODE only
++
++    ggml_tensor * depth_trunk(ggml_tensor * x, int group) const;
++};
++
+ // one persisted state buffer used by code2wav, see qwen3tts-gen.cpp
+ struct c2w_state_slot {
+     std::string name;
+--- a/tools/mtmd/models/pockettts-seanet.cpp
++++ b/tools/mtmd/models/pockettts-seanet.cpp
+@@ -225,9 +225,9 @@
+         Qcur = ggml_reshape_3d(ctx0, Qcur, d_head, n_head, n_pos);
+         Kcur = ggml_reshape_3d(ctx0, Kcur, d_head, n_head, n_pos);
+ 
+-        Qcur = ggml_rope_ext(ctx0, Qcur, inp_pos, nullptr, d_head, GGML_ROPE_TYPE_NORMAL, 0,
++        Qcur = ggml_rope_ext(ctx0, Qcur, inp_pos, nullptr, d_head, tfm_rope_type, 0,
+                              hparams.rope_theta, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+-        Kcur = ggml_rope_ext(ctx0, Kcur, inp_pos, nullptr, d_head, GGML_ROPE_TYPE_NORMAL, 0,
++        Kcur = ggml_rope_ext(ctx0, Kcur, inp_pos, nullptr, d_head, tfm_rope_type, 0,
+                              hparams.rope_theta, 1.0f, 0.0f, 1.0f, 0.0f, 0.0f);
+ 
+         // prepend the cached window, then keep this chunk's tail for the next call
+@@ -251,7 +251,7 @@
+ 
+         inp = cur;
+         cur = build_norm(cur, layer.ln_2_w, layer.ln_2_b, NORM_TYPE_NORMAL, eps, il);
+-        cur = build_ffn(cur, layer.ff_up_w, nullptr, nullptr, nullptr, layer.ff_down_w, nullptr, FFN_GELU, il);
++        cur = build_ffn(cur, layer.ff_up_w, nullptr, nullptr, nullptr, layer.ff_down_w, nullptr, tfm_ffn_type, il);
+         cur = ggml_mul(ctx0, cur, layer.ls_2_w);
+         cur = ggml_add(ctx0, cur, inp);
+     }
+--- a/tools/mtmd/mtmd.cpp
++++ b/tools/mtmd/mtmd.cpp
+@@ -3049,6 +3049,10 @@
+             info.type = MTMD_GEN_AUDIO_TYPE_MOSHI;
+             info.sample_rate = 24000;
+             break;
++        case PROJECTOR_TYPE_MAYA2_GEN:
++            info.type = MTMD_GEN_AUDIO_TYPE_MAYA2;
++            info.sample_rate = 24000;
++            break;
+         case PROJECTOR_TYPE_SOPRANO:
+             info.type = MTMD_GEN_AUDIO_TYPE_SOPRANO;
+             info.sample_rate = 32000;
+@@ -3585,6 +3589,12 @@
+             inp.top_p = 1.0f;
+             inp.temp  = 0.8f;
+             break;
++        case PROJECTOR_TYPE_MAYA2_GEN:
++            // the depth decoder, code 0 is sampled by the caller
++            inp.top_k = 64;
++            inp.top_p = 1.0f;
++            inp.temp  = 0.7f;
++            break;
+         case PROJECTOR_TYPE_VOXCPM2_GEN:
+             // UnifiedCFM.forward(): unit gaussian noise, see VoxCPM2Model._inference() for the steps and the guidance
+             inp.temp      = 1.0f;
+--- a/tools/mtmd/mtmd-graph.cpp
++++ b/tools/mtmd/mtmd-graph.cpp
+@@ -1010,6 +1010,19 @@
+                 const int  n_frames = params && params->feats ? (int) (params->feats->size() / n_latent) : 1;
+                 builder = std::make_unique<mtmd_graph_pockettts_gen>(ctx, img, gen_process, n_step, n_frames);
+             } break;
++        case PROJECTOR_TYPE_MAYA2_GEN:
++            {
++                const auto   gen_process = params ? params->gen_process : MTMD_SUBCTX_GEN_PROCESS_GEN_CODE;
++                const size_t n_q         = (size_t) ctx->model.gen_code_head_w->ne[2] + 1;
++                const bool   has_codes   = params && params->codes;
++                if (has_codes) {
++                    GGML_ASSERT(params->codes->size() % n_q == 0);
++                }
++                const int   n_frames = has_codes ? (int) (params->codes->size() / n_q) : 1;
++                const int   top_k    = params ? params->top_k : 64;
++                const float temp     = params ? params->temp  : 0.7f;
++                builder = std::make_unique<mtmd_graph_maya2_gen>(ctx, img, gen_process, n_frames, top_k, temp);
++            } break;
+         case PROJECTOR_TYPE_CHATTERBOX_SPKENC:
+             {
+                 builder = std::make_unique<mtmd_graph_chatterbox_spkenc>(ctx, img);
+--- a/tools/mtmd/mtmd.h
++++ b/tools/mtmd/mtmd.h
+@@ -498,6 +498,7 @@
+     MTMD_GEN_AUDIO_TYPE_TINY_VOCA,
+     MTMD_GEN_AUDIO_TYPE_VOXCPM2,
+     MTMD_GEN_AUDIO_TYPE_REVERB,
++    MTMD_GEN_AUDIO_TYPE_MAYA2,
+ };
+ 
+ struct mtmd_gen_audio_info {
+--- a/tools/mtmd/mtmd-helper-gen.cpp
++++ b/tools/mtmd/mtmd-helper-gen.cpp
+@@ -12,6 +12,7 @@
+ #include <functional>
+ #include <memory>
+ #include <random>
++#include <set>
+ #include <string>
+ #include <unordered_map>
+ #include <vector>
+@@ -6387,6 +6388,267 @@
+     bool sent    = false;
+ };
+ 
++// maya2: the backbone gives codebook 0 or the end of audio, the depth decoder the other 31 codes of the frame,
++// and the mimi decoder turns the frames into PCM
++// the prompt is <|lang:xx|>{Name}: text<|audio_null_spk|>, the caller writes the "{Name}: " of one of the trained voices
++// the reference tokenizer applies NFC, llama.cpp does not: the prompt must be NFC already
++class maya2_gen_audio_pipeline : public mtmd_gen_audio_pipeline {
++public:
++    using mtmd_gen_audio_pipeline::mtmd_gen_audio_pipeline;
++
++    // bounded by the length of the text
++    int32_t max_frames() const override { return 0; }
++
++    void reset() override {
++        seq_id     = 0;
++        pos        = 0;
++        prompt_pos = 0;
++        n_frames   = 0;
++        p_stopped  = 0.0;
++        pcm_sent   = 0;
++        prompt_ids.clear();
++        recent.clear();
++        codes_buf.clear();
++        audio_pcm.clear();
++        out_buf.clear();
++        gen_state.reset();
++    }
++
++    int32_t set_input(const mtmd_helper_gen_audio_inp * inp) override {
++        reset();
++        seq_id   = inp->seq_id;
++        out_type = inp->out_type;
++        stream   = inp->stream;
++
++        const std::string text(inp->prompt, inp->prompt_len);
++        const size_t      name_end = text.find("}: ");
++        if (text.empty() || text[0] != '{' || name_end == std::string::npos || name_end + 3 >= text.size()) {
++            LOG_ERR("mtmd_helper_gen_audio: the prompt must be \"{Name}: text\"\n");
++            return 2;
++        }
++        const std::string lang     = inp->lang && inp->lang[0] ? inp->lang : "en";
++        const llama_token tok_lang = find_special_token(vocab, "<|lang:" + lang + "|>");
++        const llama_token tok_null = find_special_token(vocab, "<|audio_null_spk|>");
++        if (tok_lang == LLAMA_TOKEN_NULL || tok_null == LLAMA_TOKEN_NULL) {
++            LOG_ERR("mtmd_helper_gen_audio: the model does not speak '%s'\n", lang.c_str());
++            return 2;
++        }
++
++        std::vector<llama_token> ids(text.size() + 16);
++        const int32_t n = llama_tokenize(vocab, text.c_str(), (int32_t) text.size(), ids.data(), (int32_t) ids.size(), false, false);
++        if (n <= 0) {
++            LOG_ERR("mtmd_helper_gen_audio: tokenization failed\n");
++            return 1;
++        }
++        prompt_ids.push_back(tok_lang);
++        prompt_ids.insert(prompt_ids.end(), ids.begin(), ids.begin() + n);
++        prompt_ids.push_back(tok_null);
++
++        // how long the text should take, see expected_frames() of the reference
++        const size_t n_char = std::count_if(text.begin() + name_end + 3, text.end(), [](char c) { return (c & 0xC0) != 0x80; });
++        const auto   it     = frames_of_text.find(lang);
++        const frames_prior prior    = it != frames_of_text.end() ? it->second : frames_prior{ 2.0, 0.72, 90.0 };
++        const double       expected = prior.base + prior.per_char * (double) n_char;
++        min_len = std::max(4, (int) (0.5 * expected));
++        max_len = (int) std::min(1500.0, 2.0 * (expected + prior.slack) + 40.0);
++
++        rng.seed(inp->seed == UINT32_MAX ? std::random_device{}() : inp->seed);
++        return init_gen_state(inp->seed) ? 0 : 1;
++    }
++
++    int32_t step_prompt(int32_t n_batch) override {
++        GGML_ASSERT(n_batch > 0);
++        const int32_t n_left = (int32_t) prompt_ids.size() - prompt_pos;
++        const int32_t n      = std::min(n_batch, n_left);
++        if (n <= 0) {
++            return 0;
++        }
++        llama_batch_ext_ptr batch(llama_batch_ext_init(lctx));
++        if (!batch_set_tokens(batch.get(), prompt_ids.data() + prompt_pos, n, pos, seq_id)) {
++            return -1;
++        }
++        if (n == n_left) {
++            llama_batch_ext_set_output_logits(batch.get(), n - 1, true);
++        }
++        if (llama_process(lctx, LLAMA_PROCESS_TYPE_DECODE, batch.get()) != 0) {
++            LOG_ERR("mtmd_helper_gen_audio: prompt decode failed\n");
++            return -1;
++        }
++        pos        += n;
++        prompt_pos += n;
++        return n_left - n;
++    }
++
++    int32_t step_gen(llama_token sampled, const float * h_state_in, const float ** h_state_out, bool * out_stop) override {
++        GGML_UNUSED(sampled); // codebook 0 is sampled here, with the stop rule of the reference
++        *h_state_out = nullptr;
++        *out_stop    = false;
++
++        const int32_t code0 = n_frames < max_len ? sample_code0(llama_get_logits_ith(lctx, -1)) : -1;
++        if (code0 < 0) {
++            *out_stop = true;
++            return 0;
++        }
++
++        mtmd_gen_inp inp = mtmd_gen_inp_default(mctx);
++        inp.type  = MTMD_GEN_PROCESS_TYPE_GEN_CODE;
++        inp.code0 = code0;
++        inp.embd  = const_cast<float *>(h_state_in);
++        mtmd_gen_out out{};
++        if (mtmd_gen_audio_process(mctx, gen_state.get(), &inp, &out) != 0) {
++            LOG_ERR("mtmd_helper_gen_audio: depth decoder failed\n");
++            return 1;
++        }
++        codes_buf.insert(codes_buf.end(), out.codes, out.codes + out.n_codes);
++        n_frames++;
++        if (stream && codes_buf.size() >= stream_frames * out.n_codes && flush() != 0) {
++            return 1;
++        }
++
++        embd_in.assign(out.embd, out.embd + n_embd);
++        decode_embd_batch batch(embd_in.data(), 1, 1, n_embd);
++        batch.set_position_normal(pos, seq_id);
++        batch.logits[0] = 1;
++        if (llama_process(lctx, LLAMA_PROCESS_TYPE_DECODE, batch.render(lctx, 0, 1)) != 0) {
++            LOG_ERR("mtmd_helper_gen_audio: decode failed\n");
++            return 1;
++        }
++        pos++;
++        const float * h = llama_get_embeddings_ith(lctx, -1);
++        h_state_buf.assign(h, h + n_embd);
++        *h_state_out = h_state_buf.data();
++        return 0;
++    }
++
++    int32_t get_output(int32_t * out_sample_rate, const char ** out_data, size_t * out_data_len, int64_t * out_n_samples) override {
++        if (!stream && flush() != 0) {
++            return 1;
++        }
++        // streaming: only the audio since the previous call
++        const size_t from  = stream ? pcm_sent : 0;
++        const size_t n_new = audio_pcm.size() - from;
++        *out_sample_rate = info.sample_rate;
++        if (out_n_samples) {
++            *out_n_samples = (int64_t) n_new;
++        }
++        if (out_type == MTMD_HELPER_GEN_AUDIO_OUTTYPE_PCM) {
++            *out_data     = (const char *) (audio_pcm.data() + from);
++            *out_data_len = n_new * sizeof(float);
++        } else {
++            const bool first = out_buf.empty();
++            out_buf.clear();
++            if (first || !stream) {
++                write_wav16_header(out_buf, stream ? UINT32_MAX : (uint32_t) (n_new * 2), info.sample_rate);
++            }
++            append_wav16_pcm(out_buf, audio_pcm.data() + from, n_new);
++            *out_data     = out_buf.data();
++            *out_data_len = out_buf.size();
++        }
++        pcm_sent = audio_pcm.size();
++        return 0;
++    }
++
++    // the mimi decoder is causal and keeps its state, so the frames can be decoded in pieces
++    int32_t flush() override {
++        if (codes_buf.empty()) {
++            return 0;
++        }
++        mtmd_gen_inp inp = mtmd_gen_inp_default(mctx);
++        inp.type    = MTMD_GEN_PROCESS_TYPE_GEN_WAV;
++        inp.codes   = codes_buf.data();
++        inp.n_codes = codes_buf.size();
++        mtmd_gen_out out{};
++        if (mtmd_gen_audio_process(mctx, gen_state.get(), &inp, &out) != 0) {
++            LOG_ERR("mtmd_helper_gen_audio: mimi decode failed\n");
++            return 1;
++        }
++        audio_pcm.insert(audio_pcm.end(), out.audio, out.audio + out.n_samples);
++        codes_buf.clear();
++        return 0;
++    }
++
++private:
++    // frames ~ base + per_char * characters, slack is the 99th percentile of what is left over
++    struct frames_prior {
++        double base, per_char, slack;
++    };
++
++    // sampling of codebook 0: temperature, a penalty on the codes of the last frames, then top-k
++    // stops when the end of audio is the best guess, likely by itself, or likely by now
++    // returns the code, -1 to stop
++    int32_t sample_code0(const float * logits) {
++        std::vector<float> z(logits, logits + tok_eoa + 1);
++        for (float & v : z) {
++            v /= temp;
++        }
++        for (int32_t c : std::set<int32_t>(recent.begin(), recent.end())) {
++            z[(size_t) c] -= repeat_penalty;
++        }
++
++        std::vector<float> sorted = z;
++        std::nth_element(sorted.begin(), sorted.begin() + top_k - 1, sorted.end(), std::greater<float>());
++        const float z_min = sorted[top_k - 1];
++        const float z_max = *std::max_element(z.begin(), z.end());
++        std::vector<double> p(z.size());
++        double sum = 0.0;
++        for (size_t i = 0; i < z.size(); i++) {
++            p[i] = z[i] >= z_min ? std::exp((double) (z[i] - z_max)) : 0.0;
++            sum += p[i];
++        }
++
++        const double p_end = p[tok_eoa] / sum;
++        if (n_frames >= min_len) {
++            p_stopped = 1.0 - (1.0 - p_stopped) * (1.0 - p_end);
++            if (z[tok_eoa] >= z_max || p_end >= 0.35 || p_stopped >= 0.6) {
++                return -1;
++            }
++        }
++        p[tok_eoa] = 0.0;
++
++        const int32_t code = std::discrete_distribution<int32_t>(p.begin(), p.end())(rng);
++        recent.push_back(code);
++        if (recent.size() > n_recent) {
++            recent.erase(recent.begin());
++        }
++        return code;
++    }
++
++    // EngineConfig of the reference
++    static constexpr int    tok_eoa        = 2048; // the row after the codes
++    static constexpr int    top_k          = 64;
++    static constexpr float  temp           = 0.9f;
++    static constexpr float  repeat_penalty = 0.8f;
++    static constexpr size_t n_recent       = 12;
++    static constexpr size_t stream_frames  = 12; // about a second
++
++    // text_frames_prior.json of the reference
++    static inline const std::unordered_map<std::string, frames_prior> frames_of_text = {
++        { "as", { -1.36, 0.7786,  91.6 } }, { "bn", { 3.16, 0.7887, 76.2 } }, { "en", { 0.60, 0.7416, 75.0 } },
++        { "gu", {  1.74, 0.8834,  83.1 } }, { "hi", { 5.65, 0.7644, 79.8 } }, { "kn", { 1.91, 0.7675, 69.5 } },
++        { "ml", {  1.25, 0.6788, 105.6 } }, { "mr", { 1.12, 0.8235, 60.1 } }, { "or", { 1.06, 0.7936, 68.4 } },
++        { "pa", {  1.86, 0.8079,  73.5 } }, { "ta", { 2.24, 0.6425, 70.8 } }, { "te", { 1.20, 0.7927, 89.6 } },
++    };
++
++    llama_seq_id seq_id = 0;
++    llama_pos    pos    = 0;
++    bool         stream = false;
++    mtmd_helper_gen_audio_outtype out_type = MTMD_HELPER_GEN_AUDIO_OUTTYPE_WAV;
++    std::vector<llama_token> prompt_ids;
++    int32_t prompt_pos = 0;
++    int     n_frames   = 0;
++    int     min_len    = 0;
++    int     max_len    = 0;
++    double  p_stopped  = 0.0; // chance that the speech has ended by now
++    std::mt19937         rng;
++    std::vector<int32_t> recent;
++    std::vector<int32_t> codes_buf;
++    std::vector<float>   embd_in;
++    std::vector<float>   h_state_buf;
++    std::vector<float>   audio_pcm;
++    std::vector<char>    out_buf;
++    size_t               pcm_sent = 0;
++};
++
+ static std::unique_ptr<mtmd_gen_audio_pipeline> make_pipeline(llama_context * lctx, mtmd_context * mctx) {
+     switch (mtmd_gen_audio_get_info(mctx).type) {
+         case MTMD_GEN_AUDIO_TYPE_QWEN3TTS:
+@@ -6419,6 +6681,8 @@
+             return std::unique_ptr<mtmd_gen_audio_pipeline>(new voxcpm2_gen_audio_pipeline(lctx, mctx));
+         case MTMD_GEN_AUDIO_TYPE_REVERB:
+             return std::unique_ptr<mtmd_gen_audio_pipeline>(new reverb_gen_audio_pipeline(lctx, mctx));
++        case MTMD_GEN_AUDIO_TYPE_MAYA2:
++            return std::unique_ptr<mtmd_gen_audio_pipeline>(new maya2_gen_audio_pipeline(lctx, mctx));
+         default:
+             return nullptr;
+     }
+--- a/tools/mtmd/mtmd-impl.h
++++ b/tools/mtmd/mtmd-impl.h
+@@ -365,6 +365,17 @@
+ #define TN_A_GEN_WAV_SEANET_RES_CONV2  "a.gen.wav.seanet.blk.%d.res_conv2.%s"
+ #define TN_A_GEN_WAV_SEANET_SCALE_CONV "a.gen.wav.seanet.blk.%d.scale_conv.%s"
+ 
++// maya2: the depth decoder, its blocks use "a.gen.depth" as the prefix of TN_LN_1 and the like
++#define TN_A_GEN_AUDIO_EMBD       "a.gen.audio_embd.%s"
++#define TN_A_GEN_AUDIO_EMBD_NORM  "a.gen.audio_embd_norm.%s"
++#define TN_A_GEN_DEPTH_IN_PROJ    "a.gen.depth.in_proj.%s"
++#define TN_A_GEN_DEPTH_CODE_LO    "a.gen.depth.code_lo.%s"
++#define TN_A_GEN_DEPTH_CODE_UP    "a.gen.depth.code_up.%s"
++#define TN_A_GEN_DEPTH_LEVEL_EMBD "a.gen.depth.level_embd.%s"
++#define TN_A_GEN_DEPTH_CROSS      "a.gen.depth.cross.%s"
++#define TN_A_GEN_DEPTH_NORM       "a.gen.depth.norm.%s"
++#define TN_A_GEN_DEPTH_HEAD       "a.gen.depth.head.%s"
++
+ // soprano: Vocos decoder, the ConvNeXt blocks use TN_A_GEN_WAV_UP_*
+ #define TN_A_GEN_WAV_INPUT           "a.gen.wav.input.%s"
+ #define TN_A_GEN_WAV_NORM            "a.gen.wav.norm.%s"
+@@ -622,6 +633,7 @@
+     PROJECTOR_TYPE_QWEN3TTS_GEN,
+     PROJECTOR_TYPE_POCKETTTS_SPKENC,
+     PROJECTOR_TYPE_POCKETTTS_GEN,
++    PROJECTOR_TYPE_MAYA2_GEN,
+     PROJECTOR_TYPE_MOSHI,
+     PROJECTOR_TYPE_MOSHI_GEN,
+     PROJECTOR_TYPE_SOPRANO,
+@@ -731,6 +743,7 @@
+     { PROJECTOR_TYPE_QWEN3TTS_GEN,      "qwen3tts_gen"},
+     { PROJECTOR_TYPE_POCKETTTS_SPKENC,  "pockettts_spkenc"},
+     { PROJECTOR_TYPE_POCKETTTS_GEN,     "pockettts_gen"},
++    { PROJECTOR_TYPE_MAYA2_GEN,         "maya2_gen"},
+     { PROJECTOR_TYPE_MOSHI,             "moshi"},
+     { PROJECTOR_TYPE_MOSHI_GEN,         "moshi_gen"},
+     { PROJECTOR_TYPE_SOPRANO,           "soprano"},
+--- a/tools/mtmd/mtmd-model.cpp
++++ b/tools/mtmd/mtmd-model.cpp
+@@ -1234,6 +1234,18 @@
+                         get_f32(KEY_GEN_AUDIO_EOS_THRESHOLD,       hparams.gen_eos_threshold,  false);
+                         get_bool(KEY_GEN_AUDIO_FLOW_TIME_RMS_NORM, hparams.flow_time_rms_norm, false);
+                     } break;
++                case PROJECTOR_TYPE_MAYA2_GEN:
++                    {
++                        // the mimi of moshi with all of its 32 codebooks
++                        hparams.audio_sample_rate = 24000;
++                        hparams.seanet_ratios     = { 4, 5, 6, 8 };
++                        hparams.seanet_n_stage    = (int32_t) hparams.seanet_ratios.size();
++                        hparams.mimi_downsample   = 2;
++                        hparams.mimi_tfm_context  = 250;
++                        hparams.rope_theta        = 10000.0f;
++                        // the depth decoder unrolls every level
++                        model.max_nodes = 32768;
++                    } break;
+                 case PROJECTOR_TYPE_MOSHI:
+                 case PROJECTOR_TYPE_MOSHI_GEN:
+                     {
+@@ -1762,6 +1774,7 @@
+             model.proj_type != PROJECTOR_TYPE_QWEN3TTS_SPKENC &&
+             model.proj_type != PROJECTOR_TYPE_ZONOS3_SPKENC &&
+             model.proj_type != PROJECTOR_TYPE_POCKETTTS_GEN &&
++            model.proj_type != PROJECTOR_TYPE_MAYA2_GEN &&
+             model.proj_type != PROJECTOR_TYPE_SOPRANO &&
+             model.proj_type != PROJECTOR_TYPE_KOKORO &&
+             model.proj_type != PROJECTOR_TYPE_TINY_VOCA &&
+@@ -3000,6 +3013,56 @@
+                     c2w.quant_rest_cb_w   = get_tensor(mtmd_format(TN_A_GEN_WAV_QUANT_REST_CB,   "weight"));
+                     load_mimi_decoder(mtmd_graph_moshi_gen::mimi_n_layer);
+                 } break;
++            case PROJECTOR_TYPE_MAYA2_GEN:
++                {
++                    model.gen_code_proj_in_w  = get_tensor(mtmd_format(TN_A_GEN_DEPTH_IN_PROJ, "weight"));
++                    model.gen_code_head_w     = get_tensor(mtmd_format(TN_A_GEN_DEPTH_HEAD,    "weight"));
++                    model.gen_code_out_embd_w = get_tensor(mtmd_format(TN_A_GEN_AUDIO_EMBD,    "weight"));
++
++                    auto & depth = model.depth;
++                    depth.code_lo_w    = get_tensor(mtmd_format(TN_A_GEN_DEPTH_CODE_LO,    "weight"));
++                    depth.code_up_w    = get_tensor(mtmd_format(TN_A_GEN_DEPTH_CODE_UP,    "weight"));
++                    depth.level_embd_w = get_tensor(mtmd_format(TN_A_GEN_DEPTH_LEVEL_EMBD, "weight"));
++                    depth.cross_w      = get_tensor(mtmd_format(TN_A_GEN_DEPTH_CROSS,      "weight"));
++                    depth.norm_w       = get_tensor(mtmd_format(TN_A_GEN_DEPTH_NORM,       "weight"));
++                    depth.norm_b       = get_tensor(mtmd_format(TN_A_GEN_DEPTH_NORM,       "bias"));
++                    depth.embd_norm_w  = get_tensor(mtmd_format(TN_A_GEN_AUDIO_EMBD_NORM,  "weight"));
++
++                    depth.blocks.resize(mtmd_graph_maya2_gen::n_group * depth.cross_w->ne[1]);
++                    for (size_t il = 0; il < depth.blocks.size(); il++) {
++                        auto & layer = depth.blocks[il];
++                        const char * p = "a.gen.depth";
++                        layer.ln_1_w    = get_tensor(mtmd_format(TN_LN_1,        p, (int) il, "weight"));
++                        layer.ln_1_b    = get_tensor(mtmd_format(TN_LN_1,        p, (int) il, "bias"));
++                        layer.qkv_w     = get_tensor(mtmd_format(TN_ATTN_QKV,    p, (int) il, "weight"));
++                        layer.o_w       = get_tensor(mtmd_format(TN_ATTN_OUTPUT, p, (int) il, "weight"));
++                        layer.ln_2_w    = get_tensor(mtmd_format(TN_LN_2,        p, (int) il, "weight"));
++                        layer.ln_2_b    = get_tensor(mtmd_format(TN_LN_2,        p, (int) il, "bias"));
++                        layer.ff_up_w   = get_tensor(mtmd_format(TN_FFN_UP,      p, (int) il, "weight"));
++                        layer.ff_down_w = get_tensor(mtmd_format(TN_FFN_DOWN,    p, (int) il, "weight"));
++                    }
++
++                    auto & c2w = model.c2w;
++                    c2w.quant_first_out_w = get_tensor(mtmd_format(TN_A_GEN_WAV_QUANT_FIRST_OUT, "weight"));
++                    c2w.quant_first_cb_w  = get_tensor(mtmd_format(TN_A_GEN_WAV_QUANT_FIRST_CB,  "weight"));
++                    c2w.quant_rest_out_w  = get_tensor(mtmd_format(TN_A_GEN_WAV_QUANT_REST_OUT,  "weight"));
++                    c2w.quant_rest_cb_w   = get_tensor(mtmd_format(TN_A_GEN_WAV_QUANT_REST_CB,   "weight"));
++                    load_mimi_decoder(hparams.n_layer);
++
++                    // the graph views rows of these tables by level and code
++                    const int64_t dim     = model.gen_code_proj_in_w->ne[1];
++                    const int64_t n_embd  = model.gen_code_proj_in_w->ne[0];
++                    const int64_t n_code  = model.gen_code_head_w->ne[1];
++                    const int64_t n_level = model.gen_code_head_w->ne[2];
++                    if (n_level != mtmd_graph_maya2_gen::n_level || model.gen_code_head_w->ne[0] != dim ||
++                            dim % mtmd_graph_maya2_gen::d_head != 0 ||
++                            depth.cross_w->ne[0] != dim || depth.level_embd_w->ne[0] != dim || depth.level_embd_w->ne[1] < n_level + 1 ||
++                            depth.code_lo_w->ne[1] != n_level * n_code ||
++                            model.gen_code_out_embd_w->ne[0] != n_embd || model.gen_code_out_embd_w->ne[1] != (n_level + 1) * n_code ||
++                            c2w.quant_first_cb_w->ne[1] != n_code || c2w.quant_rest_cb_w->ne[1] != n_code || c2w.quant_rest_cb_w->ne[2] != n_level) {
++                        throw std::runtime_error(mtmd_format("%s: invalid depth decoder tensors\n", __func__));
++                    }
++                } break;
+             case PROJECTOR_TYPE_LFM3A_GEN:
+                 {
+                     // must match the "tts" chat template, see conversion/lfm3.py
+@@ -5474,6 +5537,7 @@
+                 n_patches = n_q * (img->nx() / mtmd_graph_moshi::n_samples_per_frame + 1);
+             } break;
+         case PROJECTOR_TYPE_MOSHI_GEN:
++        case PROJECTOR_TYPE_MAYA2_GEN:
+             {
+                 n_patches = 1;
+             } break;
+@@ -5680,6 +5744,7 @@
+         case PROJECTOR_TYPE_MOSHI:
+             return mm_a_code_embd->ne[0];
+         case PROJECTOR_TYPE_MOSHI_GEN:
++        case PROJECTOR_TYPE_MAYA2_GEN:
+             return gen_code_out_embd_w->ne[0];
+         case PROJECTOR_TYPE_CHATTERBOX:
+             // talker width, carried by the speech table
+--- a/tools/mtmd/mtmd-model.h
++++ b/tools/mtmd/mtmd-model.h
+@@ -641,6 +641,19 @@
+     std::vector<block> blocks;
+ };
+ 
++// maya2 depth decoder: backbone hidden state + code 0 -> the other codes of the frame
++// its projection, head and frame embedding are gen_code_proj_in_w, gen_code_head_w and gen_code_out_embd_w
++struct mtmd_depth {
++    ggml_tensor * code_lo_w    = nullptr; // [rank, n_level * n_code]
++    ggml_tensor * code_up_w    = nullptr; // [rank, dim]
++    ggml_tensor * level_embd_w = nullptr; // [dim, n_level + 1]
++    ggml_tensor * cross_w      = nullptr; // [dim, n_layer], what the cross-attention adds when no voice is given
++    ggml_tensor * norm_w       = nullptr;
++    ggml_tensor * norm_b       = nullptr;
++    ggml_tensor * embd_norm_w  = nullptr; // RMSNorm of the frame embedding
++    std::vector<mtmd_layer> blocks;       // n_layer blocks per group of levels
++};
++
+ // qwen3tts code2wav: RVQ codes -> raw PCM
+ struct mtmd_code2wav {
+     // "upsample" stage: one ConvNeXt block plus the causal ConvTranspose1d before it
+@@ -1583,6 +1596,8 @@
+     ggml_tensor * gen_upsample_w  = nullptr; // depthwise convtr, frame rate -> encoder frame rate
+     std::vector<mtmd_layer> gen_tfm_layers; // mimi decoder_transformer
+ 
++    mtmd_depth depth; // maya2
++
+     // chatterbox flow encoder, cfm estimator, hift vocoder, s3 tokenizer and CAMPPlus speaker encoder
+     mtmd_chatterbox cbx;
+ 
+--- a/tools/mtmd/mtmd-subcontext.cpp
++++ b/tools/mtmd/mtmd-subcontext.cpp
+@@ -404,6 +404,21 @@
+                     reserve_step(imgs, p);
+                 }
+             } break;
++        case PROJECTOR_TYPE_MAYA2_GEN:
++            {
++                // one gen-audio step, the input of every gen step
++                const auto imgs = get_dummy_batch();
++                const std::vector<int32_t> codes((size_t) mtmd_graph_maya2_gen::n_frames_max * (model.gen_code_head_w->ne[2] + 1));
++                mtmd_subctx_encode_params p;
++                p.gen_process = MTMD_SUBCTX_GEN_PROCESS_GEN_WAV;
++                p.codes       = &codes;
++                reserve_step(imgs, p);
++                p.gen_process = MTMD_SUBCTX_GEN_PROCESS_GEN_CODE;
++                p.codes       = nullptr;
++                p.top_k       = 64;
++                p.temp        = 0.7f;
++                reserve_step(imgs, p);
++            } break;
+         case PROJECTOR_TYPE_LFM3A_GEN:
+             {
+                 // one gen-audio step, the input of every gen step
+@@ -884,6 +899,7 @@
+         case PROJECTOR_TYPE_DRAMA3_GEN:    return list_drama3_state_slots(hparams, model);
+         case PROJECTOR_TYPE_POCKETTTS_GEN: return list_pockettts_state_slots(hparams, model);
+         case PROJECTOR_TYPE_MOSHI_GEN:     return list_pockettts_state_slots(hparams, model);
++        case PROJECTOR_TYPE_MAYA2_GEN:     return list_pockettts_state_slots(hparams, model);
+         case PROJECTOR_TYPE_LFM3A_GEN:     return list_lfm3a_gen_state_slots(hparams, model);
+         case PROJECTOR_TYPE_ZONOS3_GEN:    return list_zonos3_gen_state_slots(hparams, model);
+         case PROJECTOR_TYPE_VOXCPM2_GEN:   return list_voxcpm2_state_slots(hparams, model);
+@@ -1168,6 +1184,7 @@
+     switch (model.proj_type) {
+         case PROJECTOR_TYPE_POCKETTTS_GEN: return (size_t) mtmd_graph_pockettts_gen::n_frames_max * model.gen_input_lin_w->ne[0];
+         case PROJECTOR_TYPE_MOSHI_GEN:     return (size_t) mtmd_graph_moshi_gen::n_frames_max  * model.gen_code_head_w->ne[2];
++        case PROJECTOR_TYPE_MAYA2_GEN:     return (size_t) mtmd_graph_maya2_gen::n_frames_max  * (model.gen_code_head_w->ne[2] + 1);
+         case PROJECTOR_TYPE_LFM3A_GEN:     return (size_t) mtmd_graph_lfm3a_gen::n_frames_max  * model.gen_code_embd_w->ne[2];
+         case PROJECTOR_TYPE_DRAMA3_GEN:    return (size_t) mtmd_graph_drama3_gen::n_wav_frames_max * model.gen_code_embd_w->ne[2];
+         case PROJECTOR_TYPE_ZONOS3_GEN:    return (size_t) mtmd_graph_zonos3_gen::n_wav_frames_max * mtmd_graph_zonos3_gen::n_codebooks;
+@@ -2986,6 +3003,42 @@
+                 // positions and masks are derived in-graph from the "pos" slot
+                 set_enc_state_in();
+             } break;
++        case PROJECTOR_TYPE_MAYA2_GEN:
++            {
++                const int64_t n_code = model.gen_code_head_w->ne[1];
++                const int64_t n_q    = model.gen_code_head_w->ne[2] + 1;
++
++                const bool is_wav = params->gen_process == MTMD_SUBCTX_GEN_PROCESS_GEN_WAV;
++                GGML_ASSERT(!is_wav || params->codes != nullptr);
++                const std::vector<int32_t> in = is_wav ? *params->codes : std::vector<int32_t>{ params->code0 };
++                for (int32_t c : in) {
++                    if (c < 0 || c >= n_code) {
++                        LOG_ERR("%s: code out of range (%d, codebook size %lld)\n", __func__, c, (long long) n_code);
++                        return false;
++                    }
++                }
++                if (is_wav) {
++                    // frame-major to codebook-major
++                    const int64_t n_frames = (int64_t) in.size() / n_q;
++                    std::vector<int32_t> codes(in.size());
++                    for (int64_t f = 0; f < n_frames; f++) {
++                        for (int64_t k = 0; k < n_q; k++) {
++                            codes[(size_t) (k * n_frames + f)] = in[(size_t) (f * n_q + k)];
++                        }
++                    }
++                    set_input_i32("inp_codes", codes);
++                    set_gen_state_in();
++                } else {
++                    std::vector<int32_t> code0 = in;
++                    set_input_i32("inp_code0", code0);
++                    std::uniform_real_distribution<float> dist(0.0f, 1.0f);
++                    std::vector<float> r(n_q - 1);
++                    for (auto & v : r) {
++                        v = dist(params->gen_state->rng);
++                    }
++                    set_input_f32("inp_rand", r);
++                }
++            } break;
+         case PROJECTOR_TYPE_MOSHI_GEN:
+             {
+                 const int64_t n_q = model.gen_code_head_w->ne[2];

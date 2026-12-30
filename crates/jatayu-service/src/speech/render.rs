@@ -160,7 +160,9 @@ pub fn speaker_number(configured: &SynthesiserConfig, wanted: Option<&str>) -> O
 /// A line as the sentences a voice is handed: cut and made speakable as
 /// Listen's are, the last marked as ending a line.
 fn line_sentences(text: &str) -> Vec<String> {
-    let mut said = sentences(&script::inert(text));
+    // Once the markdown is off, which can leave a cue where there was none.
+    let mut said: Vec<String> =
+        sentences(&script::inert(text)).iter().map(|s| script::inert(s)).collect();
     if let Some(last) = said.last_mut()
         && !last.trim_end().ends_with(LINE_END)
     {

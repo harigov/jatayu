@@ -26,9 +26,14 @@
 //!
 //! A sentence that ended a line -- an item of a list, the end of a paragraph
 //! -- is handed out with [`LINE_END`] after it, so that the voice pauses
-//! longer there; and a `{word|respelling}` mark is kept as it was written.
-//! Both are [`script`]'s: anything that shows or keeps a sentence rather than
-//! saying it takes them off with [`script::shown`].
+//! longer there; and a `{word|respelling}` or a cue such as `[laugh]` is kept
+//! as it was written. All are [`script`]'s: anything that shows or keeps a
+//! sentence rather than saying it takes them off with [`script::shown`].
+//!
+//! A cue is never cut in two. One after a full stop with nothing else on its
+//! line goes with that sentence, and one with words after it goes with them,
+//! so that a voice is not handed a cue on its own while there is a sentence to
+//! hand it with.
 
 use super::script::{self, LINE_END};
 use std::collections::VecDeque;
@@ -203,6 +208,10 @@ fn step(rest: &str, last: bool) -> Step {
         None if body.chars().count() > MAX_SENTENCE => body.len(),
         None => return Step::Wait,
     };
+    end = match with_cues(body, end, last) {
+        Some(end) => end,
+        None => return Step::Wait,
+    };
     if body[..end].chars().count() > MAX_SENTENCE {
         end = split_point(&body[..end]);
     }
@@ -263,19 +272,51 @@ fn merged_end(body: &str, first: usize, last: bool) -> Option<usize> {
 }
 
 fn is_short(piece: &str) -> bool {
-    speakable(piece).chars().count() < MIN_FRAGMENT
+    script::shown(&speakable(piece)).chars().count() < MIN_FRAGMENT
+}
+
+/// Where the sentence ending at `end` ends once it has taken the cues left on
+/// its line, when nothing but cues is left there. `None` while what has
+/// arrived does not yet say whether words follow them.
+fn with_cues(body: &str, end: usize, last: bool) -> Option<usize> {
+    let after = &body[end..];
+    let line = &after[..after.find(['\n', '\r']).unwrap_or(after.len())];
+    let mut taken = 0;
+    loop {
+        let rest = line[taken..].trim_start_matches([' ', '\t']);
+        if rest.is_empty() {
+            let settled = taken == 0 || line.len() < after.len() || last;
+            return settled.then_some(end + taken);
+        }
+        match script::leading_cue(rest) {
+            Some(len) => taken = line.len() - rest.len() + len,
+            // It may yet be a cue.
+            None if !last && rest.starts_with('[') && script::unfinished_mark(rest) == Some(0) => {
+                return None;
+            }
+            // Words follow: the cues are theirs.
+            None => return Some(end),
+        }
+    }
 }
 
 /// Where to cut a piece longer than [`MAX_SENTENCE`]: after the last comma in
 /// the latter part of its first stretch, failing that at the last space, and
 /// failing that after the stretch.
 ///
-/// Never inside a `{word|respelling}` mark, which cut in two would be neither
-/// a mark nor what was meant.
+/// Never inside a mark, which cut in two would be neither a mark nor what was
+/// meant, and not between a cue and the words it is for.
 fn split_point(piece: &str) -> usize {
     let limit = piece.char_indices().nth(MAX_SENTENCE).map_or(piece.len(), |(i, _)| i);
     let marks = script::marks(piece);
-    let free = |i: usize| !marks.iter().any(|m| m.start < i && i < m.end);
+    let free = |i: usize| {
+        !marks.iter().any(|m| {
+            let after_a_cue = piece[m.start..].starts_with('[')
+                && m.end <= i
+                && piece[m.end..i].trim().is_empty();
+            (m.start < i && i < m.end) || after_a_cue
+        })
+    };
     let head = &piece[..limit];
     if let Some((i, _)) = head.rmatch_indices(", ").find(|&(i, _)| free(i))
         && i >= limit / 3
@@ -357,9 +398,9 @@ fn dot_ends(text: &str, at: usize) -> Dot {
 /// after it. `None` when what has arrived does not settle it, unless `last`:
 /// then whatever there is, is a sentence.
 ///
-/// Never inside a `{word|respelling}` mark -- "Mt." in `{Mt. Fuji|...}` ends
-/// nothing -- and never after a `{` that more text could still close into
-/// one, which is waited for.
+/// Never inside a mark -- "Mt." in `{Mt. Fuji|...}` ends nothing -- and never
+/// after a `{` or `[` that more text could still close into one, which is
+/// waited for.
 fn boundary(text: &str, last: bool) -> Option<usize> {
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     let n = chars.len();
@@ -388,7 +429,8 @@ fn boundary(text: &str, last: bool) -> Option<usize> {
                 }
                 i += 1;
             }
-            '。' | '！' | '？' => {
+            // The last is Hindi's full stop, and most of India's scripts'.
+            '。' | '！' | '？' | '।' => {
                 if let Some(cut) = decide(at + c.len_utf8()) {
                     return cut;
                 }
@@ -463,7 +505,10 @@ pub fn speakable(text: &str) -> String {
     let mut out = String::new();
     for (i, line) in lines.iter().enumerate() {
         if i > 0 {
-            if !ends_a_sentence(&out) {
+            // Judged without its cues, and a line of nothing but cues is no
+            // sentence to close.
+            let said = script::shown(&lines[i - 1]);
+            if !said.is_empty() && !ends_a_sentence(&said) {
                 out.push('.');
             }
             out.push(' ');
@@ -1133,6 +1178,62 @@ mod tests {
         let mut splitter = SentenceSplitter::new();
         assert!(splitter.push("Odd {x. Yes").is_empty());
         assert_eq!(splitter.finish().as_deref(), Some("Odd {x. Yes"));
+    }
+
+    #[test]
+    fn a_cue_is_kept_whole_and_goes_with_its_sentence() {
+        // After the full stop, with nothing else on the line: that sentence's.
+        assert_eq!(
+            sentences("That went very well. [laugh]\nNow for the next one."),
+            ["That went very well. [laugh]¶", "Now for the next one."]
+        );
+        // With words after it: theirs.
+        assert_eq!(
+            sentences("That went very well. [sigh] Now for the next one."),
+            ["That went very well.", "[sigh] Now for the next one."]
+        );
+        // Alone on a line: said with the sentence after it, and no full stop
+        // is made of it.
+        assert_eq!(
+            sentences("[happy]\nYou have the whole day free."),
+            ["[happy] You have the whole day free."]
+        );
+        assert_eq!(speakable("All done [pause]\nNext"), "All done [pause]. Next");
+        // A cue is no words, so a short sentence with one is still short.
+        assert_eq!(
+            sentences("[excited] Yes! It arrived this morning."),
+            ["[excited] Yes! It arrived this morning."]
+        );
+    }
+
+    #[test]
+    fn a_cue_still_arriving_is_waited_for() {
+        let mut splitter = SentenceSplitter::new();
+        assert!(splitter.push("That went very well. [lau").is_empty());
+        assert!(splitter.push("gh]").is_empty());
+        assert_eq!(splitter.push("\nAnd"), ["That went very well. [laugh]¶"]);
+
+        let mut splitter = SentenceSplitter::new();
+        assert!(splitter.push("That went very well. [sigh]").is_empty());
+        assert_eq!(splitter.push(" Now"), ["That went very well."]);
+        assert_eq!(splitter.finish().as_deref(), Some("[sigh] Now"));
+
+        // The reply ends on it: it goes with what it followed.
+        assert_eq!(
+            all(&["That went very well.", " [", "laugh", "]"]),
+            ["That went very well. [laugh]"]
+        );
+    }
+
+    #[test]
+    fn a_long_sentence_is_not_cut_inside_a_cue_or_just_after_one() {
+        let long = format!("{}, [serious] {}.", "word ".repeat(35).trim_end(), "word ".repeat(30));
+        let found = sentences(&long);
+        assert!(found.len() >= 2, "{found:?}");
+        for piece in &found {
+            assert_eq!(script::marks(piece).len(), piece.matches('[').count(), "{piece}");
+            assert!(!piece.ends_with("[serious]"), "{piece}");
+        }
     }
 
     #[test]

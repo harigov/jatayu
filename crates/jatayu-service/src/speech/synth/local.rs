@@ -1,5 +1,6 @@
-//! The voices on this computer: Phonon 31M, through `ptts`, here, and
-//! Kokoro 82M, through sherpa-onnx, in [`super::kokoro`].
+//! The voices on this computer: Phonon 31M, through `ptts`, here, Kokoro 82M,
+//! through sherpa-onnx, in [`super::kokoro`], and those llama.cpp runs, in
+//! [`super::on_llama`].
 //!
 //! Everything that needs a model is behind the `speech` feature; a build
 //! without it can still be configured with a local voice and is told, when it
@@ -19,7 +20,8 @@
 
 use super::Synthesiser;
 use crate::error::{CommandError, CommandResult, codes};
-use jatayu_core::speech::PHONON_SPEAKERS;
+use crate::speech::script::{self, Dialect};
+use jatayu_core::speech::{Cue, LocalVoice};
 use std::sync::Arc;
 
 /// How far from its most likely next moment of sound Phonon may go. `ptts`
@@ -31,22 +33,40 @@ use std::sync::Arc;
 #[cfg_attr(not(feature = "speech"), allow(dead_code))]
 const TEMPERATURE: f32 = 0.3;
 
-/// The name Phonon knows speaker number `speaker` by. Settings refuse a
+/// How Phonon is written to: as [`script::PLAIN`], but for a pause, which is
+/// a dash on its way to the comma [`script::dashes_as_commas`] makes of one.
+/// `ptts` reads an ellipsis as a full stop, which mid-sentence leaves a stop
+/// standing on its own.
+#[cfg_attr(not(feature = "speech"), allow(dead_code))]
+const PHONON: Dialect = Dialect {
+    cue: |cue| match cue {
+        Cue::Pause => Some("—"),
+        _ => None,
+    },
+    ..script::PLAIN
+};
+
+/// `text`, a sentence in [`script`]'s terms, as Phonon is to be given it.
+/// Phonon reads letters and nothing else: a marked word is handed over as its
+/// respelling, and a dash as a comma, since Phonon reads a dash as a space
+/// and a comma is how it is asked to pause.
+#[cfg_attr(not(feature = "speech"), allow(dead_code))]
+fn for_phonon(text: &str) -> String {
+    script::dashes_as_commas(&script::written(text, &PHONON))
+}
+
+/// The name `voice` knows speaker number `speaker` by. Settings refuse a
 /// number past the last speaker, so one here is a config that skipped them,
 /// and is said rather than quietly spoken in somebody else's voice.
 #[cfg_attr(not(feature = "speech"), allow(dead_code))]
-fn speaker_name(speaker: u32) -> CommandResult<&'static str> {
-    usize::try_from(speaker).ok().and_then(|index| PHONON_SPEAKERS.get(index).copied()).ok_or_else(
-        || {
-            CommandError::new(
-                codes::INVALID,
-                format!(
-                    "the voice on this computer has {} speakers, and no speaker {speaker}",
-                    PHONON_SPEAKERS.len()
-                ),
-            )
-        },
-    )
+fn speaker_name(voice: LocalVoice, speaker: u32) -> CommandResult<&'static str> {
+    let named = |at: usize| voice.speaker_names().get(at).copied();
+    usize::try_from(speaker).ok().and_then(named).ok_or_else(|| {
+        CommandError::new(
+            codes::INVALID,
+            format!("{} has {} speakers, and no speaker {speaker}", voice.name(), voice.speakers()),
+        )
+    })
 }
 
 /// The seed a speaker's noise is drawn from: the speaker's own name. One seed
@@ -55,7 +75,7 @@ fn speaker_name(speaker: u32) -> CommandResult<&'static str> {
 /// value is fixed by its definition: the standard library's hasher may change
 /// between Rust releases, and the promise with it.
 #[cfg_attr(not(feature = "speech"), allow(dead_code))]
-fn seed_for(speaker: &str) -> u64 {
+pub(super) fn seed_for(speaker: &str) -> u64 {
     speaker.bytes().fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
         (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
     })
@@ -66,18 +86,19 @@ fn seed_for(speaker: &str) -> u64 {
 /// sentence.
 ///
 /// On a server holding several people Kokoro runs in the ONNX engine worker
-/// (`crate::infer`) and this is a voice that asks it; the pronunciations,
+/// (`crate::infer`), those on llama.cpp in its own, and this is a voice that
+/// asks it; the pronunciations,
 /// pauses and pace stay in the caller's `Delivery`, as ever. Phonon stays in
 /// this process for now: it keeps a thread pool of its own, and gets a worker
 /// kind of its own later by changing only this routing.
 #[cfg(feature = "speech")]
 pub(super) async fn build(
-    voice: jatayu_core::speech::LocalVoice,
+    voice: LocalVoice,
     speaker: u32,
     speed: f32,
 ) -> CommandResult<Arc<dyn Synthesiser>> {
     if let Some(pool) = crate::infer::pool()
-        && voice == jatayu_core::speech::LocalVoice::Kokoro
+        && voice != LocalVoice::Phonon
     {
         return Ok(Arc::new(
             in_worker::RemoteSynthesiser::open(pool, voice, speaker, speed).await?,
@@ -90,34 +111,45 @@ pub(super) async fn build(
 /// when it is asked for a voice.
 #[cfg(feature = "speech")]
 pub(crate) async fn build_local(
-    voice: jatayu_core::speech::LocalVoice,
+    voice: LocalVoice,
     speaker: u32,
     speed: f32,
 ) -> CommandResult<Arc<dyn Synthesiser>> {
-    use jatayu_core::speech::LocalVoice;
+    let name = speaker_name(voice, speaker)?;
     match voice {
         LocalVoice::Phonon => {
-            let synthesiser = engine::LocalSynthesiser::new(voice, speaker_name(speaker)?, speed);
+            let synthesiser = engine::LocalSynthesiser::new(voice, name, speed);
             synthesiser.warm().await?;
             Ok(Arc::new(synthesiser))
         }
         LocalVoice::Kokoro => {
-            if speaker >= voice.speakers() {
-                return Err(CommandError::new(
-                    codes::INVALID,
-                    format!("Kokoro has {} speakers, and no speaker {speaker}", voice.speakers()),
-                ));
-            }
             let synthesiser = super::kokoro::KokoroSynthesiser::new(speaker, speed);
             synthesiser.warm().await?;
             Ok(Arc::new(synthesiser))
         }
+        #[cfg(feature = "decisions")]
+        LocalVoice::ChatterboxTurbo
+        | LocalVoice::Zonos3Mini
+        | LocalVoice::Caramel2
+        | LocalVoice::Maya2 => {
+            let synthesiser = super::on_llama::LlamaSynthesiser::new(voice, name, speed);
+            synthesiser.warm().await?;
+            Ok(Arc::new(synthesiser))
+        }
+        #[cfg(not(feature = "decisions"))]
+        LocalVoice::ChatterboxTurbo
+        | LocalVoice::Zonos3Mini
+        | LocalVoice::Caramel2
+        | LocalVoice::Maya2 => Err(CommandError::new(
+            codes::UNSUPPORTED,
+            format!("this copy of Jatayu cannot run {}", voice.name()),
+        )),
     }
 }
 
 #[cfg(not(feature = "speech"))]
 pub(super) async fn build(
-    _voice: jatayu_core::speech::LocalVoice,
+    _voice: LocalVoice,
     _speaker: u32,
     _speed: f32,
 ) -> CommandResult<Arc<dyn Synthesiser>> {
@@ -130,12 +162,12 @@ pub(super) async fn build(
 /// A voice that lives in an engine worker, held under a handle.
 #[cfg(feature = "speech")]
 mod in_worker {
+    use super::LocalVoice;
     use crate::error::{CommandError, CommandResult, codes};
     use crate::infer::wire;
     use crate::infer::{Kind, Pool, Req};
     use crate::speech::synth::{Speech, Synthesiser};
     use crate::speech::transcribe::BoxFuture;
-    use jatayu_core::speech::LocalVoice;
     use std::sync::{Arc, Mutex};
 
     struct Held {
@@ -161,9 +193,14 @@ mod in_worker {
     }
 
     impl Held {
+        /// Which worker has it.
+        fn kind(&self) -> Kind {
+            if self.voice.on_llama() { Kind::Llama } else { Kind::Onnx }
+        }
+
         fn open_handle(&self) -> CommandResult<u64> {
             let req = Req::SayOpen { voice: self.voice, speaker: self.speaker, speed: self.speed };
-            let opened: Opened = self.pool.call(Kind::Onnx, &req, &[])?.parse()?;
+            let opened: Opened = self.pool.call(self.kind(), &req, &[])?.parse()?;
             Ok(opened.handle)
         }
 
@@ -176,7 +213,7 @@ mod in_worker {
         fn say(&self, text: &str) -> CommandResult<Speech> {
             for attempt in 0..2 {
                 let req = Req::Say { handle: self.handle(), text: text.to_string() };
-                match self.pool.call(Kind::Onnx, &req, &[]) {
+                match self.pool.call(self.kind(), &req, &[]) {
                     Ok(reply) => {
                         let said: Said = reply.parse()?;
                         let samples = wire::bytes_to_i16s(&reply.payload).ok_or_else(|| {
@@ -200,7 +237,7 @@ mod in_worker {
 
     impl Drop for Held {
         fn drop(&mut self) {
-            self.pool.notify(Kind::Onnx, &Req::Close { handle: self.handle() });
+            self.pool.notify(self.kind(), &Req::Close { handle: self.handle() });
         }
     }
 
@@ -234,16 +271,15 @@ mod in_worker {
 
 #[cfg(feature = "speech")]
 mod engine {
-    use super::{TEMPERATURE, seed_for};
+    use super::LocalVoice;
+    use super::{TEMPERATURE, for_phonon, seed_for};
     use crate::error::{CommandError, CommandResult, codes};
     use crate::local::files as models;
     use crate::local::resident::Resident;
     use crate::speech::pcm::sample_to_i16;
-    use crate::speech::script;
     use crate::speech::synth::{Speech, Synthesiser, nothing_to_say};
     use crate::speech::tempo::stretch;
     use crate::speech::transcribe::BoxFuture;
-    use jatayu_core::speech::LocalVoice;
     use std::sync::{Mutex, Once};
 
     /// Cap on worker threads handed to the model, for the reasons
@@ -399,12 +435,8 @@ mod engine {
         }
 
         /// Blocking, as is everything that runs the model.
-        ///
-        /// Phonon reads letters and nothing else: a marked word is handed
-        /// over as its respelling, and a dash as a comma, since Phonon reads
-        /// a dash as a space and a comma is how it is asked to pause.
         fn speak(&self, text: &str) -> CommandResult<Speech> {
-            let text = script::dashes_as_commas(&script::as_read(text));
+            let text = for_phonon(text);
             if text.trim().is_empty() {
                 return Err(nothing_to_say());
             }
@@ -456,10 +488,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_pause_is_a_comma_and_other_cues_are_not_read() {
+        assert_eq!(for_phonon("Wait [pause] then [laugh] go."), "Wait, then go.");
+        assert_eq!(for_phonon("Done. [pause] Next."), "Done. Next.");
+        assert_eq!(for_phonon("Ask {Siobhan|shiv-AWN} [sigh]."), "Ask shiv-awn.");
+    }
+
+    #[test]
     fn a_speaker_number_is_the_name_at_that_place() {
-        assert_eq!(speaker_name(0).unwrap(), "Harper");
-        assert_eq!(speaker_name(1).unwrap(), PHONON_SPEAKERS[1]);
-        assert_eq!(speaker_name(24).unwrap(), PHONON_SPEAKERS[24]);
+        assert_eq!(speaker_name(LocalVoice::Phonon, 0).unwrap(), "Harper");
+        assert_eq!(speaker_name(LocalVoice::Phonon, 24).unwrap(), "Alfie");
+        assert_eq!(speaker_name(LocalVoice::Maya2, 5).unwrap(), "Anirban");
     }
 
     #[test]
@@ -474,69 +513,55 @@ mod tests {
     #[test]
     fn a_speaker_number_that_is_not_there_is_refused() {
         for speaker in [25, u32::MAX] {
-            let err = speaker_name(speaker).unwrap_err();
+            let err = speaker_name(LocalVoice::Phonon, speaker).unwrap_err();
             assert_eq!(err.code, codes::INVALID);
             assert!(err.message.contains("25 speakers"), "{}", err.message);
         }
     }
 
-    /// The settings pane lists each voice's speakers by hand, under their
-    /// accent; its lists must name them in this order, or choosing one would
-    /// speak as another.
+    /// The settings pane lists each voice's speakers by hand; its lists must
+    /// name them in this order, or choosing one would speak as another.
     #[test]
     fn the_settings_pane_lists_the_speakers_in_this_order() {
-        use jatayu_core::speech::{KOKORO_SPEAKERS, LocalVoice};
         let pane = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../ui/src/lib/models/local-voices.ts");
         let text = std::fs::read_to_string(&pane).expect("the settings pane is in the tree");
-        // The `['name', 'accent', ...]` lines of the list that starts at
-        // `const {list}: Speaker[]`, up to the end of that list.
-        let listed = |list: &str| -> Vec<(String, String)> {
-            let start = text
-                .find(&format!("const {list}: Speaker[]"))
-                .unwrap_or_else(|| panic!("local-voices.ts has no {list}"));
-            text[start..]
-                .lines()
+        // The rows of a list, `['name', 'accent', ...]`, each as its strings.
+        let rows = |list: &str| -> Vec<Vec<&str>> {
+            text.split_once(&format!("const {list}: Speaker[]"))
+                .and_then(|(_, rest)| rest.split_once("] as ["))
+                .unwrap_or_else(|| panic!("local-voices.ts has no {list}"))
+                .0
+                .split("['")
                 .skip(1)
-                .take_while(|line| !line.contains("] as ["))
-                .filter_map(|line| {
-                    let rest = line.trim().strip_prefix("['")?;
-                    let (name, rest) = rest.split_once("', '")?;
-                    let (accent, _) = rest.split_once("',")?;
-                    matches!(accent, "American" | "British")
-                        .then(|| (name.to_string(), accent.to_string()))
-                })
+                .map(|row| row.split('\'').step_by(2).collect())
                 .collect()
         };
+        // What `LOCAL_VOICES` says of a voice, after `field`.
+        let (_, voices) = text.split_once("const LOCAL_VOICES").expect("local-voices.ts's voices");
+        let field = |voice: LocalVoice, field: &str| -> &str {
+            voices
+                .split_once(&format!("\n  {}: {{", voice.id()))
+                .and_then(|(_, entry)| entry.split_once(&format!("{field}: ")))
+                .and_then(|(_, rest)| rest.split([',', ' ']).next())
+                .unwrap_or_else(|| panic!("LOCAL_VOICES gives {} no {field}", voice.id()))
+        };
 
-        let phonon = listed("PHONON_SPEAKERS");
-        let names: Vec<&str> = phonon.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, PHONON_SPEAKERS, "local-voices.ts's PHONON_SPEAKERS");
-        let american = phonon.iter().take_while(|(_, accent)| accent == "American").count();
-        assert_eq!(american, 12, "the American voices come first, then the British");
-        assert!(phonon[american..].iter().all(|(_, accent)| accent == "British"));
-
-        let kokoro = listed("KOKORO_SPEAKERS");
-        let names: Vec<&str> = kokoro.iter().map(|(name, _)| name.as_str()).collect();
-        assert_eq!(names, KOKORO_SPEAKERS, "local-voices.ts's KOKORO_SPEAKERS");
-        for (name, accent) in &kokoro {
-            let british = name.starts_with('b');
-            assert_eq!(accent == "British", british, "{name} is listed as {accent}");
+        for voice in LocalVoice::ALL {
+            let list = field(voice, "speakers");
+            let names: Vec<&str> = rows(list).iter().map(|row| row[0]).collect();
+            assert_eq!(names, voice.speaker_names(), "local-voices.ts's {list}");
+            let default = field(voice, "defaultSpeaker");
+            assert_eq!(default, voice.default_speaker().to_string(), "{}'s first", voice.id());
         }
 
-        // Each voice starts at the speaker `LocalVoice::default_speaker` says.
-        for voice in [LocalVoice::Phonon, LocalVoice::Kokoro] {
-            let line = text
-                .lines()
-                .find(|line| line.trim().starts_with(&format!("{}: {{", voice.id())))
-                .unwrap_or_else(|| panic!("LOCAL_VOICES has no {}", voice.id()));
-            let default = line
-                .split("defaultSpeaker: ")
-                .nth(1)
-                .and_then(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
-                .and_then(|n| n.parse::<u32>().ok())
-                .unwrap_or_else(|| panic!("{line} names no defaultSpeaker"));
-            assert_eq!(default, voice.default_speaker(), "{}'s first speaker", voice.id());
+        let phonon = rows("PHONON_SPEAKERS");
+        let american = phonon.iter().take_while(|row| row[1] == "American").count();
+        assert_eq!(american, 12, "the American voices come first, then the British");
+        assert!(phonon[american..].iter().all(|row| row[1] == "British"));
+        for row in rows("KOKORO_SPEAKERS") {
+            let accent = if row[0].starts_with('b') { "British" } else { "American" };
+            assert_eq!(row[1], accent, "{}'s accent", row[0]);
         }
     }
 }

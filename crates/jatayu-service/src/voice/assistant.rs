@@ -17,6 +17,7 @@ use crate::speech::detect::Tuning;
 use crate::speech::expect::Occasion;
 use crate::speech::listen::PieceStream;
 use jatayu_assistant::onscreen::OnScreen;
+use jatayu_core::speech::Cue;
 use jatayu_core::{ConversationId, MessageId, Vault};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -64,6 +65,9 @@ pub struct ServiceAssistant {
     /// Opened by the wake word, not a key or a click: see
     /// [`Turn::woken`](crate::agent::Turn::woken).
     pub woken: bool,
+    /// What the session's voice can act: see
+    /// [`Reach::cues`](crate::agent::Reach::cues).
+    pub cues: &'static [Cue],
     /// Where the person is: see [`Seat`].
     pub seat: Seat,
     /// Whether the first turn of a conversation the wake word opened on a
@@ -91,6 +95,7 @@ impl VoiceAssistant for ServiceAssistant {
             Seat::Away => None,
         };
         let woken = self.woken;
+        let cues = self.cues;
         let origin = ORIGIN;
         let here = self.seat.is_here();
         // What they asked for is theirs to have done -- unless it may be an
@@ -150,7 +155,7 @@ impl VoiceAssistant for ServiceAssistant {
                 spoken: true,
                 voice_approves,
                 woken,
-                reach: Reach { typist, desk, ..Reach::default() },
+                reach: Reach { typist, desk, cues, ..Reach::default() },
                 job: None,
                 follow_up: None,
                 about_job: None,
@@ -448,6 +453,7 @@ impl Service {
         // opened. A voice reached over a connection is kept steady, with one
         // on this computer to take over when it hangs or fails.
         let synthesiser = self.conversation_synthesiser(&client).await?;
+        let cues = synthesiser.cues();
         // A desk is checked as that desktop's own Settings say; a phone or a
         // browser never is; this computer's own is checked by this process's
         // Settings.
@@ -469,6 +475,7 @@ impl Service {
                 // Another device has no desktop to type on.
                 typist: typist.filter(|_| matches!(seat, Seat::Here)),
                 woken,
+                cues,
                 seat,
                 first_turn_done: AtomicBool::new(false),
             }),

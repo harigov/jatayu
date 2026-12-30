@@ -27,8 +27,8 @@ use super::utterance::{self, UtteranceTranscriber};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::service::{Service, blocking};
 use jatayu_core::speech::{
-    DeviceSpeech, LocalVoice, SpeechConfig, SynthesiserConfig, TranscriberConfig, VoiceAccess,
-    VoiceConfig,
+    DeviceSpeech, LocalModel, LocalVoice, SpeechConfig, SynthesiserConfig, TranscriberConfig,
+    VoiceAccess, VoiceConfig,
 };
 use std::sync::Arc;
 
@@ -47,10 +47,15 @@ fn missing_kit(kit_installed: bool) -> Option<String> {
 }
 
 /// The sentence for a recogniser that has to be on this computer and is not.
+/// TinyASR is downloaded by the language, so for it the sentence is about the
+/// language ([`super::tiny::missing`]).
 fn missing_recogniser(speech: &SpeechConfig, recogniser_installed: bool) -> Option<String> {
     if let TranscriberConfig::Local { model } = &speech.transcriber
         && !recogniser_installed
     {
+        if let (LocalModel::TinyAsr, Some(language)) = (model, &speech.language) {
+            return Some(super::tiny::missing(language).message);
+        }
         return Some(format!(
             "The speech model {} has not been downloaded yet. {FIX}",
             model.as_str()
@@ -171,9 +176,10 @@ impl Service {
         })
         .await?;
         let recogniser = speech.config.transcriber.local_model();
+        let language = speech.config.language.as_deref();
         if let Some(refusal) = missing_recogniser(
             &speech.config,
-            recogniser.is_none_or(crate::local::files::installed),
+            recogniser.is_none_or(|model| crate::local::files::installed_for(model, language)),
         ) {
             return Err(CommandError::new(codes::INVALID, refusal));
         }
@@ -411,7 +417,7 @@ impl Service {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use jatayu_core::speech::{LocalModel, LocalVoice, SynthesiserConfig};
+    use jatayu_core::speech::{LocalVoice, SynthesiserConfig};
 
     fn local_speech() -> SpeechConfig {
         SpeechConfig::new(TranscriberConfig::Local { model: LocalModel::ParakeetV3 })
@@ -454,6 +460,14 @@ mod tests {
         let said = missing_recogniser(&local_speech(), false).unwrap();
         assert!(said.contains("parakeet"), "{said}");
         assert!(said.contains("Settings → Models"), "{said}");
+    }
+
+    #[test]
+    fn tinyasr_is_refused_by_the_language_that_has_to_be_downloaded() {
+        let mut speech = SpeechConfig::new(TranscriberConfig::Local { model: LocalModel::TinyAsr });
+        speech.language = Some("te".into());
+        let said = missing_recogniser(&speech, false).unwrap();
+        assert!(said.contains("Telugu") && said.contains("Settings → Models"), "{said}");
     }
 
     #[test]

@@ -241,7 +241,7 @@ impl Synthesiser for BuiltinSynthesiser {
         // These read what they are given as it is written, so a word marked with
         // how it is said is handed over as its respelling.
         Box::pin(async move {
-            let text = script::as_read(text);
+            let text = script::written(text, &script::PLAIN);
             self.engines.say(&text, self.voice.as_deref(), self.speed).await
         })
     }

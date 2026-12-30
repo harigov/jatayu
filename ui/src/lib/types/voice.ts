@@ -96,7 +96,8 @@ export type DictationEvent =
   | { type: 'ended'; reason: DictationEnd; text: string; error: string | null }
 
 /** The voices that run on this computer -- `jatayu_core::speech::LocalVoice`. */
-export type LocalVoice = 'phonon' | 'kokoro'
+export type LocalVoice =
+  'phonon' | 'kokoro' | 'chatterboxTurbo' | 'zonos3Mini' | 'caramel2' | 'maya2'
 
 /** Who turns the assistant's words into speech --
  *  `jatayu_core::speech::SynthesiserConfig`. */
@@ -129,7 +130,14 @@ export interface VoiceSample {
 }
 
 /** The recognisers that run on this computer -- `jatayu_core::speech::LocalModel`. */
-export type LocalModel = 'parakeetV3' | 'whisperTurbo' | 'qwen3Asr17b' | 'qwen3Asr06b'
+export type LocalModel =
+  | 'parakeetV3'
+  | 'whisperTurbo'
+  | 'qwen3Asr17b'
+  | 'qwen3Asr06b'
+  | 'cohereNano'
+  | 'cohereLarge'
+  | 'tinyAsr'
 
 /** Who turns speech into text -- `jatayu_core::speech::TranscriberConfig`. */
 export type TranscriberConfig =

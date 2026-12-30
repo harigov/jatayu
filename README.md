@@ -511,7 +511,7 @@ audio headers:
 ```sh
 git clone <repository URL> jatayu && cd jatayu
 cargo build --release --locked -p jatayu-cli                       # target/release/jatayu
-cargo build --release --locked -p jatayu-cli --features decisions  # adds local sorting models and Qwen3-ASR
+cargo build --release --locked -p jatayu-cli --features decisions  # adds local sorting models, Qwen3-ASR, Cohere Transcribe, Chatterbox Turbo and Zonos3-mini
 sudo install -m 755 target/release/jatayu /usr/local/bin/
 ```
 
@@ -519,13 +519,11 @@ sudo install -m 755 target/release/jatayu /usr/local/bin/
   it), a C/C++ compiler and CMake. On Linux, also `pkg-config` and
   `libdbus-1-dev` (the keychain support links libdbus). On Debian or Ubuntu:
   `sudo apt install git curl build-essential cmake pkg-config libdbus-1-dev`,
-  plus `libclang-dev libvulkan-dev glslc spirv-headers` for
-  `--features decisions`.
-- **`--features decisions`** builds llama.cpp from source. On Linux that also
-  needs libclang (`libclang-dev`; Fedora `clang-devel`), the Vulkan headers,
-  SPIRV-Headers and `glslc`, or a Vulkan SDK from
-  `export VULKAN_SDK=$(scripts/vulkan-sdk.sh ~/.cache/vulkan-sdk)`. Without
-  it, a server sorts mail with a provider's model.
+  plus `libclang-dev` for `--features decisions`.
+- **`--features decisions`** builds llama.cpp from source, which on Linux also
+  needs libclang (`libclang-dev`; Fedora `clang-devel`). The build downloads
+  the Vulkan headers and the shader compiler it uses, each checked against a
+  pinned SHA-256. Without it, a server sorts mail with a provider's model.
 - **Downloads:** the build fetches a prebuilt sherpa-onnx library (about
   20 MB) for local speech, unless `SHERPA_ONNX_LIB_DIR` or
   `SHERPA_ONNX_ARCHIVE_DIR` is set. `scripts/sherpa-archives.sh` downloads the
@@ -896,16 +894,17 @@ vault and sent only to the endpoint they were saved for.
   Reasoning effort is unset by default, so nothing is sent.
 - **Local models** are downloaded in Settings → Models, each pinned by URL,
   size and SHA-256, from github.com and huggingface.co. They include speech
-  recognisers (Parakeet V3, Whisper Turbo, Qwen3-ASR), sorting models (d3
-  lite, nano, mini), voices (Phonon, Kokoro) and image models (FLUX.2 klein,
+  recognisers (Parakeet V3, Whisper Turbo, Qwen3-ASR, Cohere Transcribe,
+  TinyASR), sorting models (d3 lite, nano, mini), voices (Phonon, Kokoro,
+  Chatterbox Turbo, Zonos3-mini) and image models (FLUX.2 klein,
   Z-Image Turbo, through sd-cli). They live in the data folder's `models/`
   (inside the default vault's folder, or beside a vault kept elsewhere).
   Backups never include them.
 - **Hardware.** The Local preset uses d3 lite under 8 GiB of RAM and d3 nano
   otherwise, and offers pictures only when a graphics card has 6 GiB free.
-  llama.cpp runs on Metal on Apple silicon and on Vulkan on Linux (on the card
-  when the model fits, otherwise on the CPU). It runs on the CPU on Windows.
-  Models unload after 15 minutes idle.
+  llama.cpp runs on Metal on Apple silicon and on Vulkan on Linux and Windows
+  (on the card when the model fits, otherwise on the CPU). It runs on the CPU
+  on an Intel Mac. Models unload after 15 minutes idle.
 
 ### From your phone and by email
 
@@ -1091,7 +1090,7 @@ writes **decrypted** Markdown, iCalendar and CSV, and is not a backup.
 | | What you need |
 |---|---|
 | Every OS | rustup (`rust-toolchain.toml` pins Rust 1.99; the minimum is 1.96). Node 22.12 or newer (CI uses 24, from `ui/.nvmrc`). A C/C++ compiler and CMake. Docker, for the `make test-*` suites |
-| Linux | `make setup` runs `scripts/setup-linux.sh` (apt, dnf or pacman). It installs WebKitGTK 4.1, GTK 3, ayatana-appindicator, PipeWire/SPA and ALSA headers, libclang, and the Vulkan headers, SPIRV-Headers and `glslc`. **It does not install CMake.** The desktop app needs a newer PipeWire than Ubuntu 22.04's 0.3.48, so build it on Ubuntu 24.04 or newer, as releases are. On older systems you can still build the `jatayu` CLI. Where there is no `glslc` package or no root, use a Vulkan SDK: `export VULKAN_SDK=$(scripts/vulkan-sdk.sh ~/.cache/vulkan-sdk)` |
+| Linux | `make setup` runs `scripts/setup-linux.sh` (apt, dnf or pacman). It installs WebKitGTK 4.1, GTK 3, ayatana-appindicator, PipeWire/SPA and ALSA headers, and libclang. **It does not install CMake.** The desktop app needs a newer PipeWire than Ubuntu 22.04's 0.3.48, so build it on Ubuntu 24.04 or newer, as releases are. On older systems you can still build the `jatayu` CLI. |
 | macOS | Xcode's command line tools, made ready with `sudo xcodebuild -license accept && sudo xcodebuild -runFirstLaunch`. `make setup` checks this and installs CMake with Homebrew |
 | Windows | No setup script. Before building, set what the release workflow sets, or linking fails with LNK2038: `RUSTFLAGS=-C target-feature=+crt-static`, `LLAMA_STATIC_CRT=1`, `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded`, `STATIC_VCRUNTIME=true` |
 
@@ -1173,7 +1172,7 @@ sets build jobs and `JATAYU_TEST_CPU` (default 400%) the CPU quota; macOS gets
 the job cap only. `jatayu-app` is not a default workspace member, because it
 links the webview, so a plain `cargo test` skips it and `make test` runs it
 separately. **`make test` skips `jatayu-app` without saying so** when the
-WebKitGTK or Vulkan headers are missing, and whenever `ARGS` is set. CI always
+WebKitGTK headers are missing, and whenever `ARGS` is set. CI always
 runs it.
 
 Integration suites start throwaway Docker containers and remove them
@@ -1395,10 +1394,10 @@ service uses it.
 |---|---|
 | `ui/` | The Svelte 5 + TipTap interface. Vite builds four pages (the app, writing help, the corner panel, voice typing). `src/lib/api.ts` is the single boundary to Rust (its parts are in `src/lib/api/`, with the plain calls generated), `src/lib/types.ts` mirrors the Rust types by hand (in `src/lib/types/`), `src/lib/apps.ts` is the table of apps, `src/lib/mock/mock*.ts` is the mock backend, and tests are in `scripts/*.test.mjs` |
 | `extensions/` | The browser extension (plain MV3 JavaScript, no build step; `make extension` packages it) and the GNOME Shell screen-time extension |
-| `scripts/` | Setup, dev and test runners; pinned downloads (`vulkan-sdk.sh`, `sherpa-archives.sh`, `appimage-tools.sh`); `desktop-entry.sh`, `android-env.sh`, `phone-test-vault.sh`; the wake-word training pipeline in `wakeword/` |
+| `scripts/` | Setup, dev and test runners; pinned downloads (`sherpa-archives.sh`, `appimage-tools.sh`); `desktop-entry.sh`, `android-env.sh`, `phone-test-vault.sh`; the wake-word training pipeline in `wakeword/` |
 | `data/` | Made-up data the app is tried and tuned on: [`personas/`](data/README.md), twelve people with a life, their mail and the answers |
 | `docs/` | [`design.md`](docs/design.md) (the design rationale), [`mobile.md`](docs/mobile.md) (Android and iOS builds) and [`plans/`](docs/plans/README.md), one design note per feature, listed by area |
-| `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `mail-parser` (a limit on mail inside mail), `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers) and `wry` (new windows on phones and a Mac, Android photo fields and full screen) |
+| `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `llama-cpp-sys-2` (a newer llama.cpp, two more voices, no Vulkan SDK), `mail-parser` (a limit on mail inside mail), `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers), `tinyasr` (not yet published under its present licence) and `wry` (new windows on phones and a Mac, Android photo fields and full screen) |
 | `site/` | The project website, published by `pages.yml` |
 | `launch/` | The launch film: a storyboard and a Remotion project made from real screens of the mock interface |
 

@@ -59,12 +59,22 @@ async fn voice_models(
     _ctx: Ctx,
     _args: super::Nothing,
 ) -> CommandResult<Vec<LocalModelInfo>> {
-    Ok(models::catalogue_of(ModelKind::Voice).map(info).collect())
+    Ok(models::catalogue_of(ModelKind::Voice)
+        .filter(|s| models::runs_here(s.id))
+        .map(info)
+        .collect())
 }
 
 async fn download_voice_model(_svc: Arc<Service>, ctx: Ctx, args: ModelRef) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
-    models::start_download(voice_id(&args.id)?).map_err(|e| CommandError::new(codes::INVALID, e))
+    let id = voice_id(&args.id)?;
+    if !models::runs_here(id) {
+        return Err(CommandError::new(
+            codes::UNSUPPORTED,
+            format!("this copy of Jatayu cannot run {id}"),
+        ));
+    }
+    models::start_download(id).map_err(|e| CommandError::new(codes::INVALID, e))
 }
 
 async fn cancel_voice_model_download(

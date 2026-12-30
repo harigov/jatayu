@@ -546,9 +546,11 @@ impl Session {
     }
 
     fn add(&mut self, sentence: String, part: u32) {
-        let text = sentence.trim();
+        // Again here as well as on the way in: a cue can arrive in two pieces,
+        // or be what is left once markdown is taken off.
+        let text = script::inert(sentence.trim());
         if !text.is_empty() {
-            self.sentences.push((text.to_string(), part));
+            self.sentences.push((text, part));
         }
     }
 

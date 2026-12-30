@@ -59,6 +59,7 @@ import { mockRaiseChange } from './mock-jobs'
 import { mockTemplate, mockTemplates } from './mock-templates'
 import { mockMeetingBrief, mockPrepareMeetingBrief } from './mock-meeting-brief'
 import { str, tasks, events, seedTask } from './mock-db'
+import { isDownloaded } from '../models/tiny-asr'
 
 // ── Small local helpers, independent of mock-db.ts's ────────────────────
 
@@ -128,9 +129,8 @@ function view(): MeetingSettingsView {
   let problem: string | null = 'Choose a speech model in Settings → Models first.'
   if (t) {
     if (t.type === 'local') {
-      const model = speechModels.find((x) => x.id === t.model)
       const kit = speechModels.find((x) => x.id === 'speechKit')
-      if (model?.installed && kit?.installed) {
+      if (isDownloaded(speechModels, t.model) && kit?.installed) {
         usable = true
         problem = null
       } else {
@@ -353,6 +353,46 @@ const speechModels: (LocalModelInfo & { installed: boolean })[] = [
     progress: null,
     error: null,
   },
+  {
+    id: 'cohereNano',
+    name: 'Cohere Transcribe Nano',
+    description:
+      'Small and accurate: close to the largest models here in about half a gigabyte. Quick on a graphics card.',
+    languages: 'English, Spanish, French, German and 10 other languages',
+    bytes: 473_022_432,
+    installed: false,
+    progress: null,
+    error: null,
+  },
+  {
+    id: 'cohereLarge',
+    name: 'Cohere Transcribe',
+    description:
+      'The full-size Cohere recognizer: more accurate than Nano, and more than twice the size. Best on a graphics card.',
+    languages: 'English, Spanish, French, German and 10 other languages',
+    bytes: 1_213_466_336,
+    installed: false,
+    progress: null,
+    error: null,
+  },
+  // TinyASR's packs: the service lists all of them; a few are enough here.
+  ...(
+    [
+      ['en-es-it-pt', 'English, Spanish, Italian and Portuguese', 38_016_698],
+      ['hi-mr-ur', 'Hindi, Marathi and Urdu', 37_660_439],
+      ['ta-te-kn-ml', 'Tamil, Telugu, Kannada and Malayalam', 44_564_251],
+    ] as const
+  ).map(([group, name, bytes]) => ({
+    id: `tinyAsr.${group}`,
+    name,
+    description: 'TinyASR, a small recognizer that runs on the processor.',
+    languages: name,
+    languageCodes: group.split('-'),
+    bytes,
+    installed: false,
+    progress: null,
+    error: null,
+  })),
   // The decision models share the catalogue, as in `local::files`; listed by
   // `decision_models`, not `speech_models`.
   {

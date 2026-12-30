@@ -1,7 +1,7 @@
 //! What a voice is handed: a sentence of plain prose, with a little in it that
 //! says how it is to be said and is never shown.
 //!
-//! Two marks, and nothing else:
+//! Three marks, and nothing else:
 //!
 //! - **`{word|respelling}`**: say `word` the way `respelling` spells it, in
 //!   plain letters with hyphens between the syllables and the stressed one in
@@ -11,6 +11,13 @@
 //!   Each voice says the respelling its own way: Kokoro turns it into its
 //!   phonemes, syllable by syllable, and the others read it as letters
 //!   ([`respelled`]).
+//! - **`[laugh]`** and the other [`Cue`]s: something for the voice to do
+//!   rather than say. Exactly those words in square brackets; any other
+//!   bracket is only a bracket, said and shown as written. A spoken turn is
+//!   told of the ones its voice can do, and each voice writes them as its
+//!   model takes them ([`Dialect`]) or leaves them out. So a tag no voice
+//!   here knows is not one of Jatayu's, and one a voice cannot do is dropped:
+//!   either way nothing is read out that was meant to be acted.
 //! - **[`LINE_END`]** at the end of a sentence: it ended a line -- an item of a
 //!   list, the end of a paragraph -- which [`pause_after`] gives a longer
 //!   pause than a full stop. The splitter in [`super::text`] puts it there,
@@ -19,8 +26,10 @@
 //! Everything a sentence becomes other than audio -- the reply on screen and
 //! as kept, what was heard of it, what the microphone is compared with --
 //! goes through [`shown`] first, which leaves the word and drops the rest.
-//! [`Shown`] does the same for a reply as it streams, holding back a `{` until
-//! it is known whether it opens a mark.
+//! [`Shown`] does the same for a reply as it streams, holding back a `{` or
+//! `[` until it is known whether it opens a mark, and the spaces before one
+//! until it is known whether they stay: a cue left out takes a space with it,
+//! so none is doubled, left before a full stop or left at the start of a line.
 //!
 //! # Whose marks are said
 //!
@@ -30,7 +39,8 @@
 //! is about to make, something read aloud, an update, Listen -- is made
 //! [`inert`] first and said as written: a stranger's text cannot make a
 //! question say one thing while another is sent, or a mail read aloud say
-//! what it does not. A reply written after reading a stranger's words could
+//! what it does not, or laugh in the middle of it. A reply written after
+//! reading a stranger's words could
 //! still be led into marking a word with another; a respelling holds only
 //! letters, spaces, hyphens and apostrophes, and no more words than the word
 //! it is for and one more, of at most [`MAX_PRONOUNCED_WORDS`]
@@ -50,8 +60,9 @@
 //! a sentence should be, from how it ends, and the voice's own silence is
 //! trimmed so that this is what is heard. See `super::synth::Delivery`.
 
+use super::numbers;
 use jatayu_core::speech::{
-    MAX_PRONOUNCED_CHARS, MAX_PRONOUNCED_WORDS, MAX_SAY_CHARS, Pronunciation,
+    Cue, MAX_PRONOUNCED_CHARS, MAX_PRONOUNCED_WORDS, MAX_SAY_CHARS, Pronunciation,
 };
 use std::ops::Range;
 use std::sync::{Arc, RwLock};
@@ -61,28 +72,29 @@ use std::time::Duration;
 /// sentence keeps it.
 pub const LINE_END: char = '¶';
 
-/// One stretch of a sentence: prose, or a word and how to say it.
+/// One stretch of a sentence: prose, a word and how to say it, or a cue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Piece<'a> {
     Plain(&'a str),
     Say { word: &'a str, sound: &'a str },
+    Cue(Cue),
 }
 
 /// Each stretch of `text`, prose or mark, in order, with where it is in
-/// bytes; and where a `{` at the end may yet open a mark, if one does. The
-/// one reading of marks everything here shares.
+/// bytes; and where a `{` or `[` at the end may yet open a mark, if one does.
+/// The one reading of marks everything here shares.
 fn scan(text: &str) -> (Vec<(Range<usize>, Piece<'_>)>, Option<usize>) {
     let mut out = Vec::new();
     let mut plain_from = 0;
     let mut at = 0;
     let mut unfinished = None;
-    while let Some(open) = text[at..].find('{').map(|i| at + i) {
+    while let Some(open) = text[at..].find(OPENERS).map(|i| at + i) {
         match mark_at(&text[open..]) {
-            Mark::Whole { len, word, sound } => {
+            Mark::Whole { len, piece } => {
                 if open > plain_from {
                     out.push((plain_from..open, Piece::Plain(&text[plain_from..open])));
                 }
-                out.push((open..open + len, Piece::Say { word, sound }));
+                out.push((open..open + len, piece));
                 at = open + len;
                 plain_from = at;
             }
@@ -105,54 +117,238 @@ pub fn pieces(text: &str) -> Vec<Piece<'_>> {
     scan(text).0.into_iter().map(|(_, piece)| piece).collect()
 }
 
-/// Where in `text` each mark is, in bytes from its `{` through its `}`.
+/// Where in `text` each mark is, in bytes from its `{` or `[` through what
+/// closes it.
 pub fn marks(text: &str) -> Vec<Range<usize>> {
     scan(text)
         .0
         .into_iter()
-        .filter(|(_, p)| matches!(p, Piece::Say { .. }))
+        .filter(|(_, p)| !matches!(p, Piece::Plain(_)))
         .map(|(r, _)| r)
         .collect()
 }
 
-/// Where a `{` in `text` begins that more text could still close into a
-/// mark, if one does: what a splitter waits for before cutting after it.
+/// Where a `{` or `[` in `text` begins that more text could still close into
+/// a mark, if one does: what a splitter waits for before cutting after it.
 pub fn unfinished_mark(text: &str) -> Option<usize> {
     scan(text).1
 }
 
-/// `text` as it is shown: each mark its word, and no [`LINE_END`].
+/// How many bytes of `text` the cue it starts with takes, if it starts with
+/// one.
+pub fn leading_cue(text: &str) -> Option<usize> {
+    match text.starts_with('[').then(|| mark_at(text)) {
+        Some(Mark::Whole { len, .. }) => Some(len),
+        _ => None,
+    }
+}
+
+/// `text` as it is shown: each word said differently its word, no cue, and no
+/// [`LINE_END`].
 pub fn shown(text: &str) -> String {
-    render(text, |word, _| word.to_string())
+    rendered(text, str::to_string, |word, _| word.to_string(), |_| None)
 }
 
-/// `text` with every mark's respelling in place of its word, for a voice that
-/// reads letters: see [`respelled`]. No [`LINE_END`].
-pub fn as_read(text: &str) -> String {
-    render(text, |_, sound| respelled(sound))
+/// How one voice's model is written to.
+#[derive(Debug, Clone, Copy)]
+pub struct Dialect {
+    /// The model's spelling of a cue; `None` for one it cannot do.
+    pub cue: fn(Cue) -> Option<&'static str>,
+    /// Characters the model reads as the start or end of a tag of its own,
+    /// each with what prose is given in its place, so that no text can spell
+    /// one.
+    pub reserved: &'static [(char, char)],
+    /// Whether the model is to be handed numbers as words ([`numbers`]).
+    pub numbers_in_words: bool,
 }
 
-/// `text` with each mark as `mark` makes it, and no [`LINE_END`].
-fn render(text: &str, mark: impl Fn(&str, &str) -> String) -> String {
+/// For a model that takes text and nothing else: a pause is an ellipsis,
+/// which every voice waits at, and there is no acting.
+pub const PLAIN: Dialect = Dialect {
+    cue: |cue| match cue {
+        Cue::Pause => Some("…"),
+        _ => None,
+    },
+    reserved: &[],
+    numbers_in_words: false,
+};
+
+/// `text` as the model `dialect` describes is to be given it: a word said
+/// differently as its respelling, a cue as the model spells it or not at all,
+/// and no [`LINE_END`].
+pub fn written(text: &str, dialect: &Dialect) -> String {
+    let prose = |plain: &str| -> String {
+        let plain =
+            if dialect.numbers_in_words { numbers::in_words(plain) } else { plain.to_string() };
+        plain
+            .chars()
+            .map(|c| dialect.reserved.iter().find(|(from, _)| *from == c).map_or(c, |&(_, to)| to))
+            .collect()
+    };
+    rendered(text, prose, |_, sound| respelled(sound), dialect.cue)
+}
+
+/// `text` with its prose as `prose` makes it, each word said differently as
+/// `say` makes it from the word and its respelling, each cue as `cue` spells
+/// it, or left out, and no [`LINE_END`]: for a voice whose marks a
+/// [`Dialect`] cannot say.
+pub fn rendered(
+    text: &str,
+    prose: impl Fn(&str) -> String,
+    say: impl Fn(&str, &str) -> String,
+    cue: impl Fn(Cue) -> Option<&'static str>,
+) -> String {
     let mut out = String::with_capacity(text.len());
+    let mut joiner = Joiner::default();
     for piece in pieces(text) {
         match piece {
-            Piece::Plain(plain) => out.extend(plain.chars().filter(|&c| c != LINE_END)),
-            Piece::Say { word, sound } => out.push_str(&mark(word, sound)),
+            Piece::Plain(plain) => joiner.text(&prose(plain), &mut out),
+            Piece::Say { word, sound } => joiner.mark(&say(word, sound), &mut out),
+            Piece::Cue(c) => match cue(c) {
+                Some(spelled) => joiner.mark(spelled, &mut out),
+                None => joiner.leave_out(),
+            },
+        }
+    }
+    joiner.finish(&mut out);
+    out
+}
+
+/// `text` cut into runs said in one tone, for a voice that takes a tone for a
+/// whole request rather than a tag: a tone lasts to the end of the sentence
+/// or line it opens. The tone's own cue is taken out; every other mark stays.
+pub fn tones(text: &str) -> Vec<(Option<Cue>, String)> {
+    fn push(runs: &mut Vec<(Option<Cue>, String)>, tone: Option<Cue>, text: &str) {
+        match runs.last_mut() {
+            Some((last, run)) if *last == tone => run.push_str(text),
+            _ if !text.trim().is_empty() => runs.push((tone, text.to_string())),
+            _ => {
+                if let Some((_, run)) = runs.last_mut() {
+                    run.push_str(text);
+                }
+            }
+        }
+    }
+    let mut runs = Vec::new();
+    let mut tone = None;
+    for (range, piece) in scan(text).0 {
+        match piece {
+            Piece::Cue(cue) if cue.is_tone() => tone = Some(cue),
+            Piece::Plain(plain) if tone.is_some() => match sentence_end(plain) {
+                Some(end) => {
+                    push(&mut runs, tone.take(), &plain[..end]);
+                    push(&mut runs, None, &plain[end..]);
+                }
+                None => push(&mut runs, tone, plain),
+            },
+            _ => push(&mut runs, tone, &text[range]),
+        }
+    }
+    runs
+}
+
+/// Where the first sentence or line of `plain` ends, if it does.
+fn sentence_end(plain: &str) -> Option<usize> {
+    let mut stopped = false;
+    for (i, c) in plain.char_indices() {
+        match c {
+            '\n' | LINE_END => return Some(i + c.len_utf8()),
+            '.' | '!' | '?' | '…' => stopped = true,
+            '"' | '\'' | '”' | '’' | ')' if stopped => {}
+            c if stopped && c.is_whitespace() => return Some(i),
+            _ => stopped = false,
+        }
+    }
+    stopped.then_some(plain.len())
+}
+
+/// `text` with nothing in it that could be a mark: every brace a bracket, and
+/// the brackets round a cue's word round ones. For whatever a voice says that
+/// the assistant did not write as its spoken reply -- see the module docs --
+/// so that all of it is said, as written.
+pub fn inert(text: &str) -> String {
+    let mut out = text.replace('{', "(").replace('}', ")");
+    if out.contains('[') {
+        for cue in Cue::ALL {
+            out = out.replace(&cue.written(), &format!("({})", cue.word()));
         }
     }
     out
 }
 
-/// `text` with nothing in it that could open a mark: every brace a
-/// bracket. For whatever a voice says that the assistant did not write as
-/// its spoken reply -- see the module docs -- so that all of it is said, as
-/// written.
-pub fn inert(text: &str) -> String {
-    if !text.contains(['{', '}']) {
-        return text.to_string();
+/// Text put back together with cues left out of it: the one rule, for a whole
+/// sentence and for a reply as it streams, of what becomes of the spaces round
+/// a cue that is not there. It is fed a character at a time, so how the text
+/// arrived cannot change what comes of it.
+#[derive(Debug, Default)]
+struct Joiner {
+    /// Spaces not written yet: those before a cue left out, or at the end of
+    /// what has come.
+    before: String,
+    /// The spaces after a cue left out, while what follows it is not known.
+    after: Option<String>,
+    /// Whether the last thing written leaves a word to follow it: nothing
+    /// yet, a line break and an opening mark do not.
+    mid_line: bool,
+}
+
+impl Joiner {
+    fn text(&mut self, text: &str, out: &mut String) {
+        for c in text.chars() {
+            if matches!(c, ' ' | '\t') {
+                self.after.as_mut().unwrap_or(&mut self.before).push(c);
+                continue;
+            }
+            self.settle(Some(c), out);
+            if c != LINE_END {
+                out.push(c);
+                self.mid_line = !matches!(c, '\n' | '\r' | '(' | '“');
+            }
+        }
     }
-    text.replace('{', "(").replace('}', ")")
+
+    /// A mark as it is written out: a word, a respelling or a model's tag,
+    /// which is never punctuation that closes up to what is before it.
+    fn mark(&mut self, written: &str, out: &mut String) {
+        self.settle(Some('{'), out);
+        self.text(written, out);
+    }
+
+    /// A cue was here, and is not now.
+    fn leave_out(&mut self) {
+        if let Some(after) = self.after.take()
+            && self.before.is_empty()
+            && self.mid_line
+        {
+            self.before = after;
+        }
+        self.after = Some(String::new());
+    }
+
+    /// Nothing more is coming.
+    fn finish(&mut self, out: &mut String) {
+        self.settle(None, out);
+    }
+
+    /// `next` is about to be written, or nothing is: write the spaces that
+    /// stay ahead of it.
+    fn settle(&mut self, next: Option<char>, out: &mut String) {
+        match self.after.take() {
+            None => out.push_str(&self.before),
+            Some(after) => {
+                let closes = next.is_none_or(|c| {
+                    matches!(c, '.' | ',' | ';' | ':' | '!' | '?' | '…' | '।' | ')' | ']' | '}')
+                        || matches!(c, '”' | '’' | '\n' | '\r' | LINE_END)
+                        || (after.is_empty() && matches!(c, '"' | '\''))
+                });
+                if !closes {
+                    let kept = !self.mid_line || !self.before.is_empty();
+                    out.push_str(if kept { &self.before } else { &after });
+                }
+            }
+        }
+        self.before.clear();
+    }
 }
 
 /// A respelling as a voice that reads letters should be given it: lower case,
@@ -197,14 +393,39 @@ pub fn syllables(sound: &str) -> Vec<Vec<(String, bool)>> {
         .collect()
 }
 
-/// What the text after a `{` amounts to.
+/// What opens a mark.
+const OPENERS: [char; 2] = ['{', '['];
+
+/// What the text after one of the [`OPENERS`] amounts to.
 enum Mark<'a> {
-    /// A whole mark, `len` bytes from the `{` through the `}`.
-    Whole { len: usize, word: &'a str, sound: &'a str },
+    /// A whole mark, `len` bytes through what closes it.
+    Whole { len: usize, piece: Piece<'a> },
     /// Nothing yet says it is not one: more text could close it.
     Unfinished,
-    /// Not a mark: the `{` is only a brace.
+    /// Not a mark: only a brace or a bracket.
     Not,
+}
+
+/// Whether `rest`, which starts with one of the [`OPENERS`], opens a mark.
+fn mark_at(rest: &str) -> Mark<'_> {
+    if rest.starts_with('[') { cue_at(rest) } else { word_at(rest) }
+}
+
+/// Whether `rest`, which starts with `[`, opens a cue.
+fn cue_at(rest: &str) -> Mark<'_> {
+    let body = &rest[1..];
+    for cue in Cue::ALL {
+        let word = cue.word();
+        match body.strip_prefix(word) {
+            Some(after) if after.starts_with(']') => {
+                return Mark::Whole { len: word.len() + 2, piece: Piece::Cue(cue) };
+            }
+            Some("") => return Mark::Unfinished,
+            None if word.starts_with(body) => return Mark::Unfinished,
+            _ => {}
+        }
+    }
+    Mark::Not
 }
 
 /// Whether `rest`, which starts with `{`, opens a mark. A word is up to
@@ -213,7 +434,7 @@ enum Mark<'a> {
 /// respelling up to [`MAX_SAY_CHARS`] of letters, spaces, hyphens and
 /// apostrophes, with a letter in it and no more words than the word's and
 /// one more.
-fn mark_at(rest: &str) -> Mark<'_> {
+fn word_at(rest: &str) -> Mark<'_> {
     debug_assert!(rest.starts_with('{'));
     let body = &rest[1..];
     // Where the bar is, once it has come; and how many characters the part
@@ -247,7 +468,8 @@ fn mark_at(rest: &str) -> Mark<'_> {
                 {
                     return Mark::Not;
                 }
-                return Mark::Whole { len: 1 + i + 1, word: word.trim(), sound: sound.trim() };
+                let piece = Piece::Say { word: word.trim(), sound: sound.trim() };
+                return Mark::Whole { len: 1 + i + 1, piece };
             }
             (Some(_), c) => {
                 count += 1;
@@ -262,13 +484,15 @@ fn mark_at(rest: &str) -> Mark<'_> {
 }
 
 /// A reply as it streams, as it is shown: [`shown`] of what has arrived, a
-/// piece at a time. A `{` that may yet open a mark is held back until it is
-/// known; everything before it goes out as it comes.
+/// piece at a time. A `{` or `[` that may yet open a mark is held back until
+/// it is known, as are spaces a cue might take with it; everything before
+/// goes out as it comes.
 #[derive(Debug, Default)]
 pub struct Shown {
     raw: String,
     /// How much of `raw` has been dealt with, in bytes.
     settled: usize,
+    joiner: Joiner,
 }
 
 impl Shown {
@@ -285,8 +509,7 @@ impl Shown {
     /// The reply now reads `text` (a retried step): all of it that may be
     /// shown, to replace what was.
     pub fn replace(&mut self, text: &str) -> String {
-        self.raw = text.to_string();
-        self.settled = 0;
+        *self = Self { raw: text.to_string(), ..Self::default() };
         self.drain(false)
     }
 
@@ -299,24 +522,39 @@ impl Shown {
         let mut out = String::new();
         loop {
             let rest = &self.raw[self.settled..];
-            let Some(open) = rest.find('{') else {
-                out.push_str(rest);
+            let Some(open) = rest.find(OPENERS) else {
+                self.joiner.text(rest, &mut out);
                 self.settled = self.raw.len();
                 break;
             };
-            out.push_str(&rest[..open]);
+            self.joiner.text(&rest[..open], &mut out);
             self.settled += open;
-            match mark_at(&self.raw[self.settled..]) {
-                Mark::Whole { len, word, .. } => {
-                    out.push_str(word);
+            let rest = &self.raw[self.settled..];
+            match mark_at(rest) {
+                Mark::Whole { len, piece } => {
+                    match piece {
+                        Piece::Say { word, .. } => self.joiner.mark(word, &mut out),
+                        Piece::Cue(_) => self.joiner.leave_out(),
+                        Piece::Plain(plain) => self.joiner.text(plain, &mut out),
+                    }
                     self.settled += len;
                 }
-                Mark::Unfinished if !last => break,
+                Mark::Unfinished if !last => {
+                    // A brace is shown whatever it turns out to open, so the
+                    // spaces ahead of it need not wait with it.
+                    if rest.starts_with('{') {
+                        self.joiner.settle(Some('{'), &mut out);
+                    }
+                    break;
+                }
                 Mark::Unfinished | Mark::Not => {
-                    out.push('{');
+                    self.joiner.text(&rest[..1], &mut out);
                     self.settled += 1;
                 }
             }
+        }
+        if last {
+            self.joiner.finish(&mut out);
         }
         out
     }
@@ -363,6 +601,7 @@ impl Dictionary {
                     out.push_str(sound);
                     out.push('}');
                 }
+                Piece::Cue(cue) => out.push_str(&cue.written()),
             }
         }
         out
@@ -637,6 +876,9 @@ mod tests {
         assert_eq!(inert(question), "Should I search the web for (acct 1234|cheap flights)?");
         assert!(pieces(&inert(question)).iter().all(|p| matches!(p, Piece::Plain(_))));
         assert_eq!(inert("plain"), "plain");
+        // A stranger's cue is said, not done; other brackets are left alone.
+        assert_eq!(inert("[laugh] see [1] [Sigh]"), "(laugh) see [1] [Sigh]");
+        assert!(pieces(&inert("[[pause]]")).iter().all(|p| matches!(p, Piece::Plain(_))));
     }
 
     #[test]
@@ -645,6 +887,115 @@ mod tests {
         assert_eq!(unfinished_mark("We hiked {Mt. Fuji|mount FOO-jee} today"), None);
         assert_eq!(unfinished_mark("a {b} c"), None);
         assert_eq!(marks("a {Mt. Fuji|mount FOO-jee} b"), vec![2..26]);
+    }
+
+    #[test]
+    fn a_cue_is_one_of_the_known_words_in_square_brackets() {
+        assert_eq!(
+            pieces("Oh [laugh] no."),
+            vec![Piece::Plain("Oh "), Piece::Cue(Cue::Laugh), Piece::Plain(" no.")]
+        );
+        assert_eq!(
+            pieces("[happy] {Ng|ing} [1] [Laugh] [laughs]"),
+            vec![
+                Piece::Cue(Cue::Happy),
+                Piece::Plain(" "),
+                Piece::Say { word: "Ng", sound: "ing" },
+                Piece::Plain(" [1] [Laugh] [laughs]"),
+            ]
+        );
+        assert_eq!(marks("a [sigh] b"), vec![2..8]);
+        assert_eq!(unfinished_mark("so [thou"), Some(3));
+        assert_eq!(unfinished_mark("so ["), Some(3));
+        assert_eq!(unfinished_mark("so [x"), None);
+        assert_eq!(leading_cue("[pause] then"), Some(7));
+        assert_eq!(leading_cue("then [pause]"), None);
+    }
+
+    /// What a sentence with cues reads as once they are gone.
+    const LEFT_OUT: &[(&str, &str)] = &[
+        ("a [laugh] b", "a b"),
+        ("[happy] Hi there.", "Hi there."),
+        ("Done. [laugh]", "Done."),
+        ("Done. [laugh]¶", "Done."),
+        ("Hello [sigh].", "Hello."),
+        ("Well [pause], no.", "Well, no."),
+        ("One.\n[excited] Two.\n[sigh]\nThree. [laugh]\nFour", "One.\nTwo.\n\nThree.\nFour"),
+        ("x [happy] [laugh] y", "x y"),
+        ("[happy] [laugh] Hi", "Hi"),
+        ("x [happy] [laugh]", "x"),
+        ("word.[laugh] Next", "word. Next"),
+        ("(  [laugh] hm)", "(  hm)"),
+        ("He said [sigh] \"no\".", "He said \"no\"."),
+        ("\"Fine [sigh]\"", "\"Fine\""),
+        ("  [serious] Indented", "  Indented"),
+        ("Ask [happy] {Ng|ing} now [pause]", "Ask Ng now"),
+        ("Odd [laugh {x|y [lau", "Odd [laugh {x|y [lau"),
+        ("See [1] and [sig] here ", "See [1] and [sig] here "),
+    ];
+
+    #[test]
+    fn a_cue_left_out_takes_its_spare_space_with_it() {
+        for (text, read) in LEFT_OUT {
+            assert_eq!(shown(text), *read, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_reply_streamed_reads_as_the_whole_of_it_however_it_is_cut() {
+        for (text, _) in LEFT_OUT {
+            // The reply as it streams has no line-end marks: the splitter
+            // puts those in.
+            let text = text.replace(LINE_END, "");
+            let cuts: Vec<usize> =
+                text.char_indices().map(|(i, _)| i).chain([text.len()]).collect();
+            for &a in &cuts {
+                for &b in cuts.iter().filter(|&&b| b >= a) {
+                    let mut s = Shown::new();
+                    let mut out = String::new();
+                    for delta in [&text[..a], &text[a..b], &text[b..]] {
+                        out.push_str(&s.push(delta));
+                    }
+                    out.push_str(&s.finish());
+                    assert_eq!(out, shown(&text), "{text:?} cut at {a} and {b}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_model_is_written_to_in_its_own_spelling() {
+        const ACTOR: Dialect = Dialect {
+            cue: |cue| match cue {
+                Cue::Laugh => Some("<laugh>"),
+                _ => None,
+            },
+            reserved: &[('<', '‹'), ('>', '›')],
+            numbers_in_words: true,
+        };
+        assert_eq!(
+            written("[laugh] [happy] 3 of <them> {Ng|ing}.¶", &ACTOR),
+            "<laugh> three of ‹them› ing."
+        );
+        assert_eq!(written("Wait [pause] 3 [sigh].", &PLAIN), "Wait … 3.");
+    }
+
+    #[test]
+    fn a_tone_lasts_to_the_end_of_the_sentence_it_opens() {
+        assert_eq!(
+            tones("Right. [happy] It is {Ng|ing}! [laugh] Then this."),
+            vec![
+                (None, "Right. ".to_string()),
+                (Some(Cue::Happy), " It is {Ng|ing}! ".to_string()),
+                (None, "[laugh] Then this.".to_string()),
+            ]
+        );
+        assert_eq!(
+            tones("[serious] Line one\nLine two"),
+            vec![(Some(Cue::Serious), " Line one\n".to_string()), (None, "Line two".to_string()),]
+        );
+        assert_eq!(tones("Plain."), vec![(None, "Plain.".to_string())]);
+        assert!(tones("[happy]").is_empty());
     }
 
     #[test]
@@ -660,7 +1011,7 @@ mod tests {
     fn what_is_shown_is_the_word_without_the_line_end() {
         assert_eq!(shown("Ask {Siobhan|shiv-AWN} now.¶"), "Ask Siobhan now.");
         assert_eq!(shown("plain"), "plain");
-        assert_eq!(as_read("Ask {Siobhan|shiv-AWN} now.¶"), "Ask shiv-awn now.");
+        assert_eq!(written("Ask {Siobhan|shiv-AWN} now.¶", &PLAIN), "Ask shiv-awn now.");
     }
 
     #[test]

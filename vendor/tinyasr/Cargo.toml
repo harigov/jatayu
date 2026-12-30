@@ -1,0 +1,25 @@
+[package]
+name = "tinyasr"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "A small speech recognizer that runs on the processor, with INT4 models for 73 languages."
+repository = "https://github.com/dkaraush/tinyasr"
+readme = "README.md"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[features]
+default = ["std"]
+std = []
+# Upstream's C interface. Its two source files are not vendored: nothing here
+# builds it, and `lib.rs` only names them with this on.
+c-api = []
+
+[dependencies]
+
+# `LangInfo::code0` is read only by upstream's C interface.
+[lints.rust]
+dead_code = "allow"

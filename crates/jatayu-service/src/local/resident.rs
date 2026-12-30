@@ -32,6 +32,15 @@
 //! remembered. The next request tries again, so downloading the model is
 //! enough, with no restart.
 //!
+//! # Giving up room on a graphics card
+//!
+//! A quarter of an hour is a long time to hold a graphics card's memory from
+//! a model somebody is waiting for. When one does not fit, [`let_go`] frees
+//! those on the card that nobody has needed for a while, sooner than the
+//! sweep would. Models on the processor stay: letting go of them frees
+//! nothing there. A kind that can be on a card says so with
+//! [`Resident::on_card`].
+//!
 //! # The sweep
 //!
 //! One thread for the whole process, started the first time anything is
@@ -61,6 +70,9 @@ pub struct Resident<K, T> {
     /// A handful at most -- one per model somebody has picked -- so a list,
     /// which unlike a map can be built in a `static`.
     slots: Mutex<Vec<Slot<K, T>>>,
+    /// Whether a loaded one is on a graphics card. Asked only of one nobody
+    /// is using.
+    on_card: fn(&T) -> bool,
 }
 
 struct Slot<K, T> {
@@ -160,7 +172,17 @@ where
     }
 
     const fn with_idle(what: &'static str, idle_after: Duration) -> Self {
-        Self { what, idle_after, slots: Mutex::new(Vec::new()) }
+        const fn never<T>(_: &T) -> bool {
+            false
+        }
+        Self { what, idle_after, slots: Mutex::new(Vec::new()), on_card: never }
+    }
+
+    /// These can be on a graphics card, which `on_card` answers for a loaded
+    /// one: see this module's doc.
+    pub const fn on_card(mut self, on_card: fn(&T) -> bool) -> Self {
+        self.on_card = on_card;
+        self
     }
 
     /// The model for `key`, loading it with `load` if it is not in memory.
@@ -264,24 +286,35 @@ where
     /// `now`. One a caller still holds counts as used just now; one being
     /// loaded is left to its loader.
     fn sweep_at(&self, now: Instant) {
-        self.lock().retain_mut(|slot| {
+        self.let_go_of_idle(now, self.idle_after, |_| true);
+    }
+
+    /// Let go of the models `which` picks out of those nobody has asked for
+    /// in `idle` as of `now`. Answers whether there were any.
+    fn let_go_of_idle(&self, now: Instant, idle: Duration, which: impl Fn(&T) -> bool) -> bool {
+        let mut slots = self.lock();
+        let before = slots.len();
+        slots.retain_mut(|slot| {
             let State::Ready(model) = &slot.state else { return true };
             if Arc::strong_count(model) > 1 {
                 slot.last_used = now;
                 return true;
             }
-            if now.saturating_duration_since(slot.last_used) < self.idle_after {
+            if now.saturating_duration_since(slot.last_used) < idle || !which(model) {
                 return true;
             }
             tracing::info!(what = self.what, key = ?slot.key, "let go of an idle local model");
             false
         });
+        slots.len() < before
     }
 }
 
 /// What the sweep asks of every [`Resident`], whatever it holds.
 trait Sweep: Sync {
     fn sweep_at(&self, now: Instant);
+    /// See [`let_go`].
+    fn let_go(&self, now: Instant, unused_for: Duration) -> bool;
 }
 
 impl<K, T> Sweep for Resident<K, T>
@@ -292,6 +325,21 @@ where
     fn sweep_at(&self, now: Instant) {
         Resident::sweep_at(self, now);
     }
+
+    fn let_go(&self, now: Instant, unused_for: Duration) -> bool {
+        self.let_go_of_idle(now, unused_for, self.on_card)
+    }
+}
+
+/// Let go of every model on a graphics card that nobody has needed for
+/// `unused_for`, to make room there for one that is needed now. Answers
+/// whether there was any.
+#[cfg_attr(not(all(feature = "speech", feature = "decisions")), allow(dead_code))]
+pub fn let_go(unused_for: Duration) -> bool {
+    let watched = watched().lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let now = Instant::now();
+    // Counted, not `any`, which would stop at the first.
+    watched.iter().filter(|resident| resident.let_go(now, unused_for)).count() > 0
 }
 
 /// Every [`Resident`] that has loaded something, for the sweep.
@@ -389,6 +437,25 @@ mod tests {
         assert!(resident.is_loaded(&1));
         resident.sweep_at(at + IDLE * 12);
         assert!(!resident.is_loaded(&1));
+    }
+
+    /// Making room on a card: only what is on it, and only when nobody has
+    /// needed it for a while.
+    #[test]
+    fn making_room_lets_go_only_of_what_is_idle_on_the_card() {
+        let resident: &'static Resident<u8, String> =
+            Box::leak(Box::new(Resident::with_idle("test", IDLE * 100).on_card(|at| at == "card")));
+        let at = Instant::now();
+        drop(resident.get(1, || Ok("card".into())).unwrap());
+        drop(resident.get(2, || Ok("processor".into())).unwrap());
+        let held = resident.get(3, || Ok("card".into())).unwrap();
+
+        assert!(!Sweep::let_go(resident, at + IDLE / 2, IDLE), "used a moment ago");
+        assert!(Sweep::let_go(resident, at + IDLE * 2, IDLE));
+        assert!(!resident.is_loaded(&1));
+        assert!(resident.is_loaded(&2), "not on the card");
+        assert!(resident.is_loaded(&3), "in use");
+        drop(held);
     }
 
     #[test]

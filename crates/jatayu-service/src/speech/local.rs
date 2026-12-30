@@ -590,8 +590,9 @@ pub async fn recogniser_async(model: LocalModel) -> CommandResult<Arc<Recogniser
 
 /// A local recogniser for one [`LocalModel`]: a transducer (Parakeet) or
 /// Whisper, both driven through sherpa-onnx's `OfflineRecognizer`, or
-/// Qwen3-ASR, run by llama.cpp ([`crate::speech::qwen`]) in a build with
-/// the `decisions` feature too.
+/// Qwen3-ASR or Cohere, run by llama.cpp ([`crate::speech::on_llama`]) in a
+/// build with the `decisions` feature too, or TinyASR
+/// ([`crate::speech::tiny`]).
 ///
 /// # The `Mutex`
 ///
@@ -601,7 +602,7 @@ pub async fn recogniser_async(model: LocalModel) -> CommandResult<Arc<Recogniser
 /// reads one result back. The `Mutex` exists only so two threads sharing one
 /// `Arc<Recogniser>` cannot call into the same native `OfflineRecognizer`
 /// object at once, not because a call leaves state behind for the next one.
-/// Qwen keeps its own, for the same reason.
+/// The llama.cpp ones and TinyASR keep their own, for the same reason.
 pub struct Recogniser {
     model: LocalModel,
     engine: Engine,
@@ -618,7 +619,8 @@ enum Engine {
         transducer: bool,
     },
     #[cfg(feature = "decisions")]
-    Qwen(Box<crate::speech::qwen::Qwen>),
+    Llama(Box<crate::speech::on_llama::OnLlama>),
+    Tiny(Box<crate::speech::tiny::Tiny>),
     /// Held by an engine worker, on a server holding several people.
     Remote(RemoteRecogniser),
 }
@@ -656,8 +658,8 @@ struct Heard {
 }
 
 impl RemoteRecogniser {
-    /// The worker that runs `model`: llama.cpp's for the Qwen recognisers,
-    /// the ONNX one's for the others.
+    /// The worker that runs `model`: llama.cpp's, or the ONNX one for the
+    /// others.
     fn kind_of(model: LocalModel) -> crate::infer::Kind {
         if model.on_llama() { crate::infer::Kind::Llama } else { crate::infer::Kind::Onnx }
     }
@@ -741,14 +743,14 @@ impl Drop for RemoteRecogniser {
 pub struct Transcription {
     pub text: String,
     /// Per-token timestamps, in milliseconds from the start of `samples`,
-    /// when the model gives them. Parakeet does, Qwen does not; this crate
+    /// when the model gives them. Parakeet does, Qwen, Cohere and TinyASR do not; this crate
     /// does not rely on Whisper's, which sherpa-onnx's docs note are
     /// approximate, since the caller already knows the turn's own start and
     /// end from [`SpeechKit::vad`].
     pub token_timestamps_ms: Option<Vec<u64>>,
     /// How sure the recogniser was of `text`, as a probability from 0 to 1,
-    /// when it says: Parakeet does (see `confidence_of`); Whisper and Qwen
-    /// do not, and nor does a result with no words. `None` is not known,
+    /// when it says: Parakeet does (see `confidence_of`); Whisper, Qwen,
+    /// Cohere and TinyASR do not, and nor does a result with no words. `None` is not known,
     /// never "unsure". Each recogniser has its own scale, so this is
     /// Parakeet's alone and not to be compared with another's figure.
     pub confidence: Option<f32>,
@@ -797,8 +799,8 @@ impl Recogniser {
             }
             #[cfg(feature = "decisions")]
             RecogniserPaths::Llama { model: weights, mmproj } => {
-                let qwen = crate::speech::qwen::Qwen::load(model, weights, mmproj)?;
-                return Ok(Self { model, engine: Engine::Qwen(Box::new(qwen)) });
+                let on_llama = crate::speech::on_llama::OnLlama::load(model, weights, mmproj)?;
+                return Ok(Self { model, engine: Engine::Llama(Box::new(on_llama)) });
             }
             #[cfg(not(feature = "decisions"))]
             RecogniserPaths::Llama { .. } => {
@@ -810,6 +812,10 @@ impl Recogniser {
                         model.as_str()
                     ),
                 ));
+            }
+            RecogniserPaths::Packs => {
+                let tiny = crate::speech::tiny::Tiny::load()?;
+                return Ok(Self { model, engine: Engine::Tiny(Box::new(tiny)) });
             }
             RecogniserPaths::Whisper { encoder, decoder, tokens } => {
                 config.model_config.whisper = sherpa_onnx::OfflineWhisperModelConfig {
@@ -869,25 +875,25 @@ impl Recogniser {
     }
 
     /// The graphics cards it runs on, by name, or `None` on the processor --
-    /// where Parakeet and Whisper always are.
+    /// where Parakeet, Whisper and TinyASR always are.
     pub fn gpu(&self) -> Option<String> {
         match &self.engine {
-            Engine::Sherpa { .. } => None,
+            Engine::Sherpa { .. } | Engine::Tiny(_) => None,
             #[cfg(feature = "decisions")]
-            Engine::Qwen(qwen) => qwen.gpu(),
+            Engine::Llama(on_llama) => on_llama.gpu(),
             Engine::Remote(remote) => remote.opened().gpu.clone(),
         }
     }
 
     /// Run over `samples` as [`Self::transcribe`] does, for timing it:
-    /// Qwen, which writes its words one at a time, writes as many as a
+    /// Qwen or Cohere, which write their words one at a time, write as many as a
     /// person talking for that long would need, even when `samples` say
     /// nothing. Blocking.
     pub fn transcribe_timed(&self, samples: &[i16]) -> CommandResult<()> {
         match &self.engine {
-            Engine::Sherpa { .. } => self.transcribe(samples, None).map(drop),
+            Engine::Sherpa { .. } | Engine::Tiny(_) => self.transcribe(samples, None).map(drop),
             #[cfg(feature = "decisions")]
-            Engine::Qwen(qwen) => qwen.transcribe_timed(&to_f32(samples)).map(drop),
+            Engine::Llama(on_llama) => on_llama.transcribe_timed(&to_f32(samples)).map(drop),
             Engine::Remote(remote) => remote
                 .transcribe(samples, None, &Expected::default(), crate::infer::wire::RecMode::Timed)
                 .map(drop),
@@ -908,11 +914,13 @@ impl Recogniser {
     /// accepts it per stream (`OfflineStream::set_option("language", _)`)
     /// and this passes it on when the loaded model exposes that option,
     /// Parakeet's multilingual model does not take one and the hint is
-    /// silently unused, and Qwen is told it when it is one of its languages.
+    /// silently unused, Qwen and Cohere are told it when it is one of their
+    /// languages, and TinyASR hears in it with that language's pack.
     /// `None` means "detect". `expected` are the words it is told to expect:
-    /// Qwen reads its prompt, Parakeet boosts its words, and Whisper, which
-    /// sherpa-onnx gives no prompt, takes neither. Fails only for Qwen, whose
-    /// llama.cpp can run out of room. Blocking.
+    /// Qwen reads its prompt, Parakeet and TinyASR boost its words, and
+    /// Whisper, which sherpa-onnx gives no prompt, and Cohere take neither.
+    /// Fails for Qwen and Cohere, whose llama.cpp can run out of room, and for TinyASR when there
+    /// is no pack for `language`. Blocking.
     pub fn transcribe_expecting(
         &self,
         samples: &[i16],
@@ -925,7 +933,7 @@ impl Recogniser {
     /// [`Self::transcribe_expecting`] for one of many clips nobody is waiting
     /// to have answered -- a recording's -- which Qwen hears together with the
     /// others asked of it at the same time, and after anybody who is waiting:
-    /// see `speech::qwen`. The other recognisers hear one clip at a time
+    /// see `speech::on_llama`. The other recognisers hear one clip at a time
     /// whoever asks. Blocking.
     pub fn transcribe_together(
         &self,
@@ -934,8 +942,9 @@ impl Recogniser {
         expected: &Expected,
     ) -> CommandResult<Transcription> {
         #[cfg(feature = "decisions")]
-        if let Engine::Qwen(qwen) = &self.engine {
-            let text = qwen.transcribe_together(&to_f32(samples), language, &expected.prompt)?;
+        if let Engine::Llama(on_llama) = &self.engine {
+            let text =
+                on_llama.transcribe_together(&to_f32(samples), language, &expected.prompt)?;
             return Ok(Transcription { text, token_timestamps_ms: None, confidence: None });
         }
         self.transcribe_expecting(samples, language, expected)
@@ -949,7 +958,7 @@ impl Recogniser {
     /// when it writes nothing it hears the utterance again so. Only then:
     /// silence around everything changed words it had heard right ("Friday"
     /// became "Frida", and silence before as well cost "Please send the
-    /// report"). Whisper and Qwen are heard once.
+    /// report"). The other recognisers are heard once.
     pub fn transcribe_utterance(
         &self,
         samples: &[i16],
@@ -959,8 +968,6 @@ impl Recogniser {
         self.transcribe_with(samples, language, expected, true)
     }
 
-    // A build without `decisions` has only the one engine to match.
-    #[allow(clippy::infallible_destructuring_match)]
     fn transcribe_with(
         &self,
         samples: &[i16],
@@ -980,8 +987,12 @@ impl Recogniser {
         let (recognizer, boosts, transducer) = match &self.engine {
             Engine::Sherpa { recognizer, boosts, transducer } => (recognizer, *boosts, *transducer),
             #[cfg(feature = "decisions")]
-            Engine::Qwen(qwen) => {
-                let text = qwen.transcribe(&f32_samples, language, &expected.prompt)?;
+            Engine::Llama(model) => {
+                let text = model.transcribe(&f32_samples, language, &expected.prompt)?;
+                return Ok(Transcription { text, token_timestamps_ms: None, confidence: None });
+            }
+            Engine::Tiny(tiny) => {
+                let text = tiny.transcribe(&f32_samples, language, &expected.boosted)?;
                 return Ok(Transcription { text, token_timestamps_ms: None, confidence: None });
             }
             Engine::Remote(_) => {
@@ -1076,7 +1087,8 @@ fn confidence_of(tokens: &[String], log_probs: Option<&[f32]>) -> Option<f32> {
 /// again: see [`Recogniser::transcribe_utterance`].
 const PAD_SAMPLES: usize = SAMPLE_RATE as usize / 4;
 
-static RECOGNISERS: Resident<LocalModel, Recogniser> = Resident::new("speech recognizer");
+static RECOGNISERS: Resident<LocalModel, Recogniser> =
+    Resident::new("speech recognizer").on_card(|recogniser| recogniser.gpu().is_some());
 
 /// Whether `model` is in memory right now, without loading it. On a server
 /// holding several people, as the engine worker last said.

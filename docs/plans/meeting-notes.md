@@ -319,6 +319,29 @@ card the 1.7B does not fit beside a decision model the app already holds
 there (about 2 GB), and then it goes to the processor. Not yet measured on
 Indian-accented speech here.
 
+## TinyASR (Dec 2026)
+
+A recogniser for a computer without room or a graphics card for the others,
+and for languages they do not have, Telugu first: about 120 MB of memory, on
+the processor. It is `tinyasr` (github.com/dkaraush/tinyasr), pure Rust, so
+it needs only `speech` and the server has it too. It is vendored in
+`vendor/tinyasr`, whose `CHANGELOG.md` says why.
+
+- **A pack for each group of languages.** There are 38, with 73 languages
+  between them, each a few tens of megabytes: the recogniser, Silero's voice
+  detector and `tinylid`, which tells languages apart. All are pinned by hash
+  in `local::files`, both as downloaded (gzipped) and as unpacked. A pack's
+  id is `tinyAsr.` and its languages (`tinyAsr.ta-te-kn-ml`), so the download
+  commands work on it as on any model. TinyASR is installed when one pack is,
+  and ready for Settings' language when a pack with that language is.
+- **One language at a time, given before it starts.** Settings' language, or
+  else the only one downloaded, or else whichever `tinylid` hears among the
+  downloaded ones, turn by turn. At most two packs stay in memory.
+- Words to expect are boosted during its beam search, as Parakeet's are. It
+  reads no prompt. No word times are kept, since nothing reads Parakeet's.
+- No "Check speed": it is measured on noise, which the voice detector throws
+  away.
+
 ## One meeting, one note (Nov 2026)
 
 The person's notes over three weeks showed five faults, and a look at the
@@ -503,6 +526,8 @@ per-vault. Each download is pinned by URL and SHA-256 in code.
   - *Whisper large-v3-turbo*: any language, slower.
   - *Qwen3-ASR 1.7B* and *0.6B*, 8-bit, through llama.cpp: thirty languages,
     and the best open model at accented English. See "Qwen3-ASR (Nov 2026)".
+  - *TinyASR*: small enough for any processor, one language at a time,
+    Telugu among them. See "TinyASR (Dec 2026)".
 
 ## The shape of it
 

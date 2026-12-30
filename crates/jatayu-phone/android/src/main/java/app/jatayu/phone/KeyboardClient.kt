@@ -117,7 +117,7 @@ class KeyboardClient(private val config: KeyboardConnection) {
   }
 
   companion object {
-    const val PROTOCOL = "7"
+    const val PROTOCOL = "8"
     const val MIN_PROTOCOL = "5"
   }
 }

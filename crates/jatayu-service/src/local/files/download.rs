@@ -252,6 +252,17 @@ async fn run_download(spec: &'static ModelSpec, dl: Arc<Download>) -> Result<(),
                 installed_files.push((file.dest.to_string(), file.bytes));
                 base_offset += file.bytes;
             }
+            Source::Gzip { url, sha256, bytes, file } => {
+                let gzipped = dir.join(format!("{}.gz.partial", file.dest));
+                stream_download(url, &gzipped, *bytes, sha256, &dl, base_offset).await?;
+                base_offset += bytes;
+                // As with an archive below: the download is not wanted once
+                // unpacking it has ended, however it ended.
+                let unpacked = unpack(&gzipped, &dir, *file).await;
+                let _ = std::fs::remove_file(&gzipped);
+                unpacked?;
+                installed_files.push((file.dest.to_string(), file.bytes));
+            }
             Source::Archive { url, sha256, bytes, members } => {
                 let archive_partial = dir.join(".partial-archive");
                 stream_download(url, &archive_partial, *bytes, sha256, &dl, base_offset).await?;
@@ -445,6 +456,50 @@ async fn extract_members(
         .map_err(|e| Outcome::Failed(format!("extraction failed: {e}")))?
 }
 
+/// Unpack the gzipped download at `gzipped` into `dir` as `file`, checked
+/// against its own SHA-256. Off the async runtime, as [`extract_members`] is.
+async fn unpack(gzipped: &Path, dir: &Path, file: ModelFile) -> Result<(), Outcome> {
+    let gzipped = gzipped.to_path_buf();
+    let dir = dir.to_path_buf();
+    tokio::task::spawn_blocking(move || unpack_blocking(&gzipped, &dir, &file))
+        .await
+        .map_err(|e| Outcome::Failed(format!("unpacking failed: {e}")))?
+}
+
+fn unpack_blocking(gzipped: &Path, dir: &Path, file: &ModelFile) -> Result<(), Outcome> {
+    let from = std::fs::File::open(gzipped)
+        .map_err(|e| Outcome::Failed(format!("could not open {}: {e}", gzipped.display())))?;
+    write_checked(&mut flate2::read::MultiGzDecoder::new(from), dir, file)
+}
+
+/// Write what `from` yields into `dir` as `file`: under another name until
+/// its SHA-256 has been checked, so that a file that did not arrive as
+/// published is never left where a finished one is expected.
+fn write_checked(
+    from: &mut impl std::io::Read,
+    dir: &Path,
+    file: &ModelFile,
+) -> Result<(), Outcome> {
+    let partial = dir.join(format!("{}.partial", file.dest));
+    let mut out = std::fs::File::create(&partial)
+        .map_err(|e| Outcome::Failed(format!("could not write {}: {e}", file.dest)))?;
+    let mut hasher = Sha256::new();
+    std::io::copy(from, &mut HashingWriter { inner: &mut out, hasher: &mut hasher })
+        .map_err(|e| Outcome::Failed(format!("could not extract {}: {e}", file.dest)))?;
+    drop(out);
+
+    let digest = jatayu_core::hex::encode(&hasher.finalize());
+    if !digest.eq_ignore_ascii_case(file.sha256) {
+        let _ = std::fs::remove_file(&partial);
+        return Err(Outcome::Failed(format!(
+            "{}: the checksum did not match after extraction",
+            file.dest
+        )));
+    }
+    std::fs::rename(&partial, dir.join(file.dest))
+        .map_err(|e| Outcome::Failed(format!("could not finish {}: {e}", file.dest)))
+}
+
 /// Whether an archive entry's own path is safe to even consider: relative,
 /// and with no `..` component. Checked independently of, and before, the
 /// exact-match lookup against `members` -- see [`extract_members_blocking`]'s
@@ -489,25 +544,7 @@ fn extract_members_blocking(
             continue;
         };
         remaining.remove(path_str);
-
-        let partial = dir.join(format!("{}.partial", model_file.dest));
-        let mut out = std::fs::File::create(&partial)
-            .map_err(|e| Outcome::Failed(format!("could not write {}: {e}", model_file.dest)))?;
-        let mut hasher = Sha256::new();
-        std::io::copy(&mut entry, &mut HashingWriter { inner: &mut out, hasher: &mut hasher })
-            .map_err(|e| Outcome::Failed(format!("could not extract {}: {e}", model_file.dest)))?;
-        drop(out);
-
-        let digest = jatayu_core::hex::encode(&hasher.finalize());
-        if !digest.eq_ignore_ascii_case(model_file.sha256) {
-            let _ = std::fs::remove_file(&partial);
-            return Err(Outcome::Failed(format!(
-                "{}: the checksum did not match after extraction",
-                model_file.dest
-            )));
-        }
-        std::fs::rename(&partial, dir.join(model_file.dest))
-            .map_err(|e| Outcome::Failed(format!("could not finish {}: {e}", model_file.dest)))?;
+        write_checked(&mut entry, dir, model_file)?;
     }
 
     if !remaining.is_empty() {
@@ -804,6 +841,28 @@ mod tests {
         assert!(matches!(err, Outcome::Cancelled));
         assert!(!dir.path().join("first.bin").exists(), "nothing should have been extracted");
         assert!(!dir.path().join("second.bin").exists());
+    }
+
+    #[test]
+    fn a_gzipped_file_is_unpacked_and_checked_against_its_own_hash() {
+        let dir = tempfile::tempdir().unwrap();
+        let gzipped = dir.path().join("model.gz");
+        let mut encoder = flate2::write::GzEncoder::new(
+            std::fs::File::create(&gzipped).unwrap(),
+            flate2::Compression::fast(),
+        );
+        std::io::Write::write_all(&mut encoder, b"hello").unwrap();
+        encoder.finish().unwrap();
+
+        let wrong = ModelFile { dest: "model.bin", sha256: sha256_hex(b"other"), bytes: 5 };
+        let err = unpack_blocking(&gzipped, dir.path(), &wrong).unwrap_err();
+        assert!(matches!(err, Outcome::Failed(_)));
+        assert!(!dir.path().join("model.bin").exists());
+        assert!(!dir.path().join("model.bin.partial").exists());
+
+        let right = ModelFile { dest: "model.bin", sha256: sha256_hex(b"hello"), bytes: 5 };
+        unpack_blocking(&gzipped, dir.path(), &right).unwrap();
+        assert_eq!(std::fs::read(dir.path().join("model.bin")).unwrap(), b"hello");
     }
 
     #[test]

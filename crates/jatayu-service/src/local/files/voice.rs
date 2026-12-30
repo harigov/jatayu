@@ -2,7 +2,7 @@
 //! files are.
 
 use super::download::is_installed;
-use super::{ModelFile, ModelKind, ModelSpec, Source, spec};
+use super::{LLAMA_MMPROJ_FILE, LLAMA_MODEL_FILE, ModelFile, ModelKind, ModelSpec, Source, spec};
 use jatayu_core::speech::LocalVoice;
 use std::path::PathBuf;
 
@@ -299,6 +299,68 @@ const KOKORO_SOURCES: &[Source] = &[Source::Archive {
     ],
 }];
 
+pub(super) const CHATTERBOX_TURBO: ModelSpec = ModelSpec {
+    id: "chatterboxTurbo",
+    kind: ModelKind::Voice,
+    name: "Chatterbox Turbo",
+    description: "One lifelike voice that laughs and sighs. Best on a graphics card.",
+    languages: "English",
+    sources: CHATTERBOX_TURBO_SOURCES,
+};
+
+/// Resemble AI's Chatterbox Turbo (MIT), as llama.cpp converted it: the
+/// language model 8-bit, and the half that makes the sound, which it publishes
+/// only whole.
+const CHATTERBOX_TURBO_SOURCES: &[Source] = &[
+    Source::File {
+        url: "https://huggingface.co/ggml-org/chatterbox-turbo-GGUF/resolve/66f0393558d0ac1e0337e23a4d15f26e8eca0e12/chatterbox-turbo-Q8_0.gguf",
+        file: ModelFile {
+            dest: LLAMA_MODEL_FILE,
+            sha256: "c3b93d3c65327ef5affbdf6c7975475782bb29bc70357c7e863e2d564cadf70f",
+            bytes: 481_791_712,
+        },
+    },
+    Source::File {
+        url: "https://huggingface.co/ggml-org/chatterbox-turbo-GGUF/resolve/66f0393558d0ac1e0337e23a4d15f26e8eca0e12/mmproj-chatterbox-turbo-F16.gguf",
+        file: ModelFile {
+            dest: LLAMA_MMPROJ_FILE,
+            sha256: "de86b2ead959ba7ffc487ac2ba278e99aed0ef3b5bd04f083352b36c9b86738f",
+            bytes: 555_371_392,
+        },
+    },
+];
+
+pub(super) const ZONOS_3_MINI: ModelSpec = ModelSpec {
+    id: "zonos3Mini",
+    kind: ModelKind::Voice,
+    name: "Zonos3-mini",
+    description: "27 voices, two of them Telugu and two Hindi. Best on a graphics card.",
+    languages: "English, Telugu, Hindi and 40 other languages",
+    sources: ZONOS_3_MINI_SOURCES,
+};
+
+/// Zyphra's Zonos3-mini (Apache-2.0), as llama.cpp converted it: the language
+/// model 8-bit, and the half that makes the sound and holds the speakers,
+/// which it publishes only whole.
+const ZONOS_3_MINI_SOURCES: &[Source] = &[
+    Source::File {
+        url: "https://huggingface.co/ggml-org/ZONOS3-Mini-GGUF/resolve/932e429e3c75b5eda8325bf9c21f6c3d2b3059e2/ZONOS3-Mini-Q8_0.gguf",
+        file: ModelFile {
+            dest: LLAMA_MODEL_FILE,
+            sha256: "60568efc88e2f9231f4f5c061e246421f575986642d72ab9ae68f77d6cf76be4",
+            bytes: 854_726_208,
+        },
+    },
+    Source::File {
+        url: "https://huggingface.co/ggml-org/ZONOS3-Mini-GGUF/resolve/932e429e3c75b5eda8325bf9c21f6c3d2b3059e2/mmproj-ZONOS3-Mini-F32.gguf",
+        file: ModelFile {
+            dest: LLAMA_MMPROJ_FILE,
+            sha256: "aeeb92325b4b6927bef656390b78e1246148065f947d8b59c2663557a809414d",
+            bytes: 1_142_502_880,
+        },
+    },
+];
+
 /// This voice's files, all present and checked.
 pub fn voice_installed(voice: LocalVoice) -> bool {
     spec(voice.id()).is_some_and(is_installed)
@@ -345,6 +407,19 @@ pub fn kokoro_paths() -> Option<KokoroPaths> {
     })
 }
 
+/// Where the two files of a voice llama.cpp runs are, once
+/// [`voice_installed`].
+pub struct LlamaVoicePaths {
+    pub model: PathBuf,
+    pub mmproj: PathBuf,
+}
+
+/// `None` too for a voice llama.cpp does not run.
+pub fn llama_voice_paths(voice: LocalVoice) -> Option<LlamaVoicePaths> {
+    let dir = installed_voice_dir(voice).filter(|_| voice.on_llama())?;
+    Some(LlamaVoicePaths { model: dir.join(LLAMA_MODEL_FILE), mmproj: dir.join(LLAMA_MMPROJ_FILE) })
+}
+
 fn installed_voice_dir(voice: LocalVoice) -> Option<PathBuf> {
     let spec = spec(voice.id())?;
     is_installed(spec).then(|| spec.dir())
@@ -377,11 +452,11 @@ mod tests {
 
     #[test]
     fn every_local_voice_has_a_catalogue_entry_of_its_kind() {
-        for voice in [LocalVoice::Phonon, LocalVoice::Kokoro] {
-            let spec = spec(voice.id()).unwrap_or_else(|| panic!("{} is missing", voice.id()));
-            assert_eq!(spec.kind, ModelKind::Voice);
-        }
-        assert_eq!(catalogue_of(ModelKind::Voice).count(), 2);
+        let listed: Vec<_> = catalogue_of(ModelKind::Voice).map(|spec| spec.id).collect();
+        // Those with no public home for their files yet, so not offered.
+        let waiting = [LocalVoice::Caramel2, LocalVoice::Maya2];
+        let offered = LocalVoice::ALL.into_iter().filter(|voice| !waiting.contains(voice));
+        assert_eq!(listed, offered.map(LocalVoice::id).collect::<Vec<_>>());
         let spec = spec(LocalVoice::Kokoro.id()).unwrap();
         let dests: Vec<&str> = spec.files().iter().map(|f| f.dest).collect();
         assert_eq!(dests, ["model.onnx", "voices.bin", "tokens.txt"]);
