@@ -154,7 +154,7 @@ jpeg-encoder = "0.7.1"
 # process -- see `illustrate::svg`. Milliseconds, and no browser needed, which
 # is why it is not Chrome's job as an HTML page is. Pure Rust, MIT/Apache-2.0.
 # This computer's fonts are read once and kept (`illustrate::svg::fonts`).
-resvg = { version = "0.45.0", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
+resvg = { version = "0.51.0", default-features = false, features = ["text", "system-fonts", "memmap-fonts", "raster-images"] }
 # Takes `http-equiv` off every `<meta>` of a page the assistant draws, read as
 # a browser reads it -- see `host::pages::without_refresh`. Pinned as
 # jatayu-mail pins it; already in the tree.
