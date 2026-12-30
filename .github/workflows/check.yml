@@ -238,7 +238,10 @@ jobs:
   rust-speech:
     name: Rust (local models)
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # llama.cpp from source here too, as in `rust`: a cold build passed every
+    # test and was then cancelled at 40 minutes while it saved its cache, so
+    # the next would have been cold as well.
+    timeout-minutes: 90
 
     # Local speech (`local::files`, `meeting::speech`,
     # `meeting::transcribe::local`; see docs/plans/meeting-notes.md) and
