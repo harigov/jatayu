@@ -16,7 +16,7 @@
 
 # 1. The page: the same ui/ build the apps use; ui/dist holds index.html and
 # admin.html. Its Node is also the one the server ships (step 3).
-FROM node:24-trixie-slim AS ui
+FROM node:26-trixie-slim AS ui
 WORKDIR /src/ui
 COPY ui/package.json ui/package-lock.json ./
 RUN npm ci
