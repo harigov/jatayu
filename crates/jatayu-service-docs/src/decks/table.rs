@@ -114,7 +114,7 @@ fn records(text: &str, separator: char) -> Rows {
     // quoted field can end.
     let mut last_close = None;
     let mut run = (0, 0);
-    for (at, byte) in text.bytes().chain([b' ']).enumerate() {
+    for (at, byte) in text.bytes().chain(*b" ").enumerate() {
         if byte == b'"' {
             if run.1 == 0 {
                 run.0 = at;

@@ -491,9 +491,9 @@ mod tests {
         answer(&mut item, PracticeGrade::Missed);
         let after = item.card_mut().unwrap();
         assert_ne!((&after.memory, after.misses), (&before.memory, before.misses));
-        after.take_back(before.memory.clone(), before.misses, before.state).unwrap();
+        after.take_back(before.memory, before.misses, before.state).unwrap();
         assert_eq!(*after, before);
-        let again = after.take_back(before.memory.clone(), before.misses, before.state);
+        let again = after.take_back(before.memory, before.misses, before.state);
         assert!(again.is_err(), "there is only the one");
 
         answer(&mut item, PracticeGrade::GotIt);
