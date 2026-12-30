@@ -11340,6 +11340,11 @@
           "name": "undo",
           "required": false,
           "type": "boolean"
+        },
+        {
+          "name": "topicId",
+          "required": false,
+          "type": "PracticeTopicId | null"
         }
       ],
       "changes": {

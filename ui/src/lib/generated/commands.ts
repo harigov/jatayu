@@ -1557,7 +1557,10 @@ export interface Commands {
   removeFromQueue: { args: { ids: QueueEntryId[] }; result: void }
   removeOwnLine: { args: { prompt: Learnable; id: LessonId }; result: LearnedView }
   removePhoneContacts: { args: Record<string, never>; result: RemovedContacts }
-  removePracticeBatch: { args: { batch: string; undo?: boolean }; result: number }
+  removePracticeBatch: {
+    args: { batch: string; undo?: boolean; topicId?: PracticeTopicId | null }
+    result: number
+  }
   removePronunciation: { args: { word: string }; result: AgentSettings }
   removePushPhone: { args: { id?: string; endpoint?: string }; result: boolean }
   renameConversation: { args: { id: ConversationId; title: string }; result: Conversation }
