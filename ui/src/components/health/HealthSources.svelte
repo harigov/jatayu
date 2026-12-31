@@ -33,8 +33,8 @@
   // service says the sign-in no longer works, the error and a way to sign in
   // again for that same source.
   // A retired Health Auto Export source stays as a card so it can be deleted.
-  // An iPhone also writes the workouts done here to Apple Health, whether or
-  // not it sends anything the other way.
+  // An iPhone also writes the workouts done in Jatayu to Apple Health, those
+  // done on the computer too, whether or not it sends anything the other way.
 
   import { health } from '../../lib/health/health.svelte'
   import { connectorDescribe, connectorIcon, isPhoneApp } from '../../lib/health/health'
@@ -123,12 +123,17 @@
       ? workoutHealth.status
       : null,
   )
+  /** The iPhone's own question is up. */
+  let asking = $state(false)
   async function saveWorkouts(on: boolean): Promise<void> {
+    asking = on
     try {
       await workoutHealth.setOn(on)
       phoneProblem = ''
     } catch (e) {
       phoneProblem = errorMessage(e)
+    } finally {
+      asking = false
     }
   }
 
@@ -497,13 +502,28 @@
       <div class="set-card">
         <SwitchRow
           label="Save workouts to Apple Health"
-          hint={workouts.on && workouts.access === 'denied'
-            ? 'Can’t save workouts. In the Health app, tap your picture, Apps, then Jatayu.'
-            : 'Sessions with exercise are saved there as workouts.'}
+          hint="Workouts you do in Jatayu are saved there."
           info="iOS 26 records a workout as you go; earlier versions save it at the end. Heart rate comes from AirPods or a strap that measure it, not from the phone."
           checked={workouts.on}
           onchange={saveWorkouts}
         />
+        <!-- Offered to one who refused as well: iOS can call it refused when it
+             never asked, and asks nothing of one it did ask. -->
+        {#if workouts.on && workouts.access !== 'allowed'}
+          <SettingRow
+            child
+            label="Jatayu can’t save them yet"
+            hint={workouts.access === 'denied'
+              ? 'If your iPhone doesn’t ask, open the Health app, your profile, Apps, then Jatayu. Turn on Workouts under what it can write.'
+              : 'Your iPhone asks once. Turn on Workouts there.'}
+          >
+            <button
+              class="btn btn-outline btn-sm"
+              disabled={asking}
+              onclick={() => void saveWorkouts(true)}>Allow saving…</button
+            >
+          </SettingRow>
+        {/if}
       </div>
     {/if}
 

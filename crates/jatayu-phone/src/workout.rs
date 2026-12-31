@@ -18,7 +18,8 @@ use crate::{NO_ARGS, Phone, Platform, Result, native};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum WorkoutAccess {
-    /// Never asked. The first workout followed with the app in front asks.
+    /// Never asked. The first workout followed with the app in front asks, and
+    /// so does [`Phone::ask_workouts`].
     Ask,
     Allowed,
     Denied,
@@ -86,6 +87,9 @@ pub struct EndWorkout {
     pub end_ms: i64,
     /// `false` for one thrown away: Apple Health is to have none of it.
     pub keep: bool,
+    /// Found in the vault afterwards, not followed as it was done. One Apple
+    /// Health was told of before is left as it is there, deleted or not.
+    pub missed: bool,
 }
 
 #[derive(Deserialize)]
@@ -99,6 +103,15 @@ impl<R: Runtime> Phone<R> {
             return Ok(WorkoutStatus::default());
         }
         self.run("workoutStatus", NO_ARGS).await
+    }
+
+    /// Ask the person whether workouts may be saved, which takes as long as
+    /// they do. Nothing is shown to one who was asked before.
+    pub async fn ask_workouts(&self) -> Result<WorkoutStatus> {
+        if native::THIS != Some(Platform::Ios) {
+            return Ok(WorkoutStatus::default());
+        }
+        self.run("workoutAsk", NO_ARGS).await
     }
 
     /// Be recording this. The first time it asks the person, so it can take as
@@ -161,12 +174,13 @@ mod tests {
             start_ms: 1_000,
             end_ms: 3_000,
             keep: true,
+            missed: false,
         };
         assert_eq!(
             serde_json::to_value(&end).unwrap(),
             json!({
                 "key": "workout:w1", "activity": 62, "name": "Stretch",
-                "startMs": 1_000, "endMs": 3_000, "keep": true,
+                "startMs": 1_000, "endMs": 3_000, "keep": true, "missed": false,
             })
         );
     }

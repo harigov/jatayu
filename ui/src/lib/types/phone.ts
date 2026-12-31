@@ -227,7 +227,8 @@ export interface PhoneStatus {
 export interface PhoneRecording {
   /** The setting: on unless turned off. */
   on: boolean
-  /** `ask`: the person has not been asked whether workouts may be saved. */
+  /** `ask`: the person has not been asked whether workouts may be saved, only
+   *  whether they may be read, if that. */
   access: 'ask' | 'allowed' | 'denied' | 'unavailable'
   /** `live`: being recorded as it goes on; `later`: saved when it ends. */
   state: 'live' | 'later' | null

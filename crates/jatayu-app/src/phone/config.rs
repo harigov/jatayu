@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use super::calendars::{CalendarsConfig, Chosen};
 use super::contacts::ContactsConfig;
 use super::notify::NotifyConfig;
-use super::workout::{FollowedWorkout, LoggedSitting};
+use super::workout::{FollowedWorkout, KEPT, LoggedSitting};
 
 /// The file's name, in the app's config directory.
 pub(crate) const FILE: &str = "phone.json";
@@ -132,6 +132,14 @@ pub(crate) struct PhoneConfig {
     pub health_workouts: Vec<FollowedWorkout>,
     /// The person turned that off.
     pub health_workouts_off: bool,
+    /// When they did. None where an older version did not say.
+    pub health_workouts_off_at: Option<Timestamp>,
+    /// From when to when it was off lately: what was done then is not looked
+    /// for in the vault afterwards.
+    pub health_workouts_gaps: Vec<(Timestamp, Timestamp)>,
+    /// The vault is another than when the person agreed to it, and may hold
+    /// somebody else's workouts: only what is done on this phone is saved.
+    pub health_workouts_here_only: bool,
     /// The workouts the last few sessions were logged as, which Health's logger
     /// may take up again.
     pub health_sittings: Vec<LoggedSitting>,
@@ -190,6 +198,8 @@ pub(crate) struct OwnChoices {
     pub health: bool,
     pub contacts: bool,
     pub calendars: Vec<Chosen>,
+    /// [`PhoneConfig::health_workouts_here_only`].
+    pub workouts_here_only: bool,
 }
 
 impl PhoneConfig {
@@ -238,8 +248,28 @@ impl PhoneConfig {
         match feature {
             Feature::Usage => self.usage = on,
             Feature::Guard => self.guard = on,
-            Feature::Health => self.health = on,
+            Feature::Health => {
+                self.health = on;
+                // Whoever sends their own health data to a vault has it as
+                // theirs, and what was done in it is.
+                self.health_workouts_here_only &= !on;
+            }
         }
+    }
+
+    /// Save workouts to Apple Health from `now` on, or stop.
+    pub(crate) fn save_workouts(&mut self, on: bool, now: Timestamp) {
+        if on {
+            self.health_workouts_here_only = false;
+            let from = self.health_workouts_off_at.take();
+            if self.health_workouts_off {
+                self.health_workouts_gaps.push((from.unwrap_or(now - KEPT), now));
+            }
+            self.health_workouts_gaps.retain(|(_, to)| now.duration_since(*to) <= KEPT);
+        } else if !self.health_workouts_off {
+            self.health_workouts_off_at = Some(now);
+        }
+        self.health_workouts_off = !on;
     }
 
     fn outcome_mut(&mut self, feature: Feature) -> &mut Outcome {
@@ -272,7 +302,9 @@ impl PhoneConfig {
     /// workouts being recorded: each leaves the list once Apple Health has been
     /// told that it ended, and the new vault has none of them. One that was
     /// told of already leaves it now: asked, the new vault would say it is gone,
-    /// and what was saved would be taken away.
+    /// and what was saved would be taken away. What the new vault has from
+    /// elsewhere is not looked for either, until the person turns saving on
+    /// again or sends their health data there.
     ///
     /// What was on for this phone's own vault is kept while a computer's is
     /// used, and is on again when the phone comes back to that same vault: it
@@ -289,6 +321,7 @@ impl PhoneConfig {
                 health: self.health,
                 contacts: self.contacts.on,
                 calendars: self.calendars.chosen.clone(),
+                workouts_here_only: self.health_workouts_here_only,
             });
         }
         self.server = server.to_string();
@@ -304,6 +337,7 @@ impl PhoneConfig {
         self.contacts.sent = None;
         self.contacts.count = 0;
         if elsewhere {
+            self.health_workouts_here_only = true;
             for (on, last) in
                 [(&mut self.usage, &mut self.last.usage), (&mut self.health, &mut self.last.health)]
             {
@@ -329,6 +363,7 @@ impl PhoneConfig {
 
     /// Turn on again what `own` had on, to be sent from the start.
     fn take_back(&mut self, own: OwnChoices) {
+        self.health_workouts_here_only = own.workouts_here_only;
         for (on, last, was) in [
             (&mut self.usage, &mut self.last.usage, own.usage),
             (&mut self.health, &mut self.last.health, own.health),
@@ -491,6 +526,9 @@ mod tests {
                 "healthWorkouts": [],
                 "healthSittings": [],
                 "healthWorkoutsOff": false,
+                "healthWorkoutsOffAt": null,
+                "healthWorkoutsGaps": [],
+                "healthWorkoutsHereOnly": false,
                 "disconnected": false,
                 "keyboardOff": false,
                 "ownVaultAside": false,
@@ -671,6 +709,10 @@ mod tests {
         assert!(moved.guard, "the guard sends nothing, and keeps going on the new limits");
         assert_eq!(moved.health_workouts, [recording], "still to be ended in Apple Health");
         assert!(!moved.health_paused);
+        assert!(moved.health_workouts_here_only && !first.health_workouts_here_only);
+        moved.set_enabled(Feature::Health, true);
+        assert!(!moved.health_workouts_here_only, "it is the person's own vault");
+        moved.health = false;
         assert_eq!(moved.last.usage.error, NEW_PAIRING);
         assert_eq!(moved.last.health.error, NEW_PAIRING);
         assert!(moved.last.guard.error.is_empty());
@@ -699,11 +741,41 @@ mod tests {
         assert!(config.calendars.chosen[0].sent.is_empty(), "read and sent from the start");
         assert!(config.last.usage.error.is_empty() && config.contacts.last.error.is_empty());
         assert_eq!(config.own_choices, None);
+        assert!(!config.health_workouts_here_only, "nor was that taken back");
 
         // A different vault of its own was never agreed to.
         assert!(config.adopt_server("device-1"));
         assert!(config.adopt_server("here:other"));
         assert!(!config.usage && !config.contacts.on && config.calendars.chosen.is_empty());
+        assert!(config.health_workouts_here_only);
+    }
+
+    #[test]
+    fn what_is_done_while_saving_workouts_is_off_is_noted_as_left_out() {
+        let [nine, ten, noon] =
+            ["09:00", "10:00", "12:00"].map(|t| at(&format!("2026-12-02T{t}:00Z")));
+        let mut config = PhoneConfig { health_workouts_here_only: true, ..PhoneConfig::default() };
+        config.save_workouts(true, nine);
+        assert!(!config.health_workouts_here_only, "agreed to for this vault");
+        assert!(config.health_workouts_gaps.is_empty(), "it was on: asked for again, no more");
+
+        config.save_workouts(false, ten);
+        config.save_workouts(false, noon);
+        assert!(config.health_workouts_off);
+        config.save_workouts(true, noon);
+        assert_eq!(config.health_workouts_gaps, [(ten, noon)]);
+        assert_eq!((config.health_workouts_off, config.health_workouts_off_at), (false, None));
+
+        // Turned off by a version that did not say when.
+        let mut older = PhoneConfig { health_workouts_off: true, ..PhoneConfig::default() };
+        older.save_workouts(true, noon);
+        assert_eq!(older.health_workouts_gaps, [(noon - KEPT, noon)]);
+
+        // One too long ago to matter goes.
+        config.save_workouts(false, noon + KEPT);
+        config.save_workouts(true, noon + KEPT + jiff::SignedDuration::from_secs(1));
+        assert_eq!(config.health_workouts_gaps.len(), 1);
+        assert_eq!(config.health_workouts_gaps[0].0, noon + KEPT);
     }
 
     #[test]

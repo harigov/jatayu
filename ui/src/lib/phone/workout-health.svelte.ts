@@ -47,6 +47,7 @@ class WorkoutHealth {
     return s?.key === `sitting:${sitting.id}` && (s.state === 'live' || s.state === 'later')
   }
 
+  /** Turning it on asks the person, where the iPhone has not. */
   async setOn(on: boolean): Promise<void> {
     this.take(await api.setPhoneWorkouts(on))
   }

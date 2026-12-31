@@ -985,9 +985,10 @@ everything else, whether a computer keeps it or the phone does:
   (including medications/dose events and workout routes/elevation) -- sent to
   Health as a source of the phone's own (Health → Sources → Connect Health
   Connect / Connect Apple Health). An iPhone also writes one thing: the
-  workouts done in Jatayu on it, to Apple Health (`WorkoutRecorder.swift`; a
-  live session from iOS 26, a saved workout before that; a switch under
-  Sources). Android writes nothing to Health Connect.
+  workouts done in Jatayu, to Apple Health (`WorkoutRecorder.swift`; a live
+  session from iOS 26, a saved workout before that; those done on the computer
+  are found in the vault afterwards; a switch under Sources). Android writes
+  nothing to Health Connect.
 - **Calendars** -- the ones already on it, iCloud, Google, Exchange or kept on
   the phone only, chosen in setup or under **Add a calendar**, and read-only in
   Jatayu (`Calendars.swift`; `Calendars.kt` over `CalendarContract`). An
@@ -1178,7 +1179,9 @@ iPhone:
   choose. Saving workouts is asked for separately, the first time there is one
   to record, with reading workouts on the same sheet, so that a watch's record of
   the same one is seen and not doubled; refused, nothing is written and the
-  session goes on. A locked phone
+  session goes on. `authorizationStatus` can say `sharingDenied` of an app that
+  only ever asked to read, so `WorkoutRecorder.allowed` asks HealthKit whether
+  anything is left to ask before it calls that a refusal. A locked phone
   seals Health, so a workout that ends then is saved later.
 
   How one ends is the vault's to say (`workout_shell.rs`), and Apple Health is

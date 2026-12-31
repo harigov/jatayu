@@ -135,12 +135,13 @@ function nowIso(): string {
   return new Date().toISOString()
 }
 
-/** `days` ago, at `hour` in the person's own time. */
+/** `days` ago, at `hour` in the person's own time. Before that hour, today's is
+ *  a minute ago: nothing here is made later than now. */
 function ago(days: number, hour = 9): string {
   const at = new Date()
   at.setDate(at.getDate() - days)
   at.setHours(hour, 0, 0, 0)
-  return at.toISOString()
+  return new Date(Math.min(at.getTime(), Date.now() - 60_000)).toISOString()
 }
 
 function str(v: unknown): string {

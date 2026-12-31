@@ -52,9 +52,10 @@
 // A workout's are `workoutStatus` (`{access, live}`: whether the person lets
 // workouts be saved, and the key of the one being recorded), `workoutFollow`
 // (`{key, activity, name, startMs, pausedAtMs}`: be recording this one) and
-// `workoutEnd` (`{key, activity, name, startMs, endMs, keep}`: have it in
-// Apple Health, or not; `locked` while the phone is). The last two answer
-// `{state}`.
+// `workoutEnd` (`{key, activity, name, startMs, endMs, keep, missed}`: have it
+// in Apple Health, or not; `locked` while the phone is), which answer
+// `{state}`, and `workoutAsk`, which asks whether they may be saved and answers
+// as `workoutStatus` does.
 //
 // The phone's own vault adds four more, each in a file of its own: pages
 // drawn and printed under the same locks headless Chrome has -- no page
@@ -241,6 +242,8 @@ struct WorkoutEndArgs: Decodable {
   let startMs: Int64
   let endMs: Int64
   let keep: Bool
+  /// Found in the vault afterwards, not followed as it was done.
+  let missed: Bool?
 }
 
 struct PlayerWatchArgs: Decodable {
@@ -976,8 +979,17 @@ class PhonePlugin: Plugin {
 
   @objc public func workoutStatus(_ invoke: Invoke) throws {
     Task { @MainActor in
-      invoke.resolve(self.workouts.status())
+      invoke.resolve(await self.workouts.status())
       self.workouts.inTurn { await self.workouts.tidy() }
+    }
+  }
+
+  @objc public func workoutAsk(_ invoke: Invoke) throws {
+    Task { @MainActor in
+      self.workouts.inTurn {
+        await self.workouts.ask()
+        invoke.resolve(await self.workouts.status())
+      }
     }
   }
 
