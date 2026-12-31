@@ -211,7 +211,7 @@ Without the password or the code, nobody can open your vault, including us. If y
 - **This computer.** Opening apps, seeing the screen and using the mouse and keyboard are off until you turn them on, and screen time is recorded only after you say so.
 - **Choose whether your phone’s contacts come in**, in [Settings → Accounts](settings:accounts) on the phone, under **On this phone**. They go into your vault like any other card, and nothing is written back.
 - **Choose whether your phone’s calendars come in**, in the same place. They are only read.
-- **Choose whether workouts go to Apple Health**, on an iPhone, with **Save workouts to Apple Health** in [Settings → Health](settings:health). They stay in Apple Health on the phone, and in iCloud if you sync Health there.
+- **Choose whether workouts go to Apple Health**, on an iPhone, with **Save workouts to Apple Health** in [Settings → Health](settings:health). That includes workouts you did in Jatayu on your computer. They stay in Apple Health on the phone, and in iCloud if you sync Health there.
 - **See what happened** in [Activity](settings:activity): what Jatayu changed, did and told you, and when Jatayu was used and by which device. The record is in your vault and keeps the names of things you deleted, not what was in them. Clear it under **Activity** in [Settings → Security](settings:vault).
 
 Jatayu itself always asks before it sends. Another AI tool you connect asks too, unless you choose **Send without asking** for an account; then mail and invitations leave in your name without a question. After reading something of yours, Jatayu also asks before it clicks or types on a web page, and opens only a few links before asking. Money, once connected, can only be read: Jatayu can’t move any.

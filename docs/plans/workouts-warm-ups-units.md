@@ -114,5 +114,8 @@ under Settings, Health, Sources.
 
 - No Watch app, so an Apple Watch is not put into its workout mode.
 - Health Connect on Android is not written to.
-- A session done only on a computer does not reach Apple Health.
-- Not tried on a real iPhone.
+- A session done only on a computer does not reach Apple Health. *It does since 30 December
+  2026: an iPhone finds it in the vault when the app is next open.*
+- Not tried on a real iPhone. *The first real try, on 30 December 2026, saved nothing: the
+  person had connected Apple Health to read, iOS then called saving refused, and Jatayu only
+  asked when iOS said it never had.*

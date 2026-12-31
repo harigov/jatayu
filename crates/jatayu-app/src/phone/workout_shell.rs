@@ -10,14 +10,18 @@
 //! of it until it has been told how it ended, so an app that is killed goes on
 //! where it was. One that was only left alone stays there after that, until the
 //! vault says how it did end. While the vault cannot be asked, one that is no
-//! longer done here is paused ([`hold`]). The rules are in [`super::workout`].
+//! longer done here is paused ([`hold`]).
+//!
+//! What was never followed here is found in the vault afterwards
+//! ([`catch_up`]): done on the computer, or before the person let workouts be
+//! saved. The rules are in [`super::workout`].
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use jatayu_core::health::WorkoutDetail;
+use jatayu_core::health::{Workout, WorkoutDetail};
 use jatayu_core::sitting::Sitting;
 use jatayu_phone::{
-    EndWorkout, FollowWorkout, PhoneExt, WorkoutAccess, WorkoutState, WorkoutStatus,
+    EndWorkout, FollowWorkout, PhoneExt, WorkoutAccess, WorkoutEnded, WorkoutState, WorkoutStatus,
 };
 use jatayu_service::error::{CommandResult, codes};
 use jiff::Timestamp;
@@ -30,8 +34,8 @@ use super::native::{NATIVE_LIMIT, ask};
 use super::platform;
 use super::sync::{Holder, Shell, reach};
 use super::workout::{
-    FollowedWorkout, LoggedWorkout, PhoneRecording, Recording, WorkoutEnd, keep, left_front,
-    logged_as, next_look,
+    FollowedWorkout, KEPT, LoggedWorkout, PhoneRecording, Recording, WorkoutEnd, keep, left_front,
+    logged_as, looks_through, missed, next_look,
 };
 use crate::state::AppState;
 
@@ -56,9 +60,12 @@ struct Known {
     later: Option<String>,
     /// What the page was last told.
     said: Option<Status>,
+    /// When the vault was last looked through for what was missed.
+    caught_up: Option<Timestamp>,
 }
 
-static KNOWN: Mutex<Known> = Mutex::new(Known { front: None, later: None, said: None });
+static KNOWN: Mutex<Known> =
+    Mutex::new(Known { front: None, later: None, said: None, caught_up: None });
 /// One telling of Apple Health at a time: one ended must not be begun again by
 /// what was decided before.
 static TELLING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -85,6 +92,8 @@ pub(crate) fn start(app: &AppHandle) {
                 super::sitting::apply(&app).await;
                 look(&app).await;
             }
+            // After those, which may be among what the vault has.
+            catch_up(&app).await;
             let list = app.state::<Shell>().snapshot().health_workouts;
             let wait = next_look(&list, known().front.as_deref(), looks);
             tokio::select! {
@@ -160,6 +169,80 @@ pub(super) async fn look(app: &AppHandle) {
         }
         tell(app).await;
     }
+}
+
+/// Have Apple Health hold what was done lately and never followed here. Nothing
+/// is asked of the person for it. What cannot be told now, as while the phone is
+/// locked, is found again at the next look.
+async fn catch_up(app: &AppHandle) {
+    let shell = app.state::<Shell>();
+    let config = shell.snapshot();
+    let now = Timestamp::now();
+    if config.health_workouts_off
+        || vault_left(app, &config)
+        || !looks_through(known().caught_up, now)
+        || !status(app).await.is_ok_and(|s| s.access == WorkoutAccess::Allowed)
+    {
+        return;
+    }
+    let Some(holder) = reach(app).await else { return };
+    let answer = match holder.call("list_workouts", json!({ "from": now - KEPT, "to": now })).await
+    {
+        Ok(answer) => answer,
+        Err(e) => {
+            tracing::debug!(code = %e.code, "phone: the vault’s workouts could not be listed");
+            return;
+        }
+    };
+    let workouts: Vec<Workout> = match serde_json::from_value(answer) {
+        Ok(workouts) => workouts,
+        Err(e) => {
+            tracing::warn!(error = %e, "phone: the vault’s workouts could not be read");
+            known().caught_up = Some(now);
+            return;
+        }
+    };
+    for workout in missed(&workouts, &config.health_workouts, &config.health_sittings, now) {
+        let _turn = TELLING.lock().await;
+        let config = shell.snapshot();
+        // Turned off, or taken up here, since the vault was asked.
+        if config.health_workouts_off {
+            return;
+        }
+        if config.health_workouts.iter().any(|w| w.key == workout.key) {
+            continue;
+        }
+        let Some(end) = workout.end else { continue };
+        match end_in_health(app, &workout, end, true).await {
+            Ok(WorkoutEnded::Denied | WorkoutEnded::Unavailable) => return,
+            Ok(became) => tracing::debug!(?became, "phone: a workout done elsewhere was looked at"),
+            Err(e) => {
+                tracing::info!(error = %e, "phone: a workout done elsewhere is still to be saved");
+                return;
+            }
+        }
+    }
+    known().caught_up = Some(now);
+}
+
+/// Tell Apple Health how `workout` ended.
+async fn end_in_health(
+    app: &AppHandle,
+    workout: &FollowedWorkout,
+    end: WorkoutEnd,
+    missed: bool,
+) -> jatayu_phone::Result<WorkoutEnded> {
+    let args = EndWorkout {
+        key: workout.key.clone(),
+        activity: workout.activity,
+        name: workout.name.clone(),
+        start_ms: workout.start.as_millisecond(),
+        end_ms: end.at.max(workout.start).as_millisecond(),
+        keep: end.keep,
+        missed,
+    };
+    ask(app, Some(NATIVE_LIMIT), move |app| async move { app.phone().end_workout(&args).await })
+        .await
 }
 
 /// Whether the person disconnected from the vault this was recorded for, with
@@ -278,22 +361,7 @@ async fn finish(app: &AppHandle, key: &str, end: WorkoutEnd) {
     if news {
         // Written down first, to be told later if it cannot be now.
         shell.change_quietly(|c| keep(&mut c.health_workouts, workout.clone()));
-        let args = EndWorkout {
-            key: workout.key.clone(),
-            activity: workout.activity,
-            name: workout.name.clone(),
-            start_ms: workout.start.as_millisecond(),
-            end_ms: end.at.max(workout.start).as_millisecond(),
-            keep: end.keep,
-        };
-        let told =
-            ask(
-                app,
-                Some(NATIVE_LIMIT),
-                move |app| async move { app.phone().end_workout(&args).await },
-            )
-            .await;
-        match told {
+        match end_in_health(app, &workout, end, false).await {
             Ok(became) => tracing::debug!(?became, "phone: a workout was ended in Apple Health"),
             Err(e) => {
                 tracing::info!(error = %e, "phone: a workout is still to be ended");
@@ -351,13 +419,21 @@ pub async fn phone_workout_status(app: AppHandle) -> CommandResult<Status> {
     Ok(view(&app).await)
 }
 
-/// Save workouts to Apple Health from now on, or stop. Stopping throws away
-/// what is being recorded; what was saved before stays.
+/// Save workouts to Apple Health from now on, asking the person where iOS has
+/// not, or stop. Stopping throws away what is being recorded; what was saved
+/// before stays.
 #[tauri::command]
 pub async fn set_phone_workouts(app: AppHandle, on: bool) -> CommandResult<Status> {
     app.state::<Shell>().change(|c| c.health_workouts_off = !on)?;
     if on {
+        // No limit: the person takes as long as they like.
+        let asked = ask(&app, None, |app| async move { app.phone().ask_workouts().await }).await;
+        if let Err(e) = asked {
+            tracing::info!(error = %e, "phone: could not ask to save workouts");
+        }
+        known().caught_up = None;
         follow(&app).await;
+        nudge();
     } else {
         let _turn = TELLING.lock().await;
         let now = Timestamp::now();

@@ -2134,8 +2134,17 @@ a workout: live from iOS 26, saved when over before that. There is one for each,
 however often it is tried, and none when another app, such as a watch, has a
 workout over at least half of it. What Jatayu wrote is marked `JatayuWorkout`,
 and neither the phone's reader nor the export import takes it back in. A switch
-under Sources turns it off. Health Connect is not written to, there is no Watch
-app, and a session done only on a computer does not get there.
+under Sources turns it off. Health Connect is not written to, and there is no
+Watch app.
+
+Saving is a permission apart from reading, and connecting Apple Health asks only
+to read. iOS can then call saving refused though it never asked, so Jatayu asks
+whenever it may not save, once a run and from **Allow saving…** under Sources,
+and takes a refusal for one only when iOS has nothing left to ask. What an
+iPhone never followed, because it was done on a computer or before saving was
+allowed, it finds in the vault while the app is open: the last ten days, with a
+set ticked as it was done, 90 minutes after the last of them. One it told Apple
+Health of before is never saved again, so one deleted there stays deleted.
 
 **Medications and conditions.** Medicines and supplements with their
 schedules, a dose log answered from Overview or a notification, supply left,

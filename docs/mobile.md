@@ -1178,7 +1178,9 @@ iPhone:
   choose. Saving workouts is asked for separately, the first time there is one
   to record, with reading workouts on the same sheet, so that a watch's record of
   the same one is seen and not doubled; refused, nothing is written and the
-  session goes on. A locked phone
+  session goes on. `authorizationStatus` can say `sharingDenied` of an app that
+  only ever asked to read, so `WorkoutRecorder.allowed` asks HealthKit whether
+  anything is left to ask before it calls that a refusal. A locked phone
   seals Health, so a workout that ends then is saved later.
 
   How one ends is the vault's to say (`workout_shell.rs`), and Apple Health is

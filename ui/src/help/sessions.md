@@ -88,7 +88,7 @@ At the end, say how hard it was if you like, then press **Finish**. Nothing is l
 
 Subtasks are the exception: each is checked as you do it. **Throw away** logs nothing. If you press **Finish** long after the last step, the time logged still ends with that step. A session left alone for four hours ends at the last thing you pressed, and what you did is kept. Its task is marked done only if every step was.
 
-On an iPhone, a workout or stretches you have open are also saved to Apple Health, if you allow it. See [Workouts and your body](help:health#workouts-and-your-body).
+On an iPhone, a workout or stretches are also saved to Apple Health, if you allow it. See [Workouts and your body](help:health#workouts-and-your-body).
 
 ## Saving your own
 

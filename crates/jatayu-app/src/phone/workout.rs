@@ -19,8 +19,9 @@ use serde::{Deserialize, Serialize};
 
 /// The most kept at once.
 const MAX_FOLLOWED: usize = 10;
-/// How long one whose end cannot be learned, or told, is kept.
-const KEPT: SignedDuration = SignedDuration::from_hours(10 * 24);
+/// How long one whose end cannot be learned, or told, is kept, and how far back
+/// the vault is looked through for what was missed.
+pub(crate) const KEPT: SignedDuration = SignedDuration::from_hours(10 * 24);
 /// How long after the last of a session was done it is taken as over, though
 /// nobody has pressed Finish.
 const DONE: SignedDuration = SignedDuration::from_mins(15);
@@ -31,6 +32,10 @@ const QUIET: SignedDuration = SignedDuration::from_mins(45);
 const REOPENS: SignedDuration = SignedDuration::from_mins(90);
 /// How long what was pressed here with no connection has to reach the vault.
 const SENT: SignedDuration = SignedDuration::from_hours(24);
+/// How long after the vault was looked through it is again.
+const LOOKED: SignedDuration = SignedDuration::from_mins(15);
+/// Two that began within this of each other are the same one.
+const SAME: SignedDuration = SignedDuration::from_secs(2);
 /// How long the logger has to put a workout just begun in the vault.
 const NEW: SignedDuration = SignedDuration::from_mins(3);
 
@@ -339,6 +344,55 @@ pub(crate) fn next_look(list: &[FollowedWorkout], front: Option<&str>, looks: us
     Duration::from_secs(soon.copied().unwrap_or(THEN))
 }
 
+/// Whether the vault is to be looked through for what was missed, when it was
+/// last at `looked`.
+pub(crate) fn looks_through(looked: Option<Timestamp>, now: Timestamp) -> bool {
+    looked.is_none_or(|at| now.duration_since(at) >= LOOKED || at > now)
+}
+
+/// Which of `workouts`, the vault's, this phone may have missed, each with how
+/// it ended: done on the computer, or before the person let workouts be saved.
+/// Only those with a set ticked as it was done, as the times of one written in
+/// afterwards are a guess, and only once the logger would no longer take them up
+/// again. One that is `followed` is told of in its own time. Of a session it can
+/// still be under the session's key, which `sittings` has.
+pub(crate) fn missed(
+    workouts: &[Workout],
+    followed: &[FollowedWorkout],
+    sittings: &[LoggedSitting],
+    now: Timestamp,
+) -> Vec<FollowedWorkout> {
+    let ticked =
+        |w: &Workout| w.exercises.iter().flat_map(|e| &e.sets).any(|s| s.done_at.is_some());
+    // A session on the list is not known to be this workout until it is looked
+    // up, but it began when this did.
+    let on_list = |w: &Workout| {
+        followed
+            .iter()
+            .any(|f| f.logged == Some(w.id) || f.start.duration_since(w.start).abs() < SAME)
+    };
+    let mut missed: Vec<FollowedWorkout> = workouts
+        .iter()
+        .filter(|w| !w.hidden && ticked(w) && !on_list(w))
+        .filter_map(|w| {
+            let end = WorkoutEnd::of_workout(w, now).filter(|end| end.settled && end.keep)?;
+            let logged = LoggedWorkout {
+                id: w.id,
+                activity: w.activity,
+                name: w.name.clone(),
+                start: w.start,
+                end: w.end,
+                done: true,
+                imported: false,
+            };
+            let workout = FollowedWorkout::of_logged(&logged, sittings);
+            Some(FollowedWorkout { end: Some(end), ..workout }).filter(|w| !w.too_old(now))
+        })
+        .collect();
+    missed.sort_by_key(|w| w.start);
+    missed
+}
+
 /// "Strength training", for a workout nobody named.
 fn words(activity: Activity) -> String {
     match activity {
@@ -566,6 +620,57 @@ mod tests {
             end: None,
             told: false,
         }
+    }
+
+    #[test]
+    fn a_workout_this_phone_never_followed_is_found_in_the_vault() {
+        let mine = in_the_vault(&[0, 30, 10], None);
+        let found = |followed: &[FollowedWorkout], now| {
+            missed(std::slice::from_ref(&mine), followed, &[], now)
+        };
+        assert!(found(&[], t(120)).is_empty(), "it can be resumed yet");
+        let [only] = &found(&[], t(121))[..] else { panic!("one was missed") };
+        assert_eq!(only.key, format!("workout:{}", mine.id));
+        assert_eq!((only.start, only.end, only.told), (t(0), kept(t(30)), false));
+        assert_eq!((only.name.as_str(), only.activity), ("Strength training", 50));
+        assert_eq!(found(&[], t(10 * 24 * 60)).len(), 1);
+        assert!(found(&[], t(10 * 24 * 60 + 1)).is_empty(), "too long ago");
+
+        // On the list it is told of in its own time: as itself, or as the
+        // session it was, which is not known to be it before it is looked up.
+        let logger =
+            FollowedWorkout { logged: Some(mine.id), start: t(9), ..followed("workout:x") };
+        assert!(found(&[logger], t(121)).is_empty());
+        assert!(found(&[followed("sitting:a")], t(121)).is_empty());
+        let earlier = FollowedWorkout { start: t(-60), ..followed("sitting:b") };
+        assert_eq!(found(&[earlier], t(121)).len(), 1);
+    }
+
+    #[test]
+    fn what_was_missed_is_the_persons_own_and_was_ticked_as_it_was_done() {
+        let watch = in_the_vault(&[30], Some("0194a1f0-0000-7000-8000-000000000001"));
+        let hidden = Workout { hidden: true, ..in_the_vault(&[30], None) };
+        let mut written_in = in_the_vault(&[30], None);
+        written_in.exercises[0].sets[0].done_at = None;
+        let one_set = Workout { end: t(0), ..in_the_vault(&[0], None) };
+        let all = [watch, hidden, written_in, one_set, in_the_vault(&[], None)];
+        assert_eq!(missed(&all, &[], &[], t(300)), []);
+
+        // A session's own record of it is looked for by the session's key.
+        let mine = in_the_vault(&[30], None);
+        let session = LoggedSitting { workout: mine.id, key: "sitting:a".into() };
+        let later = Workout { start: t(40), end: t(70), ..in_the_vault(&[70], None) };
+        let found = missed(&[later.clone(), mine], &[], &[session], t(300));
+        let keys: Vec<&str> = found.iter().map(|w| w.key.as_str()).collect();
+        assert_eq!(keys, ["sitting:a", &format!("workout:{}", later.id)], "the first done first");
+    }
+
+    #[test]
+    fn the_vault_is_looked_through_now_and_again() {
+        assert!(looks_through(None, t(0)));
+        assert!(!looks_through(Some(t(0)), t(14)));
+        assert!(looks_through(Some(t(0)), t(15)));
+        assert!(looks_through(Some(t(60)), t(0)), "the clock was put back");
     }
 
     #[test]

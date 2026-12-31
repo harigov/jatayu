@@ -15,6 +15,11 @@
 // none is written beside it, and one written before the watch had synced is
 // taken away again (`tidy`). What another app wrote is never touched.
 //
+// Reading workouts and saving them are asked for apart, and connecting Apple
+// Health only asks to read. iOS then says saving is refused, though nobody was
+// asked, so a refusal is one only when HealthKit has nothing left to ask
+// (`allowed`).
+//
 // Health is sealed while the phone is locked: a workout can be finished then
 // but not looked up, so the end of one is answered with `locked` and said
 // again later.
@@ -81,7 +86,8 @@ private enum WorkoutsKept {
     followed.flatMap { $0.live ? $0.key : nil }
   }
 
-  /// The keys saved lately, which are not to be recorded live again.
+  /// The keys saved lately, which are not to be recorded live again, nor saved
+  /// again as missed: one the person took out of Apple Health stays out.
   static var saved: [String] {
     UserDefaults.standard.stringArray(forKey: savedKey) ?? []
   }
@@ -90,7 +96,7 @@ private enum WorkoutsKept {
   /// may be gone on with, and be saved again with a later end.
   static func done(_ key: String) {
     let keys = saved.filter { $0 != key } + [key]
-    UserDefaults.standard.set(Array(keys.suffix(20)), forKey: savedKey)
+    UserDefaults.standard.set(Array(keys.suffix(100)), forKey: savedKey)
   }
 
   static func forget(_ key: String) {
@@ -115,12 +121,16 @@ extension HKWorkout {
     abs(startDate.timeIntervalSince(start)) <= 1 && abs(endDate.timeIntervalSince(end)) <= 1
   }
 
-  /// Another app's record of what was done from `start` to `end`: it covers at
-  /// least half of it. A short row inside a long session is not that session.
-  fileprivate func isAnothers(from start: Date, to end: Date) -> Bool {
-    guard !isOurs else { return false }
+  /// It covers at least half of what was done from `start` to `end`. A short
+  /// row inside a long session is not that session.
+  fileprivate func covers(from start: Date, to end: Date) -> Bool {
     let shared = min(end, endDate).timeIntervalSince(max(start, startDate))
     return shared > 0 && shared * 2 >= end.timeIntervalSince(start)
+  }
+
+  /// Another app's record of what was done from `start` to `end`.
+  fileprivate func isAnothers(from start: Date, to end: Date) -> Bool {
+    !isOurs && covers(from: start, to: end)
   }
 
   /// Which of two of the same workout to keep: the one with more collected,
@@ -187,13 +197,16 @@ final class WorkoutRecorder {
   /// would cost more.
   private static let finishWithin: TimeInterval = 10 * 60
   private static let tidyEvery: TimeInterval = 10 * 60
-  private static let tidyBack: TimeInterval = 2 * 24 * 60 * 60
+  /// As far back as the shell looks for what was missed (`KEPT`).
+  private static let tidyBack: TimeInterval = 10 * 24 * 60 * 60
 
   private let store: HKHealthStore
   /// The work of the last command. The next begins when it is done.
   private var last: Task<Void, Never>?
   /// HealthKit was asked for a session left over from a run that died.
   private var recovered = false
+  /// The person was asked in this run without having pressed anything for it.
+  private var asked = false
   private var tidied = Date.distantPast
   /// The `LiveWorkout`, a type only iOS 26 can name.
   private var held: AnyObject?
@@ -213,12 +226,12 @@ final class WorkoutRecorder {
 
   // ---- the commands ------------------------------------------------------------
 
-  /// Answered at once, not in turn: a command may be waiting on the person.
-  func status() -> WorkoutStatusOut {
+  /// Not in turn: a command may be waiting on the person.
+  func status() async -> WorkoutStatusOut {
     guard HKHealthStore.isHealthDataAvailable() else {
       return WorkoutStatusOut(access: "unavailable")
     }
-    switch access {
+    switch await allowed() {
     case .sharingAuthorized:
       return WorkoutStatusOut(access: "allowed", live: WorkoutsKept.live)
     case .sharingDenied:
@@ -226,6 +239,13 @@ final class WorkoutRecorder {
     default:
       return WorkoutStatusOut(access: "ask")
     }
+  }
+
+  /// Ask whether workouts may be saved, for somebody who pressed for it. iOS
+  /// shows nothing when it has asked before.
+  func ask() async {
+    guard HKHealthStore.isHealthDataAvailable(), access != .sharingAuthorized else { return }
+    await request()
   }
 
   /// Be recording this one, paused or going on as it says.
@@ -279,6 +299,8 @@ final class WorkoutRecorder {
       return "gone"
     }
 
+    if workout.missed == true, WorkoutsKept.saved.contains(key) { return "saved" }
+
     switch await permission() {
     case .sharingAuthorized: break
     case .sharingDenied:
@@ -301,6 +323,10 @@ final class WorkoutRecorder {
       WorkoutsKept.done(key)
       return "gone"
     }
+    if written.isEmpty, try await isUnderAnotherKey(workout) {
+      WorkoutsKept.done(key)
+      return "saved"
+    }
     let right = written.filter { $0.isFrom(start, to: end) }.max { $1.isBetter(than: $0) }
     if right == nil {
       // A live one is not always there: from iOS 26.4 finishing it behind a
@@ -314,7 +340,8 @@ final class WorkoutRecorder {
 
   /// Take away those of ours that another app has turned out to have too, as a
   /// watch may sync hours later, and all but one of any written twice, as when
-  /// HealthKit saved after all what it was given behind a locked phone.
+  /// HealthKit saved after all what it was given behind a locked phone, or an
+  /// iPad with the same Health saved it as well.
   func tidy() async {
     guard HKHealthStore.isHealthDataAvailable(), access == .sharingAuthorized else { return }
     await recover()
@@ -326,8 +353,10 @@ final class WorkoutRecorder {
     let extra = all.filter { mine in
       guard let key = mine.ownKey else { return false }
       return all.contains { other in
-        other.isAnothers(from: mine.startDate, to: mine.endDate)
-          || (other.ownKey == key && other.isBetter(than: mine))
+        if other.isAnothers(from: mine.startDate, to: mine.endDate) { return true }
+        guard let another = other.ownKey else { return false }
+        let same = another == key || other.isFrom(mine.startDate, to: mine.endDate)
+        return same && other.isBetter(than: mine)
       }
     }
     try? await store.remove(extra)
@@ -335,21 +364,48 @@ final class WorkoutRecorder {
 
   // ---- permission --------------------------------------------------------------
 
+  /// What iOS says of saving. It can say `sharingDenied` to an app that has
+  /// only ever asked to read: see `allowed`.
   private var access: HKAuthorizationStatus {
     store.authorizationStatus(for: HKObjectType.workoutType())
   }
 
+  /// Whether workouts may be saved: refused only when the person was asked.
+  /// Where HealthKit cannot say, they are taken not to have been, as asking
+  /// once too often shows nothing and a false refusal loses the workout.
+  private func allowed() async -> HKAuthorizationStatus {
+    guard access == .sharingDenied else { return access }
+    let left = try? await store.statusForAuthorizationRequest(
+      toShare: [HKObjectType.workoutType()], read: [])
+    // Read again: the person may have answered meanwhile.
+    return access == .sharingDenied && left != .unnecessary ? .notDetermined : access
+  }
+
   /// Whether workouts may be saved, once the person has been asked if they
-  /// never were. A question that could not be put leaves it not determined.
+  /// never were: once a run, as each press in a session comes by here and a
+  /// sheet that was swiped away is not to come back with every set. A question
+  /// that could not be put leaves it not determined.
+  private func permission() async -> HKAuthorizationStatus {
+    if access != .sharingAuthorized, !asked,
+      UIApplication.shared.applicationState == .active
+    {
+      await request()
+    }
+    return await allowed()
+  }
+
   /// Reading them is asked for too: without it only our own are seen, and a
   /// watch's record of the same workout would stay beside ours. What is read
   /// here is compared and goes nowhere.
-  private func permission() async -> HKAuthorizationStatus {
-    if access == .notDetermined, UIApplication.shared.applicationState == .active {
-      let workouts = HKObjectType.workoutType()
-      try? await store.requestAuthorization(toShare: [workouts], read: [workouts])
+  private func request() async {
+    let workouts = HKObjectType.workoutType()
+    do {
+      try await store.requestAuthorization(toShare: [workouts], read: [workouts])
+      asked = true
+    } catch {
+      // The app was left as the sheet came up: asked again the next time.
+      NSLog("Jatayu: could not ask to save workouts: %@", error.localizedDescription)
     }
-    return access
   }
 
   // ---- looking and saving ------------------------------------------------------
@@ -363,6 +419,19 @@ final class WorkoutRecorder {
   private func isElsewhere(from start: Date, to end: Date) async throws -> Bool {
     let during = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
     return try await store.workouts(during).contains { $0.isAnothers(from: start, to: end) }
+  }
+
+  /// Whether this one is there as something else: a session is saved under its
+  /// own key and logged as a workout, which has another. One that was missed may
+  /// have had its times changed since.
+  private func isUnderAnotherKey(_ workout: WorkoutEndArgs) async throws -> Bool {
+    let (start, end) = (workout.start, workout.end)
+    let during = HKQuery.predicateForSamples(withStart: start, end: end, options: [])
+    return try await store.workouts(during).contains { have in
+      guard let key = have.ownKey, key != workout.key else { return false }
+      return have.isFrom(start, to: end)
+        || (workout.missed == true && have.covers(from: start, to: end))
+    }
   }
 
   /// Save one that is over, from its start to its end.

@@ -97,6 +97,11 @@ function denies(): boolean {
   return flag('phonedenied')
 }
 
+/** Apple Health has been connected to read, and saving workouts not asked. */
+function saveUnasked(): boolean {
+  return flag('saveunasked') && !saveAsked
+}
+
 /** No health store on this phone: Health Connect missing, or an iPad. */
 function noHealth(): boolean {
   return flag('nohealth')
@@ -346,6 +351,8 @@ function status(): PhoneStatus {
 // ── Workouts in Apple Health ───────────────────────────────────────────
 
 let workoutsOn = true
+/** The iPhone's question about saving was answered. */
+let saveAsked = false
 let shown: Sitting | null = null
 let logged: LoggedWorkout | null = null
 let workoutHeard: (status: PhoneRecording) => void = () => {}
@@ -356,13 +363,15 @@ export function mockOnPhoneWorkout(handler: (status: PhoneRecording) => void): v
 }
 
 function workoutNow(): PhoneRecording {
-  const access = !ios() || noHealth() ? 'unavailable' : denies() ? 'denied' : 'allowed'
+  const answer = saveUnasked() ? 'ask' : denies() ? 'denied' : 'allowed'
+  const access = !ios() || noHealth() ? 'unavailable' : answer
   let key: string | null = null
-  if (workoutsOn && access === 'allowed') {
+  if (workoutsOn && (access === 'allowed' || access === 'ask')) {
     if (shown?.activity && !shown.endedAt) key = `sitting:${shown.id}`
     else if (logged && !logged.done && !logged.imported) key = `workout:${logged.id}`
   }
-  return { on: workoutsOn, access, state: key ? 'live' : null, key }
+  const state = access === 'ask' ? 'later' : 'live'
+  return { on: workoutsOn, access, state: key ? state : null, key }
 }
 
 function str(value: unknown): string {
@@ -462,6 +471,7 @@ export function mockPhone(cmd: string, args: Record<string, unknown>): unknown {
       return workoutNow()
     case 'set_phone_workouts':
       workoutsOn = args.on === true
+      saveAsked ||= workoutsOn
       return workoutNow()
     case 'phone_follow_workout':
       logged = args.workout as LoggedWorkout

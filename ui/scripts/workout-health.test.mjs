@@ -133,5 +133,32 @@ await api.phoneFollowWorkout(done)
 await workoutHealth.load()
 check('finished', workoutHealth.status?.key, null)
 
+// ── connected to read, and never asked about saving ──
+location.search = '?mobile&ios&unlocked&saveunasked'
+await workoutHealth.load()
+check('allowed earlier in this run', workoutHealth.status?.access, 'allowed')
+const fresh = await load(
+  [
+    '/src/lib/phone/workout-health.svelte.ts',
+    '/src/lib/phone/phonesync.svelte.ts',
+    '/src/lib/api.ts',
+  ],
+  { svelte: true },
+)
+const [again, sync, calls] = fresh.modules
+await sync.phoneSync.load()
+await calls.api.phoneShowSitting(sitting, false)
+await again.workoutHealth.load()
+check('not asked yet', again.workoutHealth.status, {
+  on: true,
+  access: 'ask',
+  state: 'later',
+  key: 'sitting:s1',
+})
+await again.workoutHealth.setOn(true)
+check('the button asks', again.workoutHealth.status?.access, 'allowed')
+ok('and the session is recorded', again.workoutHealth.recording(sitting))
+await fresh.close()
+
 await close()
 finish('workout-health')
