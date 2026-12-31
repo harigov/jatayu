@@ -94,6 +94,11 @@ pub(crate) fn start(app: &AppHandle) {
             }
             // After those, which may be among what the vault has.
             catch_up(&app).await;
+            {
+                // The person may have been to the Health app and allowed it.
+                let _turn = TELLING.lock().await;
+                tell(&app).await;
+            }
             let list = app.state::<Shell>().snapshot().health_workouts;
             let wait = next_look(&list, known().front.as_deref(), looks);
             tokio::select! {
@@ -179,6 +184,7 @@ async fn catch_up(app: &AppHandle) {
     let config = shell.snapshot();
     let now = Timestamp::now();
     if config.health_workouts_off
+        || config.health_workouts_here_only
         || vault_left(app, &config)
         || !looks_through(known().caught_up, now)
         || !status(app).await.is_ok_and(|s| s.access == WorkoutAccess::Allowed)
@@ -186,6 +192,10 @@ async fn catch_up(app: &AppHandle) {
         return;
     }
     let Some(holder) = reach(app).await else { return };
+    // Paired a moment ago with another vault, which the next sync takes note of.
+    if holder.id().as_ref() != Some(&config.server) {
+        return;
+    }
     let answer = match holder.call("list_workouts", json!({ "from": now - KEPT, "to": now })).await
     {
         Ok(answer) => answer,
@@ -202,11 +212,13 @@ async fn catch_up(app: &AppHandle) {
             return;
         }
     };
-    for workout in missed(&workouts, &config.health_workouts, &config.health_sittings, now) {
+    let PhoneConfig { server, health_workouts, health_sittings, health_workouts_gaps, .. } =
+        &config;
+    for workout in missed(&workouts, health_workouts, health_sittings, health_workouts_gaps, now) {
         let _turn = TELLING.lock().await;
         let config = shell.snapshot();
         // Turned off, or taken up here, since the vault was asked.
-        if config.health_workouts_off {
+        if config.health_workouts_off || config.server != *server {
             return;
         }
         if config.health_workouts.iter().any(|w| w.key == workout.key) {
@@ -424,7 +436,7 @@ pub async fn phone_workout_status(app: AppHandle) -> CommandResult<Status> {
 /// before stays.
 #[tauri::command]
 pub async fn set_phone_workouts(app: AppHandle, on: bool) -> CommandResult<Status> {
-    app.state::<Shell>().change(|c| c.health_workouts_off = !on)?;
+    app.state::<Shell>().change(|c| c.save_workouts(on, Timestamp::now()))?;
     if on {
         // No limit: the person takes as long as they like.
         let asked = ask(&app, None, |app| async move { app.phone().ask_workouts().await }).await;

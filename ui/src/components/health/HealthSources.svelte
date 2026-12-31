@@ -33,8 +33,8 @@
   // service says the sign-in no longer works, the error and a way to sign in
   // again for that same source.
   // A retired Health Auto Export source stays as a card so it can be deleted.
-  // An iPhone also writes the workouts done here to Apple Health, whether or
-  // not it sends anything the other way.
+  // An iPhone also writes the workouts done in Jatayu to Apple Health, those
+  // done on the computer too, whether or not it sends anything the other way.
 
   import { health } from '../../lib/health/health.svelte'
   import { connectorDescribe, connectorIcon, isPhoneApp } from '../../lib/health/health'

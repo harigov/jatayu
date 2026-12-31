@@ -19,6 +19,10 @@ use serde::{Deserialize, Serialize};
 
 /// The most kept at once.
 const MAX_FOLLOWED: usize = 10;
+/// The most sessions whose workout is remembered: those of [`KEPT`], as one
+/// that is forgotten sooner would be looked for under a key Apple Health was
+/// never told, and saved again after the person deleted it there.
+const MAX_SITTINGS: usize = 100;
 /// How long one whose end cannot be learned, or told, is kept, and how far back
 /// the vault is looked through for what was missed.
 pub(crate) const KEPT: SignedDuration = SignedDuration::from_hours(10 * 24);
@@ -324,13 +328,12 @@ pub(crate) fn left_front(list: &mut [FollowedWorkout], key: &str, now: Timestamp
     }
 }
 
-/// Remember which workout `sitting` was logged as, if it was. The last few are
-/// enough: the logger takes up nothing older than [`REOPENS`].
+/// Remember which workout `sitting` was logged as, if it was.
 pub(crate) fn logged_as(list: &mut Vec<LoggedSitting>, sitting: &Sitting) {
     let Some(workout) = sitting.workout_id else { return };
     let key = sitting_key(sitting);
     list.retain(|s| s.workout != workout && s.key != key);
-    if list.len() >= MAX_FOLLOWED {
+    if list.len() >= MAX_SITTINGS {
         list.remove(0);
     }
     list.push(LoggedSitting { workout, key });
@@ -354,12 +357,14 @@ pub(crate) fn looks_through(looked: Option<Timestamp>, now: Timestamp) -> bool {
 /// it ended: done on the computer, or before the person let workouts be saved.
 /// Only those with a set ticked as it was done, as the times of one written in
 /// afterwards are a guess, and only once the logger would no longer take them up
-/// again. One that is `followed` is told of in its own time. Of a session it can
-/// still be under the session's key, which `sittings` has.
+/// again. One that is `followed` is told of in its own time, and none that was
+/// going on in one of the `gaps` is, when saving was turned off. Of a session it
+/// can still be under the session's key, which `sittings` has.
 pub(crate) fn missed(
     workouts: &[Workout],
     followed: &[FollowedWorkout],
     sittings: &[LoggedSitting],
+    gaps: &[(Timestamp, Timestamp)],
     now: Timestamp,
 ) -> Vec<FollowedWorkout> {
     let ticked =
@@ -371,9 +376,10 @@ pub(crate) fn missed(
             .iter()
             .any(|f| f.logged == Some(w.id) || f.start.duration_since(w.start).abs() < SAME)
     };
+    let left_out = |w: &Workout| gaps.iter().any(|(from, to)| w.start < *to && w.end > *from);
     let mut missed: Vec<FollowedWorkout> = workouts
         .iter()
-        .filter(|w| !w.hidden && ticked(w) && !on_list(w))
+        .filter(|w| !w.hidden && ticked(w) && !on_list(w) && !left_out(w))
         .filter_map(|w| {
             let end = WorkoutEnd::of_workout(w, now).filter(|end| end.settled && end.keep)?;
             let logged = LoggedWorkout {
@@ -599,12 +605,12 @@ mod tests {
         // Looked up again it is remembered once, and not for ever.
         logged_as(&mut sittings, &sitting);
         assert_eq!(sittings.len(), 1);
-        for _ in 0..MAX_FOLLOWED {
+        for _ in 0..MAX_SITTINGS {
             let mut other = begun(SessionLook::Other, &[None]);
             other.workout_id = Some(WorkoutId::new());
             logged_as(&mut sittings, &other);
         }
-        assert_eq!(sittings.len(), MAX_FOLLOWED);
+        assert_eq!(sittings.len(), MAX_SITTINGS);
         assert!(sittings.iter().all(|s| s.workout != resumed.id));
     }
 
@@ -626,7 +632,7 @@ mod tests {
     fn a_workout_this_phone_never_followed_is_found_in_the_vault() {
         let mine = in_the_vault(&[0, 30, 10], None);
         let found = |followed: &[FollowedWorkout], now| {
-            missed(std::slice::from_ref(&mine), followed, &[], now)
+            missed(std::slice::from_ref(&mine), followed, &[], &[], now)
         };
         assert!(found(&[], t(120)).is_empty(), "it can be resumed yet");
         let [only] = &found(&[], t(121))[..] else { panic!("one was missed") };
@@ -647,6 +653,16 @@ mod tests {
     }
 
     #[test]
+    fn a_workout_done_while_saving_was_off_is_not_looked_for() {
+        let mine = in_the_vault(&[0, 30], None);
+        let found = |gap| missed(std::slice::from_ref(&mine), &[], &[], &[gap], t(300)).len();
+        assert_eq!(found((t(-10), t(60))), 0);
+        assert_eq!(found((t(20), t(60))), 0, "turned off in the middle of it");
+        assert_eq!(found((t(-10), t(0))), 1, "on again as it began");
+        assert_eq!(found((t(30), t(60))), 1, "off once it was over");
+    }
+
+    #[test]
     fn what_was_missed_is_the_persons_own_and_was_ticked_as_it_was_done() {
         let watch = in_the_vault(&[30], Some("0194a1f0-0000-7000-8000-000000000001"));
         let hidden = Workout { hidden: true, ..in_the_vault(&[30], None) };
@@ -654,13 +670,13 @@ mod tests {
         written_in.exercises[0].sets[0].done_at = None;
         let one_set = Workout { end: t(0), ..in_the_vault(&[0], None) };
         let all = [watch, hidden, written_in, one_set, in_the_vault(&[], None)];
-        assert_eq!(missed(&all, &[], &[], t(300)), []);
+        assert_eq!(missed(&all, &[], &[], &[], t(300)), []);
 
         // A session's own record of it is looked for by the session's key.
         let mine = in_the_vault(&[30], None);
         let session = LoggedSitting { workout: mine.id, key: "sitting:a".into() };
         let later = Workout { start: t(40), end: t(70), ..in_the_vault(&[70], None) };
-        let found = missed(&[later.clone(), mine], &[], &[session], t(300));
+        let found = missed(&[later.clone(), mine], &[], &[session], &[], t(300));
         let keys: Vec<&str> = found.iter().map(|w| w.key.as_str()).collect();
         assert_eq!(keys, ["sitting:a", &format!("workout:{}", later.id)], "the first done first");
     }

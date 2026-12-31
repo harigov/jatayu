@@ -15,7 +15,7 @@
     {workoutHealth.status?.state === 'live'
       ? 'Recording in Apple Health'
       : workoutHealth.status?.access === 'ask'
-        ? 'Not saved to Apple Health until you allow it in Settings'
+        ? 'Not saved to Apple Health until you allow it in Settings → Health'
         : 'Saved to Apple Health when you finish'}
   </p>
 {/if}

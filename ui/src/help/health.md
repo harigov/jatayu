@@ -40,7 +40,7 @@ To follow a workout set by set, with rests timed and the next weight worked out,
 
 An iPhone saves the workouts and stretches you do in Jatayu to Apple Health. It asks before the first one, even if you connected Apple Health before: reading and saving are allowed separately. If it never asked, open [Settings → Health](settings:health) on the iPhone and press **Allow saving…** under **Sources**.
 
-Workouts you did on your computer, or before you allowed it, are saved when you next open Jatayu on the iPhone, if they are from the last ten days and you ticked the sets as you went. It can take up to two hours after your last set. If your Apple Watch or another app recorded the same workout, that one is kept. Turn this off with **Save workouts to Apple Health** under **Sources**.
+Workouts you did on your computer, or before you allowed it, are saved when you next open Jatayu on the iPhone, if they are from the last ten days and you checked off the sets as you went. It can take up to two hours after your last set. If your Apple Watch or another app recorded the same workout, that one is kept. Turn this off with **Save workouts to Apple Health** under **Sources**. Workouts you do while it is off are not saved later. If you connect the iPhone to a different vault, only the workouts you do on the iPhone are saved until you turn this off and on again.
 
 On the body card, **Add photos** opens a body check-in. Your AI provider estimates body fat and sizes from the photos, and you correct them before saving. **Enter it myself** skips the estimate. **Add a scan report** reads a DEXA or similar report. A body fat carried on from an earlier check-in keeps that day, so a newer scale reading or scan counts ahead of it.
 

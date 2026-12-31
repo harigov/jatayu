@@ -2144,7 +2144,10 @@ and takes a refusal for one only when iOS has nothing left to ask. What an
 iPhone never followed, because it was done on a computer or before saving was
 allowed, it finds in the vault while the app is open: the last ten days, with a
 set ticked as it was done, 90 minutes after the last of them. One it told Apple
-Health of before is never saved again, so one deleted there stays deleted.
+Health of before is never saved again, so one deleted there stays deleted. Nor is
+one done while the switch was off, and after a move to another vault, which may
+hold somebody else's workouts, nothing is looked for until the switch is turned on
+again or health data is sent to that vault.
 
 **Medications and conditions.** Medicines and supplements with their
 schedules, a dose log answered from Overview or a notification, supply left,
