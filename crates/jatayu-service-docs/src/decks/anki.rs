@@ -339,6 +339,23 @@ mod tests {
         assert_eq!(read(&bomb, COMPUTER).unwrap_err().0, TOO_BIG);
     }
 
+    /// A block of four sequences, each repeating the byte before it 65,539
+    /// times: more than the 128 KB a block may come to. A decoder that does not
+    /// hold it to that fills the memory before any cap here is looked at.
+    #[test]
+    fn a_block_that_unpacks_past_what_a_block_may_is_refused() {
+        let block = [
+            &[0b0100_1101, 0, 0, b'a'][..], // the literals: one byte, four times
+            &[4, 0b0101_0100, 1, 0, 52],    // four sequences, one code for each part
+            &[0; 8],
+            &[1],
+        ]
+        .concat();
+        let size = u8::try_from(block.len()).unwrap();
+        let frame = [&[0x28, 0xB5, 0x2F, 0xFD, 0, 0x50, 0b101 | size << 3, 0, 0][..], &block];
+        assert_eq!(unzstd(&frame.concat(), 1 << 20).unwrap_err().0, DAMAGED);
+    }
+
     #[test]
     fn a_zip_with_no_collection_is_not_a_deck() {
         let bytes = zipped(&[("word/document.xml", b"<a/>")]);
