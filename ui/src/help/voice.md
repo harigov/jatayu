@@ -66,7 +66,9 @@ On a computer:
 2. Press **Ctrl+Alt+M** (**⌃⌥M** on a Mac) and speak.
 3. Stop talking for a moment, or press it again.
 
-**Clean up the text** removes ums and false starts and punctuates. It needs your Everyday model; turn it off to type your words exactly. On GNOME, **Type while you speak** needs the extension from [Settings → Screen time](settings:screentime). Log out and back in once. On Windows, a Mac and Linux with X11, words typed while you speak go in as you said them. Turn off **Type while you speak** there to have them cleaned up. On KDE and other Wayland desktops, words show in a corner and are typed when you finish. Your computer may ask once to allow the shortcut and pasting. A desktop that gives no system-wide key has no voice typing; see [keys that work in other programs](help:search-and-shortcuts#keys-that-work-in-other-programs).
+To pause and think without it finishing, set **Type it when you stop talking** to **Never** in [Settings → Keyboard & voice](settings:keys). It then waits for the key, for up to three minutes. With **Hold to talk**, it finishes when you let go.
+
+**Clean up the text** removes ums and false starts and punctuates. It needs your Everyday model; turn it off to type your words exactly. On GNOME, **Type while you speak** needs the extension from [Settings → Screen time](settings:screentime). Log out and back in once. On Windows, a Mac and Linux with X11, words typed while you speak go in as you said them. Turn off **Type while you speak** there to have them cleaned up. If you hold the key to talk, only GNOME and a Mac type while you speak. On KDE and other Wayland desktops, words show in a corner and are typed when you finish. Your computer may ask once to allow the shortcut and pasting. A desktop that gives no system-wide key has no voice typing; see [keys that work in other programs](help:search-and-shortcuts#keys-that-work-in-other-programs).
 
 On a phone, use the [Jatayu keyboard](help:voice#the-jatayu-keyboard-on-a-phone).
 

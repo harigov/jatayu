@@ -97,8 +97,9 @@ pub struct Config {
     pub clean: bool,
     /// Listening hands-free (toggle mode, or hold mode after a tap), stop
     /// and type once the person has been quiet this many seconds after
-    /// saying something. `0` waits for the key. Never while the key is held:
-    /// letting go is the end then.
+    /// saying something. `0` waits for the key, however long the quiet, up to
+    /// the session's own limit. Never while the key is held: letting go is the
+    /// end then.
     pub finish_after_pause: f32,
     /// Put the words in the field while they are being said, where the
     /// desktop allows it ([`live`]). Off, they are typed when it ends.
@@ -1169,7 +1170,8 @@ async fn typed_already(app: &AppHandle, seq: u64, text: String) {
 /// that what is said while the speech model loads is kept, and the meter --
 /// and, while `hands_free`, asks the session to end on a pause of `pause`
 /// after somebody's words ([`pause_after_speech`]): stopping talking is then
-/// the end, as the key would be.
+/// the end, as the key would be. With no `pause` it is asked to wait for the
+/// key, through any quiet, for the three minutes.
 ///
 /// `live` is told every word on the way, and handed back with them all.
 async fn hear(
@@ -1311,7 +1313,8 @@ async fn hear(
                 if !backlog.is_empty() {
                     let _ = input.send(DictationInput::Backlog(std::mem::take(&mut backlog)));
                 }
-                if hands_free && pause.is_some() {
+                // With no pause to end it, it waits for the key.
+                if hands_free {
                     let _ = input.send(DictationInput::EndAfterPause(pause));
                 }
                 // The key said stop while the model loaded, and the
@@ -1327,7 +1330,7 @@ async fn hear(
                 if let Some(live) = &live {
                     live.hands_free();
                 }
-                if let (Some(input), Some(_)) = (&session, pause) {
+                if let Some(input) = &session {
                     let _ = input.send(DictationInput::EndAfterPause(pause));
                 }
             }

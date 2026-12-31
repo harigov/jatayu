@@ -60,7 +60,8 @@ pub enum ClientMessage {
         device: Option<DeviceSpeech>,
     },
     /// End it after this much quiet once something has been said; `None`
-    /// waits to be told to stop again.
+    /// waits to be told to stop, however quiet it is. A server from before it
+    /// did still ends it after its own long quiet.
     EndAfterPause {
         #[serde(default)]
         ms: Option<u64>,

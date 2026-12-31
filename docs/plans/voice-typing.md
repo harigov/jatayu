@@ -99,7 +99,11 @@ turn (1.2 s, `Tuning::DICTATION`) before it reports the end of the words, so
 the session is asked for only the rest. Quiet is counted in audio fed, like
 the session's other limits. Nothing said, or a cough the recogniser finds no
 words in, never ends it this way: the person is still finding their first
-words, and the 15 s limit is for that. The card says "Pause or press
+words, and the 15 s limit is for that. With **Never** it waits for the key: since
+31 December 2026 the session is asked for no pause (`EndAfterPause(None)`), which
+also lifts the 15 s limit, so that only the key or the 3 minutes end it. Before,
+15 s of quiet ended it whatever was chosen. A server from before then still does.
+The card says "Pause or press
 Ctrl+Alt+M to finish". Mail's write-by-voice does not ask for it.
 
 ## The key

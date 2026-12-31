@@ -10,8 +10,9 @@
 //! - **Typed** as keys are, on X11, Windows and macOS. What is typed cannot
 //!   safely be taken back -- the cursor may have moved -- so only words that
 //!   have stopped changing are typed ([`Words`]), the rest follow, and nothing
-//!   is written up. Not while the key is held: its Ctrl and Alt would make
-//!   shortcuts of the letters.
+//!   is written up. Not while the key is held on X11 and Windows: its Ctrl and
+//!   Alt would make shortcuts of the letters. On macOS they do not
+//!   ([`desktop::TYPES_PAST_HELD_KEYS`]).
 //!
 //! Elsewhere (KDE and the other Wayland desktops), or when the field takes no
 //! input method, nothing is typed until the end, and the card shows the words.
@@ -122,7 +123,7 @@ async fn follow(app: AppHandle, mut way: Way, mut following: watch::Receiver<Tol
                 Some(()) => Way::Shown(shown),
                 None => Way::Neither,
             },
-            Way::Keys(mut words) if told.hands_free => {
+            Way::Keys(mut words) if told.hands_free || desktop::TYPES_PAST_HELD_KEYS => {
                 let first = words.said.is_empty();
                 match type_words(&app, words.next(&told.text, &told.pending)).await {
                     Ok(()) => Way::Keys(words),

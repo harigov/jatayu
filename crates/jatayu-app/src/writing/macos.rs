@@ -39,6 +39,11 @@ pub fn hide(_app: &AppHandle, window: &WebviewWindow) {
 /// The modifier a copy and a paste are pressed with.
 pub const COMMAND: Key = Key::Meta;
 
+/// What is typed says for itself which modifiers are down -- none -- and
+/// comes from a source of its own, apart from the keyboard's: a key somebody
+/// is holding makes no shortcut of it.
+pub const TYPES_PAST_HELD_KEYS: bool = true;
+
 /// What is pressed with the command modifier to copy. macOS's Cmd+C
 /// interrupts nothing, so `quietly` changes nothing.
 pub fn copy_key(_quietly: bool) -> Key {
