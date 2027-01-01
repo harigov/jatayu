@@ -21,12 +21,14 @@
 mod blocking;
 pub mod capabilities;
 pub mod ctx;
+pub mod decision;
 pub mod error;
 pub mod events;
 pub mod http;
 pub mod imaging;
 pub mod retry;
 pub mod scratch;
+pub mod speech;
 pub mod supervisor;
 pub mod touched;
 

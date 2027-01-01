@@ -73,6 +73,7 @@ Choose these providers in [Settings → Models](settings:models). Speech recogni
 | Transcribe episodes, recordings or videos               | The sound                                                                                                                    | Your speech provider |
 | Listen or talk, with a provider for voice               | The words to read aloud                                                                                                      | Your voice provider  |
 | Ask for a picture to be made                            | Your description                                                                                                             | Your image provider  |
+| Run models on a model server                            | The sound, the words to read aloud, the mail being sorted and your descriptions of pictures, for the models you downloaded   | That server          |
 
 ## The web, weather and places
 
@@ -128,6 +129,7 @@ Remove a device in [Settings → Devices](settings:devices), a service or tool i
 | Accept new devices                                                         | Its name and versions, even before pairing                           | Anything that reaches it on your network |
 | Let Jatayu on a connected computer use this one (off until you allow it)   | Pictures of this screen                                              | That computer and its AI provider        |
 | Connect another AI tool                                                    | What it reads                                                        | That tool and its provider               |
+| Let other programs on your computer use its models                         | Nothing of yours: only what that program sends, and the answer       | That program                             |
 | Use a connection, such as Slack. Some download their program first         | What the assistant asks it for                                       | That service                             |
 | Turn on backup                                                             | An encrypted copy of your vault, and a random name for this computer | The storage you chose                    |
 | Share the calendars on a connected phone (off until you allow it)          | The events of the calendars you check                                | The computer that holds your vault       |

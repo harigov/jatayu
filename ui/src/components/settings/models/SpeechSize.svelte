@@ -24,7 +24,7 @@
   const draft = $derived(form.draft!)
 
   /** The computer a model "here" runs on: the one with the vault. */
-  const computer = $derived(app.elsewhere ?? 'this computer')
+  const computer = $derived(models.runsOn(app.elsewhere ?? 'this computer'))
 
   const offered = $derived(sizesFor(draft.speech?.language, models.speech, models.voiceModels))
   const size = $derived(sizeOf(offered, draft))

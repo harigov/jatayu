@@ -82,6 +82,10 @@ assert.equal(
   'Parakeet TDT v3, on this computer',
 )
 assert.equal(
+  describeSpeech({ transcriber: { type: 'local', model: 'parakeetV3' } }, 'your model server'),
+  'Parakeet TDT v3, on your model server',
+)
+assert.equal(
   describeSpeech({ transcriber: { type: 'local', model: 'cohereNano' }, language: null }),
   'Cohere Transcribe Nano, on this computer',
 )

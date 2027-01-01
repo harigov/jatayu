@@ -16,13 +16,14 @@ use std::path::{Path, PathBuf};
 const ALLOWED: &[(&str, usize, &str)] = &[
     ("jatayu-app/src/panel/place.rs", 1, "a function only the Linux panel window calls"),
     ("jatayu-mail/src/imap.rs", 2, "a socket option only Linux has"),
+    ("jatayu-models/src/local/decide.rs", 1, "called only by the Unix worker"),
+    ("jatayu-models/src/local/files/sd_cli.rs", 4, "a table of downloads for each system"),
+    ("jatayu-model-server/src/program.rs", 1, "the signal a Unix server is stopped with"),
     ("jatayu-os/src/file/mod.rs", 2, "Windows' rules for names, compiled for its tests everywhere"),
     ("jatayu-relay/src/main.rs", 2, "the signal a Unix server is stopped with"),
     ("jatayu-service/src/backup/creds.rs", 1, "a value the logic is tested with both ways"),
     ("jatayu-service-docs/src/formats/mod.rs", 1, "a sentence only the Unix worker says"),
     ("jatayu-service/src/host/pages/mod.rs", 2, "which renderer a host has until told otherwise"),
-    ("jatayu-service/src/local/decide.rs", 1, "called only by the Unix worker"),
-    ("jatayu-service/src/local/files/sd_cli.rs", 4, "a table of downloads for each system"),
     ("jatayu-store-postgres/src/lib.rs", 1, "a kind of address only Unix has"),
 ];
 

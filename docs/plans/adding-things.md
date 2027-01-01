@@ -222,17 +222,27 @@ and what is it called. They are answered once, on the type in core.
 |---|---|---|---|
 | Chat, speaking the OpenAI way | nothing | nothing | a preset in `ui/src/lib/models/vendors.ts` if people should be offered it by name |
 | Chat, with a difference | its host, in `jatayu-core/src/llm/vendor.rs` | what it wants written differently, in `jatayu-service-engines/src/llm/dialect.rs` | the preset |
-| Listening | a `TranscriberConfig` | a `Transcriber` in `jatayu-service/src/speech/transcribe/` | the preset |
-| Speaking | a `SynthesiserConfig` | a `Synthesiser` in `jatayu-service/src/speech/synth/` | the preset |
-| Pictures | an image engine | a painter in `jatayu-service/src/images/` | the preset |
+| Listening | a `TranscriberConfig` | a `Transcriber` in `jatayu-service-engines/src/speech/transcribe/` | the preset |
+| Speaking | a `SynthesiserConfig` | a `Synthesiser` in `jatayu-service-engines/src/speech/synth/` | the preset |
+| Pictures | an image engine | a painter in `jatayu-service-engines/src/images/` | the preset |
 
-A **model that runs here** is an entry in the file of its kind in
-`jatayu-service/src/local/files/` (`speech.rs`, `filters.rs`, `decision.rs`, `voice.rs`,
+A **model that runs here** is in `jatayu-models`, and has nothing to do with the
+table above. Its name goes in core (`LocalModel`, `LocalVoice`, `LocalDecisionModel`
+or `LocalImageModel`), and its download is an entry in the file of its kind in
+`jatayu-models/src/local/files/` (`speech.rs`, `filters.rs`, `decision.rs`, `voice.rs`,
 `image.rs`): its files, their sizes and their checksums. A line in `CATALOGUE`, in
 `mod.rs` there, lists it. The download, the progress and the check are shared, in
 `download.rs`. Its name and voices, for the
 picker, are in `ui/src/lib/models/local-voices.ts` or beside it, and a test
 compares them with the Rust.
+
+A family we already run needs nothing more. A new one (its own prompt, languages or
+runtime) is one adapter in `jatayu-models/src/speech/`, `jatayu-models/src/local/` or
+`jatayu-models/src/images/`, for when it runs in this process. Do not ask there, or in a
+feature, where it runs: `jatayu-models/src/place.rs` has decided before the adapter is
+reached, and the worker, the client of a model server and the server's API carry any
+model by its id. A test in `jatayu-model-server/src/pick.rs` goes over the catalogue
+and fails for one the API cannot name.
 
 Callers ask for "the speech model" or "the small model". None names a vendor.
 

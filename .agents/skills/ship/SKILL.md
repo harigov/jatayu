@@ -154,7 +154,7 @@ Choose the rest by what the diff touches:
 |---|---|
 | Only one crate's internals | That crate's tests, filtered to the changed modules |
 | `jatayu-app` (desktop/phone shell) | `cargo clippy --profile checked --locked -p jatayu-app --all-targets -- -D warnings`, `cargo test --profile checked --locked -p jatayu-app` filtered |
-| Speech, voice, local models (`--features speech,decisions`) | `cargo clippy --profile checked --locked -p jatayu-service --all-targets --features speech,decisions -- -D warnings`, filtered tests with the same features |
+| Speech, voice, local models (`--features speech,decisions`) | `cargo clippy --profile checked --locked -p jatayu-service -p jatayu-models -p jatayu-model-server --all-targets --features speech,decisions -- -D warnings`, filtered tests with the same features |
 | A command, its params or result, a change kind | `cargo test --profile checked -p jatayu-service --test surface --test mcp --test change_events`; `npm --prefix ui run gen:api` and commit the regenerated client; add a new change kind to `KINDS` in `ui/scripts/live.test.mjs`; list a new `effect: Write` command with no `change:` in `INVISIBLE` in `jatayu-service/src/command.rs` |
 | A record type in `jatayu-core` (fields, serde, doc comments) | `cargo test --profile checked -p jatayu-core --features schema --test schema`, `cargo test --profile checked -p jatayu-vault --test frozen_vault`, `npm --prefix ui run check:types-drift`, plus the mirror in `ui/src/lib/types.ts` |
 | SQL, storage, schema version | `cargo test --profile checked -p jatayu-store-sqlite` and `-p jatayu-store-postgres` (`make test-postgres` gives a throwaway Postgres), the schema goldens; if `main` took the same schema number meanwhile, renumber yours |

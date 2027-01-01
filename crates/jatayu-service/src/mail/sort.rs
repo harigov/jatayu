@@ -74,6 +74,8 @@ use crate::mail::followup::{addressed_words, newest};
 use crate::mail::text::excerpt;
 use crate::service::{Service, blocking};
 
+pub mod samples;
+
 /// Threads read per page while looking for ones to sort -- a local read.
 pub const SORT_PAGE: u32 = 50;
 /// The most pages a full look at recent mail reads: two thousand threads,

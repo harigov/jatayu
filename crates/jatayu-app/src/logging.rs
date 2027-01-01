@@ -10,11 +10,12 @@ mod other;
 use other as platform;
 
 /// What is shown by default: this app's and the core's info, and the
-/// service's warnings too. Voice, calls and the assistant run there, and
+/// service's and the models' warnings too. Voice, calls and the assistant run there, and
 /// without them a failure on a call or in voice mode left nothing behind to
 /// read. And how long each stage of a spoken turn took, a line a turn, so that
 /// a reply that came late says why.
 const SHOWN: &str = "jatayu_app=info,jatayu_core=info,jatayu_assistant=info,jatayu_service=warn,\
+                     jatayu_models=warn,jatayu_model_server=warn,\
                      jatayu_service::voice::session::stages=info";
 
 /// Start logging. What is shown is chosen by `JATAYU_LOG`, or else is

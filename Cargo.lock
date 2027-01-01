@@ -4009,7 +4009,7 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
 name = "jatayu-app"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "arboard",
  "ashpd 0.13.13",
@@ -4030,6 +4030,8 @@ dependencies = [
  "jatayu-core",
  "jatayu-focus",
  "jatayu-mail",
+ "jatayu-model-server",
+ "jatayu-models",
  "jatayu-os",
  "jatayu-phone",
  "jatayu-server",
@@ -4069,7 +4071,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-apple-speech"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "serde",
  "serde_json",
@@ -4080,7 +4082,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-assistant"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "blake3",
  "jatayu-core",
@@ -4097,13 +4099,14 @@ dependencies = [
 
 [[package]]
 name = "jatayu-cli"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "clap",
  "jatayu-assistant",
  "jatayu-core",
  "jatayu-mail",
  "jatayu-mcp",
+ "jatayu-models",
  "jatayu-os",
  "jatayu-server",
  "jatayu-service",
@@ -4120,7 +4123,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-connect"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -4140,11 +4143,12 @@ dependencies = [
 
 [[package]]
 name = "jatayu-core"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "argon2",
  "blake3",
  "chacha20poly1305",
+ "directories",
  "fs4 1.1.0",
  "jatayu-os",
  "jatayu-sources",
@@ -4167,7 +4171,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-docindex"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "jatayu-core",
  "jatayu-mailindex",
@@ -4178,7 +4182,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-focus"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "objc2",
  "objc2-app-kit",
@@ -4197,7 +4201,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-mail"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "ammonia",
  "async-imap",
@@ -4239,7 +4243,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-mailindex"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "jatayu-core",
  "jiff",
@@ -4250,14 +4254,75 @@ dependencies = [
 
 [[package]]
 name = "jatayu-mcp"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
+name = "jatayu-model-server"
+version = "1.0.0-beta.10"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "futures",
+ "jatayu-core",
+ "jatayu-models",
+ "rand 0.9.5",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "jatayu-models"
+version = "1.0.0-beta.10"
+dependencies = [
+ "audioadapter-buffers",
+ "axum",
+ "base64 0.22.1",
+ "bzip2 0.6.1",
+ "cc",
+ "flate2",
+ "futures",
+ "image",
+ "jatayu-core",
+ "jatayu-os",
+ "jatayu-service-base",
+ "jatayu-service-infer",
+ "llama-cpp-sys-2",
+ "loqui-g2p",
+ "matrixmultiply",
+ "minijinja",
+ "ogg",
+ "opus",
+ "ptts",
+ "reqwest",
+ "rubato",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sherpa-onnx",
+ "sonora-agc2",
+ "sonora-simd",
+ "symphonia",
+ "tar",
+ "tempfile",
+ "tinyasr",
+ "tokio",
+ "tracing",
+ "unicode-normalization",
+ "xn",
+ "zip",
+]
+
+[[package]]
 name = "jatayu-os"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "libc",
  "tempfile",
@@ -4267,7 +4332,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-phone"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "base64 0.22.1",
  "serde",
@@ -4279,7 +4344,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-relay"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -4295,7 +4360,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-server"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "axum",
  "axum-server",
@@ -4334,16 +4399,13 @@ dependencies = [
 
 [[package]]
 name = "jatayu-service"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
- "audioadapter-buffers",
  "axum",
  "base64 0.22.1",
  "blake3",
  "bytes",
- "bzip2 0.6.1",
  "calcard",
- "cc",
  "chrono",
  "dom_query 0.28.0",
  "dom_smoothie",
@@ -4365,11 +4427,11 @@ dependencies = [
  "jatayu-docindex",
  "jatayu-mail",
  "jatayu-mailindex",
+ "jatayu-models",
  "jatayu-os",
  "jatayu-service-base",
  "jatayu-service-docs",
  "jatayu-service-engines",
- "jatayu-service-infer",
  "jatayu-source-libre",
  "jatayu-sources",
  "jatayu-transfer",
@@ -4379,18 +4441,13 @@ dependencies = [
  "kamadak-exif",
  "libc",
  "libdav",
- "llama-cpp-sys-2",
  "lol_html",
  "lopdf",
- "loqui-g2p",
- "matrixmultiply",
- "minijinja",
  "mp4",
  "notify",
  "num_cpus",
  "ogg",
  "opus",
- "ptts",
  "pulldown-cmark",
  "rand 0.9.5",
  "reqwest",
@@ -4398,33 +4455,25 @@ dependencies = [
  "rig-agent",
  "ring",
  "roxmltree 0.21.1",
- "rubato",
  "rustls",
  "serde",
  "serde_json",
  "sha2 0.10.9",
- "sherpa-onnx",
- "sonora-agc2",
- "sonora-simd",
  "symphonia",
- "tar",
  "tempfile",
- "tinyasr",
  "tokio",
  "tower-http",
  "tower-service",
  "tracing",
  "tracing-subscriber",
- "unicode-normalization",
  "url",
  "uuid",
- "xn",
  "zip",
 ]
 
 [[package]]
 name = "jatayu-service-base"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "axum",
  "futures",
@@ -4445,7 +4494,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-service-docs"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -4476,12 +4525,14 @@ dependencies = [
 
 [[package]]
 name = "jatayu-service-engines"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
+ "axum",
  "base64 0.22.1",
  "bytes",
  "futures",
  "http",
+ "image",
  "jatayu-core",
  "jatayu-service-base",
  "reqwest",
@@ -4495,7 +4546,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-service-infer"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "jatayu-core",
  "jatayu-os",
@@ -4508,7 +4559,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-source-libre"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "jatayu-sources",
  "jiff",
@@ -4520,7 +4571,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-sources"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "jiff",
  "schemars 1.2.2",
@@ -4531,7 +4582,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-store-postgres"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "jatayu-core",
  "jatayu-store-sql",
@@ -4547,7 +4598,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-store-sql"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -4560,7 +4611,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-store-sqlite"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "jatayu-core",
  "jatayu-store-sql",
@@ -4573,7 +4624,7 @@ dependencies = [
 
 [[package]]
 name = "jatayu-transfer"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "crc32fast",
  "flate2",
@@ -4588,10 +4639,9 @@ dependencies = [
 
 [[package]]
 name = "jatayu-vault"
-version = "1.0.0-beta.9"
+version = "1.0.0-beta.10"
 dependencies = [
  "blake3",
- "directories",
  "jatayu-core",
  "jatayu-os",
  "jatayu-store-postgres",

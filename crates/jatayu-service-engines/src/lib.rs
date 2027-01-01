@@ -4,8 +4,10 @@
 //! prompt-cache marks and usage metering on it, what a provider's refusal
 //! means in words for a person, the one-shot ask that answers in a fixed
 //! shape, the streamed answer, and the pictures that go back to a model
-//! beside a tool's result. Each depends on `jatayu-core` and
-//! `jatayu-service-base` and on nothing above.
+//! beside a tool's result; and the providers' decision models, recognisers,
+//! voices and picture models, which are asked over the network as the chat
+//! models are (those that run on a computer are `jatayu-models`'). Each
+//! depends on `jatayu-core` and `jatayu-service-base` and on nothing above.
 //!
 //! What must never be here: `Service`, a command, the vault's records being
 //! read or written, or anything about one domain (mail, news, meetings, the
@@ -18,7 +20,10 @@
 
 use jatayu_service_base::{error, http};
 
+pub mod decision;
+pub mod images;
 pub mod llm;
 pub mod quick;
 pub mod sights;
+pub mod speech;
 pub mod textstream;

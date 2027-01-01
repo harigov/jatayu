@@ -906,6 +906,52 @@ vault and sent only to the endpoint they were saved for.
   (on the card when the model fits, otherwise on the CPU). It runs on the CPU
   on an Intel Mac. Models unload after 15 minutes idle.
 
+### The model server
+
+The speech, voice, decision and picture models Jatayu runs can answer your other
+programs too, over OpenAI's API, without being loaded twice. There is no chat model in
+it: ask Ollama for that.
+
+**From Jatayu on your computer.** Settings → Models → **Where models run** → **Let
+other programs use them**. It shows the address (`http://127.0.0.1:7396/v1`) and a
+key to copy. Only programs on that computer can reach it, and it goes on while your
+vault is locked.
+
+**On its own, with Docker**, for a computer without Jatayu, or one with the graphics
+card:
+
+```sh
+cd crates/jatayu-model-server/deploy               # for compose.yaml
+docker compose up -d                               # downloads a small recogniser and voice
+docker compose exec models jatayu-model-server key
+```
+
+`JATAYU_MODELS=medium docker compose up -d` (or `large`) takes the pairings Settings
+offers; names separated by commas take any others
+(`docker compose exec models jatayu-model-server models` lists them). `compose.yaml` has the lines for
+a graphics card and for answering your whole network, which it does not until you
+say so. linux/amd64 only. On a Mac, where a container cannot use the graphics card, run
+`/Applications/Jatayu.app/Contents/MacOS/jatayu-app model-server`, which opens no
+window.
+
+```sh
+curl http://127.0.0.1:7396/v1/audio/transcriptions -H "Authorization: Bearer $KEY" \
+  -F file=@talk.m4a -F model=whisper-1
+```
+
+- **Routes:** `/v1/models`, `/v1/audio/transcriptions` (`json`, `text`,
+  `verbose_json`, `srt`, `vtt`, and `stream`), `/v1/audio/speech` (`wav`, `opus`,
+  `pcm`; anything else gets a WAV), `/v1/decisions` and `/v1/images/generations`.
+- **A model it does not have is not an error.** `whisper-1` and `tts-1` get the
+  default of their kind: the model Jatayu uses, or with Docker the first one named.
+  The `x-jatayu-model` header says which answered.
+- **Jatayu can use it as well.** Under **Where models run**, choose **On a model
+  server** and give its address and key. `jatayu serve` and a household server take
+  `JATAYU_MODEL_SERVER` and `JATAYU_MODEL_SERVER_KEY`. Jatayu then loads none of these
+  models itself.
+
+Design: [`docs/plans/model-server.md`](docs/plans/model-server.md).
+
 ### From your phone and by email
 
 The iPhone and Android apps (coming soon) are the way the assistant reaches
@@ -1055,6 +1101,7 @@ writes **decrypted** Markdown, iCalendar and CSV, and is not a backup.
 
 | Port | What | Bound to |
 |---|---|---|
+| 7396 | The model server, and the desktop app when other programs may use its models (plain HTTP) | `127.0.0.1` by default |
 | 7397 | Vault server for paired devices (TLS) | `0.0.0.0` by default |
 | 7398 | MCP (plain HTTP) | `127.0.0.1` by default |
 | 7399 | Screen-time collectors and the browser extension (desktop app) | `127.0.0.1` |
@@ -1071,6 +1118,8 @@ writes **decrypted** Markdown, iCalendar and CSV, and is not a backup.
 | `JATAYU_BACKUP_CODE` | Backup code for `admin restore-user` and `admin restore-server` |
 | `JATAYU_WEB_UI` | Built interface for `serve --web` |
 | `JATAYU_DATABASE_URL` | Overrides a Postgres vault's stored URL |
+| `JATAYU_MODEL_SERVER`, `JATAYU_MODEL_SERVER_KEY` | Where `serve` runs its local models, when not itself: the address and key of a model server |
+| `JATAYU_MODELS`, `JATAYU_MODELS_LISTEN` | The model server's own: what to download and use, and the address to listen on |
 | `TS_SOCKET` | Path to `tailscaled`'s socket |
 | `CREDENTIALS_DIRECTORY` | Set by systemd; holds `jatayu-system-key` |
 | `JATAYU_FORCE_REMOTE=1` | Makes the desktop app reach a server on the same machine over the network, as a client would (for testing) |
@@ -1238,7 +1287,7 @@ single quotes, width 100) and ESLint for correctness only.
 
 | Workflow | When | What |
 |---|---|---|
-| `check.yml` | every push to `main`, every PR | **Rust:** fmt, clippy, `cargo test` and `cargo test -p jatayu-app` with a Postgres service. **Rust (local models):** fmt, clippy and test of `jatayu-service` with `speech,decisions`. **Interface:** `npm run check`, a release build, a check that the generated client is current, the browser-extension tests and a package check |
+| `check.yml` | every push to `main`, every PR | **Rust:** fmt, clippy, `cargo test` and `cargo test -p jatayu-app` with a Postgres service. **Rust (local models):** fmt, clippy and test of `jatayu-service`, `jatayu-models` and `jatayu-model-server` with `speech,decisions`. **Interface:** `npm run check`, a release build, a check that the generated client is current, the browser-extension tests and a package check |
 | `platforms.yml` | every push to `main`, every PR, and by hand on a branch | Compiles and lints the app for macOS, Windows, iOS and Android |
 | `retry-runners.yml` | when `platforms.yml` or `release.yml` fails, and by hand | Runs the jobs again that GitHub had no computer for, which with Macs is often. A run with a job that failed on its own is left as it is |
 | `audit.yml` | weekly, and when lockfiles change | `cargo audit` and `npm audit --omit=dev` |
@@ -1354,9 +1403,9 @@ what it is named, and which test tells you it is not finished.
 
 ## Project layout
 
-The workspace has 27 crates, most of them layered from bottom to top:
+The workspace has 29 crates, most of them layered from bottom to top:
 `os` → `core` → `store-sql` → `store-sqlite` / `store-postgres` → `vault` →
-`service-base` → `service-infer` → `service` → `server` → `cli` / `app`.
+`service-base` → `service-infer` → `models` → `service` → `server` → `cli` / `app`.
 `assistant` stands on `core` alone, beside the storage crates, and the
 service uses it.
 
@@ -1378,6 +1427,8 @@ service uses it.
 | `jatayu-service-base` | What the command surface stands on: the error type, the caller and its scopes, events, the task supervisor, retry schedules and the one HTTP client. Re-exported by `jatayu-service` |
 | `jatayu-service-infer` | The local engines in processes of their own: the protocol a worker speaks and the pool that runs them. Re-exported by `jatayu-service` |
 | `jatayu-service-engines` | How a model is talked to: the connection a vault's settings become, the one-shot ask and the streamed answer. Re-exported by `jatayu-service` |
+| `jatayu-models` | The models that run on this computer: recognisers, voices, decision and picture models, their downloads, and where each runs. Re-exported by `jatayu-service`. Features `speech`, `decisions` |
+| `jatayu-model-server` | Those models for other programs, over OpenAI's API: a listener the app mounts, and a program of its own ([The model server](#the-model-server)) |
 | `jatayu-service-docs` | A reader and a writer for each document format, the sealed cache of what was parsed, and the process a file is read in. Re-exported by `jatayu-service` |
 | `jatayu-service` | The command surface (`Service::call`, by name, JSON in and out), the assistant, scheduler, feeds and mail sync. Features `speech`, `decisions` |
 | `jatayu-server` | Serving a vault: TLS, local socket, pairing, MCP, web access, multi-user |

@@ -109,6 +109,9 @@ export function settingsPartShown(tab: SettingsTab, part: string): boolean {
   }
 }
 
+/** Where models run is set on the computer that runs them, in its own app. */
+export const modelPlaceShown = () => !isWeb && !mobileShell && !app.remote
+
 /** The same for a section that is not always drawn on its page. */
 function sectionShown(tab: SettingsTab, title: string): boolean {
   switch (`${tab}/${title}`) {
@@ -119,6 +122,8 @@ function sectionShown(tab: SettingsTab, title: string): boolean {
       return agent.supported
     case 'general/This computer':
       return !isWeb && !mobileShell
+    case 'models/Where models run':
+      return modelPlaceShown()
     case 'notices/Mail':
       return app.canShow('mail')
     case 'notices/Icon badge':

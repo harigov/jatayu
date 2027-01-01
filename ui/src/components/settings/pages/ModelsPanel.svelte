@@ -35,6 +35,7 @@
   import { ModelsDraft } from '../../../lib/models/models-draft.svelte'
   import { models } from '../../../lib/models/models.svelte'
   import { settingsParts } from '../../../lib/settings/settings-map'
+  import { modelPlaceShown } from '../../../lib/settings/settings-shown'
   import { takesPart } from '../../../lib/settings/settings-part.svelte'
   import { app } from '../../../lib/state.svelte'
   import ConfirmDialog from '../../ui/ConfirmDialog.svelte'
@@ -45,6 +46,7 @@
   import LanguageTab from '../models/LanguageTab.svelte'
   import SpeechTab from '../models/SpeechTab.svelte'
   import VoiceTab from '../models/VoiceTab.svelte'
+  import ModelPlaceCard from '../parts/ModelPlaceCard.svelte'
   import RemoteNote from '../parts/RemoteNote.svelte'
   import UsageCard from '../parts/UsageCard.svelte'
   import SaveBar from '../SaveBar.svelte'
@@ -128,6 +130,12 @@
 
   {#if sub === 'image'}
     <ImageTab {form} />
+  {/if}
+
+  <!-- Where the downloaded ones run, whichever of them this tab is about. A
+       window onto another computer's vault uses the models there. -->
+  {#if sub !== 'language' && modelPlaceShown()}
+    <ModelPlaceCard />
   {/if}
 
   <p class="hint foot">

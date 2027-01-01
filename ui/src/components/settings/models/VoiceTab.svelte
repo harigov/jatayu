@@ -53,6 +53,8 @@
 
   /** The computer a voice "here" is made on: the one with the vault. */
   const computer = $derived(app.elsewhere ?? 'this computer')
+  /** Where a downloaded voice runs: there, or on a model server. */
+  const local = $derived(models.runsOn(computer))
 
   /**
    * Turning the voice on and off. On starts at Phonon on this computer
@@ -172,9 +174,11 @@
     <ChoiceRow
       label="Where the voice is made"
       hint={t.type === 'local'
-        ? app.elsewhere
-          ? `Runs on ${app.elsewhere}.`
-          : `Runs on ${device}, so nothing Jatayu says is sent anywhere.`
+        ? models.onModelServer
+          ? 'What Jatayu says is sent to your model server and nowhere else.'
+          : app.elsewhere
+            ? `Runs on ${app.elsewhere}.`
+            : `Runs on ${device}, so nothing Jatayu says is sent anywhere.`
         : needsKey
           ? `What Jatayu says is sent to ${voiceProviderLabel(t, device)}, a sentence at a time.`
           : home
@@ -186,7 +190,7 @@
       disabled={!form.canMove}
       options={[
         ...(models.localVoice || t.type === 'local'
-          ? [{ value: 'local' as const, label: `On ${computer}` }]
+          ? [{ value: 'local' as const, label: `On ${local}` }]
           : []),
         ...VOICE_CHOICES.map((c) => ({ value: c.kind, label: c.label })),
       ]}
@@ -196,10 +200,10 @@
     {#if t.type === 'local'}
       {#if !models.localVoice}
         <p class="set-pad">
-          This version of Jatayu can’t make a voice on {computer}. Choose a provider above.
+          This version of Jatayu can’t make a voice on {local}. Choose a provider above.
         </p>
       {/if}
-      <div role="radiogroup" aria-label="Voice on {computer}" class="set-rows">
+      <div role="radiogroup" aria-label="Voice on {local}" class="set-rows">
         {#each voicesToList(t.voice) as id (id)}
           {@const v = LOCAL_VOICES[id]}
           {@const m = models.voiceModels.find((m) => m.id === id)}

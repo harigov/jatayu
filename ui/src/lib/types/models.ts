@@ -177,6 +177,24 @@ export interface ModelSettingsView {
   localSpeech: boolean
   /** Whether this copy can speak with a voice of its own. */
   localVoice: boolean
+  /** Whether those run on a model server and not on the computer with the
+   *  vault: what is heard, said and sorted is then sent there. */
+  onModelServer?: boolean
+}
+
+/** Where this computer's models run, and its other programs using them: the
+ *  app shell's `model_place`. Mirrors `ModelPlace` in
+ *  `crates/jatayu-app/src/modelserver.rs`. */
+export interface ModelPlace {
+  /** The address of the model server in use; null, and they run in Jatayu. */
+  server: string | null
+  /** Whether other programs on this computer may use the ones in Jatayu. */
+  shared: boolean
+  /** What another program is told, while it can ask. */
+  askAt: string | null
+  key: string | null
+  /** Why what should be answering is not. */
+  problem: string | null
 }
 
 /** The picture models that run on this computer --

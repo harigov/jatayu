@@ -68,8 +68,12 @@ export function worthShowing(view: DeviceSpeechView | null, kind: DeviceSpeechKi
   return view.ownSpeech || view.remote || !!saved
 }
 
-function where(remote: boolean): string {
-  return remote ? '(on your computer)' : '(on this computer)'
+/** Where our own models run, for a label. `runsOn` is `models.runsOn`, which
+ *  knows of a model server. */
+type RunsOn = (computer: string) => string
+
+function where(remote: boolean, runsOn: RunsOn): string {
+  return `(on ${runsOn(remote ? 'your computer' : 'this computer')})`
 }
 
 // ── What is saved, as a value ─────────────────────────────────────
@@ -87,10 +91,10 @@ export function voiceValue(saved: VoiceConfig | null | undefined): string {
 }
 
 /** A saved recogniser, in a few words, for a choice the list does not offer. */
-function transcriberLabel(t: TranscriberConfig, remote: boolean): string {
+function transcriberLabel(t: TranscriberConfig, remote: boolean, runsOn: RunsOn): string {
   switch (t.type) {
     case 'local':
-      return `${LOCAL_RECOGNISERS.find((m) => m.id === t.model)?.name ?? t.model} ${where(remote)}`
+      return `${LOCAL_RECOGNISERS.find((m) => m.id === t.model)?.name ?? t.model} ${where(remote, runsOn)}`
     case 'builtin':
       return 'Built into this device'
     case 'openAi':
@@ -102,10 +106,10 @@ function transcriberLabel(t: TranscriberConfig, remote: boolean): string {
   }
 }
 
-function synthesiserLabel(s: SynthesiserConfig, remote: boolean): string {
+function synthesiserLabel(s: SynthesiserConfig, remote: boolean, runsOn: RunsOn): string {
   switch (s.type) {
     case 'local':
-      return `${LOCAL_VOICES[s.voice]?.name ?? s.voice} ${where(remote)}`
+      return `${LOCAL_VOICES[s.voice]?.name ?? s.voice} ${where(remote, runsOn)}`
     case 'builtin':
       return 'Built into this device'
     case 'openAi':
@@ -122,7 +126,11 @@ function synthesiserLabel(s: SynthesiserConfig, remote: boolean): string {
 /** The select's options for speech: the downloaded recognisers in
  *  `installed` (what the Speech card lists), and the saved choice if the
  *  list would leave it out. */
-export function speechOptions(view: DeviceSpeechView, installed: LocalModelInfo[]): DeviceOption[] {
+export function speechOptions(
+  view: DeviceSpeechView,
+  installed: LocalModelInfo[],
+  runsOn: RunsOn = (computer) => computer,
+): DeviceOption[] {
   const { device, remote } = view
   const out: DeviceOption[] = [{ value: SAME, label: 'Same as your other devices' }]
   if (view.ownSpeech) {
@@ -134,18 +142,22 @@ export function speechOptions(view: DeviceSpeechView, installed: LocalModelInfo[
   }
   for (const m of LOCAL_RECOGNISERS) {
     if (!isDownloaded(installed, m.id)) continue
-    out.push({ value: `local:${m.id}`, label: `${m.name} ${where(remote)}` })
+    out.push({ value: `local:${m.id}`, label: `${m.name} ${where(remote, runsOn)}` })
   }
   out.push({ value: 'openAi', label: 'OpenAI' }, { value: 'google', label: 'Google' })
   const saved = view.choice.speech
   const value = speechValue(saved)
   if (saved && !out.some((o) => o.value === value)) {
-    out.push({ value, label: transcriberLabel(saved.transcriber, remote) })
+    out.push({ value, label: transcriberLabel(saved.transcriber, remote, runsOn) })
   }
   return out
 }
 
-export function voiceOptions(view: DeviceSpeechView, installed: LocalModelInfo[]): DeviceOption[] {
+export function voiceOptions(
+  view: DeviceSpeechView,
+  installed: LocalModelInfo[],
+  runsOn: RunsOn = (computer) => computer,
+): DeviceOption[] {
   const { device, remote } = view
   const out: DeviceOption[] = [{ value: SAME, label: 'Same as your other devices' }]
   if (view.ownSpeech) {
@@ -157,13 +169,13 @@ export function voiceOptions(view: DeviceSpeechView, installed: LocalModelInfo[]
   }
   for (const id of LOCAL_VOICE_IDS) {
     if (!installed.some((i) => i.id === id && i.installed)) continue
-    out.push({ value: `local:${id}`, label: `${LOCAL_VOICES[id].name} ${where(remote)}` })
+    out.push({ value: `local:${id}`, label: `${LOCAL_VOICES[id].name} ${where(remote, runsOn)}` })
   }
   out.push({ value: 'openAi', label: 'OpenAI' }, { value: 'google', label: 'Google' })
   const saved = view.choice.voice
   const value = voiceValue(saved)
   if (saved && !out.some((o) => o.value === value)) {
-    out.push({ value, label: synthesiserLabel(saved.synthesiser, remote) })
+    out.push({ value, label: synthesiserLabel(saved.synthesiser, remote, runsOn) })
   }
   return out
 }

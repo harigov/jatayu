@@ -711,7 +711,7 @@ impl DecisionApi {
 
 /// The decision models that run on this computer: downloaded once, kept on
 /// disk beside vaults, and run through llama.cpp when mail is sorted. See
-/// `jatayu_service::local` for the files and the runtime.
+/// `jatayu_models::local` for the files and the runtime.
 ///
 /// All three are vLLM Semantic Router's Decision 3.0 models (Apache-2.0,
 /// fine-tuned from Qwen3.5), as llama.cpp's own GGUF conversions or, for
@@ -722,7 +722,8 @@ impl DecisionApi {
 /// against the starting categories it got none wrong, as d3-mini did, where
 /// d3-lite got five, in about two thirds of d3-mini's time (see
 /// docs/plans/mail-sorting.md).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum LocalDecisionModel {
     /// d3-lite: 0.8B parameters, a 1.1 GB download.
     D3Lite,

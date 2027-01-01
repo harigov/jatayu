@@ -66,12 +66,13 @@
   const view = $derived(shared.view)
   const device = $derived(view?.device ?? 'device')
   const show = $derived(worthShowing(view, kind))
+  const runsOn = (computer: string) => models.runsOn(computer)
   const options = $derived(
     !view
       ? []
       : kind === 'speech'
-        ? speechOptions(view, models.speech)
-        : voiceOptions(view, models.voiceModels),
+        ? speechOptions(view, models.speech, runsOn)
+        : voiceOptions(view, models.voiceModels, runsOn),
   )
   const value = $derived(
     !view

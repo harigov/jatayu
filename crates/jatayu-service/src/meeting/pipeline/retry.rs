@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crate::error::{CommandResult, codes};
+use crate::error::CommandResult;
 
 /// How many attempts [`retry_transient`] gives a transient error before
 /// giving up and letting it through to `fail` -- see [`is_transient`].
@@ -21,24 +21,7 @@ const TRANSIENT_RETRY_BASE: Duration = Duration::from_secs(30);
 /// The largest gap [`retry_transient`] leaves between attempts.
 const TRANSIENT_RETRY_CAP: Duration = Duration::from_secs(4 * 60);
 
-/// Whether `code` names a failure worth retrying -- a network hiccup, a
-/// timeout, a rate limit, or a provider having a bad moment -- as opposed to
-/// one retrying can never fix: a refused key, a model or endpoint that does
-/// not exist, a chunk too large to send, or an assistant that is not
-/// configured at all. See `crate::error::codes`, and each `Transcriber`'s
-/// own `status_error` (`transcribe/openai.rs`, `transcribe/gemini.rs`) for
-/// what maps to which.
-///
-/// Not merged with `outbox::is_transient_local_failure`, despite the
-/// similar name: that classifier disagrees with this one on every code
-/// either of them names (see its own pinning test) -- one is about a
-/// provider or the network, the other about local vault storage, and
-/// unioning them would make each wrong for the other's domain. See
-/// `tests::pipeline_and_outbox_classifiers_disagree_by_design` for
-/// the decision, checked directly against both functions.
-pub(crate) fn is_transient(code: &str) -> bool {
-    matches!(code, codes::NETWORK | codes::TIMED_OUT | codes::RATE_LIMITED | codes::PROVIDER)
-}
+pub(crate) use crate::speech::transcribe::is_transient;
 
 /// This stage retry's own schedule, as a [`crate::retry::RetryPolicy`] --
 /// capped exponential backoff, unjittered, bounded at [`TRANSIENT_RETRIES`]
@@ -103,7 +86,7 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::CommandError;
+    use crate::error::{CommandError, codes};
     use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::{Arc, Mutex};
 
@@ -114,7 +97,14 @@ mod tests {
     /// this exact set.
     #[test]
     fn is_transient_verdicts_are_pinned() {
-        for code in [codes::NETWORK, codes::TIMED_OUT, codes::RATE_LIMITED, codes::PROVIDER] {
+        for code in [
+            codes::NETWORK,
+            codes::UNREACHABLE,
+            codes::TIMED_OUT,
+            codes::RATE_LIMITED,
+            codes::BUSY,
+            codes::PROVIDER,
+        ] {
             assert!(is_transient(code), "{code} must be transient");
         }
         for code in [

@@ -17,7 +17,6 @@ jatayu-core.workspace = true
 jatayu-store-sql.workspace = true
 jatayu-store-sqlite.workspace = true
 jatayu-store-postgres.workspace = true
-directories = "6"
 serde_json.workspace = true
 tracing.workspace = true
 # `users`, `layout`, `system`: the directory of people on a server holding

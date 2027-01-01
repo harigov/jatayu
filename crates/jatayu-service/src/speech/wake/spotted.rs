@@ -149,6 +149,10 @@ async fn run_spotted(
                     let at = (hit.at - start) as usize;
                     let sure = hit.peak >= SURE;
                     let (transcriber, names, done) = (transcriber.clone(), names.clone(), done.clone());
+                    // Asked each time: where models run can change while this listens.
+                    if !worth_hearing(sure, jatayu_models::place::elsewhere().is_some()) {
+                        continue;
+                    }
                     let refusing = refusing.clone();
                     tokio::spawn(async move {
                         let rest =
@@ -189,6 +193,14 @@ fn take_hit(hits: &mut VecDeque<Hit>, start: u64, end: u64) -> Option<Hit> {
 struct Hit {
     at: u64,
     peak: f32,
+}
+
+/// Whether the recogniser is given an utterance that the spotter was or was not
+/// [`SURE`] of. Always, when it is on this computer. On a model server that is
+/// another one (`elsewhere`), only when the spotter was: a false wake would send a
+/// stranger's sentence there, and a vault on another computer is held to the same.
+fn worth_hearing(sure: bool, elsewhere: bool) -> bool {
+    sure || !elsewhere
 }
 
 /// What was said after the name in `samples`, an utterance the spotter heard
@@ -543,6 +555,13 @@ mod tests {
         let n = pcm::sample_count(ms);
         out.extend((0..n).map(|i| (level * (i as f64 * 0.12).sin()) as i16));
         out.extend(std::iter::repeat_n(0, pcm::sample_count(gap_ms)));
+    }
+
+    #[test]
+    fn a_near_thing_is_not_sent_to_another_computer() {
+        assert!(worth_hearing(false, false), "here the recogniser is asked to agree");
+        assert!(worth_hearing(true, true));
+        assert!(!worth_hearing(false, true));
     }
 
     #[tokio::test]

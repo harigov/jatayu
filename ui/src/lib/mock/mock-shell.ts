@@ -5,6 +5,7 @@ import type { PanelSettings, UpdateStatus, DeviceSpeech, DeviceSpeechView } from
 import { VaultError } from '../types'
 import { mockVoiceSample } from './mock-voice'
 import { str } from './mock-db'
+import { mockModelPlaceCommand } from './mock-model-place'
 
 /** This "machine" as a Mac with three voices of its own. */
 let mockDeviceSpeech: DeviceSpeechView = {
@@ -91,6 +92,10 @@ export const MOCK_SHELL_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'update_install',
   'panel_settings',
   'set_panel_settings',
+  'model_place',
+  'share_models',
+  'new_models_key',
+  'use_model_server',
   'device_speech',
   'set_device_speech',
   'say_on_device',
@@ -195,6 +200,13 @@ export function mockShell(cmd: string, args: Record<string, unknown>): unknown {
     case 'set_panel_settings':
       panelSettings = { ...(args.settings as PanelSettings) }
       return { ...panelSettings }
+
+    // Where the models run. See `mock-model-place.ts`.
+    case 'model_place':
+    case 'share_models':
+    case 'new_models_key':
+    case 'use_model_server':
+      return mockModelPlaceCommand(cmd, args)
 
     case 'device_speech':
       return structuredClone(mockDeviceSpeech)

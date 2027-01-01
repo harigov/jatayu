@@ -6,6 +6,7 @@ import type {
   KeyBinding,
   KeyStatus,
   MicrophoneSettings,
+  ModelPlace,
   PanelSettings,
   TalkSettings,
   UpdateStatus,
@@ -136,6 +137,17 @@ export const desktopApi = {
     invoke<DeviceSpeechView>('set_device_speech', { choice }),
   sayOnDevice: (voice: string | null, speed: number) =>
     invoke<VoiceSample>('say_on_device', { voice, speed }),
+
+  // ── Where this computer's models run ───────────────────────────────
+
+  modelPlace: () => invoke<ModelPlace>('model_place'),
+  /** Let other programs on this computer use its models, or stop. */
+  shareModels: (on: boolean) => invoke<ModelPlace>('share_models', { on }),
+  newModelsKey: () => invoke<ModelPlace>('new_models_key'),
+  /** Run them on the model server at `url`; null, in Jatayu again. Refused when
+   *  it does not answer. */
+  useModelServer: (url: string | null, key: string | null = null) =>
+    invoke<ModelPlace>('use_model_server', { url, key }),
 
   /**
    * The talk key: a fourth OS-wide key, for a spoken conversation with the

@@ -200,15 +200,19 @@ export const LOCAL_RECOGNISERS: {
 /**
  * The speech model in a few words, for the line meeting notes show where its
  * choice used to be: "Parakeet TDT v3, on this computer", "gpt-4o-transcribe
- * at OpenAI". `null` reads as no choice at all.
+ * at OpenAI". `null` reads as no choice at all. `computer` is where our own
+ * models run: `models.runsOn`.
  */
-export function describeSpeech(speech: SpeechConfig | null | undefined): string {
+export function describeSpeech(
+  speech: SpeechConfig | null | undefined,
+  computer = 'this computer',
+): string {
   if (!speech) return 'none chosen yet'
   const t = speech.transcriber
   switch (t.type) {
     case 'local': {
       const name = LOCAL_RECOGNISERS.find((m) => m.id === t.model)?.name ?? t.model
-      return `${name}, on this computer`
+      return `${name}, on ${computer}`
     }
     case 'builtin':
       return 'Built into this device'

@@ -43,14 +43,14 @@ line for almost nothing.
   cast no shadow, apart from the small one Mica copies from Windows.
   `themes.test.mjs` keeps both tokens out of `box-shadow`.
 
-| With the leak fixed, after two rounds of every app   | At rest    | During    |
-| ---------------------------------------------------- | ---------- | --------- |
-| Two painting threads                                 | 470–479 MB | 553–578   |
-| One                                                  | 335        | 412–433   |
-| One, and no panel shadow                             | 336        | 417–438   |
-| One, and the panel's line as an outline              | 296        | 382–398   |
-| The same, and the card's as a border                 | 287        | 379–384   |
-| The same, and no panel shadow: what ships (Tide)     | 266–278    | 355–379   |
+| With the leak fixed, after two rounds of every app | At rest    | During  |
+| -------------------------------------------------- | ---------- | ------- |
+| Two painting threads                               | 470–479 MB | 553–578 |
+| One                                                | 335        | 412–433 |
+| One, and no panel shadow                           | 336        | 417–438 |
+| One, and the panel's line as an outline            | 296        | 382–398 |
+| The same, and the card's as a border               | 287        | 379–384 |
+| The same, and no panel shadow: what ships (Tide)   | 266–278    | 355–379 |
 
 Pages open as quickly with one thread as with two (about 80 ms), and as few
 frames of a scroll come late (3 to 5%).

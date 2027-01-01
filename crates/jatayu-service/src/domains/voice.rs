@@ -12,7 +12,7 @@
 
 use crate::command;
 use crate::ctx::Ctx;
-use crate::domains::speech::{LocalModelInfo, MODEL_REF_SIG, ModelRef, info};
+use crate::domains::speech::{LocalModelInfo, MODEL_REF_SIG, ModelRef};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::local::files::{self as models, ModelKind};
 use crate::service::Service;
@@ -20,6 +20,7 @@ use crate::speech::synth::Speech;
 use crate::speech::wav;
 use base64::Engine;
 use jatayu_core::speech::VoiceConfig;
+use jatayu_models::downloads;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -59,22 +60,12 @@ async fn voice_models(
     _ctx: Ctx,
     _args: super::Nothing,
 ) -> CommandResult<Vec<LocalModelInfo>> {
-    Ok(models::catalogue_of(ModelKind::Voice)
-        .filter(|s| models::runs_here(s.id))
-        .map(info)
-        .collect())
+    Ok(super::speech::listed(ModelKind::Voice).await)
 }
 
 async fn download_voice_model(_svc: Arc<Service>, ctx: Ctx, args: ModelRef) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
-    let id = voice_id(&args.id)?;
-    if !models::runs_here(id) {
-        return Err(CommandError::new(
-            codes::UNSUPPORTED,
-            format!("this copy of Jatayu cannot run {id}"),
-        ));
-    }
-    models::start_download(id).map_err(|e| CommandError::new(codes::INVALID, e))
+    downloads::start(voice_id(&args.id)?).await
 }
 
 async fn cancel_voice_model_download(
@@ -86,14 +77,14 @@ async fn cancel_voice_model_download(
     // Nothing to stop is not a failure -- and another card's download is not
     // this one's to stop.
     if voice_id(&args.id).is_ok() {
-        models::cancel_download(&args.id);
+        downloads::cancel(&args.id).await?;
     }
     Ok(())
 }
 
 async fn delete_voice_model(_svc: Arc<Service>, ctx: Ctx, args: ModelRef) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
-    super::speech::delete_model(voice_id(&args.id)?.to_string()).await
+    downloads::delete(voice_id(&args.id)?).await
 }
 
 /// Which voice to hear, in place of the saved one.

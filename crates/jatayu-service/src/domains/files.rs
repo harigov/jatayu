@@ -441,9 +441,16 @@ fn readers(vault: &Vault) -> Readers {
             local: access.config.connection.is_local(),
             endpoint: access.config.connection.endpoint().to_string(),
         });
-    let recordings = vault.speech_access().ok().map(|access| Reader {
-        local: !access.config.is_remote(),
-        endpoint: access.config.endpoint().unwrap_or_default().to_string(),
+    let recordings = vault.speech_access().ok().map(|access| {
+        let ours = access.config.transcriber.local_model().is_some();
+        let server = jatayu_models::place::elsewhere().filter(|_| ours);
+        Reader {
+            local: !crate::speech::access::sent_elsewhere(&access.config),
+            endpoint: match server {
+                Some(server) => server.address().url.clone(),
+                None => access.config.endpoint().unwrap_or_default().to_string(),
+            },
+        }
     });
     Readers { pictures, recordings }
 }
