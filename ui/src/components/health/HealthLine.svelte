@@ -24,6 +24,7 @@
   import { addDays, startOfDay } from '../../lib/time'
   import { fmt, niceStep, tick } from '../../lib/ui/chart-scale'
   import { curve, underCurve } from '../../lib/ui/curve'
+  import { scrub } from '../../lib/ui/scrub'
   import ChartTip from '../ui/charts/ChartTip.svelte'
 
   interface Props {
@@ -360,13 +361,7 @@
       role="group"
       tabindex="0"
       aria-label={ariaLabel}
-      onpointerdown={(e) => (active = nearest(e))}
-      onpointermove={(e) => (active = nearest(e))}
-      onpointerleave={(e) => {
-        // A finger lifting is not a pointer leaving: the reading it touched
-        // stays on show until it touches elsewhere.
-        if (e.pointerType !== 'touch') active = null
-      }}
+      use:scrub={{ read: (_x, _y, e) => (active = nearest(e)), clear: () => (active = null) }}
       onkeydown={key}
       onfocus={focused}
       onblur={() => (active = null)}
@@ -475,7 +470,6 @@
   .stage {
     position: relative;
     border-radius: var(--radius-sm);
-    touch-action: pan-y;
   }
 
   svg {

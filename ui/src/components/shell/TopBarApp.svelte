@@ -5,11 +5,13 @@
 
   import { tick } from 'svelte'
   import { app } from '../../lib/state.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { isFilled, shortcutOf, startsNew } from '../../lib/ui/topbar'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { help } from '../../lib/help/help.svelte'
   import { focusSearch } from '../../lib/shell/shortcuts.svelte'
+  import { scrollToTop } from '../../lib/ui/scroll-top'
   import {
     BUTTON,
     actionWidth,
@@ -169,7 +171,15 @@
   {/if}
 
   {#if spec.title && !compact}
-    <h1 class="where" data-tauri-drag-region>
+    <!-- A name that opens no menu takes the page back to its top, as a press
+         along the top of an iPhone's screen does. Scrolling is the way there
+         for everybody else. -->
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+    <h1
+      class="where"
+      data-tauri-drag-region
+      onclick={() => !spec.views && phone.on && scrollToTop()}
+    >
       {#if spec.views}
         <button
           class="names-button"

@@ -12,6 +12,7 @@
   import { focusOnMount } from '../../lib/ui/focus'
   import { offer } from '../../lib/ui/offers'
   import { GRADES, cardOf, gradeLabel } from '../../lib/practice/practice'
+  import type { SwipeAction } from '../../lib/ui/swipe'
   import { practice, type Answering } from '../../lib/practice/practice.svelte'
   import type {
     PracticeContent,
@@ -27,6 +28,7 @@
   import PracticeTurns from './PracticeTurns.svelte'
   import Kbd from '../ui/Kbd.svelte'
   import Segmented from '../ui/Segmented.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
 
   let {
     question,
@@ -129,6 +131,36 @@
     else askView?.play()
   }
 
+  // ── A finger, on a card that is turned over ─────────────────────────
+  //
+  // A tap turns it; once turned, a swipe to the right is "Got it" and to the
+  // left "Missed it", as the buttons under it. "Partly" has only its button.
+
+  function tapCard(e: MouseEvent) {
+    if (!phone.on || !flip || told) return
+    if (document.getSelection()?.isCollapsed === false) return
+    const on = e.target as Element
+    if (on.closest('button, a, input, summary, audio, video, [role="button"]')) return
+    void onshow()
+  }
+
+  /** A player's own controls keep the touch. */
+  function keepTouch(e: PointerEvent) {
+    if (phone.on && (e.target as Element).closest('audio, video')) e.stopPropagation()
+  }
+
+  function swiped(grade: PracticeGrade): SwipeAction[] {
+    return [
+      {
+        label: gradeLabel(grade),
+        icon: grade === 'gotIt' ? 'tick' : 'close',
+        color: grade === 'gotIt' ? 'var(--success)' : 'var(--danger)',
+        goes: true,
+        run: () => ongrade?.(grade),
+      },
+    ]
+  }
+
   // For P.
   $effect(() => {
     if (!hasSound) return
@@ -139,53 +171,65 @@
 <div class="question">
   <span class="sr-only" role="status">{announced}</span>
   {#key answering}
-    <div class="page-card face">
-      <div class="ask">
-        <PracticeContentView bind:this={askView} content={question.ask} autoplay={flip && !told} />
-      </div>
+    <SwipeRow
+      toRight={() => swiped('gotIt')}
+      toLeft={() => swiped('missed')}
+      disabled={!flip || !told || !ongrade || answering.saving}
+    >
+      <!-- The button below does what a tap does, for a keyboard too. -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div class="page-card face" onclick={tapCard} onpointerdown={keepTouch}>
+        <div class="ask">
+          <PracticeContentView
+            bind:this={askView}
+            content={question.ask}
+            autoplay={flip && !told}
+          />
+        </div>
 
-      {#if told}
-        <section class="answer" tabindex="-1" aria-label="The answer" use:focusOnMount>
-          {#if answering.problem}
-            <p class="hint">
-              Couldn’t check it. Compare your answer yourself. {answering.problem}
-            </p>
-          {/if}
-          {#if answering.said.trim()}
-            <h3 class="eyebrow">You said</h3>
-            <p class="said">{answering.said}</p>
-          {/if}
-          {#if !flip}
-            <h3 class="eyebrow">A strong answer</h3>
-          {/if}
-          <PracticeContentView bind:this={answerView} content={question.answer} autoplay={flip} />
-          {#if keptFrom}
-            <details>
-              <summary>Source text</summary>
-              <p class="said">{keptFrom}</p>
-            </details>
-          {/if}
-          {#if answering.check?.missing}
-            <h3 class="eyebrow">What you missed</h3>
-            <p class="said">{answering.check.missing}</p>
-          {/if}
-          {#if question.mistakes.length > 0}
-            <h3 class="eyebrow">Common mistakes</h3>
-            <ul class="mistakes">
-              {#each question.mistakes as mistake, i (i)}
-                <li>{mistake}</li>
-              {/each}
-            </ul>
-          {/if}
-          {#if source || tags.length > 0}
-            <p class="from">
-              {#if source}<PracticeSourceLink {source} />{/if}
-              {#each tags as tag (tag)}<span class="tag">{tag}</span>{/each}
-            </p>
-          {/if}
-        </section>
-      {/if}
-    </div>
+        {#if told}
+          <section class="answer" tabindex="-1" aria-label="The answer" use:focusOnMount>
+            {#if answering.problem}
+              <p class="hint">
+                Couldn’t check it. Compare your answer yourself. {answering.problem}
+              </p>
+            {/if}
+            {#if answering.said.trim()}
+              <h3 class="eyebrow">You said</h3>
+              <p class="said">{answering.said}</p>
+            {/if}
+            {#if !flip}
+              <h3 class="eyebrow">A strong answer</h3>
+            {/if}
+            <PracticeContentView bind:this={answerView} content={question.answer} autoplay={flip} />
+            {#if keptFrom}
+              <details>
+                <summary>Source text</summary>
+                <p class="said">{keptFrom}</p>
+              </details>
+            {/if}
+            {#if answering.check?.missing}
+              <h3 class="eyebrow">What you missed</h3>
+              <p class="said">{answering.check.missing}</p>
+            {/if}
+            {#if question.mistakes.length > 0}
+              <h3 class="eyebrow">Common mistakes</h3>
+              <ul class="mistakes">
+                {#each question.mistakes as mistake, i (i)}
+                  <li>{mistake}</li>
+                {/each}
+              </ul>
+            {/if}
+            {#if source || tags.length > 0}
+              <p class="from">
+                {#if source}<PracticeSourceLink {source} />{/if}
+                {#each tags as tag (tag)}<span class="tag">{tag}</span>{/each}
+              </p>
+            {/if}
+          </section>
+        {/if}
+      </div>
+    </SwipeRow>
 
     <div class="under">
       {#if hasSound}

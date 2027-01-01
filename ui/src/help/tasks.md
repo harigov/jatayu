@@ -33,7 +33,7 @@ Anything else stays in the title.
 
 - **E** or the circle marks it done. Press again if you slipped.
 - **H** moves it to another day.
-- Right-click it, or press and hold it, to add a subtask or delete it. On a phone, you can also swipe right for done and left to change the date. On the board, pressing and holding a card offers **Move up**, **Move down** and **Status**.
+- Right-click it, or press and hold it, to add a subtask or delete it. On a phone, you can also swipe right for done and left to change the date. To move a task, press and hold it until it lifts, then drag it up, down, onto another task to make it a subtask, or to another column of the board.
 - Open it to set **Status**, **Priority**, **Project**, **Due** and notes. **Add…** adds **Estimate**, **Repeat**, **Goal or area** and the rest. **Break it down**, in the **⋯** menu, suggests subtasks.
 
 A repeating task makes the next one when you finish this one.

@@ -195,6 +195,25 @@
     void health.removeSetFromSession(which, index)
   }
 
+  /** A long press or a right click on a set. In its fields the webview's own
+   *  menu is kept (`menu.show`). */
+  function setMenu(which: LoggedExercise, index: number, set: WorkSet): MenuItem[] {
+    return [
+      {
+        label: 'Warm-up set',
+        checked: set.kind === 'warmup',
+        run: () => toggleWarmup(which, index, set),
+      },
+      {
+        label: set.doneAt ? 'Mark not done' : 'Mark done',
+        icon: 'tick',
+        run: () => toggleDone(which, index, set),
+      },
+      SEP,
+      { label: 'Delete set', icon: 'trash', danger: true, run: () => deleteSet(which, index) },
+    ]
+  }
+
   function addSet(which: LoggedExercise, sets: WorkSet[]) {
     const last = sets[sets.length - 1]
     // After warm-ups alone, the next one is the first that counts.
@@ -608,10 +627,7 @@
             <div
               class="set-wrap"
               class:warm
-              oncontextmenu={(e) => {
-                e.preventDefault()
-                deleteSet(place, i)
-              }}
+              oncontextmenu={(e) => menu.show(e, setMenu(place, i, set))}
             >
               <div class="set-row">
                 <span class="set-num">

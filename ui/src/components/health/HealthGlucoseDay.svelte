@@ -23,6 +23,7 @@
   import { addDays, offsetInDay, todayIso } from '../../lib/time'
   import { curve } from '../../lib/ui/curve'
   import type { Dose, Meal, SamplePoint } from '../../lib/types'
+  import { scrub } from '../../lib/ui/scrub'
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
 
@@ -281,13 +282,7 @@
       role="img"
       aria-label="{summary} The list below the chart has everything that happened that day."
       bind:clientWidth={width}
-      onpointerdown={track}
-      onpointermove={track}
-      onpointerleave={(e) => {
-        // A finger lifting is not a pointer leaving: the reading it touched
-        // stays on show.
-        if (e.pointerType !== 'touch') hoverX = null
-      }}
+      use:scrub={{ read: (_x, _y, e) => track(e), clear: () => (hoverX = null) }}
     >
       <svg {width} {height} viewBox="0 0 {width} {height}" aria-hidden="true">
         <!-- The range aimed for -->
@@ -508,7 +503,6 @@
     --c: var(--app-health, var(--accent));
     width: 100%;
     min-width: 0;
-    touch-action: pan-y;
   }
   svg {
     display: block;

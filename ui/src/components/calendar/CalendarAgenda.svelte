@@ -14,9 +14,11 @@
   //
   // Tapping a row opens it (`calendar.select`), and a long press -- or, where
   // a row has no panel of its own, a tap -- raises the same menus the grids
-  // do. Dragging to another time is the desktop's; the editor moves things.
+  // do. Nothing in a list is dragged to another time: the day's grid and the
+  // editor move things.
 
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import { calendar, type DayItem } from '../../lib/calendar/calendar.svelte'
   import { dateFormat, formatMinutes, friendlyDate, timeOfDay } from '../../lib/format'
   import { menu } from '../../lib/ui/menu.svelte'
@@ -219,6 +221,12 @@
   class="agenda scroll"
   bind:this={box}
   use:pullToRefresh={{ refresh: () => calendar.syncAll() }}
+  use:swipeBetween={{
+    next: () => calendar.step(1),
+    prev: () => calendar.step(-1),
+    // The copy under a month's grid is one day's list, not a week to turn.
+    disabled: calendar.view !== 'week',
+  }}
 >
   {#each days as iso (iso)}
     {@const rows = rowsOn(iso)}

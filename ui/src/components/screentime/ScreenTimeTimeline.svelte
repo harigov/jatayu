@@ -16,6 +16,7 @@
   import { clock, formatDuration } from '../../lib/screentime/screentime'
   import { screentime } from '../../lib/screentime/screentime.svelte'
   import { hourLabel } from '../../lib/format'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import { addDays, offsetInDay, startOfDay, todayIso } from '../../lib/time'
   import type { TimelineRun } from '../../lib/types'
   import Loading from '../ui/Loading.svelte'
@@ -119,7 +120,13 @@
 </script>
 
 <div class="timeline scroll">
-  <div class="page page-column">
+  <div
+    class="page page-column"
+    use:swipeBetween={{
+      prev: () => screentime.openTimeline(addDays(date, -1)),
+      next: date >= todayIso() ? null : () => screentime.openTimeline(addDays(date, 1)),
+    }}
+  >
     {#if loading}
       <Loading label="Loading the day" centred />
     {:else if runs.length === 0}

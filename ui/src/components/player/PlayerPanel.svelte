@@ -19,7 +19,9 @@
   // for a film it is laid over `picture` -- the empty box below, handed up
   // with a binding -- which is why that box is not inside the scrolling part
   // on either: a film that is fixed to the window cannot scroll with a list.
-  // On a phone it stays at the top while the rest scrolls under it.
+  // On a phone it stays at the top while the rest scrolls under it. There the
+  // sheet can also be dragged down to close, and Up Next's rows are put in
+  // order by their grips and swiped to be taken out.
   //
   // Escape closes it, but only with the keyboard in it. A panel that took
   // Escape from the whole window would close when somebody meant to leave
@@ -60,6 +62,9 @@
   import { sleep } from '../../lib/player/sleep.svelte'
   import { app } from '../../lib/state.svelte'
   import { topics } from '../../lib/player/topics.svelte'
+  import { dragToClose } from '../../lib/ui/drag-close'
+  import { reorder } from '../../lib/ui/reorder'
+  import type { SwipeAction } from '../../lib/ui/swipe'
   import { upnext } from '../../lib/feed/upnext.svelte'
   import { voice } from '../../lib/voice/voice.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -69,6 +74,7 @@
   import PlayerNotes from './PlayerNotes.svelte'
   import Scrubber from './Scrubber.svelte'
   import SubTabs from '../ui/SubTabs.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
   import TopicList from './TopicList.svelte'
   import { handedOver } from '../../lib/shell/handed-over'
 
@@ -387,9 +393,10 @@
     return item.play ? 'Play' : 'Listen to'
   }
 
-  // Reordering. Dragging a row, and for the keyboard and anybody who would
-  // rather not drag, the arrows on each. Both end in `upnext.move`, which
-  // takes the entry and the one it goes in front of -- none for the end.
+  // Reordering. Dragging a row (on a phone, by its grip), and for the keyboard
+  // and anybody who would rather not drag, the arrows on each. All end in
+  // `upnext.move`, which takes the entry and the one it goes in front of --
+  // none for the end.
 
   let dragging = $state<QueueEntryId | null>(null)
   let over = $state<{ id: QueueEntryId; after: boolean } | null>(null)
@@ -458,6 +465,19 @@
     ])
   }
 
+  /** A phone's swipe to the left: what the row's menu calls the same thing. */
+  function takeOut(id: QueueEntryId): SwipeAction[] {
+    return [
+      {
+        label: 'Remove from Up Next',
+        icon: 'close',
+        color: 'var(--danger)',
+        goes: true,
+        run: () => upnext.remove(id),
+      },
+    ]
+  }
+
   /** Stop what is playing and put the panel away: the top bar's own stop is not drawn on a phone. */
   function stop() {
     player.stop()
@@ -475,11 +495,13 @@
   aria-label="Player"
   tabindex="-1"
   use:focusOnMount
+  use:dragToClose={{ close }}
   {onkeydown}
 >
   {#if phone.on}
     <!-- The way out first, where a thumb and the keyboard both find it. -->
     <header class="head">
+      <div class="grabber" aria-hidden="true"></div>
       <IconButton
         icon="chevron"
         label="Close the player"
@@ -564,7 +586,8 @@
         </p>
       {/if}
 
-      <div class="scrubber">
+      <!-- A drag that starts here is the scrubber's, not the sheet's. -->
+      <div class="scrubber" data-drags>
         <Scrubber
           positionMs={player.positionMs}
           durationMs={duration}
@@ -805,101 +828,108 @@
             </EmptyState>
           {/if}
         {:else}
-          <ul class="rows scroll">
+          <ul class="rows scroll" use:reorder={{ move: (id, before) => upnext.move(id, before) }}>
             {#each upnext.items as item, i (item.entry.id)}
               {@const entry = item.entry}
               {@const seen = upnext.progressOf(entry.what) ?? item.consumption}
               {@const download = fetching(item)}
               {@const art = item.file ? thumbnailUrl(item.file) : null}
-              <li
-                class="row list-row"
-                class:sel={player.isCurrent(entry.what)}
-                class:dragging={dragging === entry.id}
-                class:before={over?.id === entry.id && !over.after}
-                class:after={over?.id === entry.id && over.after}
-                draggable={!phone.on}
-                oncontextmenu={phone.on ? (e) => menu.show(e, rowMenu(item, i)) : undefined}
-                ondragstart={(e) => dragStart(e, entry.id)}
-                ondragover={(e) => dragOver(e, entry.id)}
-                ondrop={drop}
-                ondragend={endDrag}
-              >
-                <span class="grip" aria-hidden="true"><Icon name="grip" size={14} /></span>
-                <button
-                  class="main"
-                  aria-label="{verb(item)} {entry.title}"
-                  onclick={() => void player.playItem(item)}
+              <SwipeRow toLeft={() => takeOut(entry.id)}>
+                <li
+                  class="row list-row"
+                  class:sel={player.isCurrent(entry.what)}
+                  class:dragging={dragging === entry.id}
+                  class:before={over?.id === entry.id && !over.after}
+                  class:after={over?.id === entry.id && over.after}
+                  data-order={entry.id}
+                  draggable={!phone.on}
+                  oncontextmenu={phone.on ? (e) => menu.show(e, rowMenu(item, i)) : undefined}
+                  ondragstart={(e) => dragStart(e, entry.id)}
+                  ondragover={(e) => dragOver(e, entry.id)}
+                  ondrop={drop}
+                  ondragend={endDrag}
                 >
-                  <span class="thumb">
-                    {#if art}
-                      <img src={art} alt="" />
-                    {:else}
-                      <Icon name={rowIcon(item)} size={16} weight={1.4} />
-                    {/if}
+                  <span class="grip" data-grip aria-hidden="true">
+                    <Icon name="grip" size={phone.on ? 18 : 14} />
                   </span>
-                  <span class="text">
-                    <span class="name">{entry.title}</span>
-                    <span class="line">{meta(item)}</span>
-                    {#if download}
-                      <span class="line fetch" class:failed={download.failed}>{download.text}</span>
-                    {/if}
-                    {#if seen && !seen.finished && seen.progress > 0}
-                      <span
-                        class="bar"
-                        role="progressbar"
-                        aria-label="Played"
-                        aria-valuemin="0"
-                        aria-valuemax="100"
-                        aria-valuenow={Math.round(seen.progress * 100)}
-                      >
-                        <span style:width="{Math.round(seen.progress * 100)}%"></span>
-                      </span>
-                    {/if}
-                  </span>
-                </button>
-                {#if download?.failed && item.story}
+                  <button
+                    class="main"
+                    aria-label="{verb(item)} {entry.title}"
+                    onclick={() => void player.playItem(item)}
+                  >
+                    <span class="thumb">
+                      {#if art}
+                        <img src={art} alt="" />
+                      {:else}
+                        <Icon name={rowIcon(item)} size={16} weight={1.4} />
+                      {/if}
+                    </span>
+                    <span class="text">
+                      <span class="name">{entry.title}</span>
+                      <span class="line">{meta(item)}</span>
+                      {#if download}
+                        <span class="line fetch" class:failed={download.failed}>
+                          {download.text}
+                        </span>
+                      {/if}
+                      {#if seen && !seen.finished && seen.progress > 0}
+                        <span
+                          class="bar"
+                          role="progressbar"
+                          aria-label="Played"
+                          aria-valuemin="0"
+                          aria-valuemax="100"
+                          aria-valuenow={Math.round(seen.progress * 100)}
+                        >
+                          <span style:width="{Math.round(seen.progress * 100)}%"></span>
+                        </span>
+                      {/if}
+                    </span>
+                  </button>
+                  {#if download?.failed && item.story}
+                    <IconButton
+                      icon="refresh"
+                      label="Try the download again"
+                      size="small"
+                      onclick={() => void upnext.download(item.story!.id)}
+                    />
+                  {/if}
                   <IconButton
-                    icon="refresh"
-                    label="Try the download again"
-                    size="small"
-                    onclick={() => void upnext.download(item.story!.id)}
+                    icon="more"
+                    label="More for {entry.title}"
+                    class="more phone-only"
+                    menu
+                    data-menu-trigger
+                    aria-expanded={menu.at !== null}
+                    onclick={(e: MouseEvent) =>
+                      menu.at ? menu.close() : menu.show(e, rowMenu(item, i))}
                   />
-                {/if}
-                <IconButton
-                  icon="more"
-                  label="More for {entry.title}"
-                  class="more phone-only"
-                  menu
-                  data-menu-trigger
-                  aria-expanded={menu.at !== null}
-                  onclick={(e: MouseEvent) =>
-                    menu.at ? menu.close() : menu.show(e, rowMenu(item, i))}
-                />
-                <div class="actions">
-                  <IconButton
-                    icon="chevron"
-                    label="Move {entry.title} up"
-                    size="small"
-                    class="move-up"
-                    disabled={i === 0}
-                    onclick={() => moveUp(i)}
-                  />
-                  <IconButton
-                    icon="chevron"
-                    label="Move {entry.title} down"
-                    size="small"
-                    class="move-down"
-                    disabled={i === upnext.items.length - 1}
-                    onclick={() => moveDown(i)}
-                  />
-                  <IconButton
-                    icon="close"
-                    label="Remove {entry.title} from Up Next"
-                    size="small"
-                    onclick={() => void upnext.remove(entry.id)}
-                  />
-                </div>
-              </li>
+                  <div class="actions">
+                    <IconButton
+                      icon="chevron"
+                      label="Move {entry.title} up"
+                      size="small"
+                      class="move-up"
+                      disabled={i === 0}
+                      onclick={() => moveUp(i)}
+                    />
+                    <IconButton
+                      icon="chevron"
+                      label="Move {entry.title} down"
+                      size="small"
+                      class="move-down"
+                      disabled={i === upnext.items.length - 1}
+                      onclick={() => moveDown(i)}
+                    />
+                    <IconButton
+                      icon="close"
+                      label="Remove {entry.title} from Up Next"
+                      size="small"
+                      onclick={() => void upnext.remove(entry.id)}
+                    />
+                  </div>
+                </li>
+              </SwipeRow>
             {/each}
           </ul>
         {/if}
@@ -940,6 +970,14 @@
     align-items: center;
     gap: var(--sp-2);
     padding: var(--sp-3) var(--sp-3) var(--sp-2) var(--sp-4);
+  }
+  /* A phone's, at the top of the sheet and out of the header's three columns. */
+  .head .grabber {
+    position: absolute;
+    top: 2px;
+    left: 50%;
+    translate: -50% 0;
+    margin: 0;
   }
   .head .pane-title {
     flex: 1;
@@ -1448,6 +1486,7 @@
 
   /* Put away, what is playing, more: a chevron that points the way it goes. */
   :global([data-phone]) .head {
+    position: relative;
     display: grid;
     grid-template-columns: 44px minmax(0, 1fr) 44px;
     gap: var(--sp-2);
@@ -1609,11 +1648,15 @@
     text-align: center;
   }
 
-  /* Up Next: the title, the one button for the rest, and no handle -- a
-     drag needs a pointer. */
-  :global([data-phone]) .grip,
+  /* Up Next: the title, the one button for the rest, and at the end the grip
+     it is dragged by. */
   :global([data-phone]) .actions {
     display: none;
+  }
+  :global([data-phone]) .grip {
+    order: 1;
+    width: 40px;
+    height: 44px;
   }
   :global([data-phone]) .row {
     min-height: 56px;

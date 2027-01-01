@@ -88,7 +88,7 @@
     {...rest}
     class={[kind, spot?.up && 'up']}
     style:--room={spot ? `${spot.room}px` : undefined}
-    use:dismissable={{ onaway: () => onclose(), within }}
+    use:dismissable={{ onaway: () => onclose(), within, eats: true }}
     use:mounted
   >
     {@render children()}

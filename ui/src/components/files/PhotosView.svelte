@@ -54,6 +54,7 @@
       hasMore={files.hasMore}
       onend={() => void files.loadMore()}
       {zoom}
+      onzoom={setZoom}
       {resetKey}
     >
       {#snippet empty()}

@@ -16,10 +16,12 @@
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import { filterAction, viewsMenu, type ListBarSpec } from '../../lib/ui/list-bar'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
+  import type { SwipeAction } from '../../lib/ui/swipe'
   import { menu } from '../../lib/ui/menu.svelte'
   import { alsoInTopBar, inTopBar } from '../../lib/ui/topbar.svelte'
   import ActionPane from '../ui/ActionPane.svelte'
   import Icon from '../ui/Icon.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
   import ListBar from '../ui/ListBar.svelte'
 
   const PAGE = 100
@@ -193,6 +195,31 @@
         run: () => void act(() => practice.deleteItems(ids)),
       },
     ])
+  }
+
+  // What a swipe across a card does, as its menu does.
+  function awaySwipe(row: PracticeRow): SwipeAction[] {
+    const away = row.state === 'retired'
+    return [
+      {
+        label: away ? 'Bring back' : 'Put away',
+        icon: away ? 'play' : 'archive',
+        color: away ? 'var(--success)' : 'var(--accent)',
+        run: () => act(() => practice.setCardState([row.id], away ? 'learning' : 'retired')),
+      },
+    ]
+  }
+
+  function deleteSwipe(row: PracticeRow): SwipeAction[] {
+    return [
+      {
+        label: 'Delete',
+        icon: 'trash',
+        color: 'var(--danger)',
+        goes: true,
+        run: () => act(() => practice.deleteItems([row.id])),
+      },
+    ]
   }
 
   const pane = $derived<ActionPaneSpec>({
@@ -371,32 +398,38 @@
       {#each shown as row (row.id)}
         {@const on = ticked.has(row.id)}
         <li class="card-row">
-          <button
-            class="list-row row"
-            class:sel={on}
-            aria-pressed={selecting ? on : undefined}
-            onclick={(e) => press(e, row)}
-            oncontextmenu={(e) => menu.show(e, cardMenu(row))}
+          <SwipeRow
+            toRight={() => awaySwipe(row)}
+            toLeft={() => deleteSwipe(row)}
+            disabled={selecting}
           >
-            {#if selecting}
-              <span class="tick" class:on aria-hidden="true">
-                {#if on}<Icon name="tick" size={12} weight={2.2} />{/if}
-              </span>
-            {/if}
-            <span class="text">
-              <span class="name">{row.title}</span>
-              <span class="line" class:failed={gaveUp(row)}>{rowLine(row)}</span>
-            </span>
-          </button>
-          {#if row.state === 'waiting' && !selecting}
             <button
-              class="btn btn-sm"
-              aria-label="Begin {row.title}"
-              onclick={() => void practice.setCardState([row.id], 'learning')}
+              class="list-row row"
+              class:sel={on}
+              aria-pressed={selecting ? on : undefined}
+              onclick={(e) => press(e, row)}
+              oncontextmenu={(e) => menu.show(e, cardMenu(row))}
             >
-              Begin
+              {#if selecting}
+                <span class="tick" class:on aria-hidden="true">
+                  {#if on}<Icon name="tick" size={12} weight={2.2} />{/if}
+                </span>
+              {/if}
+              <span class="text">
+                <span class="name">{row.title}</span>
+                <span class="line" class:failed={gaveUp(row)}>{rowLine(row)}</span>
+              </span>
             </button>
-          {/if}
+            {#if row.state === 'waiting' && !selecting}
+              <button
+                class="btn btn-sm"
+                aria-label="Begin {row.title}"
+                onclick={() => void practice.setCardState([row.id], 'learning')}
+              >
+                Begin
+              </button>
+            {/if}
+          </SwipeRow>
         </li>
       {/each}
     </ul>
@@ -512,6 +545,16 @@
 
   :global([data-phone]) .row {
     min-height: 52px;
+  }
+  /* The swipe's two boxes stand between the card's row and what is in it. */
+  :global([data-phone]) .card-row > :global(.swipe) {
+    flex: 1;
+    min-width: 0;
+  }
+  :global([data-phone]) .card-row :global(.front) {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-2);
   }
   /* A card is one sentence, and its end is often what tells two apart. */
   :global([data-phone]) .card-row .name {

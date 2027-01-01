@@ -28,6 +28,7 @@
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Meter from '../ui/Meter.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
   import TimeField from '../ui/TimeField.svelte'
 
   const accent = 'var(--app-health, var(--accent))'
@@ -250,61 +251,77 @@
           {#each due as d (rowKey(d))}
             {@const med = health.medications.find((m) => m.id === d.medicationId)}
             <li class="due">
-              <span class="due-time">{formatInstantTime(d.dueAt)}</span>
-              <span class="due-name">{d.name}</span>
-              <span class="due-what">
-                {med ? [med.strength, doseText(med)].filter(Boolean).join(' · ') : ''}
-              </span>
-              {#if d.dose}
-                <span class="due-done">
-                  <Icon name={d.dose.status === 'skipped' ? 'minus' : 'tick'} size={13} />
-                  {DOSE_WORDS[d.dose.status]}
-                  {formatInstantTime(d.dose.at)}
-                </span>
-                {#if phone.on}
-                  <IconButton
-                    icon="more"
-                    size="small"
-                    menu
-                    label="Change the answer for {d.name}"
-                    onclick={(e: MouseEvent) =>
-                      menu.show(e, [{ label: 'Undo', run: () => undo(d) }])}
-                  />
-                {:else}
-                  <button class="btn btn-sm" onclick={() => undo(d)}>Undo</button>
-                {/if}
-              {:else if other === rowKey(d)}
-                <form
-                  class="other"
-                  onsubmit={(e) => {
-                    e.preventDefault()
-                    logOther(d)
-                  }}
-                >
-                  <label class="sr" for="other-{rowKey(d)}">Time it was taken</label>
-                  <TimeField id="other-{rowKey(d)}" class="field small" bind:value={otherTime} />
-                  <button class="btn btn-sm btn-outline" type="submit">Save</button>
-                  <button class="btn btn-sm" type="button" onclick={() => (other = null)}>
-                    Cancel
-                  </button>
-                </form>
-              {:else}
-                {#if d.overdue}<span class="overdue">Overdue</span>{/if}
-                <span class="due-actions">
-                  <button class="btn btn-sm btn-outline" onclick={() => take(d)}>Taken</button>
-                  <IconButton
-                    icon="more"
-                    size="small"
-                    menu
-                    label="Other answers for {d.name}"
-                    onclick={(e: MouseEvent) =>
-                      menu.show(e, [
-                        { label: 'Skip', icon: 'minus', run: () => skip(d) },
-                        { label: 'At another time…', icon: 'clock', run: () => askOther(d) },
-                      ])}
-                  />
-                </span>
-              {/if}
+              <SwipeRow
+                disabled={!!d.dose || other === rowKey(d)}
+                toRight={() => [
+                  { label: 'Taken', icon: 'tick', color: 'var(--success)', run: () => take(d) },
+                ]}
+                toLeft={() => [
+                  { label: 'Skip', icon: 'minus', color: 'var(--warning)', run: () => skip(d) },
+                ]}
+              >
+                <div class="due-row">
+                  <span class="due-time">{formatInstantTime(d.dueAt)}</span>
+                  <span class="due-name">{d.name}</span>
+                  <span class="due-what">
+                    {med ? [med.strength, doseText(med)].filter(Boolean).join(' · ') : ''}
+                  </span>
+                  {#if d.dose}
+                    <span class="due-done">
+                      <Icon name={d.dose.status === 'skipped' ? 'minus' : 'tick'} size={13} />
+                      {DOSE_WORDS[d.dose.status]}
+                      {formatInstantTime(d.dose.at)}
+                    </span>
+                    {#if phone.on}
+                      <IconButton
+                        icon="more"
+                        size="small"
+                        menu
+                        label="Change the answer for {d.name}"
+                        onclick={(e: MouseEvent) =>
+                          menu.show(e, [{ label: 'Undo', run: () => undo(d) }])}
+                      />
+                    {:else}
+                      <button class="btn btn-sm" onclick={() => undo(d)}>Undo</button>
+                    {/if}
+                  {:else if other === rowKey(d)}
+                    <form
+                      class="other"
+                      onsubmit={(e) => {
+                        e.preventDefault()
+                        logOther(d)
+                      }}
+                    >
+                      <label class="sr" for="other-{rowKey(d)}">Time it was taken</label>
+                      <TimeField
+                        id="other-{rowKey(d)}"
+                        class="field small"
+                        bind:value={otherTime}
+                      />
+                      <button class="btn btn-sm btn-outline" type="submit">Save</button>
+                      <button class="btn btn-sm" type="button" onclick={() => (other = null)}>
+                        Cancel
+                      </button>
+                    </form>
+                  {:else}
+                    {#if d.overdue}<span class="overdue">Overdue</span>{/if}
+                    <span class="due-actions">
+                      <button class="btn btn-sm btn-outline" onclick={() => take(d)}>Taken</button>
+                      <IconButton
+                        icon="more"
+                        size="small"
+                        menu
+                        label="Other answers for {d.name}"
+                        onclick={(e: MouseEvent) =>
+                          menu.show(e, [
+                            { label: 'Skip', icon: 'minus', run: () => skip(d) },
+                            { label: 'At another time…', icon: 'clock', run: () => askOther(d) },
+                          ])}
+                      />
+                    </span>
+                  {/if}
+                </div>
+              </SwipeRow>
             </li>
           {/each}
         </ul>
@@ -482,7 +499,8 @@
     padding: 0;
     list-style: none;
   }
-  .due {
+  /* The line itself, inside what a phone swipes. */
+  .due-row {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
@@ -748,7 +766,7 @@
     grid-template-columns: minmax(0, 1fr);
     gap: var(--sp-3);
   }
-  :global([data-phone]) .due {
+  :global([data-phone]) .due-row {
     gap: var(--sp-1) var(--sp-2);
   }
   :global([data-phone]) .due-time {

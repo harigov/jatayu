@@ -412,6 +412,8 @@
         spellcheck="false"
         autocomplete="off"
         autocapitalize="none"
+        autocorrect="off"
+        enterkeyhint="go"
         disabled={busy}
         onkeydown={(e) => e.key === 'Enter' && connect()}
       />
@@ -439,6 +441,10 @@
       placeholder="jatayu://pair?host=…"
       spellcheck="false"
       autocomplete="off"
+      inputmode="url"
+      autocapitalize="none"
+      autocorrect="off"
+      enterkeyhint="go"
       disabled={busy}
       onkeydown={(e) => e.key === 'Enter' && connect()}
     />
@@ -453,6 +459,7 @@
         bind:this={passwordInput}
         placeholder="Leave empty if there isn’t one"
         autocomplete="current-password"
+        enterkeyhint="go"
         disabled={busy}
         onkeydown={(e) => e.key === 'Enter' && connect()}
       />
@@ -489,6 +496,8 @@
           autocomplete="username"
           spellcheck="false"
           autocapitalize="none"
+          autocorrect="off"
+          enterkeyhint="go"
           disabled={busy}
         />
       </label>
@@ -498,6 +507,7 @@
           type="password"
           bind:value={password}
           autocomplete="current-password"
+          enterkeyhint="go"
           disabled={busy}
         />
       </label>
@@ -538,6 +548,8 @@
             autocomplete="username"
             spellcheck="false"
             autocapitalize="none"
+            autocorrect="off"
+            enterkeyhint="go"
             disabled={busy}
           />
         </label>
@@ -545,11 +557,23 @@
       <RecoveryCodeField bind:value={recovery} disabled={busy} />
       <label class="linkfield">
         <span>New password</span>
-        <input type="password" bind:value={password} autocomplete="new-password" disabled={busy} />
+        <input
+          type="password"
+          bind:value={password}
+          autocomplete="new-password"
+          enterkeyhint="go"
+          disabled={busy}
+        />
       </label>
       <label class="linkfield">
         <span>New password again</span>
-        <input type="password" bind:value={repeat} autocomplete="new-password" disabled={busy} />
+        <input
+          type="password"
+          bind:value={repeat}
+          autocomplete="new-password"
+          enterkeyhint="go"
+          disabled={busy}
+        />
       </label>
       <p class="lead">
         {#if joinProblem}{joinProblem}{:else}At least 8 characters.{/if}
@@ -587,16 +611,30 @@
           spellcheck="false"
           autocomplete="off"
           autocapitalize="none"
+          autocorrect="off"
+          enterkeyhint="go"
           disabled={busy}
         />
       </label>
       <label class="linkfield">
         <span>Choose a password</span>
-        <input type="password" bind:value={password} autocomplete="new-password" disabled={busy} />
+        <input
+          type="password"
+          bind:value={password}
+          autocomplete="new-password"
+          enterkeyhint="go"
+          disabled={busy}
+        />
       </label>
       <label class="linkfield">
         <span>Password again</span>
-        <input type="password" bind:value={repeat} autocomplete="new-password" disabled={busy} />
+        <input
+          type="password"
+          bind:value={repeat}
+          autocomplete="new-password"
+          enterkeyhint="go"
+          disabled={busy}
+        />
       </label>
       <p class="lead">
         {#if joinProblem}{joinProblem}{:else}At least 8 characters.{/if}

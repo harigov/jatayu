@@ -554,6 +554,10 @@
       overflow: visible;
       min-height: auto;
     }
+    /* A board's columns scroll by themselves, so it needs a height. */
+    :global([data-phone]) .pane :global(.scroll.board) {
+      height: 100%;
+    }
   }
 
   .filing {

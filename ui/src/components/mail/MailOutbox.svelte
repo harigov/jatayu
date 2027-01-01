@@ -14,6 +14,7 @@
   import EmptyState from '../ui/EmptyState.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
 
   /** One account's Outbox, or every account's (`null`). */
   let { accountId }: { accountId: AccountId | null } = $props()
@@ -67,11 +68,13 @@
 </script>
 
 {#if items.length === 0}
-  <EmptyState lead="Nothing in the Outbox">
-    {#snippet note()}Messages that couldn’t be sent wait here.{/snippet}
-  </EmptyState>
+  <div class="empty-pull" use:pullToRefresh={{ refresh: () => mail.refreshOutbox() }}>
+    <EmptyState lead="Nothing in the Outbox">
+      {#snippet note()}Messages that couldn’t be sent wait here.{/snippet}
+    </EmptyState>
+  </div>
 {:else}
-  <div class="scroll outbox-rows">
+  <div class="scroll outbox-rows" use:pullToRefresh={{ refresh: () => mail.refreshOutbox() }}>
     {#each items as item (item.draft.id)}
       <div class="row">
         <div class="body">

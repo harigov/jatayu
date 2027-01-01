@@ -5,6 +5,7 @@
   // review's business. Prefilled from `answers`, so asking again starts from
   // what was said last time.
 
+  import { phone, stepsOnBack } from '../../lib/phone/phone.svelte'
   import { todayIso } from '../../lib/time'
   import DateField from '../ui/DateField.svelte'
   import TimeField from '../ui/TimeField.svelte'
@@ -101,6 +102,10 @@
     if (at > 0) at--
     else oncancel?.()
   }
+
+  // A phone's back is the question before, ahead of closing whatever the
+  // interview stands in.
+  stepsOnBack(() => (phone.on ? at : 0), back)
 
   /** Three lines, because the answer is one thing to a line. */
   const PRIORITY_EXAMPLE =

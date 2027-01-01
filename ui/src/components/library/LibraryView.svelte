@@ -5,7 +5,7 @@
   // Covers by default, and that is the editorial point of the app. A shelf
   // people recognise at a glance is one they browse; a table of titles is one
   // they only ever search. The list is one keystroke away for when a shelf has
-  // grown past the point where pictures help.
+  // grown past the point where pictures help. A phone's list rows swipe.
 
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { untrack } from 'svelte'
@@ -55,6 +55,8 @@
   import ItemDetail from './ItemDetail.svelte'
   import { ratingLabel, ratingTitle } from '../../lib/ui/rating'
   import type { FileEntry } from '../../lib/types'
+  import SwipeRow from '../ui/SwipeRow.svelte'
+  import type { SwipeAction } from '../../lib/ui/swipe'
 
   // Loaded when the view appears rather than when the store is imported, so
   // a vault whose owner never opens this app never reads a shelf. Coming back
@@ -100,6 +102,42 @@
   /** A card or a row: the same menu, built in one place. */
   function rowMenu(row: Item): MenuItem[] {
     return itemMenu(row, { onDelete: () => (pendingDelete = row) })
+  }
+
+  // A phone's swipes over a row of the list, each one a row of its menu:
+  // finished (in the shelf's own word) and favorite one way, delete -- which
+  // asks first -- the other.
+
+  function swipeRight(row: Item): SwipeAction[] {
+    const kind = library.kindOf(row)
+    const favourite: SwipeAction = {
+      label: row.favourite ? 'Remove from favorites' : 'Add to favorites',
+      icon: 'star',
+      color: 'var(--warning)',
+      run: () => library.toggleFavourite(row.id),
+    }
+    // A person is not finished with.
+    if (row.status === 'done' || isContactShelf(kind)) return [favourite]
+    return [
+      {
+        label: library.label(kind, 'done'),
+        icon: 'check',
+        color: 'var(--success)',
+        run: () => library.setStatus(row.id, 'done'),
+      },
+      favourite,
+    ]
+  }
+
+  function swipeLeft(row: Item): SwipeAction[] {
+    return [
+      {
+        label: 'Delete',
+        icon: 'trash',
+        color: 'var(--danger)',
+        run: () => (pendingDelete = row),
+      },
+    ]
   }
 
   /**
@@ -720,55 +758,57 @@
               {#if row}
                 {@const kind = library.kindOf(row)}
                 {@const due = library.dueOf(row.id)}
-                <button
-                  class="row list-row"
-                  class:sel={library.selected === row.id}
-                  data-row={row.id}
-                  onclick={() => void library.open(row.id)}
-                  oncontextmenu={(e) => menu.show(e, rowMenu(row))}
-                >
-                  <span class="thumb" class:round={isContactShelf(kind)}>
-                    <!-- A jacket taller than wide fills the square by its width,
-                       so its longer side is drawn half as long again. -->
-                    <Cover
-                      blob={row.cover}
-                      title={row.title}
-                      symbol={kind?.icon}
-                      color={kind?.color ?? 'var(--accent)'}
-                      ratio="1 / 1"
-                      drawn={(phone.on ? 40 : 34) * 1.5}
-                    />
-                  </span>
-                  <span class="cell name">
-                    <span class="t">
-                      {row.title}
-                      {#if row.files.length > 0}
-                        <!-- A file to read: Read opens it from the panel. -->
-                        <span class="filed" title="Has a file to read">
-                          <Icon name="file" size={12} />
-                        </span>
-                      {/if}
+                <SwipeRow toRight={() => swipeRight(row)} toLeft={() => swipeLeft(row)}>
+                  <button
+                    class="row list-row"
+                    class:sel={library.selected === row.id}
+                    data-row={row.id}
+                    onclick={() => void library.open(row.id)}
+                    oncontextmenu={(e) => menu.show(e, rowMenu(row))}
+                  >
+                    <span class="thumb" class:round={isContactShelf(kind)}>
+                      <!-- A jacket taller than wide fills the square by its width,
+                         so its longer side is drawn half as long again. -->
+                      <Cover
+                        blob={row.cover}
+                        title={row.title}
+                        symbol={kind?.icon}
+                        color={kind?.color ?? 'var(--accent)'}
+                        ratio="1 / 1"
+                        drawn={(phone.on ? 40 : 34) * 1.5}
+                      />
                     </span>
-                    {#if due && due.daysOver >= -7}
-                      <span class="c">{lateness(due)}</span>
-                    {:else if row.creator}<span class="c">{row.creator}</span>
-                    {:else if kind}<span class="c phone-only">{kind.name}</span>{/if}
-                  </span>
-                  {#if !shelf}<span class="cell shelf">{kind?.name ?? ''}</span>{/if}
-                  <!-- Side by side as columns; on a phone the state over the
-                     stars, in the one column there is room for. -->
-                  <span class="aside">
-                    <span class="cell state">{library.label(kind, row.status)}</span>
-                    <span class="cell year">{row.year ?? ''}</span>
-                    <span class="cell score">
-                      {#if row.rating !== null && row.rating !== undefined}
-                        <span role="img" aria-label={ratingTitle(row.rating)}>
-                          <Icon name="star" size={12} filled />{ratingLabel(row.rating)}
-                        </span>
-                      {/if}
+                    <span class="cell name">
+                      <span class="t">
+                        {row.title}
+                        {#if row.files.length > 0}
+                          <!-- A file to read: Read opens it from the panel. -->
+                          <span class="filed" title="Has a file to read">
+                            <Icon name="file" size={12} />
+                          </span>
+                        {/if}
+                      </span>
+                      {#if due && due.daysOver >= -7}
+                        <span class="c">{lateness(due)}</span>
+                      {:else if row.creator}<span class="c">{row.creator}</span>
+                      {:else if kind}<span class="c phone-only">{kind.name}</span>{/if}
                     </span>
-                  </span>
-                </button>
+                    {#if !shelf}<span class="cell shelf">{kind?.name ?? ''}</span>{/if}
+                    <!-- Side by side as columns; on a phone the state over the
+                       stars, in the one column there is room for. -->
+                    <span class="aside">
+                      <span class="cell state">{library.label(kind, row.status)}</span>
+                      <span class="cell year">{row.year ?? ''}</span>
+                      <span class="cell score">
+                        {#if row.rating !== null && row.rating !== undefined}
+                          <span role="img" aria-label={ratingTitle(row.rating)}>
+                            <Icon name="star" size={12} filled />{ratingLabel(row.rating)}
+                          </span>
+                        {/if}
+                      </span>
+                    </span>
+                  </button>
+                </SwipeRow>
               {:else}
                 <div class="skip" style:height="{skip}px"></div>
               {/if}

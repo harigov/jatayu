@@ -70,6 +70,7 @@
   import { app } from '../../lib/state.svelte'
   import { upnext } from '../../lib/feed/upnext.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import type { ContentRef, Story, StoryId } from '../../lib/types'
   import EpisodeActions from './EpisodeActions.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
@@ -619,6 +620,16 @@
     return tidyMenu(items)
   }
 
+  // ── The one before and after ──────────────────────────────────────────
+  //
+  // On a phone the list is out of sight, so the top bar steps through it, and
+  // so does a drag across the heading. Not the body: its frame takes its own
+  // touches. Only for a story that is in the list.
+
+  const place = $derived(feed.visible.findIndex((s) => s.id === story.id))
+  const hasPrev = $derived(place > 0)
+  const hasNext = $derived(place >= 0 && (place < feed.visible.length - 1 || !!feed.next))
+
   // The page says its own name in large type, so the bar has no title.
   // Closing clears the store's story a moment before this page is gone.
   inTopBar(() =>
@@ -626,6 +637,13 @@
       ? null
       : {
           back: { label: listName, run: () => feed.close() },
+          step:
+            place < 0
+              ? undefined
+              : {
+                  prev: { label: 'Previous story', run: () => feed.move(-1), disabled: !hasPrev },
+                  next: { label: 'Next story', run: () => feed.move(1), disabled: !hasNext },
+                },
         },
   )
 
@@ -691,7 +709,13 @@
   {#key story.id}
     <div class="scroll" style={pane} bind:this={scroller}>
       <div class="column" style:max-width={columnPx ? `${columnPx}px` : null}>
-        <header class="subject-block">
+        <header
+          class="subject-block"
+          use:swipeBetween={{
+            next: hasNext ? () => feed.move(1) : null,
+            prev: hasPrev ? () => feed.move(-1) : null,
+          }}
+        >
           <div class="head">
             {#if media}
               <span class="art" class:pictured={artwork && !artBroken}>

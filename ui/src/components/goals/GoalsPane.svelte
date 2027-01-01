@@ -17,6 +17,7 @@
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import { friendlyDate, formatMinutes, plural } from '../../lib/format'
   import { menu } from '../../lib/ui/menu.svelte'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { goalAreaItems, goalStatusItems } from '../../lib/shell/menus'
   import { details, phone } from '../../lib/phone/phone.svelte'
@@ -296,6 +297,12 @@
       { id: 'experiments' as GoalTab, label: 'Experiments', count: live },
     ]
   })
+  /** The tab `by` along from the open one, for a phone's swipe. */
+  function tabStep(by: number): (() => void) | null {
+    const to = tabs[tabs.findIndex((t) => t.id === goalPage.tab) + by]
+    return to ? () => (goalPage.tab = to.id) : null
+  }
+
   /** What the goal's menu has that the action pane already does. */
   const IN_PANE = new Set(['Targets and notes', 'Rename…', 'Delete goal…', 'Status'])
 
@@ -614,7 +621,7 @@
     <!-- Beside a pointer it is straight above the goal; a phone has it
          floating at the foot, below. -->
     <DetailShell {spec} label="Actions for this goal">
-      <div class="scroll railbody">
+      <div class="scroll railbody" use:swipeBetween={{ next: tabStep(1), prev: tabStep(-1) }}>
         <header>
           {#if renamingId === goal.id}
             <input

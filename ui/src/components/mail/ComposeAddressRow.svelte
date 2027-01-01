@@ -4,6 +4,7 @@
   // chip being dragged are the sheet's (`MailCompose`), since all three rows
   // share them.
 
+  import { phone } from '../../lib/phone/phone.svelte'
   import { focusOnMount } from '../../lib/ui/focus'
   import type { MailAddress } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
@@ -77,9 +78,9 @@
       <span
         class="chip"
         class:lifted={lifted === a.email}
-        title={`${a.email} · drag to To, Cc or Bcc, or right-click to move`}
+        title={phone.on ? a.email : `${a.email} · drag to To, Cc or Bcc, or right-click to move`}
         role="listitem"
-        draggable="true"
+        draggable={!phone.on}
         ondragstart={(e) => on.chipDragStart(e, field, a.email)}
         ondragend={on.chipDragEnd}
         oncontextmenu={(e) => on.chipMenu(e, field, a.email)}
@@ -97,6 +98,10 @@
       aria-expanded={suggestions.length > 0}
       autocomplete="off"
       spellcheck="false"
+      inputmode="email"
+      autocapitalize="off"
+      autocorrect="off"
+      enterkeyhint="next"
       oninput={(e) => {
         on.type(field, e.currentTarget.value)
       }}

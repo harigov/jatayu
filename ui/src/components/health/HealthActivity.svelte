@@ -16,6 +16,8 @@
   // brings the list again.
 
   import { health } from '../../lib/health/health.svelte'
+  import { pageTurn } from '../../lib/health/healthbar'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { activityName, durationText } from '../../lib/health/health'
   import { dateFormat, formatInstantTime, plural } from '../../lib/format'
@@ -74,7 +76,7 @@
   <HealthWorkout />
 {:else}
   <div class="activity scroll" use:pullToRefresh={{ refresh: () => health.refreshNow() }}>
-    <div class="page page-column">
+    <div class="page page-column" use:swipeBetween={pageTurn()}>
       <div class="tiles">
         <StatTile
           units

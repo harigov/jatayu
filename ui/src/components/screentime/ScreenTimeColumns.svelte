@@ -28,6 +28,7 @@
   import { formatDuration, type ScreenColumn } from '../../lib/screentime/screentime'
   import { screentime } from '../../lib/screentime/screentime.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
+  import { scrub } from '../../lib/ui/scrub'
   import Icon from '../ui/Icon.svelte'
 
   interface Props {
@@ -73,10 +74,15 @@
   })
   const anyPick = $derived(columns.some((c) => !!c.onpick))
 
+  let plot = $state<HTMLElement>()
+
   /** The column under a finger, from how far along the plot it is. */
   function touch(e: PointerEvent) {
-    if (!phone.on || columns.length === 0) return
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    // The chart is what is listened to, so that a press on the line above,
+    // where a column is opened from, is not one elsewhere. Only the plot reads.
+    if (!plot || !(e.target instanceof Node) || !plot.contains(e.target)) return
+    if (columns.length === 0) return
+    const box = plot.getBoundingClientRect()
     const at = (e.clientX - box.left) / box.width
     chosen = Math.min(columns.length - 1, Math.max(0, Math.floor(at * columns.length)))
   }
@@ -94,7 +100,17 @@
   }
 </script>
 
-<div class="chart" style:--h="{height}px" style:--gap="{gap}px" style:--corner="{corner}px">
+<div
+  class="chart"
+  style:--h="{height}px"
+  style:--gap="{gap}px"
+  style:--corner="{corner}px"
+  use:scrub={{
+    read: (_x, _y, e) => touch(e),
+    clear: () => (chosen = null),
+    disabled: !phone.on,
+  }}
+>
   {#if phone.on}
     <!-- Reserved whether or not a column is touched, so touching one does
          not move the chart. -->
@@ -116,14 +132,7 @@
       {/if}
     </div>
   {/if}
-  <div
-    class="plot"
-    class:touch={phone.on}
-    role="group"
-    aria-label={label}
-    onpointerdown={touch}
-    onpointermove={touch}
-  >
+  <div class="plot" bind:this={plot} role="group" aria-label={label}>
     {#each columns as column, i (column.id)}
       {@const total = totals[i] ?? 0}
       {@const at = columns.length > 1 ? i / (columns.length - 1) : 0.5}
@@ -197,11 +206,6 @@
   }
   .slot.pick {
     cursor: pointer;
-  }
-  /* A phone: the whole plot is the target, and a drag along it is read, not
-     taken for a scroll. */
-  .plot.touch {
-    touch-action: pan-y;
   }
   .slot.pick:focus-visible {
     outline: 2px solid var(--accent);

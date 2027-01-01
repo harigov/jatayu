@@ -41,6 +41,8 @@
   import { lookupFiles, whyNotAdded } from '../../lib/files/file-lookup'
   import { addFiles } from '../../lib/files/files'
   import { notify } from '../../lib/ui/notify.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import { pictures } from '../../lib/ui/pictures.svelte'
   import type { Attachment, FileEntry, FileId, MediaKind, RichDoc } from '../../lib/types'
   import FileViewer from '../files/FileViewer.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -130,6 +132,73 @@
   export function insertDroppedFiles(files: File[]): boolean {
     return insertFiles(files)
   }
+
+  /**
+   * What a finger means on a phone while the page is only being read. Heard on
+   * the way down, before the editor and its nodes, and nothing on a desktop.
+   *
+   * A checklist box is ticked where it is: TipTap's own answer focuses the
+   * editor, which raises the keyboard. A picture opens over the whole screen,
+   * with the rest of the document's beside it; while writing, a tap selects it.
+   */
+  function fingers(node: HTMLElement) {
+    const reading = () => phone.on && !!editor && !editor.view.hasFocus()
+    const picture = (target: EventTarget | null) =>
+      target instanceof HTMLImageElement && target.parentElement?.matches('.ed-media-frame')
+        ? target
+        : null
+
+    const mousedown = (e: MouseEvent) => {
+      if (!phone.on) return
+      // The label is the box's target, wider than the box: a press on it must
+      // not move the focus into the text either.
+      const label = (e.target as Element).closest("ul[data-type='taskList'] li > label")
+      if (label || (reading() && picture(e.target))) e.preventDefault()
+    }
+    const click = (e: MouseEvent) => {
+      const img = picture(e.target)
+      if (!img || !reading()) return
+      e.preventDefault()
+      const all = [...node.querySelectorAll<HTMLImageElement>('.ed-media-frame > img')]
+      pictures.show(
+        all.map((i) => ({ src: i.src, alt: i.alt })),
+        all.indexOf(img),
+      )
+    }
+    const change = (e: Event) => {
+      const box = e.target
+      if (!(box instanceof HTMLInputElement) || box.type !== 'checkbox') return
+      // A document not to be written in is TipTap's to refuse.
+      if (!reading() || !editor?.isEditable) return
+      const inside = box.closest('li')?.querySelector(':scope > div')
+      if (!inside) return
+      const { view } = editor
+      const at = view.posAtDOM(inside, 0) - 1
+      const item = view.state.doc.nodeAt(at)
+      if (item?.type.name !== 'taskItem') return
+      e.stopPropagation()
+      const attrs = { ...item.attrs, checked: box.checked }
+      view.dispatch(view.state.tr.setNodeMarkup(at, undefined, attrs))
+    }
+    // A mouse's drag, which on a phone takes the long press and the finger.
+    const dragstart = (e: DragEvent) => {
+      if (phone.on && (e.target as Element).closest?.('.ed-media')) e.preventDefault()
+    }
+
+    node.addEventListener('mousedown', mousedown, true)
+    node.addEventListener('click', click, true)
+    node.addEventListener('change', change, true)
+    node.addEventListener('dragstart', dragstart, true)
+    return {
+      destroy: () => {
+        node.removeEventListener('mousedown', mousedown, true)
+        node.removeEventListener('click', click, true)
+        node.removeEventListener('change', change, true)
+        node.removeEventListener('dragstart', dragstart, true)
+      },
+    }
+  }
+
   function build(el: HTMLDivElement) {
     const ed = new Editor({
       element: el,
@@ -509,7 +578,7 @@
   </p>
 {/if}
 
-<div class="prose" bind:this={host}></div>
+<div class="prose" bind:this={host} use:fingers></div>
 
 {#if viewing}
   <FileViewer files={[viewing]} index={0} onclose={() => (viewing = null)} />
@@ -644,6 +713,18 @@
   .prose :global(ul[data-type='taskList'] input) {
     margin-top: 0.32em;
     accent-color: var(--accent);
+  }
+  /* A finger's box: 20px drawn, 40px to press, taking no more room. */
+  :global([data-phone]) .prose :global(ul[data-type='taskList'] li > label) {
+    position: relative;
+    display: flex;
+    padding: 10px;
+    margin: -10px;
+  }
+  :global([data-phone]) .prose :global(ul[data-type='taskList'] input) {
+    width: 20px;
+    height: 20px;
+    margin: 0.2em 0 0;
   }
 
   /* ── Tables ─────────────────────────────────────────────────────────── */

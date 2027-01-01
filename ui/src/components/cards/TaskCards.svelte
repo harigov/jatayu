@@ -16,6 +16,8 @@
   import Rings from '../ui/charts/Rings.svelte'
   import StatTile from '../ui/StatTile.svelte'
   import Icon from '../ui/Icon.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
+  import type { SwipeAction } from '../../lib/ui/swipe'
   import { rowsInList } from '../../lib/cards/rows'
   import { handedOver } from '../../lib/shell/handed-over'
 
@@ -49,6 +51,18 @@
     const subtasks = overview.todayTasks.some((t) => t.parentId === task.id && isOpen(t.status))
     const has = sessions.forTask(task.id) || hasSteps(task, subtasks)
     return isOpen(task.status) && has ? taskStart(task, subtasks) : null
+  }
+
+  /** The tick, by a swipe to the right. */
+  function tickSwipe(task: Task): SwipeAction[] {
+    return [
+      {
+        label: task.status === 'done' ? 'Mark as not done' : 'Mark as done',
+        icon: 'check',
+        color: 'var(--success)',
+        run: () => overview.tickTask(task),
+      },
+    ]
   }
 
   async function openTask(id: string) {
@@ -103,31 +117,33 @@
         {@const title = row.task.title.trim() || 'Untitled task'}
         {@const start = startOf(row.task)}
         <li class="task-row" class:done>
-          <button
-            class="tick"
-            class:on={done}
-            title={done ? 'Mark as not done' : 'Mark as done'}
-            aria-label={done ? `Mark ${title} as not done` : `Mark ${title} as done`}
-            onclick={() => void overview.tickTask(row.task)}
-          >
-            <Icon name={done ? 'check' : 'circle'} size={16} weight={1.6} />
-          </button>
-          <button class="notelink" onclick={() => void openTask(row.task.id)}>
-            <span class="nname">{title}</span>
-            {#if row.overdue && !done}
-              <span class="late" title="Was due {friendlyDate(row.task.dueDate!)}">
-                {lateLabel(daysLate(row.task, today))}
-              </span>
-            {:else if row.task.dueTime}
-              <span class="dim">{formatClock(row.task.dueTime)}</span>
-            {/if}
-          </button>
-          {#if start}
-            <button class="btn btn-sm start" onclick={start.run}>
-              <Icon name="play" size={12} />
-              {start.label}
+          <SwipeRow toRight={() => tickSwipe(row.task)}>
+            <button
+              class="tick"
+              class:on={done}
+              title={done ? 'Mark as not done' : 'Mark as done'}
+              aria-label={done ? `Mark ${title} as not done` : `Mark ${title} as done`}
+              onclick={() => void overview.tickTask(row.task)}
+            >
+              <Icon name={done ? 'check' : 'circle'} size={16} weight={1.6} />
             </button>
-          {/if}
+            <button class="notelink" onclick={() => void openTask(row.task.id)}>
+              <span class="nname">{title}</span>
+              {#if row.overdue && !done}
+                <span class="late" title="Was due {friendlyDate(row.task.dueDate!)}">
+                  {lateLabel(daysLate(row.task, today))}
+                </span>
+              {:else if row.task.dueTime}
+                <span class="dim">{formatClock(row.task.dueTime)}</span>
+              {/if}
+            </button>
+            {#if start}
+              <button class="btn btn-sm start" onclick={start.run}>
+                <Icon name="play" size={12} />
+                {start.label}
+              </button>
+            {/if}
+          </SwipeRow>
         </li>
       {/each}
     </ul>
@@ -249,6 +265,16 @@
     font-size: var(--text-sm);
   }
 
+  /* The swipe's two boxes stand between the row and what is in it. */
+  :global([data-phone]) .task-row > :global(.swipe) {
+    flex: 1;
+    min-width: 0;
+  }
+  :global([data-phone]) .task-row :global(.front) {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
+  }
   /* A phone: what a card lists is a thing to press, and a pointer's target is
      not a fingertip's. */
   :global([data-phone]) .notelink {

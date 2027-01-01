@@ -29,6 +29,7 @@
   import { phone } from '../../lib/phone/phone.svelte'
   import { startOfDay } from '../../lib/time'
   import { fmt, niceStep, tick } from '../../lib/ui/chart-scale'
+  import { scrub } from '../../lib/ui/scrub'
   import ChartTip from '../ui/charts/ChartTip.svelte'
 
   interface Props {
@@ -158,27 +159,23 @@
     return Math.min(n - 1, Math.max(0, Math.floor(x / slot)))
   }
 
-  function move(e: PointerEvent) {
+  function read(e: PointerEvent) {
+    // The tip's own button opens what it says: a press on it reads nothing,
+    // or the bar under it would take the place of the one it names.
+    if (e.target instanceof Element && e.target.closest('button')) return
     active = indexAt(e)
   }
 
-  function leave(e: PointerEvent) {
-    // A finger lifting is not a pointer leaving: the value read stays.
-    if (e.pointerType !== 'touch') active = null
-  }
-
   function pick(e: MouseEvent) {
+    // On a phone a press on a bar only reads it; the tip opens it.
+    if (phone.on) return
     const i = indexAt(e)
     const p = i === null ? undefined : points[i]
-    if (i !== null && phone.on && active !== i) {
-      active = i
-      return
-    }
     if (p && onpick) onpick(p)
   }
 
   function pickActive(e: MouseEvent) {
-    // Not on to the chart's own tap, which would read another bar.
+    // Not on to the chart's own tap.
     e.stopPropagation()
     const p = active === null ? undefined : points[active]
     if (p && onpick) onpick(p)
@@ -220,8 +217,7 @@
       role="group"
       tabindex="0"
       aria-label={ariaLabel}
-      onpointermove={move}
-      onpointerleave={leave}
+      use:scrub={{ read: (_x, _y, e) => read(e), clear: () => (active = null) }}
       onclick={pick}
       onkeydown={key}
       onfocus={focused}
@@ -291,7 +287,6 @@
   .stage {
     position: relative;
     border-radius: var(--radius-sm);
-    touch-action: pan-y;
   }
   .stage.pick {
     cursor: pointer;

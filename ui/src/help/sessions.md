@@ -96,7 +96,7 @@ On an iPhone, a workout or stretches are also saved to Apple Health, if you allo
 - Or type in **Walk me through…**, press **Enter**, then **Save to do again**. Your words go to your AI provider.
 - A workout is saved in [Health](help:health): finish one under **Start workout**, then press **Save for next time**. To change it, use the pencil under **Saved workouts**, or **Edit in Health** in the session’s **⋯** menu.
 
-To change a saved session, open it. Press the name to rename it, or a step to set how it’s done, its minutes, a break or a question. Drag steps to move them, open one and press **Move up** or **Move down**, or press **Alt** and an arrow key. Changes are saved as you go, and **Undo** brings back what you took out. A press on one that’s under way takes you to your step. To change what’s saved, choose **Edit** in its **⋯** menu.
+To change a saved session, open it. Press the name to rename it, or a step to set how it’s done, its minutes, a break or a question. Drag steps to move them (on a phone, by the handle), open one and press **Move up** or **Move down**, or press **Alt** and an arrow key. Changes are saved as you go, and **Undo** brings back what you took out. A press on one that’s under way takes you to your step. To change what’s saved, choose **Edit** in its **⋯** menu.
 
 To repeat one, open its **⋯** menu and choose **Add to tasks**. Then give that task a day and **Repeat**.
 

@@ -20,10 +20,11 @@
   import { proposals, recordAs } from '../../lib/assistant/proposals.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import EmptyState from '../ui/EmptyState.svelte'
-  import TaskRow from './TaskRow.svelte'
+  import TaskRow, { rowHold } from './TaskRow.svelte'
   import TaskGhostRow from './TaskGhostRow.svelte'
   import { rovingFocus } from '../../lib/ui/roving'
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
+  import { holdDrag } from '../../lib/ui/hold-drag'
   import type { TaskNode } from '../../lib/todo/todo.svelte'
   import { priorityRank } from '../../lib/types'
   import type { Proposal, Task } from '../../lib/types'
@@ -196,6 +197,7 @@
   oncontextmenu={(e) => menu.show(e, listMenu())}
   use:rovingFocus={todo.selectedTask}
   use:pullToRefresh={{ refresh: () => todo.refresh() }}
+  use:holdDrag={rowHold}
 >
   <!-- `visible` rather than `tasks`: a scope with work in it that the filter
        bar has narrowed to nothing is a different thing to be told than a

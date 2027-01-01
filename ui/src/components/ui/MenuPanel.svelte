@@ -12,6 +12,7 @@
   // foot of the screen instead, where the thumb is.
 
   import { dismissable } from '../../lib/ui/dismiss'
+  import { dragToClose } from '../../lib/ui/drag-close'
   import { keysFor } from '../../lib/ui/key-hints'
   import {
     placeMenu,
@@ -337,7 +338,9 @@
     // and it looks like a button that does not close its own menu. Marked
     // buttons are excluded here so the button can answer the click itself.
     within: '[role="menu"], [data-menu-trigger]',
+    eats: true,
   }}
+  use:dragToClose={{ close: () => ondismiss?.(), disabled: !asSheet || !ondismiss }}
 >
   <!-- The rows scroll here rather than the panel itself: the panel is
        frosted (`.frost`), and its blurring layer would scroll away with the

@@ -136,9 +136,14 @@
               tabindex={inRange ? 0 : -1}
               disabled={!inRange}
               onclick={() => (picked = iso)}
-              onpointerenter={() => (picked = iso)}
+              onpointerenter={(e) => {
+                // A finger that is scrolling has not picked a day: its tap does.
+                if (e.pointerType === 'mouse') picked = iso
+              }}
               onfocus={() => (picked = iso)}
-              onpointerleave={() => (picked = null)}
+              onpointerleave={(e) => {
+                if (e.pointerType === 'mouse') picked = null
+              }}
               onblur={() => (picked = null)}
             ></button>
           {/each}

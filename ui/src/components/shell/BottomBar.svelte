@@ -3,7 +3,8 @@
   // the four apps the person chose (`phonebar.svelte.ts`) and "More" for the
   // rest. "More" opens Activity and every app as a grid, with the vault's own
   // two -- Settings and Lock -- under it, and is where the bar is chosen: "Edit bar",
-  // then tap apps on and off it. The desktop's `AppBar` is the same list
+  // then tap apps on and off it and drag the bar's own into order. The tab you
+  // are on, pressed again, goes back a page or to the top. The desktop's `AppBar` is the same list
   // standing up the window's left edge; this is drawn instead of it.
 
   import { app, type Section } from '../../lib/state.svelte'
@@ -13,13 +14,17 @@
   import { help } from '../../lib/help/help.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
   import { phoneBar, BAR_SIZE } from '../../lib/phone/phonebar.svelte'
-  import { closesOnBack } from '../../lib/phone/phone.svelte'
+  import { back, closesOnBack } from '../../lib/phone/phone.svelte'
+  import { dragToClose } from '../../lib/ui/drag-close'
   import { trapFocus } from '../../lib/ui/focus'
+  import { reorder } from '../../lib/ui/reorder'
+  import { scrollToTop } from '../../lib/ui/scroll-top'
   import Icon from '../ui/Icon.svelte'
   import Symbol from '../ui/Symbol.svelte'
 
   let more = $state(false)
   let editing = $state(false)
+  let scrim = $state<HTMLElement | null>(null)
   closesOnBack(
     () => more,
     () => close(),
@@ -50,6 +55,17 @@
     app.setSection(section)
   }
 
+  /** A tab on the bar. The one that is open already has something to do too:
+   *  what was opened from it is put away, one press at a time, and then the
+   *  page goes back to its top. */
+  function tab(section: Section) {
+    if (editing) return pick(section)
+    const here = section === app.section && panels.settings === null && !agent.open
+    if (!here || more) return open(section)
+    if (back.depth > 0) history.back()
+    else scrollToTop()
+  }
+
   function pick(section: Section) {
     if (editing) phoneBar.toggle(section, (s) => app.canShow(s))
     else open(section)
@@ -65,7 +81,17 @@
 />
 
 <div class="barfade" aria-hidden="true"></div>
-<nav class="bottombar floatbar" data-bottom-bar aria-label="Apps">
+<nav
+  class="bottombar floatbar"
+  class:editing
+  data-bottom-bar
+  aria-label="Apps"
+  use:reorder={{
+    axis: 'x',
+    disabled: !editing,
+    move: (id, before) => phoneBar.move(id as Section, before as Section | null),
+  }}
+>
   {#each bar as id (id)}
     {@const on = app.section === id && panels.settings === null && !more}
     <button
@@ -74,7 +100,9 @@
       style:--app="var(--app-{id})"
       aria-current={on ? 'page' : undefined}
       title={APPS[id].label}
-      onclick={() => open(id)}
+      data-order={id}
+      data-grip={editing ? '' : undefined}
+      onclick={() => tab(id)}
     >
       <span class="glyph">
         <Symbol name={APPS[id].symbol} size={24} />
@@ -102,14 +130,27 @@
 
 {#if more}
   <!-- Over everything but the bar's own row, so "More" closes it again. -->
-  <div class="scrim" aria-hidden="true" onclick={close}></div>
-  <div class="moresheet sheet" role="dialog" aria-modal="true" aria-label="All apps" use:trapFocus>
+  <div bind:this={scrim} class="scrim" aria-hidden="true" onclick={close}></div>
+  <div
+    class="moresheet sheet"
+    role="dialog"
+    aria-modal="true"
+    aria-label="All apps"
+    use:trapFocus
+    use:dragToClose={{ close, behind: () => scrim }}
+  >
+    <div class="grabber" aria-hidden="true"></div>
     <div class="head">
       <h2>{editing ? `Up to ${BAR_SIZE} on the bar` : 'Apps'}</h2>
       <button class="btn btn-sm" onclick={() => (editing = !editing)}>
         {editing ? 'Done' : 'Edit bar'}
       </button>
     </div>
+    {#if editing}
+      <p class="how">
+        Tap an app to put it on the bar or take it off. Drag the bar’s own to change their order.
+      </p>
+    {/if}
     {#if !editing}
       <button
         class="row activity"
@@ -224,6 +265,11 @@
     background: var(--bg-active);
     color: var(--fg);
   }
+  .tab:active,
+  .app:active,
+  .row:active {
+    background: var(--bg-active);
+  }
   .label {
     max-width: 100%;
     overflow: hidden;
@@ -269,7 +315,7 @@
     width: auto;
     max-height: calc(100dvh - var(--bottombar-h) - var(--safe-bottom) - var(--safe-top) - 24px);
     overflow-y: auto;
-    padding: var(--sp-4) max(var(--sp-4), var(--safe-left)) var(--sp-3)
+    padding: var(--sp-2) max(var(--sp-4), var(--safe-left)) var(--sp-3)
       max(var(--sp-4), var(--safe-right));
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     border-bottom: none;
@@ -279,6 +325,16 @@
     align-items: center;
     justify-content: space-between;
     margin-bottom: var(--sp-3);
+  }
+  .how {
+    margin: 0 0 var(--sp-3);
+    color: var(--fg-muted);
+    font-size: var(--text-sm);
+    line-height: var(--leading-normal);
+  }
+  /* Over the dimming while it is being put in order. */
+  .bottombar.editing {
+    z-index: 68;
   }
   .head h2 {
     font-size: var(--text-md);

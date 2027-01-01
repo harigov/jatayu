@@ -88,7 +88,7 @@ async function freePort() {
 
 /** A dev server of our own, on a port nobody else holds: a worktree's
  *  usual 5273 is often another worktree's. */
-async function startVite() {
+export async function startVite() {
   const port = await freePort()
   const child = spawn(
     process.execPath,

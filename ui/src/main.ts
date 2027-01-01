@@ -7,6 +7,7 @@ import { appLock, guardKeys } from './lib/phone/applock.svelte'
 import { putKeyboardAwayOnTap } from './lib/ui/keyboard-away'
 import { installLongPress } from './lib/ui/longpress'
 import { measureScrollbar } from './lib/ui/scrollbar'
+import { feelTouch } from './lib/ui/touch'
 import { isIOS } from './lib/platform'
 
 // "ResizeObserver loop completed with undelivered notifications": a list that
@@ -23,6 +24,8 @@ window.addEventListener('error', (e) => {
 })
 
 measureScrollbar()
+// Whether the screen is touched, and the app held still under two fingers.
+feelTouch()
 
 // iOS raises no `contextmenu` for a long press, which is how a phone opens
 // every row's menu. See `lib/ui/longpress.ts`.

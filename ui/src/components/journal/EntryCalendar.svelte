@@ -26,6 +26,7 @@
   import { dateFormat } from '../../lib/format'
   import { app } from '../../lib/state.svelte'
   import MiniMonth from '../ui/MiniMonth.svelte'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
 
   const weekStart = localeWeekStart()
 
@@ -66,7 +67,13 @@
   })
 </script>
 
-<div class="cal">
+<div
+  class="cal"
+  use:swipeBetween={{
+    next: () => (anchor = addMonths(anchor, 1)),
+    prev: () => (anchor = addMonths(anchor, -1)),
+  }}
+>
   <MiniMonth
     {anchor}
     {weekStart}

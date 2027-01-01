@@ -13,6 +13,7 @@
   // edge is a swipe back (`phone.svelte.ts`), and is left alone.
   import type { Snippet } from 'svelte'
   import { phone, SWIPE_EDGE } from '../../lib/phone/phone.svelte'
+  import { claimsSideways, takeTouch } from '../../lib/ui/finger'
   import { armed, give, released, type SwipeAction } from '../../lib/ui/swipe'
   import Icon from './Icon.svelte'
 
@@ -34,6 +35,8 @@
 
   const SLOP = 10
   const SETTLE_MS = 220
+  /** This row, to whatever else would have the touch. */
+  const me = {}
 
   let box = $state<HTMLElement | null>(null)
   /** How far the row is from its place. */
@@ -60,9 +63,9 @@
   function down(e: PointerEvent) {
     if (e.pointerType !== 'touch' || !e.isPrimary || disabled || settling) return
     if (e.clientX <= SWIPE_EDGE) return
-    // A field's drag moves its caret.
-    if (e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]'))
-      return
+    // A field's drag moves its caret, and a wide table's scrolls it.
+    if (e.target instanceof Element && e.target.closest('textarea, [contenteditable]')) return
+    if (claimsSideways(e.target, box)) return
     start = { id: e.pointerId, x: e.clientX, y: e.clientY, swiping: false }
     trail = []
   }
@@ -79,7 +82,10 @@
       if (Math.abs(across) < SLOP) return
       right = toRight?.() ?? []
       left = toLeft?.() ?? []
-      if (right.length + left.length === 0) {
+      // Nothing to do that way is the page's to answer: it may turn. So is a
+      // touch something else has -- the row is being carried off somewhere.
+      const ways = across > 0 ? right : left
+      if (ways.length === 0 || !takeTouch(me)) {
         start = null
         return
       }

@@ -29,6 +29,7 @@
 
   import { at, timelineOf, type Timeline, type TimelineItem } from '../../lib/brief/brief'
   import { formatMinutes, hourLabel, timeOfDay } from '../../lib/format'
+  import { phone } from '../../lib/phone/phone.svelte'
   import type { BriefDigest } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
 
@@ -134,6 +135,39 @@
       .join(' · ')
   }
 
+  // A finger has no tooltip: a tap on a mark says underneath what its title does.
+  let said = $state('')
+  /** As near as a tap has to come to a bar too short to be hit. */
+  const NEAR = 22
+
+  /** The item nearest the tap in the lane it fell on. */
+  function itemAt(e: MouseEvent, lanesBox: Element): TimelineItem | null {
+    if (!tl) return null
+    const box = lanesBox.getBoundingClientRect()
+    const x = e.clientX - box.left
+    const lane = Math.floor((e.clientY - box.top) / (bar + gap))
+    let best: TimelineItem | null = null
+    let least = NEAR
+    for (const item of tl.items) {
+      if (laneOf(item) !== lane) continue
+      const off = Math.max(px(at(tl, item.start)) - x, x - px(at(tl, item.end)), 0)
+      if (off <= least) {
+        best = item
+        least = off
+      }
+    }
+    return best
+  }
+
+  function tap(e: MouseEvent) {
+    if (!phone.on) return
+    const on = e.target as Element
+    const lanesBox = on.closest('.lanes')
+    const item = lanesBox && itemAt(e, lanesBox)
+    const text = item ? tip(item) : (on.closest('[title]')?.getAttribute('title') ?? '')
+    said = said === text ? '' : text
+  }
+
   /**
    * Where clashing items overlap, merged: drawn behind the lanes in the
    * danger hue so the two halves of a clash read as one problem.
@@ -188,7 +222,9 @@
   })
 </script>
 
-<figure class="tl" class:compact aria-label="The day at a glance: {summary}">
+<!-- The list at its foot says all of it to a keyboard and a screen reader. -->
+<!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+<figure class="tl" class:compact aria-label="The day at a glance: {summary}" onclick={tap}>
   {#if allDay.length > 0}
     <ul class="allday" aria-label="All day">
       {#each allDay as e, i (i)}
@@ -299,6 +335,8 @@
       </div>
     </div>
 
+    {#if said}<p class="said" aria-hidden="true">{said}</p>{/if}
+
     {#if !compact && (calendars.length > 0 || hasBlocks || zones.length > 0)}
       <ul class="legend" aria-hidden="true">
         {#each calendars as c (c.name)}
@@ -331,6 +369,12 @@
     width: 100%;
     min-width: 0;
     margin: 0;
+  }
+
+  .said {
+    margin: var(--sp-2) 0 0;
+    color: var(--fg);
+    font-size: var(--text-sm);
   }
 
   /* ── All day ──────────────────────────────────────────────────────── */

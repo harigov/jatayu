@@ -49,6 +49,34 @@ export interface DismissOptions {
   within?: string | HTMLElement
   /** Set false to stop listening without removing the action. */
   enabled?: boolean
+  /**
+   * A finger's press that closes it does nothing else.
+   *
+   * Everything above is about a pointer, which aims. A finger put down beside
+   * a menu is how a phone puts the menu away, on whatever happens to be there,
+   * and a list is mostly rows: the press that closed the menu opened one.
+   */
+  eats?: boolean
+}
+
+/** The rest of the press that is under way comes to nothing: no click, and no
+ *  field given the keyboard. Until the next press, whichever comes first. */
+function eatPress() {
+  const swallow = (e: Event) => {
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.type === 'click') stop()
+  }
+  const stop = () => {
+    clearTimeout(late)
+    for (const type of ['mousedown', 'mouseup', 'click'])
+      window.removeEventListener(type, swallow, true)
+    window.removeEventListener('pointerdown', stop, true)
+  }
+  const late = setTimeout(stop, 900)
+  for (const type of ['mousedown', 'mouseup', 'click']) window.addEventListener(type, swallow, true)
+  // Not the press this is about, which is still on its way down.
+  setTimeout(() => window.addEventListener('pointerdown', stop, true))
 }
 
 /** Panels drawn out in the window, and the control each hangs from. */
@@ -96,6 +124,7 @@ export function dismissable(node: HTMLElement, options: DismissOptions) {
     if (typeof within === 'string') {
       if (within && target instanceof Element && target.closest(within)) return
     } else if (within && holds(within, target)) return
+    if (current.eats && event.pointerType === 'touch') eatPress()
     current.onaway()
   }
 

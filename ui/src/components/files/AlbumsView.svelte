@@ -17,7 +17,8 @@
   import { filesUi, newAlbumAsk } from '../../lib/files/files-ui.svelte'
   import { plural } from '../../lib/format'
   import { menu } from '../../lib/ui/menu.svelte'
-  import { phone } from '../../lib/phone/phone.svelte'
+  import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { ZOOMS, remembered, type Zoom } from '../../lib/files/photos'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
@@ -182,6 +183,13 @@
       : null,
   )
 
+  // A phone's back leaves the open album, as its top bar's way back does.
+  closesOnBack(
+    () => phone.on && files.album !== null,
+    () => files.openAlbum(null),
+    { step: true },
+  )
+
   /** Give a field the keyboard, its text selected, as it appears. */
   function focusAndSelect(node: HTMLInputElement | HTMLTextAreaElement) {
     const frame = requestAnimationFrame(() => {
@@ -221,7 +229,7 @@
 
 <div class="albums" style="--tint: {files.accent}">
   {#if files.album === null}
-    <div class="grid-pane scroll">
+    <div class="grid-pane scroll" use:pullToRefresh={{ refresh: () => files.reload() }}>
       {#if files.albums.length === 0 && files.loaded}
         <EmptyState lead="No albums yet.">
           {#snippet note()}
@@ -281,6 +289,7 @@
       onend={() => void files.loadMore()}
       headings={files.sort === 'when'}
       {zoom}
+      onzoom={setZoom}
       {resetKey}
     >
       {#snippet empty()}

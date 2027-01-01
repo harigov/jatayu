@@ -28,6 +28,7 @@
   import type { MoneyCategoryId } from '../../lib/types'
   import { phone } from '../../lib/phone/phone.svelte'
   import { shownColor } from '../../lib/ui/shown-color'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import LineChart from '../ui/charts/LineChart.svelte'
   import RankTable from '../ui/RankTable.svelte'
 
@@ -122,7 +123,13 @@
 </script>
 
 <div class="reports scroll">
-  <div class="page page-column">
+  <div
+    class="page page-column"
+    use:swipeBetween={{
+      prev: () => money.shiftMonth(-1),
+      next: month >= thisMonth() ? null : () => money.shiftMonth(1),
+    }}
+  >
     <!-- Cash flow -->
     <section class="card page-card" aria-labelledby="rep-flow">
       <div class="card-head">

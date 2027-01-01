@@ -10,7 +10,8 @@
   stepped over by itself offers itself back the same
   way for a few seconds. On a phone it is a strip over the bar at the foot of
   the screen (`PhoneStrip`): its picture and name, which open the panel, and
-  play or pause, with a hairline along its foot for how far it has got.
+  play or pause, with a hairline along its foot for how far it has got. A
+  drag up on the strip opens the panel too.
 
   This only draws the player and passes the buttons on; the store (`player`)
   owns what is loaded, and the one media element is `PlayerHost`'s. When
@@ -28,6 +29,8 @@
   import { topics } from '../../lib/player/topics.svelte'
   import { upnext } from '../../lib/feed/upnext.svelte'
   import { voice } from '../../lib/voice/voice.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import { followFinger } from '../../lib/ui/finger'
   import Icon from '../ui/Icon.svelte'
 
   const current = $derived(player.current)
@@ -79,6 +82,25 @@
     player.expanded = !player.expanded
   }
 
+  /** How far up, from where the drag is known, or how fast, opens the panel. */
+  const PULL_UP = 24
+  const FLICK_UP = 0.35
+
+  /** A phone's strip dragged up: the same as pressing its name. */
+  function pullUp(node: HTMLElement) {
+    const destroy = followFinger(node, {
+      begins: () => phone.on,
+      wants: (x, y) => y < 0 && -y > Math.abs(x) * 1.2,
+      move: () => {},
+      end: (_x, y, speed) => {
+        if (y <= -PULL_UP || (y < 0 && speed.y <= -FLICK_UP)) player.expanded = true
+      },
+      cancel: () => {},
+      early: true,
+    })
+    return { destroy }
+  }
+
   /** Talking to the assistant about this is on offer where it can be done at
    *  all, and not while it is already being done. */
   const askable = $derived(voice.available && agent.supported)
@@ -92,6 +114,7 @@
     class:resting={!player.playing && !player.buffering}
     role="group"
     aria-label="Player"
+    use:pullUp
   >
     <button
       class="what"
@@ -450,6 +473,8 @@
     border-radius: 0;
     background: none;
     font-size: var(--text-sm);
+    /* Nothing here scrolls: a drag up is the player's. */
+    touch-action: none;
   }
   :global([data-phone])
     .player:not(.trouble)
