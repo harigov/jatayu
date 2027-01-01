@@ -81,7 +81,6 @@ pub mod keepintouch;
 pub mod learning;
 pub(crate) mod links;
 pub mod listen;
-pub mod local;
 pub mod mail;
 pub mod maps;
 pub mod meeting;
@@ -128,6 +127,8 @@ pub(crate) use jatayu_service_base::{scratch, touched};
 // How a model is talked to is another (`jatayu-service-engines`).
 pub(crate) use jatayu_service_engines::textstream;
 pub use jatayu_service_engines::{llm, quick, sights};
+// And the models that run on this computer are a third (`jatayu-models`).
+pub use jatayu_models::local;
 
 pub use command::{Command, Signature};
 pub use ctx::{Caller, Ctx, Scope};

@@ -11,9 +11,9 @@ use crate::{MAIN_WINDOW, talk};
 use crate::{
     appicons, askcard, browserext, capture, clipboard, commands, desk, device_speech, dictation,
     events, files, frame, handoff, health, hotkey, launch, listen, login, machine_config, meeting,
-    microphone, micwatch, mirror, navigation, notice, oauth_catch, offers, overlay, panel, player,
-    protocol, remote, screenlock, screentime, transfer, tray, updates, voice, voicetyping, wake,
-    webview_locks, windowlock, windows, writing,
+    microphone, micwatch, mirror, modelserver, navigation, notice, oauth_catch, offers, overlay,
+    panel, player, protocol, remote, screenlock, screentime, transfer, tray, updates, voice,
+    voicetyping, wake, webview_locks, windowlock, windows, writing,
 };
 
 mod os;
@@ -100,6 +100,10 @@ fn desktop_setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>>
     // Another application taking the microphone is the second way a
     // call is noticed, beside the calendar. See `micwatch`.
     micwatch::spawn(&handle);
+    // Where the models run: here, where other programs on this computer may
+    // use them too, or on a model server. Before anything loads one. See
+    // `modelserver`.
+    modelserver::install(&handle);
     // Whether what the microphone hears is checked for the owner's
     // voice: this computer's setting, told to the service. See
     // `microphone`.
@@ -553,6 +557,11 @@ pub fn run() {
             // Whether Jatayu starts when the person signs in. See `login`.
             login::start_at_login,
             login::set_start_at_login,
+            // Where this computer's models run, and other programs using them.
+            modelserver::model_place,
+            modelserver::share_models,
+            modelserver::new_models_key,
+            modelserver::use_model_server,
             // What is taken out of the microphone before anything listens.
             microphone::microphone_settings,
             microphone::set_microphone_settings,

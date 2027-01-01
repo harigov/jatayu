@@ -1,0 +1,207 @@
+[package]
+name = "jatayu-models"
+description = "The AI models Jatayu runs on this computer: the catalogue, the downloads and the engines"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[features]
+# Local speech: VAD, recognition, diarisation and speaker embeddings through
+# sherpa-onnx, which links a native library, and the voice that runs on this
+# computer through Phonon's own pure-Rust runtime. On in the desktop app, the
+# server and the model server; off for the CLI and a plain `cargo test`. See
+# docs/plans/meeting-notes.md and docs/plans/voice.md.
+speech = [
+    "dep:sherpa-onnx",
+    "dep:ptts",
+    "dep:xn",
+    "dep:loqui-g2p",
+    "dep:opus",
+    "dep:ogg",
+    "dep:matrixmultiply",
+    "dep:tinyasr",
+]
+# Everything llama.cpp runs: the decision models and, with `speech` as well,
+# the larger recognisers and voices. Links a native library built from source
+# with CMake. On in the desktop app and the model server only, so a plain
+# `cargo test` never builds llama.cpp. See docs/plans/mail-sorting.md.
+decisions = ["dep:llama-cpp-sys-2", "dep:cc"]
+
+[dependencies]
+jatayu-core.workspace = true
+jatayu-os.workspace = true
+# Errors, the HTTP client, and the shared speech types every engine speaks.
+jatayu-service-base.workspace = true
+# The pool of engine processes a server holding several people runs models in.
+jatayu-service-infer.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+# Downloads, and the blocking pool every engine runs on.
+tokio = { version = "1.53.1", features = ["sync", "rt", "rt-multi-thread", "time", "macros", "fs", "io-util"] }
+# Downloading models, and asking a model server -- see `remote`.
+reqwest = { version = "0.13", features = ["gzip", "json", "multipart"] }
+base64 = "0.22"
+# The pieces of a recording asked for at once and taken in order -- see
+# `speech::recording`.
+futures = "0.3.34"
+# A painted picture checked and made a PNG -- see `images::local`. The formats
+# are the ones `jatayu-service`'s manifest explains.
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
+
+# ── Downloads (`local::files`) ─────────────────────────────────────────────
+#
+# Not behind a feature: a build without local recognition still has to answer
+# "what would this need".
+# The catalogue in `local::files` pins every downloadable model by
+# SHA-256, checked once after each download and recorded in a marker file --
+# see that module's doc. `blake3`, already in the tree, is *this*
+# application's own hash for its own records; a model's checksum is decided
+# by whoever publishes the model, and every sherpa-onnx release, and every
+# ASR model page anywhere, publishes SHA-256.
+sha2 = "0.10"
+# The pyannote segmentation model, and both local recognisers, are published
+# as a `.tar.bz2` alongside files this application does not want (Python
+# export scripts, licence text, test wavs) -- see `local::files`'
+# `Source::Archive`. `tar` is pure Rust already; `bzip2`'s default feature as
+# of 0.6 is `libbz2-rs-sys`, a pure-Rust reimplementation, so decompressing
+# an archive needs no C toolchain and no system `libbz2` either.
+tar = "0.4"
+bzip2 = "0.6"
+# The picture engine is published as a zip. Only deflate is needed; the
+# archive is opened to pull out `sd-cli` and nothing else.
+zip = { version = "9", default-features = false, features = ["deflate"] }
+flate2 = "1"
+
+# ── Speech ─────────────────────────────────────────────────────────────────
+
+# VAD, local recognition, diarisation and speaker embeddings, all through one
+# native library -- see docs/plans/meeting-notes.md's "The libraries". Off by
+# default; the `speech` feature above turns it on. Pinned to the same minor
+# version documented in the plan; `default-features` stay on, which is the
+# crate's own "static" -- it links sherpa-onnx's static libraries rather than
+# looking for a shared one on the machine, and downloads a prebuilt archive
+# at build time unless `SHERPA_ONNX_LIB_DIR` or `SHERPA_ONNX_ARCHIVE_DIR` is
+# set. See `.github/workflows/check.yml` for how CI caches that archive
+# rather than re-downloading it every run. 2.0 is the first release with no
+# espeak-ng or piper-phonemize (both GPL-3) inside its static libraries.
+sherpa-onnx = { version = "2.0.1", optional = true }
+# The small recogniser, TinyASR (`speech::tiny`): pure Rust, no native
+# library and no dependencies of its own, about 120 MB of memory a language
+# group. Vendored (`vendor/tinyasr`, whose CHANGELOG says why). Only with
+# `speech`.
+tinyasr = { path = "../../vendor/tinyasr", optional = true }
+# The voice on this computer: Gradium's Phonon 31M, run by its own runtime
+# (`ptts`, on the `xn` tensor library), pure Rust with no native library and
+# no phonemiser. `hf` is only the Hugging Face tokenizer, built without its
+# C parts (`ptts` turns `tokenizers`' default features off); `hub` stays off,
+# so it never downloads anything -- `local::files` does that. Pinned exactly:
+# the checkpoint in `local::files` is the revision this release was tested
+# against. `xn` directly, and pinned with it, for `threadpool::start_pool_with`
+# -- the one way to size its worker pool without setting an environment
+# variable, and one whose behaviour `speech::synth::local` relies on.
+ptts = { version = "=0.7.1", optional = true, default-features = false, features = ["hf"] }
+xn = { version = "=0.2.14", optional = true }
+# The other voice on this computer, Kokoro, runs in sherpa-onnx, which since
+# 2.0 skips any word its lexicon lacks; `speech::synth::kokoro` turns words
+# into Kokoro's phonemes itself with this. A Rust port of misaki's English
+# pipeline -- the one Kokoro was trained on -- with misaki's lexicons
+# (Apache-2.0) and a small character-level model for unknown words embedded,
+# where misaki would call espeak-ng (GPL-3). Pure Rust, MIT, about 20 MB of
+# embedded data. Pinned exactly: what it says for a word is what the voice
+# says.
+loqui-g2p = { version = "=0.4.0", optional = true }
+# The wake word's network (`speech::spotter`, with `speech`): its matrix
+# products, in pure Rust with the processor's vector instructions (AVX/FMA,
+# NEON) picked at run time, so the name is heard as cheaply on a Mac as here.
+matrixmultiply = { version = "0.3", optional = true }
+# The voice detector of a build without `speech` (`speech::rnnvad`): WebRTC's
+# recurrent one, in pure Rust with its weights compiled in. Already in the
+# tree through the desktop app's `sonora`.
+sonora-agc2 = "0.3"
+sonora-simd = "0.3"
+# Sample-rate conversion (`speech::resample`): a device's rate to the 16 kHz
+# speech models want, and a voice's rate to a call's 48 kHz. Pure Rust. Moved
+# here from the desktop app so a call answered by a server without devices
+# converts the same way. rubato 4 reads and writes through the buffer
+# adapters its author publishes alongside it.
+rubato = "4"
+audioadapter-buffers = "4"
+# A podcast episode, a recording or a film's sound read as samples, to be
+# transcribed -- see `speech::decode`. Pure Rust; MP3, AAC and ALAC in MP4/M4A,
+# Matroska/WebM, AIFF, CAF, ADPCM WAV, Ogg
+# Vorbis, FLAC and WAV, which is what podcasts are published as.
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "ogg", "vorbis", "flac", "wav", "pcm", "mkv", "alac", "adpcm", "aiff", "caf"] }
+# Opus in an Ogg file, read and written (`speech::opus`): what a browser and a
+# phone record. libopus (BSD) is built from the source the crate bundles.
+opus = { version = "0.4", optional = true }
+ogg = { version = "0.9", optional = true }
+
+# ── llama.cpp ──────────────────────────────────────────────────────────────
+
+# A local decision model is a GGUF file run through llama.cpp -- see
+# `local::decide` and docs/plans/mail-sorting.md. Off by default; the
+# `decisions` feature above turns it on. llama.cpp is compiled from the
+# source this crate ships, so a build needs CMake and a C++ compiler.
+# The raw bindings, with their default features off, behind a small safe
+# layer of our own (`local::llama`) -- not the `llama-cpp-2` safe bindings,
+# which switch on the sys crate's `common` library whatever their own
+# features say. `common` builds a `std::regex` at load time that clashes
+# with the one inside sherpa-onnx's prebuilt library, and a binary with both
+# aborted before `main`. See `local::llama`'s doc. No OpenMP either, which
+# Apple's toolchain does not ship; ggml falls back to its own thread pool.
+# On x86-64, ggml is built for the baseline processor (the bindings copy
+# Rust's target features, and no target-cpu is set): building it for AVX2
+# instead (`GGML_AVX2=ON` and friends) measured no faster for these models,
+# and would stop the app on a processor without AVX2. Runtime dispatch
+# (`dynamic-backends`) needs ggml as shared libraries beside the binary.
+# The crate is our copy (`vendor/llama-cpp-sys-2`, by the workspace's
+# `[patch.crates-io]`), at a llama.cpp newer than the published bindings.
+# `mtmd` is llama.cpp's library for models that hear, see or speak, for the
+# recognisers in `speech::on_llama` and the voices in
+# `speech::synth::on_llama`. It is built on its own, without
+# `common`, and llama.cpp refuses to build it linked to `common`.
+llama-cpp-sys-2 = { version = "0.1.161", optional = true, default-features = false, features = ["mtmd"] }
+# A decision model's GGUF carries its prompt as a Jinja template (its
+# `systemone` chat template). Rendering that template, rather than a copy of
+# it written out in Rust, keeps the prompt exactly what the model was
+# converted with. Pure Rust, and not behind `decisions`: the prompt is
+# checked by plain `cargo test`.
+minijinja = { version = "2", default-features = false, features = ["builtins", "json", "serde"] }
+# Maya2 was taught composed letters, and Indian scripts can be written without
+# them (`speech::synth::on_llama`).
+unicode-normalization = "0.1"
+
+# On Apple Silicon, llama.cpp runs a decision model on the GPU through Metal.
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+llama-cpp-sys-2 = { version = "0.1.161", optional = true, default-features = false, features = ["metal", "mtmd"] }
+
+# On Linux and Windows, through Vulkan, on any graphics card with a Vulkan
+# driver -- NVIDIA, AMD or Intel, separate or built in -- and on the processor
+# where there is none or it has no room (`local::llama::place`). On an RTX 3070
+# a message took a hundredth of the processor's time; see
+# docs/plans/mail-sorting.md. Its build downloads what it needs, the Vulkan
+# headers and a shader compiler, each pinned by SHA-256. The compiler is part
+# of the app: a model's shaders are compiled the first time it runs on a card,
+# and the card's driver keeps them. The driver's library is opened then too,
+# rather than linked, so the app starts where there is none.
+[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
+llama-cpp-sys-2 = { version = "0.1.161", optional = true, default-features = false, features = ["vulkan", "mtmd"] }
+
+# With `decisions`, `build.rs` compiles `src/local/guard.cpp`: the llama.cpp
+# calls that can throw a C++ exception -- the Vulkan backend's, when the card
+# is full -- caught before it reaches Rust, which can only abort on one. The
+# C++ compiler llama.cpp's own build needs already.
+[build-dependencies]
+cc = { version = "1", optional = true }
+
+[dev-dependencies]
+# A model server that answers what a test says -- see `remote::tests`.
+axum = { version = "0.8", features = ["multipart"] }
+tempfile = "3"
+# A test's own server speaks http, to `http::keyed_client` too.
+jatayu-service-base = { workspace = true, features = ["test-http"] }
+tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util", "net", "io-util"] }

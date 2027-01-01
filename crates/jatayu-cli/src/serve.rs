@@ -41,6 +41,16 @@ pub(crate) fn bring_up(
     background
 }
 
+/// Run the models on the model server that `JATAYU_MODEL_SERVER` names, when it names
+/// one. See `docs/plans/model-server.md`.
+pub(crate) async fn use_model_server() -> Result<()> {
+    let used = jatayu_models::place::use_server_from_env().await.map_err(command_error)?;
+    if let Some(address) = used {
+        println!("Models run on:  {address}");
+    }
+    Ok(())
+}
+
 pub(crate) fn serve(
     vault: Vault,
     vault_path: &std::path::Path,
@@ -67,6 +77,7 @@ pub(crate) fn serve(
 
     runtime.block_on(async move {
         jatayu_server::install_crypto_provider();
+        use_model_server().await?;
         let dir = jatayu_vault::config_dir();
         let parts = jatayu_server::prepare(&dir, &config).map_err(command_error)?;
         let registry = parts.registry.clone();

@@ -79,7 +79,7 @@ impl Recs {
 pub(super) fn handle(state: &State, kind: Kind, req: Req, payload: &[u8]) -> Answer {
     use super::dispatch::{err, ok, stale};
     use crate::error::codes;
-    use crate::infer::wire::{self, RecMode};
+    use crate::infer::wire;
     use crate::local::files;
     use crate::speech::local;
     use jatayu_core::speech::words::Expected;
@@ -107,18 +107,7 @@ pub(super) fn handle(state: &State, kind: Kind, req: Req, payload: &[u8]) -> Ans
             let Some(recogniser) = state.recs.get(handle) else { return Err(stale()) };
             let samples = samples()?;
             let expected: Expected = expected.into();
-            let heard = match mode {
-                RecMode::Timed => {
-                    recogniser.transcribe_timed(&samples)?;
-                    return ok(serde_json::json!({}));
-                }
-                RecMode::Plain => {
-                    recogniser.transcribe_expecting(&samples, language.as_deref(), &expected)?
-                }
-                RecMode::Utterance => {
-                    recogniser.transcribe_utterance(&samples, language.as_deref(), &expected)?
-                }
-            };
+            let heard = recogniser.transcribe_as(&samples, language.as_deref(), &expected, mode)?;
             ok(serde_json::json!({
                 "text": heard.text,
                 "token_timestamps_ms": heard.token_timestamps_ms,

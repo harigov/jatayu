@@ -22,7 +22,7 @@ use super::probe::Probed;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::extract::Progress;
 use crate::service::blocking;
-use crate::speech::recording::{Hearing, Stretch, listen};
+use crate::speech::recording::{self, Hearing, Stretch, listen};
 use crate::speech::transcribe::Hints;
 
 /// How much sound is listened to between one checkpoint and the next: ten
@@ -83,7 +83,7 @@ pub async fn transcribe(
     }
     let hearing = {
         let vault = job.vault.clone();
-        blocking(move || Hearing::configured(&vault)).await.map_err(no_transcriber)?
+        blocking(move || recording::configured(&vault)).await.map_err(no_transcriber)?
     };
     let Listening { path, name, probed, resume, asked, .. } = job;
     run(
@@ -748,7 +748,7 @@ mod tests {
         words: usize,
     }
 
-    impl Transcriber for Arc<Talker> {
+    impl Transcriber for Talker {
         fn limits(&self) -> Limits {
             Limits { max_bytes: 2_000_000_000, max_seconds: 3_600 }
         }
@@ -781,6 +781,7 @@ mod tests {
             transcriber: Box::new(talker.clone()),
             language: None,
             label: "Test recogniser".into(),
+            waiting: false,
             detect: Box::new(|| None),
         })
     }

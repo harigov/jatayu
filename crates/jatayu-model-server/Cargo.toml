@@ -1,0 +1,35 @@
+[package]
+name = "jatayu-model-server"
+description = "The models Jatayu runs on this computer, for other programs, over OpenAI's API"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+
+[features]
+# Passed on to `jatayu-models`. Neither is on by default, as there: they build
+# sherpa-onnx, libopus and llama.cpp. Without them the server starts, and says of
+# every model that it was not built to run it.
+speech = ["jatayu-models/speech"]
+decisions = ["jatayu-models/decisions"]
+
+[dependencies]
+jatayu-core.workspace = true
+jatayu-models.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+rand.workspace = true
+tokio = { version = "1.53.1", features = ["rt-multi-thread", "net", "macros", "sync", "time", "signal", "fs", "io-util"] }
+axum = { version = "0.8", features = ["multipart"] }
+futures = "0.3.34"
+base64 = "0.22"
+# An upload, on disk while it is heard: two hundred megabytes of audio is not
+# for memory.
+tempfile = "3"
+# The program's own log. The app has one already.
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+[dev-dependencies]
+reqwest = { version = "0.13", features = ["json", "multipart"] }

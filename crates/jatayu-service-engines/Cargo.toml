@@ -26,6 +26,13 @@ bytes = "1"
 http = "1"
 # A picture sent with a quick ask goes as base64 -- see `quick.rs`.
 base64 = "0.22"
+# A picture a provider made, whatever format it came in, made a PNG -- see
+# `images`. The formats are the ones `jatayu-service`'s manifest explains.
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png", "webp", "gif", "bmp"] }
 
 [dev-dependencies]
+# A test's own server speaks http, to `http::keyed_client` too.
+jatayu-service-base = { workspace = true, features = ["test-http"] }
+# The fake providers the tests speak to; `multipart` reads back an upload.
+axum = { version = "0.8", features = ["multipart"] }
 tokio = { version = "1.53.1", features = ["macros", "rt-multi-thread", "test-util", "net", "io-util"] }

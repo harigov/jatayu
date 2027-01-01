@@ -14,6 +14,8 @@ members = [
     "crates/jatayu-service-base",
     "crates/jatayu-service-infer",
     "crates/jatayu-service-engines",
+    "crates/jatayu-models",
+    "crates/jatayu-model-server",
     "crates/jatayu-service-docs",
     "crates/jatayu-assistant",
     "crates/jatayu-service",
@@ -49,6 +51,8 @@ default-members = [
     "crates/jatayu-service-base",
     "crates/jatayu-service-infer",
     "crates/jatayu-service-engines",
+    "crates/jatayu-models",
+    "crates/jatayu-model-server",
     "crates/jatayu-service-docs",
     "crates/jatayu-assistant",
     "crates/jatayu-service",
@@ -92,6 +96,8 @@ jatayu-mcp = { path = "crates/jatayu-mcp" }
 jatayu-service-base = { path = "crates/jatayu-service-base" }
 jatayu-service-infer = { path = "crates/jatayu-service-infer" }
 jatayu-service-engines = { path = "crates/jatayu-service-engines" }
+jatayu-models = { path = "crates/jatayu-models" }
+jatayu-model-server = { path = "crates/jatayu-model-server" }
 jatayu-service-docs = { path = "crates/jatayu-service-docs" }
 jatayu-assistant = { path = "crates/jatayu-assistant" }
 jatayu-service = { path = "crates/jatayu-service" }

@@ -111,6 +111,8 @@
   }
 
   const device = $derived(app.vaultPlaceShort)
+  /** Where a downloaded model runs. */
+  const local = $derived(models.runsOn(device))
 </script>
 
 <SettingsSection
@@ -140,14 +142,16 @@
     <ChoiceRow
       label="Where it runs"
       hint={here
-        ? `Runs on ${device}, so your mail goes nowhere.`
+        ? models.onModelServer
+          ? 'Mail being sorted is sent to your model server and nowhere else.'
+          : `Runs on ${device}, so your mail goes nowhere.`
         : isHomeHttp(decision.url)
           ? HOME_NETWORK_NOTE
           : 'Mail being sorted is sent to this provider.'}
       value={where}
       disabled={!form.canMove}
       options={[
-        ...(models.localDecisions || here ? [{ value: 'local', label: `On ${device}` }] : []),
+        ...(models.localDecisions || here ? [{ value: 'local', label: `On ${local}` }] : []),
         ...KNOWN_DECISION_ENDPOINTS.map((k) => ({ value: k.label, label: k.label })),
         { value: 'llm', label: 'A language model' },
         ...(where === 'custom' ? [{ value: 'custom', label: 'Custom' }] : []),
@@ -161,7 +165,7 @@
           This version of Jatayu can’t run a sorting model on {device}. Choose a provider above.
         </p>
       {/if}
-      <div role="radiogroup" aria-label="Sorting model on {device}" class="set-rows">
+      <div role="radiogroup" aria-label="Sorting model on {local}" class="set-rows">
         {#each models.local as m (m.id)}
           <div>
             <PickRow
@@ -190,7 +194,7 @@
       </p>
     {:else}
       {@const endpoint = decisionEndpointOf(decision) ?? ''}
-      {@const local = isLoopback(decision.url)}
+      {@const loopback = isLoopback(decision.url)}
       {@const home = isHomeHttp(decision.url)}
       {@const keyed = models.hasKeyAt(endpoint)}
       <NameRow
@@ -208,7 +212,7 @@
         address={endpoint}
         stored={keyed}
         storedNote={`For ${decisionProviderLabel(decision, device)}${decision.api === 'llm' ? ', shared with your language models' : ''}`}
-        placeholder={local
+        placeholder={loopback
           ? `Not needed for a model on ${device}`
           : home
             ? 'Only if your server asks for one'

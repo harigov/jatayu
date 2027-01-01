@@ -635,13 +635,22 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-  # The household server as a container image (Dockerfile), pushed to GHCR
+  # The household server (Dockerfile) and the model server
+  # (crates/jatayu-model-server/deploy) as container images, pushed to GHCR
   # when a release is published. A build-only or draft run pushes nothing.
   # `latest` moves with every published version, alphas included: every
   # release so far is one, and compose.yaml asks for `latest`. Once there is
   # a stable release, skip it for versions with a `-` suffix.
   container:
-    name: Container image
+    name: Container image (${{ matrix.image }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: jatayu-server
+            dockerfile: Dockerfile
+          - image: jatayu-models
+            dockerfile: crates/jatayu-model-server/deploy/Dockerfile
     needs: [plan, preflight]
     if: ${{ github.ref == 'refs/heads/main' && inputs.release == 'publish' }}
     environment: release
@@ -665,10 +674,11 @@ jobs:
         env:
           VERSION: ${{ needs.plan.outputs.version }}
           OWNER: ${{ github.repository_owner }}
+          IMAGE: ${{ matrix.image }}
         run: |
           set -euo pipefail
           # Image names are lower case.
-          image="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/jatayu-server"
+          image="ghcr.io/$(printf '%s' "$OWNER" | tr '[:upper:]' '[:lower:]')/$IMAGE"
           tags="$image:$VERSION"$'\n'"$image:latest"
           {
             echo "tags<<EOF"
@@ -679,11 +689,12 @@ jobs:
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
+          file: ${{ matrix.dockerfile }}
           platforms: linux/amd64
           push: true
           tags: ${{ steps.tags.outputs.tags }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
 
   # The browser extension (extensions/browser), as the zips Chrome and Firefox
   # take. It is plain JavaScript with nothing to compile, so this is a minute

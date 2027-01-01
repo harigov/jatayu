@@ -266,6 +266,7 @@ fn enable_engines() {
 
 async fn run(layout: ServerLayout, flags: Flags) -> Result<()> {
     jatayu_server::install_crypto_provider();
+    crate::serve::use_model_server().await?;
     let Flags { config, mcp, mcp_listen, web, site, public_address, trusted_proxies } = flags;
 
     let directory = UserDirectory::open(&layout.users_file())?;

@@ -10,6 +10,12 @@ fn main() -> std::process::ExitCode {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("__infer")) {
         return jatayu_service::infer::worker::main();
     }
+    // `jatayu model-server`: the models for other programs and no window, which on a
+    // Mac is how to have that, there being no container that reaches its graphics card.
+    #[cfg(desktop)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("model-server")) {
+        return jatayu_model_server::program::run(std::env::args().skip(2));
+    }
     jatayu_service::infer::enable_parse();
     jatayu_app_lib::run();
     std::process::ExitCode::SUCCESS

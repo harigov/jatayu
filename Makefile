@@ -295,7 +295,7 @@ test-mail: ## Run the mail sync engine's end-to-end suite against throwaway Dove
 # sherpa-onnx, whose build script downloads a ~20 MB prebuilt native library
 # the first time it builds, unless `SHERPA_ONNX_LIB_DIR` or
 # `SHERPA_ONNX_ARCHIVE_DIR` is already set -- see
-# `crates/jatayu-service/Cargo.toml`'s own comment on that dependency.
+# `crates/jatayu-models/Cargo.toml`'s own comment on that dependency.
 # The `decisions` feature (`local::decide`; see docs/plans/mail-sorting.md)
 # compiles llama.cpp from source, which needs CMake (point `CMAKE` at one
 # that is not on PATH) and a C++ compiler, and on Linux and Windows downloads
@@ -306,8 +306,10 @@ test-mail: ## Run the mail sync engine's end-to-end suite against throwaway Dove
 # separate `rust-speech` job, and the one job of the three there that `lint`
 # does not otherwise mirror.
 test-speech: ## Clippy and test the local-model features (downloads sherpa-onnx, builds llama.cpp)
-	cargo clippy $(CARGO_PROFILE) -p jatayu-service --all-targets --features speech,decisions -- -D warnings
-	cargo test $(CARGO_PROFILE) -p jatayu-service --features speech,decisions
+	cargo clippy $(CARGO_PROFILE) -p jatayu-service -p jatayu-models -p jatayu-model-server \
+		--all-targets --features speech,decisions -- -D warnings
+	cargo test $(CARGO_PROFILE) -p jatayu-service -p jatayu-models -p jatayu-model-server \
+		--features speech,decisions
 
 # The pair to reach for: `lint` says what is wrong, `fix` fixes what it can.
 # They are the same tools in the same order, so anything `fix` silences is

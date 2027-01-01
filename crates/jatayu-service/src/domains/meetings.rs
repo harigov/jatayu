@@ -26,7 +26,7 @@
 //!
 //! [`usable`] decides whether the switch may be turned on from plain
 //! booleans -- whether a local recogniser and the speech kit are installed
-//! -- rather than calling [`crate::local::files::installed_for`] or
+//! -- rather than calling [`jatayu_models::downloads::recogniser_installed`] or
 //! [`crate::local::files::speech_kit_installed`] itself, so the decision
 //! stays unit tested without a real vault or a real download. [`view`] is
 //! the one place, reached only once a speech model is actually chosen, that
@@ -453,7 +453,7 @@ fn usable(
 fn installation_state(speech: &SpeechConfig) -> (bool, bool) {
     match &speech.transcriber {
         TranscriberConfig::Local { model } => (
-            crate::local::files::installed_for(*model, speech.language.as_deref()),
+            jatayu_models::downloads::recogniser_installed(*model, speech.language.as_deref()),
             crate::local::files::speech_kit_installed(),
         ),
         TranscriberConfig::Builtin => (
@@ -487,7 +487,7 @@ pub(crate) fn view(
             }
         }
     };
-    let remote = speech.as_ref().is_some_and(SpeechConfig::is_remote);
+    let remote = speech.as_ref().is_some_and(crate::speech::access::sent_elsewhere);
 
     Ok(MeetingSettingsView {
         settings,

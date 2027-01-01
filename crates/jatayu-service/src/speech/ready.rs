@@ -87,12 +87,12 @@ async fn load(service: &Arc<Service>) -> CommandResult<Held> {
     let voice = blocking(move || Ok(vault.voice_access()?)).await?;
     let mut held: Held = Vec::new();
     if let Some(model) = speech.config.transcriber.local_model()
-        && crate::local::files::installed_for(model, speech.config.language.as_deref())
+        && jatayu_models::downloads::recogniser_installed(model, speech.config.language.as_deref())
     {
         held.push(Box::new(crate::speech::local::recogniser_async(model).await?));
     }
     if let Some(local) = voice.config.synthesiser.local_voice()
-        && crate::local::files::voice_installed(local)
+        && jatayu_models::downloads::voice_installed(local)
     {
         held.push(Box::new(service.speech_synthesiser().await?));
     }
@@ -106,13 +106,16 @@ async fn load(service: &Arc<Service>) -> CommandResult<Held> {
     Ok(Held::new())
 }
 
-/// Look at what is held every [`REFRESH`] until the service or the holder is
-/// gone. A look that fails -- the vault locked, speech no longer chosen --
-/// lets everything go: nothing is wanted ready that a conversation could not
-/// use.
+/// Look at what is held every [`REFRESH`], and when models move, until the
+/// service or the holder is gone. A look that fails -- the vault locked, speech
+/// no longer chosen -- lets everything go: nothing is wanted ready that a
+/// conversation could not use.
 async fn keep(service: Weak<Service>, held: Arc<Mutex<Held>>) {
+    let mut moved = jatayu_models::place::moved();
     loop {
-        tokio::time::sleep(REFRESH).await;
+        // At once when the models have moved to a model server or back: the ones
+        // held are then in the way of the ones used.
+        let _ = tokio::time::timeout(REFRESH, moved.changed()).await;
         let Some(service) = service.upgrade() else { return };
         let fresh = match load(&service).await {
             Ok(fresh) => fresh,

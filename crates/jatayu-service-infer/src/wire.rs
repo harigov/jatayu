@@ -280,12 +280,16 @@ pub enum Class {
     Background,
 }
 
-/// How a recogniser is run over a clip.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// How a recogniser is run over a clip. Said to a worker, and to a model server
+/// (`jatayu_models::remote`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RecMode {
     /// `Recogniser::transcribe_expecting`.
+    #[default]
     Plain,
+    /// `Recogniser::transcribe_together`: one of many nobody is waiting for.
+    Together,
     /// `Recogniser::transcribe_utterance`.
     Utterance,
     /// `Recogniser::transcribe_timed`: run it, say nothing of what it wrote.

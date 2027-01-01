@@ -21,7 +21,7 @@
 //! client of its own, starts from [`pinned_builder`].
 //!
 //! Two other things in this application open a socket on purpose rather than
-//! coming through here. `jatayu_service::local::files` downloads a model archive
+//! coming through here. `jatayu_models::local::files` downloads a model archive
 //! that can run to hundreds of megabytes over its own client, on its own
 //! long timeout, because this one's thirty-second budget would abort a real
 //! download before it finished -- see that module's doc for why its caution

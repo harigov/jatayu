@@ -1,6 +1,6 @@
 # Training the wake word's own model
 
-How `crates/jatayu-service/assets/wakeword/jatayu.jww` was made, and how to
+How `crates/jatayu-models/assets/wakeword/jatayu.jww` was made, and how to
 make it again or for another name. The app side is `speech::spotter` and
 `speech::wake::spawn_spotted`; the design and the numbers are in
 `docs/plans/wake-word.md`, "Jatayu's own model".
@@ -54,9 +54,9 @@ python train.py --features $W/feat --out $W/head-c.pt --steps 60000 \
     --mine $W/head-a.pt $W/head-b.pt --mine-above 0.3 0.1
 # 4. Into the app, with the fixtures its tests compare against.
 python export.py --models $W/models --head $W/head-c.pt --threshold 0.9 \
-    --out ../../crates/jatayu-service/assets/wakeword/jatayu.jww
+    --out ../../crates/jatayu-models/assets/wakeword/jatayu.jww
 python features.py reference --models $W/models --head $W/head-c.pt \
-    --out ../../crates/jatayu-service/tests/fixtures/wakeword
+    --out ../../crates/jatayu-models/tests/fixtures/wakeword
 ```
 
 `train.py` prints, for held-out voices and recordings, how many names were

@@ -41,6 +41,8 @@
 
   /** The computer a model "here" runs on: the one with the vault. */
   const computer = $derived(app.elsewhere ?? 'this computer')
+  /** Where a downloaded model runs: there, or on a model server. */
+  const local = $derived(models.runsOn(computer))
 
   /**
    * Turning the speech model on and off. On starts at a recogniser on this
@@ -136,9 +138,11 @@
     <ChoiceRow
       label="Where your speech is turned into text"
       hint={t.type === 'local'
-        ? app.elsewhere
-          ? `Runs on ${app.elsewhere}.`
-          : `Runs on ${device}, so a call never leaves it.`
+        ? models.onModelServer
+          ? 'Audio from calls and voice typing is sent to your model server and nowhere else.'
+          : app.elsewhere
+            ? `Runs on ${app.elsewhere}.`
+            : `Runs on ${device}, so a call never leaves it.`
         : needsKey
           ? `Audio from calls and voice typing is sent to ${speechProviderLabel(t, device)}.`
           : home
@@ -150,7 +154,7 @@
       disabled={!form.canMove}
       options={[
         ...(models.localSpeech || t.type === 'local'
-          ? [{ value: 'local' as const, label: `On ${computer}` }]
+          ? [{ value: 'local' as const, label: `On ${local}` }]
           : []),
         ...SPEECH_CHOICES.map((c) => ({ value: c.kind, label: c.label })),
       ]}
@@ -160,10 +164,10 @@
     {#if t.type === 'local'}
       {#if !models.localSpeech}
         <p class="set-pad">
-          This version of Jatayu can’t transcribe on {computer}. Choose a provider above.
+          This version of Jatayu can’t transcribe on {local}. Choose a provider above.
         </p>
       {/if}
-      <div role="radiogroup" aria-label="Speech model on {computer}" class="set-rows">
+      <div role="radiogroup" aria-label="Speech model on {local}" class="set-rows">
         {#each LOCAL_RECOGNISERS.filter((m) => !m.llama || models.localDecisions || t.model === m.id) as m (m.id)}
           {@const info = speechInfo(m.id)}
           <div>

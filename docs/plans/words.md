@@ -99,6 +99,8 @@ Calm, plain, warm, exact: a thoughtful person explaining something once.
 | connection | an outside service Jatayu can use | integration, MCP server (MCP goes in the (i)) |
 | subscription | what you pay a company for by the month | plan (that is a goal's) |
 | other AI tools | AI programs you let into Jatayu | agents, AI apps, MCP clients |
+| model server | another computer, or a container, that runs the downloaded models for Jatayu | inference server, backend |
+| other programs | what may use the models in Jatayu, AI or not | clients, apps (those are Jatayu's) |
 
 ### Things you keep
 

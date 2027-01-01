@@ -1,0 +1,34 @@
+# The models Jatayu runs, for any program that speaks OpenAI's API.
+#
+#   docker compose up -d
+#   docker compose exec models jatayu-model-server key
+#
+# Then ask http://127.0.0.1:7396/v1 with that key. See "The model server" in README.md.
+
+services:
+  models:
+    image: ghcr.io/harigov/jatayu-models:latest
+    # To build it from this checkout instead:
+    # build: { context: ../../.., dockerfile: crates/jatayu-model-server/deploy/Dockerfile }
+    environment:
+      # What to download and use: small, medium or large, or models by name. What they
+      # are called: `docker compose exec models jatayu-model-server models`. The first of
+      # each kind answers for a model that is asked for and not here.
+      JATAYU_MODELS: ${JATAYU_MODELS:-small}
+    # Only this computer can reach it. For others on your network, "7396:7396": the key
+    # and what is said then cross it without encryption.
+    ports: ["127.0.0.1:7396:7396"]
+    # The models, and the key.
+    volumes: ["models:/data"]
+    restart: unless-stopped
+    # Without these, the processor is used. An AMD or Intel graphics card (add the host's
+    # `render` group's id under `group_add:` if it isn't found):
+    # devices: ["/dev/dri:/dev/dri"]
+    # An NVIDIA card, with NVIDIA's container toolkit on the host:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices: [{driver: nvidia, count: all, capabilities: [gpu, graphics]}]
+
+volumes:
+  models:

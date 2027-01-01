@@ -9,17 +9,19 @@
     value,
     info,
     warn = false,
+    child = false,
     children,
   }: {
     label: string
     value?: string | null
     info?: string | null
     warn?: boolean
+    child?: boolean
     children?: Snippet
   } = $props()
 </script>
 
-<SettingRow {label} {info}>
+<SettingRow {label} {info} {child}>
   <span class="set-value" class:warn
     >{#if children}{@render children()}{:else}{value ?? '—'}{/if}</span
   >

@@ -303,7 +303,7 @@ jobs:
       # directory holding the still-compressed archive, by its exact
       # filename) is set -- see that crate's build script, and this
       # workspace's `sherpa-onnx` dependency comment in
-      # `crates/jatayu-service/Cargo.toml`. Read from the committed
+      # `crates/jatayu-models/Cargo.toml`. Read from the committed
       # `Cargo.lock` rather than hand-pinned here a second time, so a version
       # bump in `Cargo.toml` cannot silently leave this step caching (and
       # therefore validating nothing against) a stale archive.
@@ -336,10 +336,10 @@ jobs:
         run: cargo fmt --all -- --check
 
       - name: Clippy
-        run: cargo clippy --locked -p jatayu-service --all-targets --features speech,decisions -- -D warnings
+        run: cargo clippy --locked -p jatayu-service -p jatayu-models -p jatayu-model-server --all-targets --features speech,decisions -- -D warnings
 
       - name: Tests
-        run: cargo test --locked -p jatayu-service --features speech,decisions
+        run: cargo test --locked -p jatayu-service -p jatayu-models -p jatayu-model-server --features speech,decisions
 
   ui:
     name: Interface

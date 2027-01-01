@@ -117,7 +117,9 @@
       hint={g.type === 'local' && !runsHere
         ? null
         : g.type === 'local'
-          ? `Runs on ${device}, so your description isn’t sent anywhere.`
+          ? models.onModelServer
+            ? 'Your description is sent to your model server and nowhere else.'
+            : `Runs on ${device}, so your description isn’t sent anywhere.`
           : needsKey
             ? `Your description is sent to ${imageProviderLabel(g, device)}, which sends back the picture.`
             : home
@@ -132,7 +134,9 @@
     />
 
     {#if g.type === 'local' && !runsHere}
-      <p class="set-pad">This model can’t run on {app.vaultPlaceShort}. Choose another.</p>
+      <p class="set-pad">
+        This model can’t run on {models.runsOn(app.vaultPlaceShort)}. Choose another.
+      </p>
     {:else if g.type === 'local'}
       {#each models.imageModels.filter((m) => m.id === 'sdCli' || m.id === g.model) as m (m.id)}
         <div>

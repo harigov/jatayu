@@ -4204,7 +4204,7 @@ came from.
 ## 67. openWakeWord's feature models and Google's speech embedding
 
 The wake word's own model for Jatayu (`speech::spotter`, bundled as
-`crates/jatayu-service/assets/wakeword/jatayu.jww`) begins with openWakeWord's
+`crates/jatayu-models/assets/wakeword/jatayu.jww`) begins with openWakeWord's
 front end (https://github.com/dscripka/openWakeWord, release v0.5.1's
 `melspectrogram.onnx` and `embedding_model.onnx`): a mel spectrogram, and
 Google's speech embedding (https://www.kaggle.com/models/google/speech-embedding,

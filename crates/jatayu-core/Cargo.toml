@@ -28,6 +28,8 @@ serde.workspace = true
 # Already in the tree through other crates: the catalogue folds accents so
 # that a name a Mac decomposed matches the same name in a tag.
 unicode-normalization = "0.1"
+# The platform's own folders for an application -- see `dirs`.
+directories = "6"
 serde_json.workspace = true
 thiserror.workspace = true
 uuid.workspace = true

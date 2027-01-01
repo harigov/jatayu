@@ -672,6 +672,13 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     'text to speech tts kokoro chatterbox zonos phonon laugh telugu hindi speaker speed',
   ),
   e('models', 'voice', 'Pronunciations', 'Pronunciations', 'say name sounds'),
+  e(
+    'models',
+    'speech',
+    'Where models run',
+    'Where models run',
+    'model server docker other programs openai api local share address key gpu',
+  ),
   e('models', 'image', null, 'Image model', 'pictures draw generate flux'),
   e(
     'web',

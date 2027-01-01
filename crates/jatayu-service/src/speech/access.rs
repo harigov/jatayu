@@ -30,9 +30,17 @@ use jatayu_core::speech::{
     DeviceSpeech, LocalModel, LocalVoice, SpeechConfig, SynthesiserConfig, TranscriberConfig,
     VoiceAccess, VoiceConfig,
 };
+use jatayu_models::downloads;
 use std::sync::Arc;
 
 const FIX: &str = "Download it in Settings → Models.";
+
+/// Whether what `speech` hears leaves this computer: for a provider, or for one of
+/// our own models on a model server that is another computer.
+pub(crate) fn sent_elsewhere(speech: &SpeechConfig) -> bool {
+    let ours = speech.transcriber.local_model().is_some();
+    speech.is_remote() || (ours && jatayu_models::place::elsewhere().is_some())
+}
 
 /// The sentence for a speech kit that is not on this computer.
 ///
@@ -48,13 +56,13 @@ fn missing_kit(kit_installed: bool) -> Option<String> {
 
 /// The sentence for a recogniser that has to be on this computer and is not.
 /// TinyASR is downloaded by the language, so for it the sentence is about the
-/// language ([`super::tiny::missing`]).
+/// language ([`jatayu_models::speech::tiny::missing`]).
 fn missing_recogniser(speech: &SpeechConfig, recogniser_installed: bool) -> Option<String> {
     if let TranscriberConfig::Local { model } = &speech.transcriber
         && !recogniser_installed
     {
         if let (LocalModel::TinyAsr, Some(language)) = (model, &speech.language) {
-            return Some(super::tiny::missing(language).message);
+            return Some(jatayu_models::speech::tiny::missing(language).message);
         }
         return Some(format!(
             "The speech model {} has not been downloaded yet. {FIX}",
@@ -76,8 +84,7 @@ fn missing_voice(voice: &VoiceConfig, voice_installed: bool) -> Option<String> {
 
 /// [`missing_voice`], asked of this computer's disk.
 fn refuse_missing_voice(voice: &VoiceConfig) -> CommandResult<()> {
-    let installed =
-        voice.synthesiser.local_voice().is_none_or(crate::local::files::voice_installed);
+    let installed = voice.synthesiser.local_voice().is_none_or(downloads::voice_installed);
     match missing_voice(voice, installed) {
         Some(refusal) => Err(CommandError::new(codes::INVALID, refusal)),
         None => Ok(()),
@@ -179,7 +186,7 @@ impl Service {
         let language = speech.config.language.as_deref();
         if let Some(refusal) = missing_recogniser(
             &speech.config,
-            recogniser.is_none_or(|model| crate::local::files::installed_for(model, language)),
+            recogniser.is_none_or(|model| downloads::recogniser_installed(model, language)),
         ) {
             return Err(CommandError::new(codes::INVALID, refusal));
         }
@@ -228,7 +235,7 @@ impl Service {
         }
         let backup = [LocalVoice::Phonon, LocalVoice::Kokoro]
             .into_iter()
-            .find(|voice| crate::local::files::voice_installed(*voice))
+            .find(|voice| downloads::voice_installed(*voice))
             .map(|local| {
                 let book = self.pronunciations();
                 let make: MakeBackup = Arc::new(move || -> BoxFuture<'static, _> {

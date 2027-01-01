@@ -138,6 +138,16 @@ class ModelsState {
     return this.view?.localVoice ?? true
   }
 
+  /** Whether a model that is not a provider's runs on a model server. */
+  get onModelServer(): boolean {
+    return this.view?.onModelServer === true
+  }
+
+  /** Where such a model runs, in words: `computer`, or the model server. */
+  runsOn(computer: string): string {
+    return this.onModelServer ? 'your model server' : computer
+  }
+
   get settings(): ModelSettings | null {
     return this.view?.settings ?? null
   }
@@ -219,6 +229,18 @@ class ModelsState {
       await quietly(e)
       return false
     }
+  }
+
+  /** Read everything again: the models run somewhere else now, where others
+   *  are downloaded. */
+  async movedPlace() {
+    await this.refresh()
+    await Promise.all([
+      this.refreshLocal(),
+      this.refreshSpeech(),
+      this.refreshVoice(),
+      this.refreshImages(),
+    ]).catch(quietly)
   }
 
   /** Whether the server's own model answers for `slot`: the person has

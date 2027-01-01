@@ -67,7 +67,7 @@ use crate::http;
 use crate::http::BROWSER_USER_AGENT;
 use crate::service::{Service, blocking};
 use crate::speech::decode;
-use crate::speech::recording::{Hearing, PlainCopy, Stretch, listen};
+use crate::speech::recording::{self, Hearing, PlainCopy, Stretch, listen};
 use crate::speech::transcribe::Hints;
 use futures::future::BoxFuture;
 use jatayu_core::Vault;
@@ -971,7 +971,7 @@ async fn hear(
         Some(hearing) => hearing.clone(),
         None => {
             let vault = vault.clone();
-            Arc::new(blocking(move || Hearing::configured(&vault)).await?)
+            Arc::new(blocking(move || recording::configured(&vault)).await?)
         }
     };
     // The show notes are the best vocabulary an episode has: its guests'
@@ -1234,7 +1234,7 @@ mod tests {
         }
     }
 
-    impl Transcriber for Arc<Recogniser> {
+    impl Transcriber for Recogniser {
         fn limits(&self) -> Limits {
             self.limits
         }
@@ -1366,6 +1366,7 @@ mod tests {
             transcriber: Box::new(recogniser.clone()),
             language: None,
             label: "Test recogniser".into(),
+            waiting: false,
             detect: Box::new(move || {
                 detect.then(|| Box::new(Loud { fed: 0, open: None }) as Box<dyn SpeechDetector>)
             }),
