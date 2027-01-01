@@ -3,6 +3,8 @@
 
 use super::*;
 use jatayu_core::activity::SecurityEvent;
+use jatayu_service::error::CommandResult;
+use tracing::Instrument;
 
 // ---- commands ------------------------------------------------------------
 
@@ -123,10 +125,33 @@ pub(super) async fn call(
 
     // This person's own cap first, so that one person's runaway client is
     // paid for by them and not by whoever is next in the listener's queue.
-    let _own = rt.in_flight().acquire_owned().await.ok();
-    let _permit = server.in_flight.clone().acquire_owned().await.ok();
-    let value = rt.service.call(ctx, &name, args).await?;
-    Ok(Json(value).into_response())
+    let own = rt.in_flight().acquire_owned().await.ok();
+    let permit = server.in_flight.clone().acquire_owned().await.ok();
+    let again = ctx.request_id.is_some();
+    let work = async move {
+        let _held = (own, permit);
+        rt.service.call(ctx, &name, args).await
+    };
+    let answer = if again { to_its_end(work).await } else { work.await };
+    Ok(Json(answer?).into_response())
+}
+
+/// Run `work` in a task of its own, so that it goes on when the connection it
+/// came on is gone: this handler is then dropped, in the middle of whatever it
+/// was waiting for. The same request, sent again on a new connection with the
+/// same id, is answered from this one (`jatayu_service::idempotency`), which is
+/// what [`Hello::finishes`] promises a client.
+async fn to_its_end(
+    work: impl Future<Output = CommandResult<Value>> + Send + 'static,
+) -> CommandResult<Value> {
+    match tokio::spawn(work.in_current_span()).await {
+        Ok(answer) => answer,
+        Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
+        Err(_) => Err(CommandError::new(
+            jatayu_service::error::codes::RETRY,
+            "Jatayu is closing on that computer. Try again.",
+        )),
+    }
 }
 
 /// `enable_device_unlock`, `unlock_device` and `disable_device_unlock`: the
@@ -430,4 +455,26 @@ pub(super) async fn stream(
         .header(header::CONTENT_TYPE, "application/x-ndjson")
         .body(axum::body::Body::from_stream(lines))
         .map_err(|e| CommandError::new("internal", e.to_string()).into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::sync::oneshot;
+
+    #[tokio::test]
+    async fn a_command_goes_on_when_its_caller_has_gone() {
+        let (answers, answered) = oneshot::channel();
+        let (done, heard) = oneshot::channel();
+        let work = async move {
+            let value = answered.await.unwrap();
+            done.send(()).unwrap();
+            Ok(value)
+        };
+        let mut asked = Box::pin(to_its_end(work));
+        assert!(futures::poll!(asked.as_mut()).is_pending());
+        drop(asked);
+        answers.send(Value::Null).unwrap();
+        heard.await.expect("it was done all the same");
+    }
 }

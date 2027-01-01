@@ -26,6 +26,7 @@ pub(super) async fn hello(State((server, _)): Ctxt) -> Json<Hello> {
             pairing: false,
             multi_user: true,
             recovery: true,
+            finishes: true,
         });
     }
     Json(Hello {
@@ -46,6 +47,7 @@ pub(super) async fn hello(State((server, _)): Ctxt) -> Json<Hello> {
                 .host
                 .sole()
                 .is_some_and(|rt| rt.service.get().is_some_and(|v| v.is_encrypted())),
+        finishes: true,
     })
 }
 

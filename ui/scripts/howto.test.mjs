@@ -141,6 +141,12 @@ await howto.read('Squat', 'squat')
 assert.equal(reads, once, 'one with a video is as good as it was')
 await howto.read('Plank', null)
 assert.equal(reads, once + 1)
+
+// ── a computer with an older Jatayu says nothing of lines ───────────
+api.howTo = async () => ({ exercise: null, video: null })
+await howto.read('Lunge', null)
+assert.deepEqual(howto.of('Lunge', null).lines, [])
+assert.equal(howto.of('Lunge', null).looking, false)
 api.howTo = working
 
 // ── hidden stays hidden ─────────────────────────────────────────────

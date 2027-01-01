@@ -28,11 +28,15 @@ request breaks, and when a request has waited four seconds, the old connection d
 "who are you?" and a new one does. The question is asked of both, not put on a timer, because
 a slow network and a busy computer must not be taken for a dead connection.
 
-A request is then sent once more if that is safe: reading is, and so is a write, which
-carries an id the server answers a repeat of from its record
-(`jatayu_service::idempotency`). Not sent twice: guesses at a password, a turn of the
-assistant, chunks of an upload, and a list of reads that do more than read (`ONCE`, with a
-test that asks about any new one by its verb).
+A request is then sent once more if that is safe. Every command carries an id, and the
+computer does one with an id to its end even when the connection it came on has gone, and
+answers the repeat from that (`jatayu_service::idempotency`). Before, it stopped half way,
+so an event could be at Google and not here, and sent again there would be two. A read's
+answer is kept for a repeat only if it took two seconds: it may have been a model's, which is
+paid for. The computer says it does this in its greeting (`Hello::finishes`); to an older one
+only a session's presses are sent twice. Never sent twice: guesses at a password, a turn of
+the assistant, chunks of an upload, and a list of reads that do more than read (`ONCE`, with
+a test that asks about any new one by its verb).
 
 No pings on the connection. They were tried, and freed only the second request; and on a slow
 uplink they would cut a long request that was getting through.
@@ -47,14 +51,15 @@ See "On the lock screen" in [design.md](../design.md) and "A session on the lock
 - The button's own work doesn't wait for the sending: on an iPhone the buttons do nothing
   until it returns.
 - Finish with a word on how it went waits **in memory**, on its screen. Words are never
-  written outside the vault, so the screen says to keep the app open.
+  written outside the vault, so the screen says to keep the app open. A lock in between keeps
+  it, in memory still, for the same vault.
 
 ## Help on a step
 
 `crates/jatayu-service/src/how_to/ahead.rs`.
 
-- **When**: a session is started or changed for today, or a saved one has been left alone for
-  twenty seconds, since it is saved as it is typed.
+- **When**: a session is started or changed for today, by somebody or by the assistant, or a
+  saved one has been left alone for twenty seconds, since it is saved as it is typed.
 - **What**: an exercise the library knows has its cues already and gets a video. Every other
   step is put to the Fast model, all in one question: up to four short lines on how it is
   done, and the words a video would be looked for by. Either can be nothing, and that is kept

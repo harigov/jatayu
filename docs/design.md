@@ -2313,8 +2313,9 @@ no signal. One with words in it, or a change for today, is not kept to be sent
 later: it is refused there and then, what was typed stays where it was typed,
 and a lock screen is not told of it until the vault has taken it. Finish with
 words is the exception: its screen stays up, saying **Saving…**, and it is sent
-again until the vault has it. The words are only ever in memory, so closing the
-app before that loses them, and the session is then still under way.
+again until the vault has it, after a lock in between too. The words are only
+ever in memory, so closing the app before that loses them, and the session is
+then still under way.
 
 **On the lock screen**, a Live Activity on an iPhone and an ongoing
 notification on Android show the exercise, weight and reps, and count the rest
@@ -4545,7 +4546,9 @@ secret is sent, and costs nobody their code.
   the conditional save would refuse the retry as a conflict against its own
   earlier write, offering "keep mine" for something already saved. Writes
   carry a request id, and a repeat is answered from the record, including one
-  that is still running.
+  that is still running. A command with an id runs to its end though the
+  connection it came on has gone, so a repeat never finds one half done. A read
+  may carry an id too, and is kept for a repeat if it took two seconds.
 - **A dead connection is found out, not waited for.** A phone puts the app to
   sleep with its connection open, and wakes with one that carries nothing and
   says nothing. So the client opens a new one when the app comes to the front,

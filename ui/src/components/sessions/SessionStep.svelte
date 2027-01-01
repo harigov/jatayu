@@ -2,7 +2,6 @@
   // The step somebody is on: what it is, what it asks for, and the one button
   // that ends it.
 
-  import { untrack } from 'svelte'
   import { health } from '../../lib/health/health.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
   import {
@@ -67,11 +66,11 @@
 
   const stretch = $derived(isStretch(sitting, step))
   const lead = $derived(leadLeft(sitting, sessions.nowMs))
-  /** What is known of a step that is no exercise. */
-  const help = $derived(step.kind === 'do' && !exercise ? howto.of(step.what, null) : undefined)
+  /** A step that is no exercise, and what is known of it. */
+  const plain = $derived(step.kind === 'do' && !exercise ? step.what : null)
+  const help = $derived(plain === null ? undefined : howto.of(plain, null))
   $effect(() => {
-    const what = help && step.what
-    if (what) untrack(() => void howto.read(what, null))
+    if (plain !== null) howto.watch(plain, null)
   })
   /** A stretch is held, and a step done, looking at the phone across the room:
    *  how goes above the clock, or in the space a step with no clock leaves. */

@@ -43,6 +43,7 @@ use jatayu_service::{Ctx, MIN_PROTOCOL, PROTOCOL};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet, VecDeque};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
@@ -98,8 +99,9 @@ fn call_timeout(name: &str) -> Duration {
 
 /// Commands that only read the vault and are still not for sending twice: they
 /// take the next piece of something, hand over what can be used once, or begin
-/// work that is paid for. A write is safe, because it carries an id (see
-/// `jatayu_service::idempotency`); a read's is not looked at.
+/// what goes on by itself. Anything else carries an id, by which a write, and a
+/// read that took a while, is done once however often it arrives (see
+/// `jatayu_service::idempotency`).
 const ONCE: &[&str] = &[
     "answer_page",
     "await_oauth_sign_in",
@@ -120,8 +122,9 @@ const ONCE: &[&str] = &[
 ];
 
 /// Whether `name` may be sent again when the connection dropped before it was
-/// answered. Never a guess at a password, which would be counted twice, nor a
-/// command this copy has not heard of.
+/// answered, to a server that does a request it has an id for once
+/// ([`Hello::finishes`]). Never a guess at a password, which would be counted
+/// twice, nor a command this copy has not heard of.
 fn twice(name: &str) -> Twice {
     match jatayu_service::command::find(name) {
         Some(command) if command.secret.is_none() && !ONCE.contains(&name) => Twice::Yes,
@@ -198,6 +201,8 @@ pub struct RemoteClient {
     /// A picture being fetched, shared with whoever else asks for it
     /// meanwhile -- the frame and the window measuring it, together.
     fetching: Mutex<HashMap<String, SharedPicture>>,
+    /// What the server last said of [`Hello::finishes`].
+    finishes: AtomicBool,
 }
 
 type SharedPicture = Arc<tokio::sync::OnceCell<CommandResult<MailBytes>>>;
@@ -331,7 +336,7 @@ impl RemoteClient {
             lends_desk: None,
         };
         let token = paired.token.clone();
-        Ok((Self::new(http, base, paired.token, connection), token))
+        Ok((Self::new(http, base, paired.token, connection, hello.finishes), token))
     }
 
     /// Reconnect to a server this client has paired with before.
@@ -340,10 +345,16 @@ impl RemoteClient {
         let base = format!("https://{}", connection.host);
         let hello = hello_with(&http, &base).await?;
         check_protocol(&hello)?;
-        Ok(Self::new(http, base, token, connection))
+        Ok(Self::new(http, base, token, connection, hello.finishes))
     }
 
-    fn new(http: reqwest::Client, base: String, token: String, connection: Connection) -> Self {
+    fn new(
+        http: reqwest::Client,
+        base: String,
+        token: String,
+        connection: Connection,
+        finishes: bool,
+    ) -> Self {
         let cert_pem = connection.cert_pem.clone();
         let line = Line::new(http, base.clone(), move || client_for(&cert_pem));
         Self {
@@ -354,6 +365,17 @@ impl RemoteClient {
             blobs: Mutex::new(BlobCache::default()),
             pictures: Mutex::new(PictureCache::default()),
             fetching: Mutex::new(HashMap::new()),
+            finishes: AtomicBool::new(finishes),
+        }
+    }
+
+    /// Whether `name` may be sent to this server twice. An older one drops a
+    /// command with its connection, half done, and would do it all again; a
+    /// session's presses say themselves which they are.
+    fn twice(&self, name: &str) -> Twice {
+        match self.finishes.load(Ordering::Relaxed) || name == "act_on_sitting" {
+            true => twice(name),
+            false => Twice::No,
         }
     }
 
@@ -406,13 +428,13 @@ impl RemoteClient {
 
     /// Run a command on the machine holding the vault.
     pub async fn call(&self, ctx: &Ctx, name: &str, args: Value) -> CommandResult<Value> {
-        let twice = twice(name);
+        let twice = self.twice(name);
         let mut request = named_window(
             self.request(reqwest::Method::POST, &path::call(name)).timeout(call_timeout(name)),
             ctx,
         );
-        // What lets a write arrive twice and be done once. The interface names
-        // the few it repeats itself.
+        // What lets it arrive twice and be done once. The interface names the
+        // few it repeats itself.
         let minted = || (twice == Twice::Yes).then(|| uuid::Uuid::now_v7().to_string());
         if let Some(id) = ctx.request_id.clone().or_else(minted) {
             request = request.header(wire_headers::REQUEST, id);
@@ -786,9 +808,13 @@ impl RemoteClient {
     /// on a stream that stays open all day either way.
     pub async fn reachable(&self) -> bool {
         let http = self.line.http();
-        tokio::time::timeout(Duration::from_secs(10), hello_with(&http, &self.base))
-            .await
-            .is_ok_and(|answer| answer.is_ok_and(|hello| gap(&hello) == Gap::None))
+        let asked = hello_with(&http, &self.base);
+        let Ok(Ok(hello)) = tokio::time::timeout(Duration::from_secs(10), asked).await else {
+            return false;
+        };
+        // It may have been updated while it was away.
+        self.finishes.store(hello.finishes, Ordering::Relaxed);
+        gap(&hello) == Gap::None
     }
 
     /// A turn of the assistant, read a line at a time.
@@ -1648,7 +1674,7 @@ mod tests {
             user: String::new(),
             lends_desk: None,
         };
-        RemoteClient::new(reqwest::Client::new(), base, "token".into(), connection)
+        RemoteClient::new(reqwest::Client::new(), base, "token".into(), connection, true)
     }
 
     #[tokio::test]
@@ -1686,6 +1712,16 @@ mod tests {
             hello["minProtocol"] = min.into();
         }
         serde_json::from_value(hello).unwrap()
+    }
+
+    /// One that drops a command with its connection would do it all again.
+    #[tokio::test]
+    async fn an_older_server_is_sent_only_a_sessions_presses_twice() {
+        let client = server_speaking(PROTOCOL, None).await;
+        assert_eq!(client.twice("save_entry"), Twice::Yes);
+        assert!(client.reachable().await, "and it says nothing of finishing");
+        assert_eq!(client.twice("save_entry"), Twice::No);
+        assert_eq!(client.twice("act_on_sitting"), Twice::Yes);
     }
 
     #[test]
@@ -1898,6 +1934,7 @@ mod tests {
             format!("http://{addr}"),
             "token".into(),
             connection,
+            true,
         );
 
         let (a, b) = tokio::join!(client.mail_image("tok", "m1"), client.mail_image("tok", "m1"));
@@ -1940,6 +1977,7 @@ mod tests {
             format!("http://{addr}"),
             "token".into(),
             connection,
+            true,
         )
     }
 

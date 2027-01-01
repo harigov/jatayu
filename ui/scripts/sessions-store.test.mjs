@@ -585,6 +585,39 @@ await sessions.refresh()
 await until('dropped', () => unsent().length === 0)
 assert.equal(sessions.waiting, 0)
 
+// ── a Finish that waits outlives a lock, for the same vault only ─────
+
+const path = app.status.path
+for (const same of [false, true]) {
+  api.actOnSitting = act
+  await sessions.start(row.from)
+  const { id } = sessions.front
+  api.actOnSitting = unreachable
+  sessions.say({ effort: 6, felt: 'Came out clean' })
+  await sessions.finish()
+  await app.lock()
+  assert.deepEqual([sessions.waiting, sessions.ending.felt], [0, ''], 'nothing of it is shown')
+  assert.ok(![...stored.values()].some((kept) => kept.includes('Came out')), 'nor written down')
+  const sent = []
+  api.actOnSitting = async (...args) => {
+    sent.push(args)
+    return act(...args)
+  }
+  await app.unlock('jatayu')
+  app.status = { ...app.status, path: same ? path : '/somebody/else' }
+  await sessions.refresh()
+  if (same) {
+    await until('finished', () => !sessions.open.some((s) => s.id === id))
+    assert.equal((await api.sitting(id)).felt, 'Came out clean')
+  } else {
+    await tick()
+    assert.deepEqual(sent, [], 'another vault is told nothing')
+    app.status = { ...app.status, path }
+    api.actOnSitting = act
+    await sessions.drop()
+  }
+}
+
 // The lock stops the clock and the retry, so that nothing is left running.
 await app.lock()
 await close()

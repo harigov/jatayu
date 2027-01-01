@@ -57,8 +57,9 @@ static KEPT: Mutex<Kept> = Mutex::new(Kept { front: None, pounds: None, silent: 
 static SHOWING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// One reading of the queue at a time.
 static APPLYING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
-/// Counts what [`apply`] was asked, so that only the newest goes on trying.
-static ASKED: AtomicU64 = AtomicU64::new(0);
+/// Counts the times [`apply`] began to try again, so that only the newest goes
+/// on trying.
+static TRYING: AtomicU64 = AtomicU64::new(0);
 
 fn kept() -> MutexGuard<'static, Kept> {
     KEPT.lock().unwrap_or_else(PoisonError::into_inner)
@@ -170,15 +171,17 @@ fn read(press: &SittingPress) -> Option<(SittingId, StampedAct)> {
 /// Send what was pressed on the lock screen, and show what came of it: now,
 /// and again in a while if it did not get through.
 pub(crate) async fn apply(app: &AppHandle) {
-    let asked = ASKED.fetch_add(1, Ordering::AcqRel) + 1;
     if send(app).await {
         return;
     }
+    // Not before: a background pass that is cut short while it waits for its
+    // turn starts no trying of its own, and must not end what is going on.
+    let trying = TRYING.fetch_add(1, Ordering::AcqRel) + 1;
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         for wait in AGAIN {
             tokio::time::sleep(Duration::from_secs(wait)).await;
-            if ASKED.load(Ordering::Acquire) != asked || send(&app).await {
+            if TRYING.load(Ordering::Acquire) != trying || send(&app).await {
                 return;
             }
         }

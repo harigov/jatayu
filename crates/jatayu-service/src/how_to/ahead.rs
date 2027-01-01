@@ -1,11 +1,12 @@
 //! How the steps of a session are done, looked up before anybody asks.
 //!
-//! When a session is saved or started ([`look_up`]), each step nothing is kept
-//! for is looked at once, off the command's path: an exercise of the library
-//! gets a video, and for any other step the Fast model is asked, in one
-//! question for all of them, for a few lines on how it is done and for what a
-//! video of it would be looked for by. A step that needs neither is kept as
-//! such, and is not asked about again.
+//! When a session is saved or started, by somebody ([`look_up`]) or by the
+//! assistant ([`look_up_recent`]), each step nothing is kept for is looked at
+//! once, off the command's path: an exercise of the library gets a video, and
+//! for any other step the Fast model is asked, in one question for all of them,
+//! for a few lines on how it is done and for what a video of it would be looked
+//! for by. A step that needs neither is kept as such, and is not asked about
+//! again.
 //!
 //! YouTube is told the library's name for an exercise, or those search words,
 //! and never what the step says: a step can be anything somebody has to do. The
@@ -42,6 +43,8 @@ const MAX_WRITTEN: usize = 40;
 const MAX_LOOKED_FOR: usize = 12;
 /// How long a saved session goes unchanged before it is looked up.
 const SETTLED: Duration = Duration::from_secs(20);
+/// How far back the assistant may have saved one: a long turn.
+const RECENT: SignedDuration = SignedDuration::from_mins(15);
 /// Between two searches, so that YouTube is not asked a dozen things at once.
 const BETWEEN: Duration = Duration::from_secs(1);
 /// How long both are left alone once one of them would not answer.
@@ -163,6 +166,29 @@ pub(crate) fn look_up_saved(svc: &Arc<Service>, saved: &SavedSession) {
         let Ok(all) = blocking(move || Ok(vault.saved_sessions()?)).await else { return };
         if let Some(saved) = all.iter().find(|s| s.id == id && s.updated_at == at) {
             look_up(&svc, saved.to_show());
+        }
+    });
+}
+
+/// Look up what the assistant has just started, changed or saved: its tools
+/// write the vault and name no session here, so it is read for what is under
+/// way and for the saved ones changed in the last while.
+pub(crate) fn look_up_recent(svc: &Arc<Service>) {
+    let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
+    if !svc.state.how_to.on.load(Ordering::Acquire) {
+        return;
+    }
+    let svc = svc.clone();
+    runtime.spawn(async move {
+        let Ok(vault) = svc.require_unlocked() else { return };
+        let since = svc.now() - RECENT;
+        let steps = blocking(move || {
+            let open = vault.open_sittings()?.into_iter().flat_map(|s| s.to_show());
+            let saved = vault.saved_sessions()?.into_iter().filter(|s| s.updated_at >= since);
+            Ok(open.chain(saved.flat_map(|s| s.to_show())).collect())
+        });
+        if let Ok(steps) = steps.await {
+            look_up(&svc, steps);
         }
     });
 }

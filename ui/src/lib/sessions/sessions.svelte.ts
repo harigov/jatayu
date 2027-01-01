@@ -92,6 +92,14 @@ function wordy(pressed: Act): boolean {
   return pressed.type === 'finish' && !keepable(pressed)
 }
 
+/** Which vault is open, as far as telling it from another after a lock goes.
+ *  Nothing where it can't be told: in a browser, on a computer that holds
+ *  several people's. */
+function vaultId(): string {
+  if (app.remote) return app.remote.id
+  return app.onSharedServer ? '' : (app.status?.path ?? '')
+}
+
 /** Whether nothing was reached, so that what was sent can be sent again. A
  *  computer that is asleep answers with a wait that ran out, which is
  *  `network` and not `unreachable`. */
@@ -199,6 +207,9 @@ class SessionsState {
   /** What the vault last answered with, ended ones too until the next list. */
   #answered = new Map<SittingId, Sitting>()
   #held: StampedAct[] | null = null
+  /** A Finish with words that was still waiting when the vault locked, and
+   *  which vault it is for: its screen said it would be saved. */
+  #owed: { to: string; acts: StampedAct[] } | null = null
   #sending = new Map<SittingId, Promise<void>>()
   #writes = new Writes()
   #loads = latest()
@@ -848,6 +859,7 @@ class SessionsState {
 
   async refresh(): Promise<void> {
     if (app.screen !== 'main') return
+    this.#takeUp()
     const token = this.#loads.next()
     this.loading = true
     try {
@@ -877,6 +889,19 @@ class SessionsState {
       if (this.#loads.isCurrent(token)) this.loading = false
     }
     void this.#sendAll()
+  }
+
+  /** Go on with what a lock came between. */
+  #takeUp(): void {
+    const owed = this.#owed
+    if (!owed) return
+    this.#owed = null
+    if (owed.to !== vaultId()) return
+    this.#queue = [...this.#queue, ...owed.acts]
+    for (const { sitting, act } of owed.acts) {
+      if (act.type !== 'finish' || !sitting) continue
+      this.#ending = { sitting, effort: act.effort ?? null, felt: act.felt ?? '' }
+    }
   }
 
   /** A task ticked, moved or planned is another list for today. Read again
@@ -975,6 +1000,8 @@ class SessionsState {
         if (era !== this.#era) return
         this.#queue = this.#queue.filter((q) => !sent.has(q.op))
         this.#missed = 0
+        // Steps were put in, or what was read while it was away was not.
+        if (this.away || batch.some((q) => q.act.type === 'change')) howto.stale()
         this.away = false
         this.#take(answer)
         this.#recompute()
@@ -1078,6 +1105,9 @@ class SessionsState {
     this.#loads.next()
     this.#looks.next()
     this.#answered.clear()
+    const owed = this.#queue.filter((q) => wordy(q.act))
+    const to = vaultId()
+    if (owed.length > 0) this.#owed = to ? { to, acts: owed } : null
     // Read again from what was written down, which has no words in it.
     this.#held = null
     this.#sending.clear()

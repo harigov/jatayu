@@ -3,7 +3,6 @@
   // a video. The lines of an exercise are the library's, and of any other step
   // what was written of it as its session was started.
 
-  import { untrack } from 'svelte'
   import { muscleName } from '../../lib/health/health'
   import { howto } from '../../lib/sessions/howto.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -42,10 +41,7 @@
 
   let all = $state(false)
 
-  $effect(() => {
-    const [w, e] = [what, exercise]
-    untrack(() => void howto.read(w, e))
-  })
+  $effect(() => howto.watch(what, exercise))
 </script>
 
 <section class="how" aria-label="How it’s done">

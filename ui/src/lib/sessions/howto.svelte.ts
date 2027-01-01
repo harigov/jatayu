@@ -5,6 +5,7 @@
 // it is started (`how_to/ahead.rs`): while it does, this reads again. Only
 // `find` asks for anything, on a press.
 
+import { untrack } from 'svelte'
 import { SvelteMap } from 'svelte/reactivity'
 import { api } from '../api'
 import { errorMessage, isLocked, quietly } from '../errors'
@@ -51,6 +52,8 @@ class HowToState {
   #shown = $state(globalThis.localStorage?.getItem(CUES) !== 'off')
   #known = new SvelteMap<string, Known>()
   #reading = new Map<string, Promise<void>>()
+  /** Moved on by `stale`, for what is on screen to be read again. */
+  #turn = $state(0)
   /** Moved on by the lock, so that no answer lands after it. */
   #era = 0
 
@@ -87,10 +90,20 @@ class HowToState {
     return going
   }
 
-  /** A session was started, so what had no video is being looked up: the next
-   *  to show it asks again. */
+  /** `read`, for the effect of what shows it: again after `stale`, and not
+   *  because of what comes back, or one that fails would be asked for ever. */
+  watch(what: string, exercise: string | null): void {
+    void this.#turn
+    untrack(() => void this.read(what, exercise))
+  }
+
+  /** What had no video may have one now, or be looked up at this moment: a
+   *  session was started or changed, or the vault is within reach again. */
   stale(): void {
-    for (const [key, known] of this.#known) if (!known.video) this.#reading.delete(key)
+    for (const [key, known] of this.#known) {
+      if (!known.video && !known.looking) this.#reading.delete(key)
+    }
+    this.#turn++
   }
 
   async #read(what: string, exercise: string | null, left = AGAIN): Promise<void> {
@@ -100,14 +113,14 @@ class HowToState {
       if (era !== this.#era) return
       // A video found meanwhile is the newer.
       const video = this.of(what, exercise).video ?? got.video
-      const looking = got.looking && left > 0
-      const { lines, search } = got
+      const looking = !!got.looking && left > 0
       this.#put(what, exercise, {
         read: true,
         exercise: got.exercise,
-        lines,
+        // A computer with an older Jatayu leaves these out.
+        lines: got.lines ?? [],
+        search: got.search ?? '',
         video,
-        search,
         looking,
       })
       if (looking) {
