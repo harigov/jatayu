@@ -1024,6 +1024,18 @@
       ]
     },
     {
+      "command": "forget_place_name",
+      "events": [
+        {
+          "idPresent": false,
+          "idsLen": 0,
+          "kind": "settings",
+          "op": "updated",
+          "origin": "local"
+        }
+      ]
+    },
+    {
       "command": "save_custom_card",
       "events": [
         {

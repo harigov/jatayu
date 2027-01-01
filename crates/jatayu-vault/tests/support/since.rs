@@ -18,6 +18,7 @@ use jatayu_core::agent::changes::{Before, ChangeArea, ChangeDraft};
 use jatayu_core::agent::topics::MemoryTopic;
 use jatayu_core::board::Boards;
 use jatayu_core::board::custom::CustomCard;
+use jatayu_core::going::named::PlaceName;
 use jatayu_core::health::{DoseOrigin, MedStatus};
 use jatayu_core::id::{DoseId, ItemId, ThreadId, TranscriptId, WorkoutId};
 use jatayu_core::mail::{HomeState, Screener, TidyAction, TidyRun};
@@ -268,6 +269,18 @@ fn newer_kinds(vault: &Vault) {
         .update_boards(|boards| {
             *boards = arranged;
             Ok(())
+        })
+        .unwrap();
+
+    // ---- the names of places -------------------------------------------
+    vault
+        .update_place_names(|names| {
+            names.call(PlaceName {
+                says: "fixture place".into(),
+                app: Some("Fixture app".into()),
+                stands_for: "Fixture window".into(),
+                since: now,
+            })
         })
         .unwrap();
 

@@ -5339,6 +5339,31 @@
     {
       "args": [
         {
+          "name": "says",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "name": "app",
+          "required": false,
+          "type": "string | null"
+        }
+      ],
+      "changes": {
+        "kind": "settings",
+        "op": "updated"
+      },
+      "effect": "write",
+      "name": "forget_place_name",
+      "orScope": null,
+      "returns": "PlaceNames",
+      "scope": "all",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [
+        {
           "name": "key",
           "required": true,
           "type": "string"
@@ -10085,6 +10110,17 @@
       "orScope": null,
       "returns": "Conversation",
       "scope": "agent",
+      "sensitive": false,
+      "streams": false
+    },
+    {
+      "args": [],
+      "changes": null,
+      "effect": "read",
+      "name": "place_names",
+      "orScope": null,
+      "returns": "PlaceNames",
+      "scope": "all",
       "sensitive": false,
       "streams": false
     },

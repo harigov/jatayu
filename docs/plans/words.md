@@ -129,6 +129,7 @@ Calm, plain, warm, exact: a thoughtful person explaining something once.
 | set of cards | cards on one subject that Jatayu plans, writes and checks, then you add | batch, pack |
 | deck | only what comes from somewhere else: an Anki deck you bring in | deck, for a topic or a set |
 | medication | in Health | medicine, drug |
+| place | somewhere on your computer Jatayu goes to by name: a window, chat, workspace, tab or field. The Settings list is **Places** | destination, target |
 
 ### Your data
 

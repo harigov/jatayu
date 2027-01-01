@@ -8,6 +8,7 @@
 //!             need: where speech starts and ends, who is talking, the wake
 //!             word, the microphone's filters
 //!   images    the picture models
+//!   reading   the words in a picture of a screen
 //!   infer     a household server's workers, which run these in processes of
 //!             their own
 //!   place     where a model runs: here, in a worker, or on a model server
@@ -34,5 +35,7 @@ pub mod images;
 pub mod infer;
 pub mod local;
 pub mod place;
+#[cfg(feature = "reading")]
+pub mod reading;
 pub mod remote;
 pub mod speech;

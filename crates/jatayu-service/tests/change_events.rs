@@ -1062,6 +1062,19 @@ async fn every_write() {
     let card = json!({ "id": "mailCounts:1", "type": "mailCounts", "size": "small", "subject": null, "days": null });
     run(&svc, &h, "save_board", json!({ "board": "mail", "cards": [card] })).await;
     run(&svc, &h, "reset_board", json!({ "board": "mail" })).await;
+    // The names of places are given by voice, so one is put there to forget.
+    svc.get()
+        .unwrap()
+        .update_place_names(|names| {
+            names.call(jatayu_core::going::named::PlaceName {
+                says: "browser".into(),
+                app: Some("Paseo".into()),
+                stands_for: "browser workspace".into(),
+                since: Timestamp::now(),
+            })
+        })
+        .unwrap();
+    run(&svc, &h, "forget_place_name", json!({ "says": "browser", "app": "Paseo" })).await;
     let own = run(
         &svc,
         &h,

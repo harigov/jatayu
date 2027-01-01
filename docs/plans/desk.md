@@ -51,6 +51,9 @@ connected to a vault elsewhere also has to allow it there
 | `list_timers` | -- | -- |
 | `cancel_timer` | `id`, or `all: true` | -- |
 
+Where the computer can be seen and used, there are also tools for going to a
+window, a chat or a field by name ([going-places.md](going-places.md)).
+
 "Search Amazon for X" opens the person's browser on Amazon's results.
 "Look up X", with no site named, is still the assistant's own `web_search`.
 `selection: true` searches what is selected where the person was typing --

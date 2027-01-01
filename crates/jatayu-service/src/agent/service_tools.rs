@@ -69,6 +69,8 @@ pub(crate) enum Gate {
     Tab,
     /// On what the mouse and keyboard would do, and where.
     Screen,
+    /// On where on the computer it goes, and what it learns or sends there.
+    Place,
     /// On the connected tool's own policy.
     Connection,
 }
@@ -106,6 +108,7 @@ pub(crate) const FAMILIES: &[&[ServiceTool]] = &[
     super::own_tools::LEARNING_SPECS,
     crate::desk::tools::SPECS,
     crate::desk::screen_tools::SPECS,
+    crate::desk::places::tools::SPECS,
     crate::tab::SPECS,
     super::kits::SPECS,
 ];
@@ -214,6 +217,7 @@ mod tests {
             assert_eq!(crate::browser::is_tool(name), tool.gate == Gate::Browser, "{name}");
             assert_eq!(crate::tab::is_tool(name), tool.gate == Gate::Tab, "{name}");
             assert_eq!(name == crate::desk::screen_tools::USE, tool.gate == Gate::Screen);
+            assert_eq!(crate::desk::places::tools::is_tool(name), tool.gate == Gate::Place);
             assert_eq!(name == crate::connections::tools::USE, tool.gate == Gate::Connection);
             assert_eq!(name == SHOW_LINKS, tool.gate == Gate::Found);
 
@@ -232,7 +236,9 @@ mod tests {
                 Gate::AsksItself | Gate::Relay | Gate::Keep => vec![json!({ "text": "words" })],
                 // Judged before the question of a kind is asked, by the
                 // predicates above.
-                Gate::Browser | Gate::Tab | Gate::Screen | Gate::Connection => continue,
+                Gate::Browser | Gate::Tab | Gate::Screen | Gate::Place | Gate::Connection => {
+                    continue;
+                }
             };
             for call in calls {
                 let asked = (plain.confirmation(name, &call), heard.confirmation(name, &call));
@@ -248,7 +254,9 @@ mod tests {
                     Gate::Typed => (Some("desktop"), Some("desktop")),
                     Gate::Relay => (Some("relay"), Some("relay")),
                     Gate::Keep => (None, Some("keep")),
-                    Gate::Browser | Gate::Tab | Gate::Screen | Gate::Connection => unreachable!(),
+                    Gate::Browser | Gate::Tab | Gate::Screen | Gate::Place | Gate::Connection => {
+                        unreachable!()
+                    }
                 };
                 assert_eq!(asked, wanted, "{name} {call}");
             }

@@ -615,7 +615,9 @@ fn quote_label(kind: &str) -> Option<&'static str> {
         "type" | "desktop" => Some("To type"),
         "copy" => Some("To copy"),
         "relay" => Some("To pass on"),
-        "control" => Some("To do"),
+        "control" | "place" | "place_name" | "enter" => Some("To do"),
+        "learn_app" => Some("What happens"),
+        "shortcuts" => Some("Shortcuts"),
         _ => None,
     }
 }

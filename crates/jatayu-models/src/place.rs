@@ -141,5 +141,7 @@ pub fn can_run(kind: ModelKind) -> bool {
             ModelKind::Speech | ModelKind::Voice => cfg!(feature = "speech"),
             ModelKind::Decision => cfg!(feature = "decisions"),
             ModelKind::Image => crate::capabilities::capabilities().local_models,
+            // Never where the large ones are: the screen is this computer's.
+            ModelKind::Screen => cfg!(feature = "reading"),
         }
 }

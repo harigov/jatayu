@@ -1,7 +1,13 @@
 // The shell's own odds and ends: windows, the tray, the badge, updates, the
 // panel and this device's voice.
 
-import type { PanelSettings, UpdateStatus, DeviceSpeech, DeviceSpeechView } from '../types'
+import type {
+  PanelSettings,
+  UpdateStatus,
+  DeviceSpeech,
+  DeviceSpeechView,
+  GoingKnown,
+} from '../types'
 import { VaultError } from '../types'
 import { mockVoiceSample } from './mock-voice'
 import { str } from './mock-db'
@@ -102,12 +108,28 @@ export const MOCK_SHELL_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'set_panel_theme',
   'panel_reset_place',
   'desk_abilities',
+  'going_known',
+  'going_forget',
   'save_export',
   'save_mail_part',
   'save_text',
   'save_blob',
   'share_page_as_pdf',
 ])
+
+/** The applications the assistant may go about in. Made up. */
+let goingKnown: GoingKnown[] = [
+  {
+    id: 'slack',
+    app: 'Slack',
+    since: '2026-12-31T11:00:00Z',
+    said: [
+      'Ctrl+K finds a channel, from slack.com: seen to work',
+      'Alt+Down goes to the next one, from slack.com: not tried yet',
+      'The message box is under the conversation: seen to work',
+    ],
+  },
+]
 
 /** Answers the commands above, as the service would. */
 export function mockShell(cmd: string, args: Record<string, unknown>): unknown {
@@ -234,7 +256,16 @@ export function mockShell(cmd: string, args: Record<string, unknown>): unknown {
         copy: true,
         see: true,
         act: true,
+        go: true,
+        system: 'Linux',
       }
+
+    case 'going_known':
+      return structuredClone(goingKnown)
+
+    case 'going_forget':
+      goingKnown = goingKnown.filter((a) => a.id !== args.id)
+      return undefined
 
     case 'set_panel_theme':
     case 'panel_reset_place':

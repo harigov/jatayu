@@ -928,6 +928,12 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
             }
         }
     }
+    // Whether it has just taken them somewhere on their computer, which "send
+    // it" and "the second one" are then about.
+    let went = {
+        let before = thread.iter().position(|m| m.id == asked.id).unwrap_or(thread.len());
+        crate::desk::places::at_once::just_went(&thread[..before])
+    };
     // What a plain "yes" is agreeing to: the assistant's last message with
     // words in it. Computed while the thread is still here.
     let reply_before = earlier_reply(&thread, asked.id);
@@ -1171,7 +1177,6 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // loads a kit: see `stream`.
     let rebuild =
         || build(&meta, vault.clone(), &settings, &access, context.as_deref(), history_trimmed);
-    let agent = rebuild()?;
     if meta.kits.is_routed() {
         tracing::debug!(
             kits = %meta.kits.loaded().iter().map(tools::Kit::name).collect::<Vec<_>>().join(","),
@@ -1221,6 +1226,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         move_reply,
         asked: reach.asked.clone().filter(|_| !woken),
         woken,
+        desk: meta.desk_here().cloned(),
         unattended: nobody_to_ask,
         job: job.is_some(),
         withheld: withheld.clone(),
@@ -1259,6 +1265,18 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         spoken_confidence,
         card_reaches: card_reaches(spoken),
     };
+    if asked_by_them {
+        service.state.places.spoken_to(conversation);
+    }
+    // Going somewhere they named and that is known waits for no model.
+    let at_once = match meta.places(&vault, &settings).filter(|_| page.is_none()) {
+        Some(here) if files.is_empty() && pictures.is_empty() => {
+            let types = meta.typist_here().is_some();
+            gate.at_once(&here, &prompt, went, types, running.stop_signal()).await
+        }
+        _ => None,
+    };
+    let agent = if at_once.is_none() { Some(rebuild()?) } else { None };
 
     // What the model is sent as this turn's input. The follow-up's line is
     // the application's, and says so, because to the model the latest input
@@ -1294,19 +1312,25 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
     // A provider that refuses any effort this turn sent is asked again with
     // less: the card's own, then none. A turn already at stage 2 never retries.
     let effort_fallback = Some(&*meta.effort_refused);
-    let streamed = stream(
-        agent,
-        &rebuild,
-        effort_fallback,
-        &meta.kits,
-        gate,
-        input,
-        history,
-        &channel,
-        max_steps,
-        running.stop_signal(),
-        last_word,
-    );
+    let streamed = async {
+        let Some(agent) = agent else {
+            return Ok(at_once.unwrap_or(Streamed { text: String::new(), last: 0, stopped: true }));
+        };
+        stream(
+            agent,
+            &rebuild,
+            effort_fallback,
+            &meta.kits,
+            gate,
+            input,
+            history,
+            &channel,
+            max_steps,
+            running.stop_signal(),
+            last_word,
+        )
+        .await
+    };
     let outcome = streamed
         .await
         // `stream` hands back the provider's own text; this is where the

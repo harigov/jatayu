@@ -146,7 +146,12 @@ pub(in crate::agent) fn pronunciation_tool(
 /// and the session reads that it ran from [`Turned::dictate`]. The session
 /// does the dictating; this only says that it should begin, and the model
 /// says a couple of words so that the person knows when to start.
-pub(in crate::agent) fn start_dictation_tool() -> PortableDynamicTool {
+///
+/// Where they were taken somewhere to write, and something else has come to the
+/// front since, it says so first: see [`crate::desk::places`].
+pub(in crate::agent) fn start_dictation_tool(
+    places: Option<crate::desk::places::tools::Here>,
+) -> PortableDynamicTool {
     PortableDynamicTool::new(
         START_DICTATION,
         "Hand the microphone over to a dictation. Once your reply has been said, what the \
@@ -164,7 +169,14 @@ pub(in crate::agent) fn start_dictation_tool() -> PortableDynamicTool {
             "additionalProperties": false,
         }),
         move |_arguments: serde_json::Value| {
+            let places = places.clone();
             Box::pin(async move {
+                if let Some(here) = places {
+                    use crate::desk::places::tools::still_there;
+                    still_there(&here.service, &here.desk, here.conversation)
+                        .await
+                        .map_err(ToolExecutionError::other)?;
+                }
                 Ok(ToolOutput::json(serde_json::json!({
                     "ok": true,
                     "note": "What they say next is typed where they were typing, until they say \

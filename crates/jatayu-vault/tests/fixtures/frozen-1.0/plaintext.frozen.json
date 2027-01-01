@@ -5813,6 +5813,13 @@
     }
   },
   {
+    "id": "singleton",
+    "kind": "place_names",
+    "record": {
+      "names": []
+    }
+  },
+  {
     "id": "01a2b452-3fbd-74ae-8cfb-4f45745951cf",
     "kind": "practice_item",
     "record": {

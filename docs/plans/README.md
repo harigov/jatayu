@@ -82,6 +82,7 @@ line below. When a later note replaces one, say so on both lines.
 | [making-documents.md](making-documents.md) | Documents, slides and spreadsheets it makes and changes                                                              |
 | [desk.md](desk.md)                         | Acting on this computer: opening, searching, media, volume                                                           |
 | [screen.md](screen.md)                     | Seeing the screen, and using the mouse and keyboard                                                                  |
+| [going-places.md](going-places.md)         | Going to any window, pane or field by name, and learning each application                                           |
 | [browser.md](browser.md)                   | A browser of its own for pages that need one                                                                         |
 | [pages-that-refuse.md](pages-that-refuse.md) | Sites that turn a program away: a browser nobody sees, then your own                                                 |
 

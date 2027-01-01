@@ -98,6 +98,12 @@ impl AgentHook for ConfirmGate {
             return self.control_call(call_id, name, arguments).await;
         }
 
+        // Going to a place by name is judged on where, and on what is in front
+        // now -- see `place_call`.
+        if crate::desk::places::tools::is_tool(&name) {
+            return self.place_call(call_id, name, arguments).await;
+        }
+
         // A connected service's tool is judged on that tool's own policy,
         // which the person set per tool -- see `connection_call`. Searching
         // for one never asks: it only reads what was already listed.
@@ -728,6 +734,65 @@ impl ConfirmGate {
         }
     }
 
+    /// The gate for going to a place by name and what goes with it:
+    /// [`crate::desk::places::judge`] on where, what the person said this turn,
+    /// and what is in front of them. Leave to go about in an application, and
+    /// to use its shortcuts, lasts until it is taken back, and is kept by the
+    /// tool on that computer.
+    pub(super) async fn place_call(
+        &self,
+        call_id: String,
+        name: String,
+        arguments: Value,
+    ) -> ToolCallAction {
+        use crate::desk::places::judge::Verdict;
+        match self.judged_place(&name, &arguments).await {
+            Verdict::Run => {
+                (self.channel)(AgentEvent::ToolStarted { call_id, name, arguments });
+                ToolCallAction::Run
+            }
+            Verdict::Ask { kind, subject } => {
+                self.put_to_person(kind, subject, call_id, name, arguments).await
+            }
+            Verdict::Refuse(why) => {
+                (self.channel)(AgentEvent::ToolFinished {
+                    call_id,
+                    name,
+                    ok: false,
+                    summary: "not done".into(),
+                    mail_link: None,
+                    files: Vec::new(),
+                    links: Vec::new(),
+                });
+                ToolCallAction::Skip(why)
+            }
+        }
+    }
+
+    pub(super) async fn judged_place(
+        &self,
+        name: &str,
+        arguments: &Value,
+    ) -> crate::desk::places::judge::Verdict {
+        use crate::desk::places::judge::{Turn, Verdict, judge};
+        let Some(desk) = &self.desk else {
+            return Verdict::Refuse("There is no computer of theirs here to go about on.".into());
+        };
+        let spoken = self.spoken_request.iter().filter(|_| !self.woken);
+        let said = self.chat_request.iter().chain(&self.move_request).chain(&self.asked);
+        let words: Vec<&str> = said.chain(spoken).map(String::as_str).collect();
+        let turn = Turn {
+            desk,
+            places: &self.service.state.places,
+            conversation: self.conversation,
+            names: &self.vault.place_names().unwrap_or_default(),
+            words: &words,
+            strangers: self.strangers_heard(),
+            web: self.vault.agent_settings().is_ok_and(|settings| settings.web),
+        };
+        judge(&turn, name, arguments).await
+    }
+
     /// The gate for `use_connection_tool`: [`connections::tools::judge`] on the
     /// connection, the tool and the person's policy for it. A tool that runs
     /// without asking is one the person (or the server's own read-only hint)
@@ -1065,7 +1130,11 @@ impl ConfirmGate {
                 });
             // The line kept in the thread says so, since it is all the thread
             // keeps of the answer -- see `thread_heard_strangers`.
-            if is_saved_words || is_run_changes || is_activity {
+            // And a name on the screen that the person did not say themselves.
+            let is_read_name = event.raw_result.output().as_json().is_some_and(|json| {
+                crate::desk::places::tools::read_off_the_screen(event.tool_name, json)
+            });
+            if is_saved_words || is_run_changes || is_activity || is_read_name {
                 summary = marked_as_saved_words(&summary);
             }
             if is_mail_read
@@ -1078,6 +1147,7 @@ impl ConfirmGate {
                 || is_saved_words
                 || is_run_changes
                 || is_activity
+                || is_read_name
             {
                 self.mail_read_this_turn.store(true, Ordering::Release);
             }

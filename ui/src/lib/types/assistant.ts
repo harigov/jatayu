@@ -80,6 +80,10 @@ export interface DeskAbilities {
   copy: boolean
   see: boolean
   act: boolean
+  /** Whether this computer can go to places by name. */
+  go: boolean
+  /** Which system this computer runs, where its shell says. */
+  system: string | null
 }
 
 export interface AgentSettings {
@@ -839,7 +843,14 @@ export interface LibrarySkillEntry {
  * is `To <helper>: "<words>"`, and a second line, when there is one, says why.
  * `'own_browser'` is a page about to be read in the browser the person uses,
  * signed in if they are, because its site refused every other way: the subject
- * is the address, and a yes covers its site from then on.
+ * is the address, and a yes covers its site from then on. `'place'` is the
+ * assistant about to go somewhere on this computer, `'place_name'` about to
+ * remember what the person calls a place, and `'enter'` about to press Enter in
+ * one: each subject is one line ("Go to Nick Alvarez in Slack"). `'learn_app'`
+ * is leave to learn an application: the first line is its name, each next line
+ * one thing that will happen. `'shortcuts'` is leave to use its keys: the name,
+ * then a line for each key and the website it is from. The last two are
+ * answered only by pressing a button.
  * See `jatayu_assistant::tools::mail`'s module docs in the
  * assistant crate, `ConfirmGate` in the service, and the service's `browser`
  * module, for the whole of the reasoning behind each.
@@ -861,6 +872,11 @@ export const CONFIRM_KINDS = [
   'control',
   'relay',
   'own_browser',
+  'place',
+  'place_name',
+  'enter',
+  'learn_app',
+  'shortcuts',
 ] as const
 export type ConfirmKind = (typeof CONFIRM_KINDS)[number]
 

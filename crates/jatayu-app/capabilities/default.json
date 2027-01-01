@@ -183,6 +183,8 @@
     "allow-screentime-connect-browser",
     "allow-screentime-allow-titles",
     "allow-desk-abilities",
+    "allow-going-known",
+    "allow-going-forget",
     "allow-browser-extension-folder",
     "allow-browser-extension-install",
     "allow-browser-extension-reveal",

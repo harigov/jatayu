@@ -24,6 +24,11 @@ pub fn ask_title(kind: &str) -> &'static str {
         "click" => "Click this?",
         "relay" => "Pass this on?",
         "control" => "Use your mouse and keyboard?",
+        "place" => "Go there?",
+        "place_name" => "Remember this name?",
+        "enter" => "Press Enter?",
+        "learn_app" => "Learn how to use this app?",
+        "shortcuts" => "Use these shortcuts?",
         _ => "Allow this?",
     }
 }

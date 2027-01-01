@@ -230,6 +230,7 @@ export const commandApi = {
   finishPracticeGaps: (id: PracticeItemId) => call('finishPracticeGaps', { id }),
   finishUpload: (upload: string) => call('finishUpload', { upload }),
   forgetConsumption: (id: ConsumptionId) => call('forgetConsumption', { id }),
+  forgetPlaceName: (says: string, app?: string | null) => call('forgetPlaceName', { says, app }),
   getConsumption: (what: ContentRef) => call('getConsumption', { what }),
   getHealthDocument: (id: HealthDocumentId) => call('getHealthDocument', { id }),
   getRecording: (id: RecordingId) => call('getRecording', { id }),
@@ -311,6 +312,7 @@ export const commandApi = {
   openrouterConnectFinish: (state: string, code: string) =>
     call('openrouterConnectFinish', { state, code }),
   openrouterUseEverywhere: () => call('openrouterUseEverywhere', {}),
+  placeNames: () => call('placeNames', {}),
   plaidSetup: () => call('plaidSetup', {}),
   podcastGenres: () => call('podcastGenres', {}),
   portfolioHistory: (from: string, to: string) => call('portfolioHistory', { from, to }),

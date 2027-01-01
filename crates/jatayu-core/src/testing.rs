@@ -39,6 +39,7 @@ pub struct MemStore {
     blobs: Mutex<BTreeMap<BlobId, (Vec<u8>, std::time::Instant)>>,
     /// The arranged pages of cards, or `None` before one was saved.
     boards: Mutex<Option<crate::board::Boards>>,
+    place_names: Mutex<Option<crate::going::named::PlaceNames>>,
     custom_cards: Mutex<BTreeMap<crate::id::CustomCardId, crate::board::custom::CustomCard>>,
     sittings: Mutex<BTreeMap<crate::id::SittingId, crate::sitting::Sitting>>,
     saved_sessions: Mutex<BTreeMap<crate::id::SavedSessionId, crate::sitting::SavedSession>>,
@@ -153,6 +154,13 @@ impl JournalStore for MemStore {
     }
     fn put_boards(&self, boards: &crate::board::Boards) -> Result<()> {
         *self.boards.lock().unwrap() = Some(boards.clone());
+        Ok(())
+    }
+    fn place_names(&self) -> Result<Option<crate::going::named::PlaceNames>> {
+        Ok(self.place_names.lock().unwrap().clone())
+    }
+    fn put_place_names(&self, names: &crate::going::named::PlaceNames) -> Result<()> {
+        *self.place_names.lock().unwrap() = Some(names.clone());
         Ok(())
     }
     // Ids are minted in time order, so this is oldest first.
@@ -421,6 +429,12 @@ impl JournalStore for Handle {
     fn put_boards(&self, boards: &crate::board::Boards) -> Result<()> {
         self.0.put_boards(boards)
     }
+    fn place_names(&self) -> Result<Option<crate::going::named::PlaceNames>> {
+        self.0.place_names()
+    }
+    fn put_place_names(&self, names: &crate::going::named::PlaceNames) -> Result<()> {
+        self.0.put_place_names(names)
+    }
     fn custom_cards(&self) -> Result<Vec<crate::board::custom::CustomCard>> {
         self.0.custom_cards()
     }
@@ -540,6 +554,7 @@ impl StoreFactory for Arc<MemFactory> {
             entries: Mutex::new(store.entries.lock().unwrap().clone()),
             blobs: Mutex::new(store.blobs.lock().unwrap().clone()),
             boards: Mutex::new(store.boards.lock().unwrap().clone()),
+            place_names: Mutex::new(store.place_names.lock().unwrap().clone()),
             custom_cards: Mutex::new(store.custom_cards.lock().unwrap().clone()),
             sittings: Mutex::new(store.sittings.lock().unwrap().clone()),
             saved_sessions: Mutex::new(store.saved_sessions.lock().unwrap().clone()),

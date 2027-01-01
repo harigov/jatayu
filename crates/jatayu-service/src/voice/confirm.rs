@@ -467,7 +467,10 @@ fn text_asks(text: &str, wanted: &[&str], who: WhoAsked) -> bool {
 /// -- when the message is one line of at most [`MAX_RELAYED_CHARS`] (see
 /// [`relayed`]); and a `control` -- the mouse and keyboard -- when its whole
 /// question is one line
-/// (`crate::desk::screen_tools::spoken_question`). Every other kind keeps waiting for the card.
+/// (`crate::desk::screen_tools::spoken_question`); and which place is meant,
+/// what it is to be called, and Enter pressed in one
+/// (`crate::desk::places::judge::spoken_question`), but never leave to go about
+/// in an application. Every other kind keeps waiting for the card.
 pub fn may_answer_aloud(kind: &str, tool: &str, subject: &str) -> bool {
     match kind {
         "search" => search_words(subject).is_some(),
@@ -478,7 +481,10 @@ pub fn may_answer_aloud(kind: &str, tool: &str, subject: &str) -> bool {
             tool == crate::desk::screen_tools::USE
                 && crate::desk::screen_tools::spoken_question(subject).is_some()
         }
-        _ => false,
+        _ => {
+            crate::desk::places::tools::is_tool(tool)
+                && crate::desk::places::judge::spoken_question(kind, subject).is_some()
+        }
     }
 }
 
@@ -631,7 +637,8 @@ pub fn question(kind: &str, subject: &str) -> String {
         },
         "control" => crate::desk::screen_tools::spoken_question(subject)
             .unwrap_or_else(|| "Should I go ahead?".to_string()),
-        _ => "Should I go ahead?".to_string(),
+        _ => crate::desk::places::judge::spoken_question(kind, subject)
+            .unwrap_or_else(|| "Should I go ahead?".to_string()),
     }
 }
 

@@ -10,10 +10,10 @@ use crate::tray::Tray;
 use crate::{MAIN_WINDOW, talk};
 use crate::{
     appicons, askcard, browserext, capture, clipboard, commands, desk, device_speech, dictation,
-    events, files, frame, handoff, health, hotkey, launch, listen, login, machine_config, meeting,
-    microphone, micwatch, mirror, modelserver, navigation, notice, oauth_catch, offers, overlay,
-    panel, player, protocol, remote, screenlock, screentime, transfer, tray, updates, voice,
-    voicetyping, wake, webview_locks, windowlock, windows, writing,
+    events, files, frame, going, handoff, health, hotkey, launch, listen, login, machine_config,
+    meeting, microphone, micwatch, mirror, modelserver, navigation, notice, oauth_catch, offers,
+    overlay, panel, player, protocol, remote, screenlock, screentime, transfer, tray, updates,
+    voice, voicetyping, wake, webview_locks, windowlock, windows, writing,
 };
 
 mod os;
@@ -551,6 +551,9 @@ pub fn run() {
             talk::talk_toggle,
             // What the assistant can do at this computer. See `desk`.
             desk::desk_abilities,
+            // Where it may go about by name. See `going`.
+            going::going_known,
+            going::going_forget,
             // Calling the assistant by name instead of pressing the talk key.
             wake::wake_settings,
             wake::set_wake_settings,

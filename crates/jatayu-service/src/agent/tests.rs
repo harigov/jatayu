@@ -2945,7 +2945,7 @@ async fn start_dictation_asks_nothing_says_go_ahead_and_leaves_no_card_line() {
     said.mail_read_this_turn.store(true, Ordering::Release);
     assert_eq!(said.confirmation(START_DICTATION, &nothing), None);
 
-    let tool = start_dictation_tool();
+    let tool = start_dictation_tool(None);
     assert_eq!(tool.name(), START_DICTATION);
     assert_eq!(tool.name(), crate::voice::DICTATE_TOOL);
     let output = tool.execute(nothing).await.unwrap();
@@ -4665,6 +4665,7 @@ pub(super) fn test_gate(vault: Arc<Vault>, conversation: ConversationId) -> Conf
         move_reply: None,
         asked: None,
         woken: false,
+        desk: None,
         unattended: false,
         job: false,
         withheld: Vec::new(),

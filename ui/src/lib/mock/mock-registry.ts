@@ -22,6 +22,7 @@ import { MOCK_BACKUP_COMMANDS, MOCK_BACKUP_SHELL_COMMANDS, mockBackup } from './
 import { MOCK_ASSISTANT_DAY_COMMANDS, mockAssistantDay } from './mock-assistant-day'
 import { MOCK_CONNECTION_COMMANDS, mockConnections } from './mock-connections'
 import { MOCK_OPENROUTER_COMMANDS, mockOpenRouter } from './mock-openrouter'
+import { MOCK_PLACE_COMMANDS, mockPlaces } from './mock-places'
 import { MOCK_PLANS_COMMANDS, mockPlanCommands } from './mock-plans'
 import { MOCK_PRACTICE_COMMANDS, mockPractice } from './mock-practice'
 import { MOCK_GROWTH_COMMANDS, mockGrowth } from './mock-growth'
@@ -107,6 +108,7 @@ export const MOCK_DOMAINS: readonly MockDomain[] = [
   domain(MOCK_MEASURE_COMMANDS, NONE, mockMeasures),
   domain(MOCK_SPEAKING_COMMANDS, NONE, mockSpeaking),
   domain(MOCK_BOARD_COMMANDS, NONE, mockBoards),
+  domain(MOCK_PLACE_COMMANDS, NONE, mockPlaces),
   domain(MOCK_MEMORY_TOPIC_COMMANDS, NONE, mockMemoryTopicCommands),
   domain(MOCK_LEARNED_COMMANDS, NONE, mockLearned),
   domain(MOCK_PLANS_COMMANDS, NONE, mockPlanCommands),

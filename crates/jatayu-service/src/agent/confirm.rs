@@ -416,6 +416,9 @@ pub(super) struct ConfirmGate {
     pub(super) asked: Option<String>,
     /// The conversation was opened by the wake word: see [`Turn::woken`].
     pub(super) woken: bool,
+    /// The computer they are at, for a turn that may act on it: what is in
+    /// front there is part of how going to a place is judged.
+    pub(super) desk: Option<Arc<dyn crate::desk::Desk>>,
     /// Whether there is anybody to ask.
     ///
     /// A scheduled run has nobody, so with `enabled` set the answer is a
@@ -1340,7 +1343,7 @@ pub(super) const READ_ALOUD: &str = "read_aloud";
 pub(super) const MEETING_BRIEF: &str = "meeting_brief";
 /// Offered to a spoken turn from the talk key alone -- see
 /// [`type_text_tool`].
-pub(super) const TYPE_TEXT: &str = "type_text";
+pub(crate) const TYPE_TEXT: &str = "type_text";
 /// Offered with [`TYPE_TEXT`], to the same turns -- see
 /// [`start_dictation_tool`]. Named in the voice session's contract, which
 /// reads that it ran from [`Turned::dictate`].

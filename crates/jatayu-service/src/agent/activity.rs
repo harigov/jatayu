@@ -10,6 +10,7 @@ use super::*;
 use crate::agent::own_tools::{LIST_CHANGES, UNDO_CHANGE};
 use crate::browser::action as browser;
 use crate::connections::tools as connections;
+use crate::desk::places::tools as places;
 use crate::desk::screen_tools as screen;
 use crate::desk::tools as desk;
 use crate::images::tools as images;
@@ -84,6 +85,12 @@ fn service_line(vault: &Vault, tool: &str, args: &Value, result: &Value) -> Opti
         REACH_OWNER => ("Sent you a message".into(), "assistant"),
         // Nothing of theirs is changed by either.
         END_VOICE_MODE | START_DICTATION => return None,
+        // Nor by being taken to a window, many times an hour.
+        places::GO => return None,
+        places::LEARN => (on("Learned how to get", "around", said("app")), "assistant"),
+        places::KEYS => (on("Started using shortcuts", "in", said("app")), "assistant"),
+        places::NAME => (named("Learned what you call a place", word(args, "says")), "assistant"),
+        places::SEND => ("Pressed Enter where you were writing".into(), ""),
         REMEMBER_PRONUNCIATION => (named("Learned how to say a word", said("word")), "assistant"),
         TYPE_TEXT | WRITE_MESSAGE => {
             if said("typed").is_empty() {
@@ -243,7 +250,7 @@ mod tests {
         let (vault, _dir) = test_vault();
         // Full enough for the tools that say nothing when nothing was done.
         let result = json!({ "typed": "words", "replaced": true });
-        let silent = [END_VOICE_MODE, START_DICTATION];
+        let silent = [END_VOICE_MODE, START_DICTATION, places::GO];
         let without: Vec<&str> = service_tools::all()
             .filter(|t| t.effect != Effect::Read && !silent.contains(&t.name))
             .filter(|t| line(&vault, t.name, &json!({}), &result).is_none())

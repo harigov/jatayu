@@ -71,7 +71,12 @@
       card.confirmKind === 'copy' ||
       card.confirmKind === 'control' ||
       card.confirmKind === 'relay' ||
-      card.confirmKind === 'own_browser',
+      card.confirmKind === 'own_browser' ||
+      card.confirmKind === 'place' ||
+      card.confirmKind === 'place_name' ||
+      card.confirmKind === 'enter' ||
+      card.confirmKind === 'learn_app' ||
+      card.confirmKind === 'shortcuts',
   )
 
   /** The question, and the button that says yes to it, per kind. */
@@ -151,6 +156,19 @@
       ask: 'This site turned Jatayu away. Your browser can open the page in a tab behind yours, signed in if you are, and close it once it’s read.',
       yes: 'Read it there',
       icon: 'globe',
+    },
+    place: { ask: 'Check that this is the place you mean.', yes: 'Go', icon: 'monitor' },
+    place_name: { ask: 'Jatayu will go there when you say it.', yes: 'Save', icon: 'check' },
+    enter: { ask: 'In a chat, this sends what’s typed there.', yes: 'Press it', icon: 'monitor' },
+    learn_app: {
+      ask: 'This lasts for going places in this app, until you forget it in Settings.',
+      yes: 'Allow',
+      icon: 'monitor',
+    },
+    shortcuts: {
+      ask: 'Jatayu checks that each one works before relying on it.',
+      yes: 'Use these',
+      icon: 'check',
     },
   } as const satisfies Record<string, { ask: string; yes: string; icon: IconName }>
   /**
