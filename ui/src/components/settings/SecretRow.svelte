@@ -17,6 +17,7 @@
     placeholder,
     disabled = false,
     child = false,
+    plain = false,
     value = '',
     onsave,
     oninput,
@@ -34,6 +35,9 @@
     placeholder?: string
     disabled?: boolean
     child?: boolean
+    /** Kept like a secret and not one, a region or a host name: seen as it
+     *  is typed. */
+    plain?: boolean
     /** What is typed, for a form that keeps it. */
     value?: string
     /** Answers whether it was taken; the box is emptied when it was. */
@@ -102,8 +106,9 @@
       <input
         {id}
         class="field"
-        type="password"
-        autocomplete="new-password"
+        type={plain ? 'text' : 'password'}
+        autocomplete={plain ? 'off' : 'new-password'}
+        autocapitalize="none"
         spellcheck="false"
         aria-describedby={hint ? `${id}-hint` : undefined}
         {placeholder}

@@ -35,7 +35,7 @@
     busy = true
     error = null
     try {
-      const { delivered } = await api.deliverOauthCode(parsed.state, parsed.code)
+      const { delivered } = await api.deliverOauthCode(parsed.state, parsed.code, parsed.iss)
       if (!delivered) error = 'That sign-in expired. Start again.'
       else ondelivered?.()
     } catch (e) {

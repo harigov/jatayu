@@ -17,10 +17,21 @@
   // ever be read again.
 
   import { untrack } from 'svelte'
-  import { joinArgs, splitArgs } from '../../lib/connections/connections'
+  import { isWeb } from '../../lib/api'
+  import {
+    fillAddress,
+    fillArgs,
+    isBlank,
+    joinArgs,
+    namesLocalhost,
+    returnAddress,
+    splitArgs,
+  } from '../../lib/connections/connections'
+  import { connections } from '../../lib/connections/connections.svelte'
   import { app } from '../../lib/state.svelte'
   import type {
     ConnectionAuth,
+    ConnectionPreset,
     ConnectionPresetNeed,
     ConnectionSecretsPatch,
     ConnectionSecretsSet,
@@ -28,6 +39,7 @@
   } from '../../lib/types'
   import Advanced from '../settings/Advanced.svelte'
   import ChoiceRow from '../settings/ChoiceRow.svelte'
+  import CopyRow from '../settings/CopyRow.svelte'
   import SecretRow from '../settings/SecretRow.svelte'
   import SettingRow from '../settings/SettingRow.svelte'
   import TextRow from '../settings/TextRow.svelte'
@@ -37,7 +49,7 @@
     auth = $bindable(),
     secrets = $bindable(),
     set = null,
-    needs = [],
+    preset = null,
     fixedAddress = false,
     onremovesecret,
   }: {
@@ -46,8 +58,8 @@
     secrets: ConnectionSecretsPatch
     /** Which secrets are stored already, for an existing connection. */
     set?: ConnectionSecretsSet | null
-    /** What the chosen preset asks for, to label and mark required. */
-    needs?: ConnectionPresetNeed[]
+    /** What is being added, for what it asks for and what it fills in. */
+    preset?: ConnectionPreset | null
     /** Where it points and how it signs in can't be changed from here. */
     fixedAddress?: boolean
     /** Remove one stored secret at once (an existing connection only). */
@@ -62,6 +74,10 @@
 
   // ── Needs the preset names ──────────────────────────────────────────
 
+  const needs = $derived(preset?.needs ?? [])
+  /** A service whose address and sign-in are known: they are folded away,
+   *  and only what has to come from the person is in the open. */
+  const known = $derived(!!preset && !isBlank(preset))
   const clientIdNeed = $derived(needs.find((n) => n.kind === 'clientId') ?? null)
   const clientSecretNeed = $derived(needs.find((n) => n.kind === 'clientSecret') ?? null)
   const tokenNeed = $derived(needs.find((n) => n.kind === 'token') ?? null)
@@ -70,6 +86,39 @@
     needs.filter((n) => (n.kind === 'header' || n.kind === 'env') && !!n.name),
   )
   const needNames = $derived(namedNeeds.map((n) => n.name as string))
+
+  // ── The gaps ────────────────────────────────────────────────────────
+
+  const places = $derived(preset?.places ?? [])
+  const gaps = $derived(needs.filter((n) => n.kind === 'address' && !!n.name))
+  /** The address, or the arguments, before its gaps are filled. */
+  let template = $state(untrack(() => (transport.type === 'http' ? transport.url : '')))
+  const argsTemplate = untrack(() => (transport.type === 'stdio' ? [...transport.args] : []))
+  let typed = $state<Record<string, string>>({})
+
+  function choosePlace(url: string) {
+    template = url
+    setUrl(fillAddress(template, typed))
+  }
+  function setGap(need: ConnectionPresetNeed, text: string) {
+    typed[need.name as string] = text
+    if (transport.type === 'http') setUrl(fillAddress(template, typed))
+    else setArgs(joinArgs(fillArgs(argsTemplate, typed)))
+  }
+
+  /** Worth showing only to somebody making an app there. */
+  const comesBackTo = $derived(
+    clientIdNeed || (auth.type === 'oAuth' && auth.clientId)
+      ? returnAddress(
+          auth,
+          connections.view?.returnAddress,
+          isWeb,
+          namesLocalhost(connections.presets, transport),
+        )
+      : null,
+  )
+  /** What an app made there has to be allowed, when it has to be told. */
+  const permissions = $derived(clientIdNeed && auth.type === 'oAuth' ? auth.scopes : [])
 
   // ── The transport ───────────────────────────────────────────────────
 
@@ -128,9 +177,10 @@
     auth.redirectPort = Number.isFinite(n) && n > 0 && n < 65536 ? n : null
   }
 
-  /** Open from the start when something in it is filled in, or must be. */
+  /** Open from the start when something in it was filled in by the person. */
   const oauthOpen = untrack(
-    () => auth.type === 'oAuth' && (!!auth.clientId || auth.scopes.length > 0 || !!portText),
+    () =>
+      !known && auth.type === 'oAuth' && (!!auth.clientId || auth.scopes.length > 0 || !!portText),
   )
 
   /** What the preset says of a secret it asks for, marked when it must be given. */
@@ -248,19 +298,22 @@
   />
 {/snippet}
 
-{#if transport.type === 'http'}
+{#snippet serverAddress()}
   <TextRow
     label="Server address"
     type="url"
-    value={transport.url}
+    value={transport.type === 'http' ? transport.url : ''}
     disabled={fixedAddress}
     placeholder="https://mcp.example.com/mcp"
     oninput={setUrl}
   />
-{:else}
+{/snippet}
+
+<!-- What will run is always in the open. -->
+{#snippet program()}
   <TextRow
     label="Command"
-    value={transport.command}
+    value={transport.type === 'stdio' ? transport.command : ''}
     disabled={fixedProgram}
     placeholder="npx"
     oninput={setCommand}
@@ -273,11 +326,9 @@
     placeholder="-y some-mcp-server@latest"
     oninput={setArgs}
   />
-{/if}
+{/snippet}
 
-<!-- A program on this computer has no browser to sign in with: it is given
-     what it needs as variables, below. -->
-{#if http}
+{#snippet signInKind()}
   <ChoiceRow
     label="Sign-in"
     value={auth.type}
@@ -285,6 +336,54 @@
     disabled={fixedAddress}
     onchange={chooseSignIn}
   />
+{/snippet}
+
+{#snippet comesBack()}
+  {#if comesBackTo}
+    <CopyRow
+      label="Return address"
+      hint="Add this to your app there, as its redirect URL."
+      value={comesBackTo}
+    />
+  {/if}
+  {#if permissions.length > 0}
+    <CopyRow
+      label="Permissions"
+      hint="Allow these in your app there."
+      value={permissions.join(', ')}
+    />
+  {/if}
+{/snippet}
+
+{#if transport.type === 'http'}
+  {#if places.length > 0}
+    <ChoiceRow
+      label="Where your account is"
+      value={template}
+      options={places.map((p) => ({ value: p.url, label: p.label }))}
+      disabled={fixedAddress}
+      onchange={choosePlace}
+    />
+  {/if}
+{/if}
+{#each gaps as need (need.name)}
+  <TextRow
+    label={need.label}
+    hint={needHint(need)}
+    value={typed[need.name as string] ?? ''}
+    disabled={http ? fixedAddress : fixedProgram}
+    autocapitalize="none"
+    oninput={(text: string) => setGap(need, text)}
+  />
+{/each}
+{#if !known}
+  {#if http}{@render serverAddress()}{:else}{@render program()}{/if}
+{/if}
+
+<!-- A program on this computer has no browser to sign in with: it is given
+     what it needs as variables, below. -->
+{#if http}
+  {#if !known}{@render signInKind()}{/if}
 
   {#if auth.type === 'bearer'}
     <SecretRow
@@ -297,7 +396,10 @@
     />
   {:else if auth.type === 'oAuth'}
     <!-- What a service cannot do without is asked for in the open. -->
-    {#if clientIdNeed && !clientIdNeed.optional}{@render clientId()}{/if}
+    {#if clientIdNeed && !clientIdNeed.optional}
+      {@render comesBack()}
+      {@render clientId()}
+    {/if}
     {#if clientSecretNeed && !clientSecretNeed.optional}{@render clientSecret()}{/if}
   {/if}
 {/if}
@@ -308,40 +410,53 @@
     hint={needHint(need)}
     stored={needStored(need)}
     disabled={fixedProgram}
+    plain={need.plain}
     value={needValue(need)}
     oninput={(v: string) => setNeed(need, v)}
   />
 {/each}
+{#if known && !http}{@render program()}{/if}
 
-{#if auth.type === 'oAuth' && http}
+{#if http && (known || auth.type === 'oAuth')}
   <Advanced open={oauthOpen}>
-    {#if !clientIdNeed || clientIdNeed.optional}{@render clientId()}{/if}
-    {#if !clientSecretNeed || clientSecretNeed.optional}{@render clientSecret()}{/if}
-    <TextRow
-      label="Permissions (optional)"
-      hint="Leave empty for the usual permissions."
-      value={scopesText}
-      placeholder="Separated by spaces"
-      oninput={setScopes}
-    />
-    <SettingRow
-      label="Redirect port (optional)"
-      hint="If the service asks, use the port you registered with it."
-      for="{uid}-port"
-    >
-      <input
-        id="{uid}-port"
-        class="field set-number port"
-        type="number"
-        min="1"
-        max="65535"
-        value={portText}
-        oninput={(e) => setPort(e.currentTarget.value)}
-        placeholder="Any"
-      />
-    </SettingRow>
+    {#if known}
+      {@render serverAddress()}
+      {@render signInKind()}
+    {/if}
+    {#if auth.type === 'oAuth'}{@render oauthExtras()}{/if}
   </Advanced>
 {/if}
+
+{#snippet oauthExtras()}
+  {#if !clientIdNeed || clientIdNeed.optional}
+    {@render clientId()}
+    {@render comesBack()}
+  {/if}
+  {#if !clientSecretNeed || clientSecretNeed.optional}{@render clientSecret()}{/if}
+  <TextRow
+    label="Permissions (optional)"
+    hint="Leave empty for the usual permissions."
+    value={scopesText}
+    placeholder="Separated by spaces"
+    oninput={setScopes}
+  />
+  <SettingRow
+    label="Redirect port (optional)"
+    hint="If the service asks, use the port you registered with it."
+    for="{uid}-port"
+  >
+    <input
+      id="{uid}-port"
+      class="field set-number port"
+      type="number"
+      min="1"
+      max="65535"
+      value={portText}
+      oninput={(e) => setPort(e.currentTarget.value)}
+      placeholder="Any"
+    />
+  </SettingRow>
+{/snippet}
 
 {#if !http}
   <Advanced open={cwdOpen}>

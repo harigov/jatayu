@@ -4771,9 +4771,11 @@ an OAuth server, which is a great deal of machinery for a journal on a desk.
 ## Reaching other services
 
 The other direction: the assistant using somebody else's MCP server.
-Settings → Connections adds one. Slack, Google Drive, Linear, GitHub, Paseo,
-Google Chrome and Datadog are presets that fill in the form, and any other
-server can be added by its address or by the command that runs it. Each
+Settings → Connections adds one. About 320 services are presets that fill in
+the form, under headings and with a search: GitHub, GitLab, Slack, Notion,
+Jira, Salesforce, HubSpot, Harness, Datadog and the rest. Any other server can
+be added by its address or by the command that runs it. Each card says what
+adding it takes: an account, a key, or an app made at the service. Each
 connection is one account, so a work Slack and a club Slack are two
 connections, each with its own sign-in. The Google Chrome preset starts its
 server with usage statistics, Chrome UX Report look-ups and update checks
@@ -4781,10 +4783,14 @@ switched off; a connection saved earlier keeps the arguments it has.
 
 There is no Slack code and no Linear code. A connection is only three
 things: a URL (Streamable HTTP) or a command (stdio), a way to sign in (none,
-a pasted token or headers, or OAuth in the browser, registering a client on
-the spot where the service allows it), and whatever tools the server lists.
+a pasted token or headers, or OAuth in the browser), and whatever tools the
+server lists. In the browser, Jatayu says who it is with a small public page,
+`https://getjatayu.app/oauth/client.json`, where the service reads one, and
+registers itself on the spot where it does not. Nothing about the person is in
+either. The answer is taken only from the service that was asked.
 Tokens, header values and environment variables are sealed in the vault, one
-secret per connection, and never handed back to the interface.
+secret per connection, and never handed back to the interface. A connection
+that runs a program is neither added nor started on a shared server.
 
 The assistant does not get every tool of every server in front of it.
 Datadog's server alone lists more than a hundred. Instead it gets two tools:

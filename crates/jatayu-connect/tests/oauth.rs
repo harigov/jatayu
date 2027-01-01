@@ -112,6 +112,8 @@ fn server_with(methods: &[&str], registration: Option<&str>) -> AuthServer {
         code_challenge_methods: vec!["S256".into()],
         token_endpoint_auth_methods: methods.iter().map(|m| m.to_string()).collect(),
         scopes_supported: Vec::new(),
+        reads_client_documents: false,
+        names_itself: false,
     }
 }
 
@@ -356,6 +358,7 @@ async fn registration_asks_for_a_public_client_and_reads_the_answer() {
 
     let sent = seen.lock().unwrap()[0].clone();
     assert_eq!(sent["client_name"], "Jatayu");
+    assert_eq!(sent["application_type"], "native");
     assert_eq!(sent["redirect_uris"], json!(["http://127.0.0.1:5555/callback"]));
     assert_eq!(sent["grant_types"], json!(["authorization_code", "refresh_token"]));
     assert_eq!(sent["response_types"], json!(["code"]));
@@ -364,6 +367,52 @@ async fn registration_asks_for_a_public_client_and_reads_the_answer() {
 
 fn client_with(id: &str, secret: Option<&str>, auth: TokenAuth) -> ClientCreds {
     ClientCreds { client_id: id.into(), client_secret: secret.map(str::to_string), auth }
+}
+
+#[tokio::test]
+async fn a_server_sent_back_to_an_address_of_its_own_registers_as_a_website() {
+    let (endpoint, seen) = registration_server(201, json!({"client_id": "abc"})).await;
+    let server = server_with(&["none"], Some(&endpoint));
+    let back = "https://home.example/v1/oauth/callback";
+    oauth::register(&http(), &server, back, "x").await.unwrap();
+    assert_eq!(seen.lock().unwrap()[0]["application_type"], "web");
+}
+
+#[tokio::test]
+async fn metadata_says_whether_documents_are_read_and_answers_are_named() {
+    let found = |extra: Value| async move {
+        let base = serve(move |base| {
+            let mut metadata = as_metadata(base, base);
+            metadata.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            Router::new().route("/.well-known/oauth-authorization-server", json_route(metadata))
+        })
+        .await;
+        oauth::discover(&http(), &base, None).await.unwrap().server
+    };
+    let both = found(json!({
+        "client_id_metadata_document_supported": true,
+        "authorization_response_iss_parameter_supported": true,
+    }))
+    .await;
+    assert!(both.reads_client_documents && both.names_itself);
+    // Silence is no, and so is anything that is not a plain yes.
+    let neither = found(json!({ "client_id_metadata_document_supported": "true" })).await;
+    assert!(!neither.reads_client_documents && !neither.names_itself);
+}
+
+#[tokio::test]
+async fn a_client_known_by_its_document_sends_the_address_and_no_secret() {
+    let (endpoint, seen) =
+        token_server(200, "application/json", r#"{"access_token":"at","token_type":"bearer"}"#)
+            .await;
+    let creds = ClientCreds::from_document("https://app.example/client.json");
+    oauth::exchange(&http(), &endpoint, &creds, "c", "v", "http://127.0.0.1:1/callback", None)
+        .await
+        .unwrap();
+    let form = seen.form();
+    assert_eq!(form["client_id"], "https://app.example/client.json");
+    assert!(!form.contains_key("client_secret"));
+    assert_eq!(seen.only().0, None);
 }
 
 #[tokio::test]

@@ -34,7 +34,7 @@ import type {
   ConnectionsView,
   ToolPolicy,
 } from '../types'
-import type { ConnectionForm } from './connections'
+import { signInPort, type ConnectionForm } from './connections'
 
 /** What is in progress on one connection, for its buttons' spinners. */
 export type ConnectionBusy = 'saving' | 'checking' | 'signingIn' | 'removing'
@@ -197,8 +197,10 @@ class ConnectionsState {
       // A client of a server catches the provider's answer on this device
       // and hands the code over; the server finishes it (`oauth-catch.ts`).
       const here = catchesHere(!!app.remote, mobileShell)
-      const { begun, catcher } = await beginCatching(here, (redirect) =>
-        api.beginConnectionSignIn(id, redirect),
+      const { begun, catcher } = await beginCatching(
+        here,
+        (redirect) => api.beginConnectionSignIn(id, redirect),
+        signInPort(this.find(id)?.connection, this.presets),
       )
       // Pending before the browser opens, so a cancel is possible from the
       // moment the sign-in exists; the address is shown for copying only

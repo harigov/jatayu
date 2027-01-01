@@ -31,7 +31,7 @@ use jatayu_core::{ConnectionId, Vault};
 use serde::{Deserialize, Serialize};
 
 use crate::command;
-use crate::connections::{Hub, HubError};
+use crate::connections::{Hub, HubError, PROGRAMS_NOT_ON_A_SERVER};
 use crate::ctx::Ctx;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::service::{Service, blocking};
@@ -78,6 +78,10 @@ pub enum ConnectionStatus {
 pub struct ConnectionsView {
     pub connections: Vec<ConnectionView>,
     pub presets: Vec<Preset>,
+    /// Where a sign-in comes back to on a server with an address of its own,
+    /// to write down in an app made at a service. None where it comes back to
+    /// the computer that began it.
+    pub return_address: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -175,11 +179,6 @@ const PROGRAMS_ARE_LOCAL: &str = "a connection that runs a program can be set up
 fn runs_a_program(transport: &Transport) -> bool {
     matches!(transport, Transport::Stdio { .. })
 }
-
-/// Why nobody may have a connection run a program on a server holding several
-/// people: the program would run as the server, beside everybody's vaults.
-const PROGRAMS_NOT_ON_A_SERVER: &str = "connections that run a program are not available on a \
-    shared server; use one that connects over the network";
 
 /// Whether the caller may set up, change or start a program: the shell on
 /// this computer, and never on a server holding several people, where there is
@@ -285,7 +284,8 @@ fn all_views(vault: &Vault, hub: &Hub) -> jatayu_core::Result<ConnectionsView> {
         .into_iter()
         .map(|c| view_of(vault, hub, c, &states))
         .collect::<jatayu_core::Result<Vec<_>>>()?;
-    Ok(ConnectionsView { connections, presets: presets() })
+    let return_address = hub.sign_ins().return_address();
+    Ok(ConnectionsView { connections, presets: presets(), return_address })
 }
 
 /// `new` unless it is empty, which clears the secret.

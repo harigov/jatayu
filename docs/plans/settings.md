@@ -74,6 +74,7 @@ words below: those are for whoever writes the change, and whoever reviews it.
 | Do it now                                           | `ActionRow`; `danger` asks first with `ConfirmDialog`               |
 | Elsewhere                                           | `LinkRow`                                                           |
 | To read                                             | `FactRow`                                                           |
+| To copy into another service                        | `CopyRow`                                                           |
 | A day or a time                                     | `DateField` or `TimeField`, never the browser's own                 |
 | A thing you made (a template, a skill)              | `ThingRow`: press it to edit, the rest in its ⋯                     |
 | Words most people skip                              | `Fold`: a line with a chevron, open in place                        |

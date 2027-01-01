@@ -80,20 +80,18 @@ assert.deepEqual(
   ['Linear', 'Paseo'],
   'the mock vault ships with two connections',
 )
-assert.equal(connections.presets.length, 9)
+const offered = connections.presets.length
+assert.ok(offered > 50, 'the whole catalogue is there to choose from')
+// The ones connections were made from before there was a catalogue to speak of.
+for (const key of ['slack', 'google-drive', 'linear', 'github', 'paseo', 'chrome', 'datadog']) {
+  assert.ok(
+    connections.presets.some((p) => p.key === key),
+    key,
+  )
+}
 assert.deepEqual(
-  connections.presets.map((p) => p.key),
-  [
-    'slack',
-    'google-drive',
-    'linear',
-    'github',
-    'paseo',
-    'chrome',
-    'datadog',
-    'custom-http',
-    'custom-stdio',
-  ],
+  connections.presets.slice(-2).map((p) => p.key),
+  ['custom-http', 'custom-stdio'],
 )
 const linear = connections.connections[0]
 const paseo = connections.connections[1]
@@ -313,7 +311,7 @@ let githubId
   assert.equal(await connections.remove(githubId), true)
   assert.equal(connections.connections.length, before - 1)
   assert.equal(connections.find(githubId), undefined)
-  assert.equal(connections.presets.length, 9, 'the presets stay')
+  assert.equal(connections.presets.length, offered, 'the presets stay')
   assert.deepEqual(Object.keys(connections.busy), [])
 }
 

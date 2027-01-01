@@ -4,3 +4,5 @@ node_modules
 package-lock.json
 # The 3D body, written by scripts/body/build.py.
 public/body
+# Written by the tests in crates/jatayu-core/src/connection/presets.rs.
+src/lib/generated/presets.json

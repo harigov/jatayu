@@ -103,24 +103,55 @@ export interface ConnectionView {
   live: boolean
 }
 
-export type ConnectionNeedKind = 'clientId' | 'clientSecret' | 'token' | 'header' | 'env'
+export type ConnectionNeedKind =
+  'address' | 'clientId' | 'clientSecret' | 'token' | 'header' | 'env'
 
 export interface ConnectionPresetNeed {
   kind: ConnectionNeedKind
-  /** The header or variable name, for `header` and `env`. */
+  /** The header or variable name, for `header` and `env`; for `address`, the
+   *  gap it fills (`{account}`) in the address or a program's arguments. */
   name?: string | null
   label: string
   help: string
   optional: boolean
+  /** No secret: typed in the open. */
+  plain: boolean
+}
+
+/** What a service is for: the picker's headings, in the order it draws them. */
+export type ConnectionCategory =
+  | 'work'
+  | 'talk'
+  | 'code'
+  | 'watch'
+  | 'customers'
+  | 'money'
+  | 'data'
+  | 'life'
+  | 'automation'
+  | 'other'
+
+/** One address of a service that has several: a region, a trial copy. */
+export interface ConnectionPlace {
+  label: string
+  url: string
 }
 
 export interface ConnectionPreset {
   key: string
   name: string
   description: string
+  category: ConnectionCategory
+  /** Other words somebody may look for it by. */
+  also: string[]
   transport: ConnectionTransport
   auth: ConnectionAuth
   needs: ConnectionPresetNeed[]
+  /** The same service at other addresses; the first is the one in
+   *  `transport`. Empty for one address. */
+  places: ConnectionPlace[]
+  /** A sign-in there comes back to `localhost` by name, not to 127.0.0.1. */
+  namesLocalhost: boolean
   help: string
   helpUrl?: string | null
 }
@@ -128,6 +159,9 @@ export interface ConnectionPreset {
 export interface ConnectionsView {
   connections: ConnectionView[]
   presets: ConnectionPreset[]
+  /** Where a sign-in comes back to on a server with an address of its own;
+   *  none where it comes back to the computer that began it. */
+  returnAddress?: string | null
 }
 
 /** Secrets to change. A field left out is left alone; an empty string

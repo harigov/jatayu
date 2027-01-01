@@ -312,6 +312,216 @@ check(
 check('by nothing it has', c.toolRows(view, 'zzz'), [])
 check('blank keeps all', c.toolRows(view, '   ').length, 3)
 
+// ── choosing a service ───────────────────────────────────────────────────
+
+const service = (key, name, category, extra = {}) => ({
+  key,
+  name,
+  description: '',
+  category,
+  also: [],
+  transport: { type: 'http', url: `https://${key}.example/mcp`, headers: [] },
+  auth: { type: 'oAuth', clientId: null, scopes: [], redirectPort: null },
+  needs: [],
+  places: [],
+  help: '',
+  helpUrl: null,
+  ...extra,
+})
+const local = (url) => ({ transport: { type: 'http', url, headers: [] }, auth: { type: 'none' } })
+const gitlab = service('gitlab', 'GitLab', 'code', { description: 'Merge requests and issues.' })
+const jira = service('atlassian', 'Jira and Confluence', 'work', { also: ['Atlassian', 'Trello'] })
+const linearApp = service('linear', 'Linear', 'work', { description: 'Issues and projects.' })
+const paseo = service('paseo', 'Paseo', 'other', local('http://127.0.0.1:6767/mcp/agents'))
+const chrome = service('chrome', 'Google Chrome', 'other', {
+  transport: { type: 'stdio', command: 'npx', args: [], env: [], cwd: null },
+  auth: { type: 'none' },
+})
+const byAddress = service('custom-http', 'Other server (web address)', 'other')
+const all = [jira, linearApp, gitlab, paseo, chrome, byAddress]
+const keys = (groups) => groups.flatMap((g) => g.presets.map((p) => p.key))
+
+check(
+  'with nothing typed, everything is under a heading',
+  c.presetGroups(all, ' ').map((g) => [g.title, keys([g])]),
+  [
+    ['Projects, documents and files', ['atlassian', 'linear']],
+    ['Code and hosting', ['gitlab']],
+    ['Anything else', ['paseo', 'chrome', 'custom-http']],
+  ],
+)
+check('by the start of a name', keys(c.presetGroups(all, 'gitl')), ['gitlab'])
+check('by a name split in two', keys(c.presetGroups(all, 'Git Lab')), ['gitlab'])
+check('by a word inside a name', keys(c.presetGroups(all, 'conflu')), ['atlassian'])
+check('by another name for it', keys(c.presetGroups(all, 'trello')), ['atlassian'])
+check('by what it is for', keys(c.presetGroups(all, 'hosting')), ['gitlab'])
+check(
+  'the closest first',
+  keys(c.presetGroups([gitlab, linearApp, service('i', 'Issues', 'work')], 'issues')),
+  ['i', 'gitlab', 'linear'],
+)
+check('every word has to be there', keys(c.presetGroups(all, 'linear merge')), [])
+check('a blank form is never a result', keys(c.presetGroups(all, 'other server')), [])
+check('nor is anything for a word nothing has', c.presetGroups(all, 'zzz'), [])
+
+const offered = (mayAddPrograms, ownComputer) =>
+  c.offeredPresets(all, { mayAddPrograms, ownComputer }).map((p) => p.key)
+check(
+  'a computer of your own offers it all',
+  offered(true, true),
+  all.map((p) => p.key),
+)
+check('no programs from another device', offered(false, true), [
+  'atlassian',
+  'linear',
+  'gitlab',
+  'paseo',
+  'custom-http',
+])
+check('and nothing of this computer’s where there is none', offered(false, false), [
+  'atlassian',
+  'linear',
+  'gitlab',
+  'custom-http',
+])
+
+check(
+  'what each will take is said',
+  [
+    gitlab,
+    { ...slack, places: [] },
+    github,
+    datadog,
+    paseo,
+    chrome,
+    byAddress,
+    service('open', 'Open', 'code', { auth: { type: 'none' } }),
+  ].map((p) => c.effortLabel(p, 'this computer')),
+  [
+    'Sign in with your account',
+    'Needs an app you set up there',
+    'Needs a key from there',
+    'Needs a key from there',
+    'Runs on this computer',
+    'Runs a program on this computer',
+    'Needs its address',
+    'Nothing to sign in to',
+  ],
+)
+
+// ── an address with gaps ─────────────────────────────────────────────────
+
+const site = 'https://{site}.example.com/mcp'
+check('a gap left empty stays', c.fillAddress(site, {}), site)
+check('a name fills it', c.fillAddress(site, { site: ' Acme ' }), 'https://acme.example.com/mcp')
+for (const pasted of [
+  'acme.example.com',
+  'https://acme.example.com/home?x=1#y',
+  'acme.example.com/',
+]) {
+  check(`so does ${pasted}`, c.fillAddress(site, { site: pasted }), 'https://acme.example.com/mcp')
+}
+check(
+  'a whole host keeps its port',
+  c.fillAddress('https://{host}/api/mcp', { host: 'https://git.acme.dev:8443/group' }),
+  'https://git.acme.dev:8443/api/mcp',
+)
+check(
+  'a name before an @ is not a host',
+  c.fillAddress('https://{host}/mcp', { host: 'me@evil.example' }),
+  'https://evil.example/mcp',
+)
+check(
+  'a gap in the path holds one step of it',
+  c.fillAddress('https://x.example/v1/{account}/mcp?team={team}', {
+    account: '/a b/../c/',
+    team: 'x&y',
+  }),
+  'https://x.example/v1/a%20b%2F..%2Fc/mcp?team=x%26y',
+)
+
+{
+  const hosted = service('git', 'GitLab', 'code', {
+    transport: { type: 'http', url: 'https://{host}/api/v4/mcp', headers: [] },
+    needs: [{ kind: 'address', name: 'host', label: 'GitLab address', help: '', optional: false }],
+  })
+  const f = form(hosted)
+  check('an empty gap is asked for by name', c.formProblem(f, hosted), 'Enter the GitLab address.')
+  f.transport.url = c.fillAddress(f.transport.url, { host: 'git.acme.dev' })
+  check('and a filled one is not', c.formProblem(f, hosted), null)
+}
+
+{
+  const args = ['-y', '@x/mcp', '{organization}', '--user={name}']
+  check('a program’s gaps too', c.fillArgs(args, { organization: ' Contoso ', name: '' }), [
+    '-y',
+    '@x/mcp',
+    'Contoso',
+    '--user={name}',
+  ])
+  const program = service('ado', 'Azure DevOps', 'code', {
+    transport: { type: 'stdio', command: 'npx', args, env: [], cwd: null },
+    auth: { type: 'none' },
+    needs: [
+      { kind: 'address', name: 'organization', label: 'Organization', help: '', optional: false },
+    ],
+  })
+  const f = form(program)
+  check('and asked for', c.formProblem(f, program), 'Enter the organization.')
+  f.transport.args = c.fillArgs(args, { organization: 'contoso', name: 'me' })
+  check('until filled', c.formProblem(f, program), null)
+}
+
+// ── what is said before adding it ────────────────────────────────────────
+
+check(
+  'that it signs in in the browser, where nothing else says so',
+  [
+    { ...gitlab, name: 'GitLab (self-managed)', help: 'An administrator has to allow it.' },
+    linearApp,
+    { ...slack, help: 'Needs an app.' },
+    { ...github, help: '' },
+    { ...byAddress, help: 'Paste it.' },
+  ].map(c.presetNote),
+  [
+    'Add it, then sign in with your GitLab account in the browser. An administrator has to allow it.',
+    'Add it, then sign in with your Linear account in the browser.',
+    'Needs an app.',
+    '',
+    'Paste it.',
+  ],
+)
+
+// ── coming back ──────────────────────────────────────────────────────────
+
+check('a fixed port is the only one', c.signInPort({ auth: slack.auth }), {
+  port: 33418,
+  only: true,
+  byName: false,
+})
+check('otherwise the usual one first', c.signInPort(linearApp), {
+  port: 33418,
+  only: false,
+  byName: false,
+})
+check('no sign-in, no port', c.signInPort({ auth: { type: 'bearer' } }), undefined)
+check('no connection, no port', c.signInPort(undefined), undefined)
+
+const callback = 'https://vault.example/v1/oauth/callback'
+check(
+  'an app is told this device',
+  c.returnAddress(slack.auth, callback, false),
+  'http://127.0.0.1:33418/callback',
+)
+check('a browser on a server, the server', c.returnAddress(slack.auth, callback, true), callback)
+check(
+  'a browser on one without, this device',
+  c.returnAddress(slack.auth, null, true),
+  'http://127.0.0.1:33418/callback',
+)
+check('nothing to write down for any port', c.returnAddress(linearApp.auth, null, false), null)
+check('nor without a sign-in', c.returnAddress({ type: 'none' }, callback, true), null)
+
 ok('OAuth is known by its auth', c.usesOAuth({ connection: { auth: { type: 'oAuth' } } }))
 ok('and nothing else is', !c.usesOAuth({ connection: { auth: { type: 'bearer' } } }))
 

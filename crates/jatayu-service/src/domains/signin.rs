@@ -35,6 +35,7 @@ use super::Nothing;
 use crate::ctx::Ctx;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::service::Service;
+use crate::signin::Named;
 use crate::{command, command::Command};
 
 #[derive(Deserialize)]
@@ -61,6 +62,10 @@ pub struct BeginOAuthSignIn {
 pub struct DeliverOAuthCode {
     pub state: String,
     pub code: String,
+    /// The service's name for itself (`iss`) in what it sent back; empty when
+    /// it gave none. Left out by an app that does not read it.
+    #[serde(default)]
+    pub iss: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -185,10 +190,13 @@ async fn deliver_oauth_code(
     args: DeliverOAuthCode,
 ) -> CommandResult<DeliveredCode> {
     let _ = svc.require_unlocked()?;
-    if args.state.len() > 512 || args.code.len() > 4096 {
+    let iss = args.iss.as_deref();
+    if args.state.len() > 512 || args.code.len() > 4096 || iss.is_some_and(|i| i.len() > 2048) {
         return Err(CommandError::new(codes::INVALID, "that is not a sign-in code"));
     }
-    Ok(DeliveredCode { delivered: svc.deliver_oauth_code(&args.state, &args.code) })
+    Ok(DeliveredCode {
+        delivered: svc.deliver_oauth_code(&args.state, &args.code, Named::from_wire(iss)),
+    })
 }
 
 /// Which providers the household's server holds a registration for, so the
@@ -242,7 +250,11 @@ pub static COMMANDS: &[Command] = &[
     command! {
         name: "deliver_oauth_code", scope: Accounts, effect: Read,
         args: DeliverOAuthCode, returns: "DeliveredCode",
-        signature: &[("state", "string", true), ("code", "string", true)],
+        signature: &[
+            ("state", "string", true),
+            ("code", "string", true),
+            ("iss", "string | null", false),
+        ],
         run: deliver_oauth_code,
     },
     command! {

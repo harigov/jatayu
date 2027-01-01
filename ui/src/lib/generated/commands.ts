@@ -951,7 +951,10 @@ export interface Commands {
   deleteVoiceModel: { args: { id: string }; result: void }
   deleteVoiceprint: { args: { id: VoiceprintId }; result: void }
   deleteWorkout: { args: { id: WorkoutId }; result: void }
-  deliverOauthCode: { args: { state: string; code: string }; result: DeliveredCode }
+  deliverOauthCode: {
+    args: { state: string; code: string; iss?: string | null }
+    result: DeliveredCode
+  }
   dictate: {
     args: { text: string; app?: string | null; context?: string | null; clean?: boolean }
     result: WritingAssist

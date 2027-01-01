@@ -958,6 +958,21 @@ enum Retry {
     OnlyRefusals,
 }
 
+/// Why nobody may have a connection run a program on a server holding several
+/// people: the program would run as the server, beside everybody's vaults.
+pub(crate) const PROGRAMS_NOT_ON_A_SERVER: &str = "connections that run a program are not \
+    available on a shared server; use one that connects over the network";
+
+/// Refuse to start a program on a server holding several people. Adding such a
+/// connection is refused already; this is for one that was in the vault before
+/// it came here, moved from a computer of one person's own.
+fn no_programs_when(shared: bool) -> Result<(), HubError> {
+    if shared {
+        return Err(HubError::coded(codes::FORBIDDEN, PROGRAMS_NOT_ON_A_SERVER));
+    }
+    Ok(())
+}
+
 /// The [`Endpoint`] for `connection`, with `secret`'s values filled in: the
 /// headers or environment it names (a name with no value is an error saying
 /// which), and a bearer token from [`ConnectionSecret::bearer`] or the OAuth
@@ -1001,6 +1016,7 @@ pub fn endpoint_for(
                 "Starting a tool server as a program",
             )
             .map_err(|e| HubError::coded(codes::UNSUPPORTED, e.message))?;
+            no_programs_when(jatayu_core::host::is_multi_user())?;
             let named = env
                 .iter()
                 .map(|e| value_of(&secret.env, e).map(|v| (e.clone(), v)))
@@ -1119,6 +1135,14 @@ mod tests {
             Endpoint::Http { bearer, .. } => assert_eq!(bearer.as_deref(), Some("access")),
             other => panic!("expected http, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_program_never_starts_on_a_shared_server() {
+        assert!(no_programs_when(false).is_ok());
+        let e = no_programs_when(true).unwrap_err();
+        assert_eq!(e.code, Some(codes::FORBIDDEN));
+        assert!(e.message.contains("shared server"));
     }
 
     #[test]
