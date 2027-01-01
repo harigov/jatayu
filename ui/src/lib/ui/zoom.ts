@@ -296,6 +296,8 @@ export function pictureGestures(node: HTMLElement, options: PictureGestures) {
     const dy = a.clientY - held.y
     if (held.way === null) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < SLOP) return
+      // Gone this far it is no tap, whether or not it is for anything else.
+      began = null
       const closer = view.scale > 1
       const across = Math.abs(dx) > Math.abs(dy)
       if (!closer && !across && (dy < 0 || !now.close)) return
@@ -304,7 +306,6 @@ export function pictureGestures(node: HTMLElement, options: PictureGestures) {
         held = null
         return
       }
-      began = null
       held = {
         ...held,
         x: a.clientX,

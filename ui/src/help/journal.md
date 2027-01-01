@@ -12,7 +12,7 @@ The journal is for writing about your days. You can keep several journals, and t
 
 ## Writing today’s entry
 
-Press **T**, or **Today’s entry**. **C** makes another entry, **Enter** starts writing and **S** stars it. On a phone, swipe an entry right in the list to star it. Entries save as you type, and each can have a title, tags, a place, photos and a goal or area.
+Press **T**, or **Today’s entry**. **C** makes another entry, **Enter** starts writing and **S** stars it. On a phone, swipe an entry right in the list to star it, and swipe an open entry for the next one or the one before. Entries save as you type, and each can have a title, tags, a place, photos and a goal or area.
 
 To add a photo or file, press **Add a photo or file**, the paperclip, or paste it. On a computer you can also drag it in. On a phone, the bar over the keyboard has **Undo** and **Redo**. With the cursor in a table, press **Table** in the bar to add or delete a row or column. Tap a picture to fill the screen.
 

@@ -25,7 +25,7 @@ Swipe left for the next one and right for the one before, wherever there is a **
 - days, weeks and months in the [Calendar](help:calendar) and the [Journal](help:journal)’s calendar;
 - days and periods in [Health](help:health) and [Screen time](help:screen-time), and months in [Money](help:money);
 - conversations in [Mail](help:mail), from the subject, and stories in the [Feed](help:feed);
-- briefs, and the pages of a goal.
+- entries in the Journal, briefs, and the pages of a goal.
 
 ## Rows in a list
 

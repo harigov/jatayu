@@ -12,7 +12,7 @@
 // `reorder.ts` is the list people put in order, made of this.
 
 import { phone } from '../phone/phone.svelte'
-import { takeTouch } from './finger'
+import { leaveTouch, takeTouch } from './finger'
 
 export interface HoldDrag {
   /** Something under the finger is being picked up. False when it is not
@@ -76,6 +76,8 @@ export function holdDrag(node: HTMLElement, options: HoldDrag) {
   function lift() {
     if (!touch || lifted || !takeTouch(me)) return false
     if (!now.lift(touch.target, touch.x, touch.y)) {
+      // Nothing to pick up there, so it may still be a swipe or a pinch.
+      leaveTouch(me)
       touch = null
       return false
     }
@@ -114,6 +116,7 @@ export function holdDrag(node: HTMLElement, options: HoldDrag) {
       const was = lifted
       letGo()
       if (was) now.cancel()
+      leaveTouch(me)
       return
     }
     const t = e.touches[0]

@@ -118,6 +118,27 @@ const shell = [
     },
   },
   {
+    name: 'picture-dragged-up-is-no-tap',
+    section: 'overview',
+    async go(page) {
+      await use(page, 'ui/pictures.svelte.ts', (m) => {
+        const canvas = Object.assign(document.createElement('canvas'), { width: 800, height: 600 })
+        const src = canvas.toDataURL()
+        // The first has not been fetched yet: the second is the one asked for.
+        const list = [{ src: '' }, { src, alt: 'asked for' }, { src, alt: 'another' }]
+        m.pictures.show(list, 1)
+      })
+      await wait(page, 350)
+      const alt = await page.locator('.view .stage img').getAttribute('alt')
+      await swipe(page, { x: 196, y: 520 }, { x: 199, y: 300 })
+      await wait(page, SETTLED)
+      return first(
+        unless(alt === 'asked for', `it opened on “${alt}”`),
+        unless(!(await has(page.locator('.view.bare'))), 'the bars went, as for a tap'),
+      )
+    },
+  },
+  {
     name: 'picture',
     section: 'overview',
     async go(page) {
@@ -578,6 +599,22 @@ const feed = [
   },
 ]
 
+feed.push({
+  name: 'one-column-read-after-another',
+  from: 'feed/cards',
+  async go(page) {
+    const slots = page.locator('.plot.scrubs .slot')
+    await slots.first().scrollIntoViewIfNeeded()
+    await wait(page, 300)
+    for (const at of [9, 11]) {
+      await tapAt(page, await spot(slots.nth(at)))
+      await wait(page, 350)
+    }
+    const read = await slots.evaluateAll((all) => all.findIndex((e) => e.matches('.on')))
+    return unless(read === 11, `it reads column ${read}, not 11`)
+  },
+})
+
 const reader = [
   {
     name: 'pdf-pinched',
@@ -634,6 +671,24 @@ const health = [
         unless(await has(page.locator('.tip')), 'dragging along it read nothing'),
         unless((await anchored()) === was, 'the page turned too'),
       )
+    },
+  },
+  {
+    name: 'bar-read-then-opened',
+    async go(page) {
+      await use(page, 'health/health.svelte.ts', (m) => void m.health.setView('activity'))
+      await wait(page, 900)
+      const chart = page.locator('.stage.scrubs.pick').first()
+      await chart.scrollIntoViewIfNeeded()
+      await wait(page, 200)
+      await tapAt(page, await spot(chart, 0.6))
+      await wait(page, 350)
+      const tip = page.locator('.tip.go')
+      if (!(await has(tip))) return 'a tap on a bar read nothing'
+      await tip.tap()
+      await wait(page, 600)
+      const view = await use(page, 'health/health.svelte.ts', (m) => m.health.view)
+      return unless(view === 'today', `the tip did not open its day: still on ${view}`)
     },
   },
   {

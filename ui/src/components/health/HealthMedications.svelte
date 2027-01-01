@@ -511,6 +511,10 @@
   .due + .due {
     border-top: 1px solid var(--border);
   }
+  /* The line above it is part of its height. */
+  .due + .due .due-row {
+    min-height: 41px;
+  }
   .due-time {
     flex: none;
     width: 5.5em;

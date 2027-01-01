@@ -221,7 +221,11 @@
       onclick={pick}
       onkeydown={key}
       onfocus={focused}
-      onblur={() => (active = null)}
+      onfocusout={(e) => {
+        // On to the tip's button is still on the chart.
+        if (!(e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)))
+          active = null
+      }}
     >
       <svg viewBox="0 0 {W} {svgH}" width="100%" height={svgH} aria-hidden="true" focusable="false">
         <defs>

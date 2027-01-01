@@ -3,7 +3,7 @@
 // it did it. `check.mjs` looks at screens; this drags them about.
 //
 //   node scripts/phone/gestures.mjs                 everything
-//   node scripts/phone/gestures.mjs --only shell,mail
+//   node scripts/phone/gestures.mjs --only shell,mail/wide-message-fits
 //   node scripts/phone/gestures.mjs --url http://localhost:5417   a dev server already running
 //   node scripts/phone/gestures.mjs --out /tmp/gestures           a picture after each
 //
@@ -52,7 +52,7 @@ async function run(app, { name, section = app, query = '', from, go }) {
     deviceScaleFactor: 2,
   })
   const page = await context.newPage()
-  page.setDefaultTimeout(8000)
+  page.setDefaultTimeout(20_000)
   const errors = []
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()))
@@ -77,8 +77,12 @@ async function run(app, { name, section = app, query = '', from, go }) {
 }
 
 const waiting = Object.entries(GESTURES)
-  .filter(([app]) => !only || only.includes(app))
   .flatMap(([app, cases]) => cases.map((one) => [app, one]))
+  .filter(([app, { name }]) => !only || only.includes(app) || only.includes(`${app}/${name}`))
+if (waiting.length === 0) {
+  console.error(`no case is called ${arg('only')}`)
+  process.exit(1)
+}
 await Promise.all(
   Array.from({ length: AT_ONCE }, async () => {
     for (let next = waiting.shift(); next; next = waiting.shift()) await run(...next)

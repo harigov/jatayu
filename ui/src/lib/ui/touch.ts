@@ -1,7 +1,8 @@
 // A screen that is touched, told to the page.
 //
 // `data-touch` on <html> while the screen is worked by a finger, whatever its
-// size: a tablet has it and a narrow window does not, which has `data-phone`.
+// size: a tablet has it and a narrow window does not, which has `data-phone`. It
+// goes while a mouse or a trackpad is being used with the tablet.
 // What it changes is every `:hover` in the styles. A finger has nowhere to
 // hover, so a browser gives the last thing tapped the look and leaves it on --
 // a row that stays lit after coming back from it. On such a screen those looks
@@ -14,9 +15,18 @@ import { mobileShell } from '../api'
 export function feelTouch(): void {
   const html = document.documentElement
   const finger = window.matchMedia('(hover: none) and (pointer: coarse)')
-  const apply = () => html.toggleAttribute('data-touch', mobileShell || finger.matches)
+  let mouse = false
+  // Android's web view may say that a phone's screen can hover.
+  const apply = () => html.toggleAttribute('data-touch', !mouse && (mobileShell || finger.matches))
   apply()
   finger.addEventListener('change', apply)
+  const heard = (e: PointerEvent) => {
+    if (mouse === (e.pointerType === 'mouse')) return
+    mouse = !mouse
+    apply()
+  }
+  window.addEventListener('pointermove', heard, { capture: true, passive: true })
+  window.addEventListener('pointerdown', heard, { capture: true, passive: true })
 
   // An iPhone gives nothing its pressed look until somebody listens.
   document.addEventListener('touchstart', () => {}, { passive: true })

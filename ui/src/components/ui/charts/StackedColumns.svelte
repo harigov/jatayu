@@ -88,7 +88,10 @@
           onfocus={(e) => {
             if (e.currentTarget.matches(':focus-visible')) picked = c.id
           }}
-          onblur={() => (picked = null)}
+          onblur={() => {
+            // A tap has already read the next one as the focus leaves this.
+            if (picked === c.id) picked = null
+          }}
         >
           <span class="track viz-track" aria-hidden="true"></span>
           {#if sum > 0 && (c.id === peak?.id || c.id === last?.id)}

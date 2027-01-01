@@ -8,10 +8,42 @@
 // (`data-touch` on <html>, `src/lib/ui/touch.ts`) each means "while it is being
 // pressed", which is what a phone's own rows and buttons do. A pointer's are as
 // they were written, to the letter and to the same specificity.
+//
+// What a hovered row does to something *in* it is often to bring its buttons
+// out. A phone always shows those (`data-phone`), but a tablet has the desktop's
+// layout, and a tap on the row is its only way to them: there, and only there, the
+// browser's own `:hover` is left to do it.
 
 const TOUCHED = ':where(:root[data-touch] *)'
 const POINTED = ':where(:root:not([data-touch]) *)'
 const BOTH = `:is(:hover${POINTED}, :active${TOUCHED})`
+const NOT_A_PHONE = ':where(:root:not([data-touch][data-phone]) *)'
+const INSIDE = `:is(:hover${NOT_A_PHONE}, :active${TOUCHED})`
+
+/** Whether the `:hover` that ends at `from` in `selector` is about something
+ *  around what the rule styles (`.row:hover .delete`) and not the thing itself.
+ *  @param {string} selector
+ *  @param {number} from */
+function around(selector, from) {
+  let depth = 0
+  for (const c of selector.slice(0, from)) depth += c === '(' ? 1 : c === ')' ? -1 : 0
+  // Out of any `:is(…)` or `:not(…)` it is in, and past any beside it.
+  let level = depth
+  let gap = false
+  for (const c of selector.slice(from)) {
+    if (c === ')') level = Math.min(level, --depth)
+    else if (c === '(') depth++
+    else if (depth > level) continue
+    else if (c === ',') {
+      if (level === 0) return false
+      // The next choice inside the brackets is no part of this one.
+      level--
+      gap = false
+    } else if (/[\s>+~]/.test(c)) gap = true
+    else if (gap) return true
+  }
+  return false
+}
 
 /** One selector, with each `:hover` in it for both kinds of screen. What comes
  *  after a pseudo-element -- a scrollbar's thumb under the pointer -- may only
@@ -21,8 +53,11 @@ const BOTH = `:is(:hover${POINTED}, :active${TOUCHED})`
 export function touchable(selector) {
   return selector.replace(
     /(::[a-z-]+(?:\([^)]*\))?)?:hover(?![\w-])/gi,
-    (/** @type {string} */ all, /** @type {string | undefined} */ element) =>
-      element ? all : BOTH,
+    (
+      /** @type {string} */ all,
+      /** @type {string | undefined} */ element,
+      /** @type {number} */ at,
+    ) => (element ? all : around(selector, at + all.length) ? INSIDE : BOTH),
   )
 }
 

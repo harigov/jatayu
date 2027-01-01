@@ -33,9 +33,13 @@ class Pictures {
     return this.list[this.at] ?? null
   }
 
+  /** `at` is a place in `list` as given, with those not fetched yet still in it. */
   show(list: Picture[], at = 0) {
-    this.list = list.filter((p) => p.src)
-    this.at = Math.max(0, Math.min(this.list.length - 1, at))
+    const asked = list[at]
+    if (!asked?.src) return
+    const there = list.filter((p) => p.src)
+    this.list = there
+    this.at = there.indexOf(asked)
   }
 
   go(step: -1 | 1) {

@@ -151,6 +151,23 @@ check(
   touchable('::-webkit-scrollbar-thumb:hover'),
   '::-webkit-scrollbar-thumb:hover',
 )
+// On a tablet a tap on the row is the way to the buttons it brings out.
+const TABLET = ':not([data-touch][data-phone])'
+for (const s of [
+  '.row:hover .delete',
+  '.row:hover > .x',
+  '.a:not(:hover) .b',
+  '.a:is(:hover, .on) .b',
+])
+  ok(`hover: ${s} is left to a tablet`, touchable(s).includes(TABLET))
+for (const s of [
+  '.row:hover',
+  '.list .row:hover',
+  '.a:hover:not(.b .c)',
+  '.a:hover, .b .c',
+  '.b:hover::after',
+])
+  ok(`hover: ${s} is while pressed`, !touchable(s).includes(TABLET))
 check('hover: nothing to do', touchable('.row:focus-visible'), '.row:focus-visible')
 
 // ── A mouse's drag is not a finger's ─────────────────────────────────────
