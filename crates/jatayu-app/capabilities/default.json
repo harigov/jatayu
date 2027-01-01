@@ -222,6 +222,7 @@
     "allow-clear-notifications",
     "allow-phone-take-call",
     "allow-phone-show-sitting",
+    "allow-phone-sitting-presses",
     "allow-phone-workout-status",
     "allow-set-phone-workouts",
     "allow-phone-follow-workout",

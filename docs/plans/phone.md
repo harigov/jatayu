@@ -616,6 +616,7 @@ Shell commands (mobile only; `PHONE_COMMANDS` in `build.rs`, granted in
 |---|---|---|
 | `phone_status` | -- | `PhoneStatus` |
 | `phone_show_sitting` | `{sitting: Sitting \| null, pounds}` | nothing; puts the session on the lock screen, or takes it off |
+| `phone_sitting_presses` | -- | `StampedAct[]`: what was pressed on the lock screen and has not reached the vault, for a page just opened to show as done |
 | `phone_enable` | `{feature: 'usage'\|'guard'\|'health', on}` | `PhoneStatus`; turning health on calls `connect_phone_health` (which resumes a paused source) and clears the last error; turning it off by hand clears it too, and pauses the source on the computer with `save_health_source {source: {..., paused: true}}` -- best effort, never failing the command |
 | `phone_permission` | `{kind: Permission}` | `PhoneStatus` |
 | `phone_sync` | -- | `PhoneStatus`, after a sync |
