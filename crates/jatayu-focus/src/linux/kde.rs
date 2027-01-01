@@ -62,9 +62,9 @@ use super::wlroots::{Want, Wayland};
 use super::{Bus, CALL_TIMEOUT, DesktopNames, Logind, failed, lock};
 use crate::{Backend, Error, Focused, Result, Watcher};
 
-const KWIN: &str = "org.kde.KWin";
-const SCRIPTING_PATH: &str = "/Scripting";
-const SCRIPTING: &str = "org.kde.kwin.Scripting";
+pub(crate) const KWIN: &str = "org.kde.KWin";
+pub(crate) const SCRIPTING_PATH: &str = "/Scripting";
+pub(crate) const SCRIPTING: &str = "org.kde.kwin.Scripting";
 const SCRIPT_INTERFACE: &str = "org.kde.kwin.Script";
 /// The name KWin knows the script by.
 const PLUGIN: &str = "jatayu-focus";
@@ -73,8 +73,8 @@ const PLUGIN: &str = "jatayu-focus";
 const OBJECT_PATH: &str = "/app/jatayu/Focus";
 const INTERFACE: &str = "app.jatayu.Focus";
 
-const DBUS: &str = "org.freedesktop.DBus";
-const DBUS_PATH: &str = "/org/freedesktop/DBus";
+pub(crate) const DBUS: &str = "org.freedesktop.DBus";
+pub(crate) const DBUS_PATH: &str = "/org/freedesktop/DBus";
 
 /// The KWin script. `@SERVICE@`, `@PATH@` and `@INTERFACE@` are filled in
 /// by [`script_for`].
@@ -154,7 +154,7 @@ fn service_name(pid: u32) -> String {
 /// `.desktop` some programs leave on), else its resource class
 /// lower-cased, as an X11 class would be. `None` when it has neither, or
 /// when nothing has focus (the script sends empty strings).
-fn choose_app_id(desktop_file: &str, resource_class: &str) -> Option<String> {
+pub(crate) fn choose_app_id(desktop_file: &str, resource_class: &str) -> Option<String> {
     let desktop_file = desktop_file.trim();
     let desktop_file = desktop_file.strip_suffix(".desktop").unwrap_or(desktop_file);
     if !desktop_file.is_empty() {
@@ -259,7 +259,7 @@ impl Kde {
         let script = write_script(&service, &script_for(&service)).map_err(|(path, e)| {
             failed(format!("could not write the KWin script to {}: {e}", path.display()))
         })?;
-        if let Err(e) = load_script(&mut calls, &script) {
+        if let Err(e) = load_script(&mut calls, &script, PLUGIN, "focus") {
             remove_script(&script);
             return Err(e);
         }
@@ -295,7 +295,7 @@ impl Kde {
 /// none, a directory of our own is made under the temporary one, refusing to
 /// reuse one that exists. The file itself is created with `create_new` and
 /// mode 0600, so nothing is followed and nothing is overwritten.
-fn write_script(
+pub(crate) fn write_script(
     service: &str,
     script: &str,
 ) -> std::result::Result<PathBuf, (PathBuf, std::io::Error)> {
@@ -349,7 +349,7 @@ fn nanos() -> u128 {
 
 /// Remove the script, and the private directory it was made in when there
 /// was no runtime directory to put it in.
-fn remove_script(script: &Path) {
+pub(crate) fn remove_script(script: &Path) {
     let _ = std::fs::remove_file(script);
     if let Some(dir) = script.parent()
         && dir.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with(PRIVATE_DIR))
@@ -358,24 +358,24 @@ fn remove_script(script: &Path) {
     }
 }
 
-/// Load the script into KWin and start it, replacing one a previous run
-/// left behind.
-fn load_script(calls: &mut Bus, script: &Path) -> Result<()> {
+/// Load the script into KWin as `plugin` and start it, replacing one a
+/// previous run left behind. `what` is the script's name in the errors.
+pub(crate) fn load_script(calls: &mut Bus, script: &Path, plugin: &str, what: &str) -> Result<()> {
     let unavailable =
-        |e: Error| Error::Unavailable(format!("KWin would not load the focus script: {e}"));
+        |e: Error| Error::Unavailable(format!("KWin would not load the {what} script: {e}"));
     let loaded: bool = calls
-        .call_for(KWIN, SCRIPTING_PATH, SCRIPTING, "isScriptLoaded", &(PLUGIN,))
+        .call_for(KWIN, SCRIPTING_PATH, SCRIPTING, "isScriptLoaded", &(plugin,))
         .unwrap_or(false);
     if loaded {
         let _: Result<bool> =
-            calls.call_for(KWIN, SCRIPTING_PATH, SCRIPTING, "unloadScript", &(PLUGIN,));
+            calls.call_for(KWIN, SCRIPTING_PATH, SCRIPTING, "unloadScript", &(plugin,));
     }
     let path = script.to_string_lossy().into_owned();
     let id: i32 = calls
-        .call_for(KWIN, SCRIPTING_PATH, SCRIPTING, "loadScript", &(path.as_str(), PLUGIN))
+        .call_for(KWIN, SCRIPTING_PATH, SCRIPTING, "loadScript", &(path.as_str(), plugin))
         .map_err(unavailable)?;
     if id < 0 {
-        return Err(Error::Unavailable(String::from("KWin refused the focus script")));
+        return Err(Error::Unavailable(format!("KWin refused the {what} script")));
     }
     // Plasma 6, then Plasma 5.
     for object in [format!("/Scripting/Script{id}"), format!("/{id}")] {

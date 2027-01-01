@@ -3397,6 +3397,69 @@ Silero over recorded speech in household noise (`measured_over_recordings`): it
 finds sentences as often, a single word nine times in ten, and takes noise for
 speech more often, about twice a minute.
 
+## Going to a place by name
+
+"Find Nick on Slack", "switch to the browser workspace in Paseo", "the message
+box", "next tab", "back". The window comes forward, the name is found as a
+person would find it, and the keyboard is left where people write. Then it
+waits: "dictate" types and "send it" sends. It goes by what is on the screen, in
+any application, with no application's own API and no application's name in the
+code. It is offered where the desk is, when `desktop`, `see_screen` and
+`use_computer` are all on, on GNOME, KDE, macOS and Windows. The design, and
+what was left out, are in [going-places](plans/going-places.md).
+
+**Where each piece is.**
+
+- `jatayu-core/src/going`: the rules, with no system in them. The guide (check,
+  one step, check), what an application's map holds, names, which keys are never
+  pressed, and the few phrases read without a model.
+- `jatayu-focus/src/senses`: which windows are open, bringing one forward, and
+  where the keyboard is. On GNOME that is the Shell extension.
+- `jatayu-models/src/reading`: two small models (PP-OCRv6, 23 MB, downloaded
+  when the first application is learned) that read a window on this computer.
+- `jatayu-app/src/going`: the guide's hands and eyes, and the maps.
+- `jatayu-service/src/desk/places`: the tools (`go_to`, `learn_app`,
+  `use_shortcuts`, `name_place`, `send_it`), what asks, and learning.
+
+A request that is plainly worded and leads somewhere known runs with no model
+(`at_once.rs`), through the same gate, and is kept in the thread like any call.
+
+**Learning an application** searches the web for its shortcuts (unless the web
+is off) and shows a model one picture of its window, with the words read in it.
+Code keeps only keys that the page named really says, and that only go
+somewhere. A shortcut is used after the person allows it, and is dropped the
+first time it does something else.
+
+**What asks.** Leave to learn an application, and to use its shortcuts, each by
+a press and never aloud; the first lasts until it is forgotten. After a
+stranger's words are in the turn, a name the person did not say is asked about.
+A row that begins like something that does something ("Archive workspace") is
+always asked about. A row that is only nearly the name asks which. Enter is
+pressed unasked only for the person's own "send it", in the window they were
+taken to, when it is sure where it is, the keyboard is still there and nobody
+has touched anything; otherwise it asks.
+
+**What is never done.** No shortcut is pressed from a field, so none in a
+terminal or over a draft; the one field allowed is an empty message box the
+guide put the keyboard in. A row is clicked only when its words are exactly the
+name. A name is typed only into a field the guide has just opened, and never a
+password field. Enter is never pressed on the way.
+
+**What is kept.** The map of each application is in `places.json`, this
+computer's own config: where to click and which keys, in the application's own
+words only, and no picture. Its being there is the leave. The names people give
+places ("call this one browser") are in the vault, sealed as one record (schema
+24). Both are listed, and forgotten, under Settings → Assistant → Computer.
+
+**Taint.** Names read off a screen are a stranger's words. The names offered to
+choose between, and the one a step or "back" arrived at, mark the turn and the
+line kept in the thread, as read mail does.
+
+**Limits.** KDE does not say where the keyboard is, so it switches windows and
+clicks what is on show, and types nothing. A Mac does not list windows that are
+only on another Space. Latin, Chinese and Japanese letters are read, and no
+Indian script.
+
 ## An assistant that keeps its own appointments
 
 A **routine** is a time, an instruction in your own words, and a switch.

@@ -355,6 +355,7 @@ import type {
   PhoneEvent,
   PhoneHealthBatch,
   PhoneReminder,
+  PlaceNames,
   PlaidEnvironment,
   PlaidSetup,
   PodcastBrief,
@@ -1052,6 +1053,7 @@ export interface Commands {
   forgetLearned: { args: { prompt: Learnable }; result: LearnedView }
   forgetMissingFiles: { args: { ids: string[] }; result: number }
   forgetOwnBrowserSite: { args: { site: string }; result: AgentSettings }
+  forgetPlaceName: { args: { says: string; app?: string | null }; result: PlaceNames }
   forgetScreenItem: { args: { key: string }; result: number }
   generateImage: { args: { prompt: string; shape?: ImageShape | null }; result: GeneratedImage }
   getAccount: { args: { id: AccountId }; result: AccountView }
@@ -1460,6 +1462,7 @@ export interface Commands {
     args: { id: ConversationId; title: string; emoji: string }
     result: Conversation
   }
+  placeNames: { args: Record<string, never>; result: PlaceNames }
   plaidSetup: { args: Record<string, never>; result: PlaidSetup }
   podcastGenres: { args: Record<string, never>; result: PodcastGenre[] }
   pollAutoLock: { args: Record<string, never>; result: boolean }
@@ -2291,6 +2294,7 @@ export const COMMAND_NAMES = {
   forgetLearned: 'forget_learned',
   forgetMissingFiles: 'forget_missing_files',
   forgetOwnBrowserSite: 'forget_own_browser_site',
+  forgetPlaceName: 'forget_place_name',
   forgetScreenItem: 'forget_screen_item',
   generateImage: 'generate_image',
   getAccount: 'get_account',
@@ -2545,6 +2549,7 @@ export const COMMAND_NAMES = {
   ownerVoice: 'owner_voice',
   phoneReminders: 'phone_reminders',
   pinConversation: 'pin_conversation',
+  placeNames: 'place_names',
   plaidSetup: 'plaid_setup',
   podcastGenres: 'podcast_genres',
   pollAutoLock: 'poll_auto_lock',
@@ -3167,6 +3172,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'forget_learned',
   'forget_missing_files',
   'forget_own_browser_site',
+  'forget_place_name',
   'forget_screen_item',
   'generate_image',
   'get_account',
@@ -3421,6 +3427,7 @@ export const SERVICE_COMMANDS: ReadonlySet<string> = new Set([
   'owner_voice',
   'phone_reminders',
   'pin_conversation',
+  'place_names',
   'plaid_setup',
   'podcast_genres',
   'poll_auto_lock',
@@ -3981,6 +3988,7 @@ export const WRITE_COMMANDS: ReadonlySet<string> = new Set([
   'forget_learned',
   'forget_missing_files',
   'forget_own_browser_site',
+  'forget_place_name',
   'forget_screen_item',
   'hold_call',
   'hold_phone_reminders',
@@ -4441,6 +4449,7 @@ export const CHANGE_KINDS = {
   forget_learned: 'learned',
   forget_missing_files: 'file',
   forget_own_browser_site: 'settings',
+  forget_place_name: 'settings',
   forget_screen_item: 'screenSpan',
   import_apple_health: 'healthSample',
   import_apple_health_file: 'healthSample',

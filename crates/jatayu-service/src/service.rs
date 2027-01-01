@@ -272,6 +272,9 @@ pub struct Service {
     /// What each conversation has seen of the screen and may use on it. See
     /// [`crate::desk::screen_tools`].
     pub(crate) screens: crate::desk::screen_tools::Screens,
+    /// What each conversation is in the middle of about places: see
+    /// [`crate::desk::places`].
+    pub(crate) places: crate::desk::places::Places,
     /// The proactive assistant's loop, between ticks. See
     /// [`crate::agent::proactive`].
     pub(crate) proactive: crate::agent::proactive::ProactiveRuntime,
@@ -347,6 +350,7 @@ impl Service {
             desk_hub: crate::desk::hub::DeskHub::default(),
             timers: crate::desk::timers::Timers::default(),
             screens: crate::desk::screen_tools::Screens::default(),
+            places: crate::desk::places::Places::default(),
             proactive: crate::agent::proactive::ProactiveRuntime::default(),
             state: crate::userstate::UserState::default(),
             user: RwLock::new(None),

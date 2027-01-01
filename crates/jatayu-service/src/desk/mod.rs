@@ -39,11 +39,13 @@
 //! together after a stranger's words came into the turn is shown first. And
 //! text put on the clipboard after a stranger's words is shown before it is,
 //! as text typed for them is. The mouse and keyboard are a third, with rules
-//! of their own: see [`screen_tools`]. See `ConfirmGate::open_question`,
+//! of their own: see [`screen_tools`]. So has going to a place by name: see
+//! [`places`]. See `ConfirmGate::open_question`,
 //! `ConfirmGate::search_question` and the `copy` question in
 //! [`crate::agent`].
 
 pub mod hub;
+pub mod places;
 pub mod screen;
 pub mod screen_tools;
 #[cfg(test)]
@@ -135,6 +137,11 @@ pub trait Desk: Send + Sync + 'static {
     /// has been stopped.
     fn stop_acting(&self) {}
 
+    /// Go to a place by name, and what goes with it: see [`places`].
+    fn places(&self, _ask: places::Ask) -> BoxFuture<'static, Result<places::Answer, String>> {
+        Box::pin(async { Err("This computer can\u{2019}t be gone about by name.".to_string()) })
+    }
+
     /// A timer has run out: tell the person, so they notice -- a
     /// notification that stays until it is dismissed, with a sound. Returns at
     /// once; nothing is waiting on it.
@@ -166,6 +173,11 @@ pub struct Abilities {
     pub see: bool,
     /// [`Desk::act`].
     pub act: bool,
+    /// [`Desk::places`]. Where no field can be told of it still goes to windows
+    /// and to names on show.
+    pub go: bool,
+    /// The system it runs, as people name it: whose shortcuts to look up.
+    pub system: Option<String>,
 }
 
 /// Jatayu's own apps, as [`Desk::show_section`] names them -- the

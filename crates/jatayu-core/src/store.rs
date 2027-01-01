@@ -1105,6 +1105,17 @@ pub trait JournalStore: Send + Sync {
         Err(Error::Unsupported("storing pages of cards"))
     }
 
+    /// What they call the places they go to -- see [`crate::going::named`] --
+    /// or `None` before one was named.
+    fn place_names(&self) -> Result<Option<crate::going::named::PlaceNames>> {
+        Ok(None)
+    }
+
+    fn put_place_names(&self, names: &crate::going::named::PlaceNames) -> Result<()> {
+        let _ = names;
+        Err(Error::Unsupported("storing the names of places"))
+    }
+
     /// Every custom card -- see [`crate::board::custom`] -- oldest first.
     fn custom_cards(&self) -> Result<Vec<crate::board::custom::CustomCard>> {
         Ok(Vec::new())

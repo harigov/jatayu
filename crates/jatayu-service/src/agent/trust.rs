@@ -406,7 +406,10 @@ pub(super) fn reads_private(name: &str) -> bool {
     if crate::browser::is_tool(name) || crate::tab::is_tool(name) {
         return false;
     }
-    if name == crate::connections::tools::USE || crate::desk::screen_tools::is_tool(name) {
+    if name == crate::connections::tools::USE
+        || crate::desk::screen_tools::is_tool(name)
+        || name == crate::desk::places::tools::GO
+    {
         return true;
     }
     super::service_tools::spec(name).is_some_and(|tool| tool.effect == Effect::Read)

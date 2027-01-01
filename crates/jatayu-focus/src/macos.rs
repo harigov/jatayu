@@ -66,8 +66,9 @@ impl Lock {
     }
 }
 
-/// A window dictionary from the window list.
-type WindowInfo = CFDictionary<CFString, CFType>;
+/// A window dictionary from the window list. The senses read the same list,
+/// so it and what reads it are the crate's.
+pub(crate) type WindowInfo = CFDictionary<CFString, CFType>;
 
 /// The frontmost ordinary window, as the window list describes it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,14 +78,23 @@ struct FrontWindow {
     title: String,
 }
 
-fn front_window() -> Option<FrontWindow> {
-    let options =
-        CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
-    let list = CGWindowListCopyWindowInfo(options, kCGNullWindowID)?;
+/// The window list, front to back where `options` asks for what is on
+/// screen. `relative` is `kCGNullWindowID` unless `options` names one window.
+pub(crate) fn window_list(
+    options: CGWindowListOption,
+    relative: u32,
+) -> Option<CFRetained<CFArray<WindowInfo>>> {
+    let list = CGWindowListCopyWindowInfo(options, relative)?;
     // SAFETY: `CGWindowListCopyWindowInfo` is documented to return an array
     // of window dictionaries keyed by `CFString`s. Values are only ever
     // read through checked downcasts.
-    let list: CFRetained<CFArray<WindowInfo>> = unsafe { CFRetained::cast_unchecked(list) };
+    Some(unsafe { CFRetained::cast_unchecked(list) })
+}
+
+fn front_window() -> Option<FrontWindow> {
+    let options =
+        CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
+    let list = window_list(options, kCGNullWindowID)?;
     // SAFETY: CoreGraphics' constant keys, valid for the life of the
     // process.
     let (layer_key, pid_key, owner_key, name_key) =
@@ -101,18 +111,18 @@ fn front_window() -> Option<FrontWindow> {
     })
 }
 
-fn number(window: &WindowInfo, key: &CFString) -> Option<CFRetained<CFNumber>> {
+pub(crate) fn number(window: &WindowInfo, key: &CFString) -> Option<CFRetained<CFNumber>> {
     window.get(key)?.downcast::<CFNumber>().ok()
 }
 
-fn string(window: &WindowInfo, key: &CFString) -> Option<String> {
+pub(crate) fn string(window: &WindowInfo, key: &CFString) -> Option<String> {
     window.get(key)?.downcast::<CFString>().ok().map(|text| text.to_string())
 }
 
 /// The app id and name for a window: the bundle id and localised name when
 /// the running application has them, else the window list's owner name for
 /// both. `None` when there is nothing to call it.
-fn identify(
+pub(crate) fn identify(
     bundle_id: Option<String>,
     localized_name: Option<String>,
     owner: &str,

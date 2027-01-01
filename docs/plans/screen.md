@@ -10,6 +10,9 @@ talking, never a routine, a background job, a chat or a phone.
 | `look_at_screen` | A picture of the whole desktop, the application in front, and the names of its buttons and fields. `closer` is one part at full sharpness. |
 | `use_computer` | Click, drag, scroll, type, press keys, or press a control by name; then a fresh picture. |
 
+Going to a window, a chat or a field by name has its own tools and its own
+leave, under the same two switches: [going-places.md](going-places.md).
+
 `agentSettings.seeScreen` and `useComputer` switch them off (Settings →
 Assistant). Both are off until somebody turns them on, as `desktop` is, and a
 computer connected to a vault elsewhere has to allow it there too

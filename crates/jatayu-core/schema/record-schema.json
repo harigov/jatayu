@@ -13662,6 +13662,87 @@
     "title": "Op",
     "type": "object"
   },
+  "PlaceName": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "One of them.",
+    "properties": {
+      "app": {
+        "default": null,
+        "description": "The application it is in. `None` for a page, which opens in the browser.",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "says": {
+        "description": "What they say.",
+        "type": "string"
+      },
+      "since": {
+        "format": "date-time",
+        "type": "string"
+      },
+      "standsFor": {
+        "description": "The name it has there, or the page's address.",
+        "type": "string"
+      }
+    },
+    "required": [
+      "says",
+      "standsFor",
+      "since"
+    ],
+    "title": "PlaceName",
+    "type": "object"
+  },
+  "PlaceNames": {
+    "$defs": {
+      "PlaceName": {
+        "description": "One of them.",
+        "properties": {
+          "app": {
+            "default": null,
+            "description": "The application it is in. `None` for a page, which opens in the browser.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "says": {
+            "description": "What they say.",
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "standsFor": {
+            "description": "The name it has there, or the page's address.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "says",
+          "standsFor",
+          "since"
+        ],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "description": "Every name they have given a place. One sealed record.",
+    "properties": {
+      "names": {
+        "default": [],
+        "items": {
+          "$ref": "#/$defs/PlaceName"
+        },
+        "type": "array"
+      }
+    },
+    "title": "PlaceNames",
+    "type": "object"
+  },
   "PracticeItem": {
     "$defs": {
       "CardBatch": {

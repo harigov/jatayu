@@ -8,6 +8,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub use jatayu_core::going::keys::{KEY_NAMES, key_name};
+
 /// The longest side of a picture of the screen, in pixels: what the models
 /// that look at screens are best at, and about what they shrink a larger one
 /// to themselves.
@@ -39,6 +41,9 @@ pub struct Sight {
     /// Its window's title, when the desktop says.
     #[serde(default)]
     pub title: Option<String>,
+    /// The window itself, as the desktop tells it from the others.
+    #[serde(default)]
+    pub window: Option<String>,
     /// The buttons, fields and links of the window in front, by name, when
     /// it tells assistive technology of them. Empty when it does not.
     #[serde(default)]
@@ -89,74 +94,6 @@ pub enum Act {
     Press { control: Control },
 }
 
-/// The keys [`Act::Keys`] names besides single characters. `cmd` is the
-/// Command key on a Mac and the Super or Windows key elsewhere.
-pub const KEY_NAMES: &[&str] = &[
-    "ctrl",
-    "shift",
-    "alt",
-    "cmd",
-    "enter",
-    "tab",
-    "escape",
-    "space",
-    "backspace",
-    "delete",
-    "up",
-    "down",
-    "left",
-    "right",
-    "home",
-    "end",
-    "pageup",
-    "pagedown",
-    "insert",
-    "f1",
-    "f2",
-    "f3",
-    "f4",
-    "f5",
-    "f6",
-    "f7",
-    "f8",
-    "f9",
-    "f10",
-    "f11",
-    "f12",
-];
-
-/// `key` as [`Act::Keys`] spells it -- one of [`KEY_NAMES`], or a single
-/// character -- however a model wrote it. `None` for a key there is none of.
-pub fn key_name(key: &str) -> Option<String> {
-    if key == " " {
-        return Some("space".into());
-    }
-    let key = key.trim();
-    let mut chars = key.chars();
-    if let (Some(only), None) = (chars.next(), chars.next()) {
-        return (!only.is_control()).then(|| only.to_lowercase().to_string());
-    }
-    let flat: String =
-        key.to_lowercase().chars().filter(|c| !matches!(c, ' ' | '_' | '-')).collect();
-    let named = match flat.as_str() {
-        "control" | "ctl" => "ctrl",
-        "option" | "opt" => "alt",
-        "command" | "super" | "meta" | "win" | "windows" => "cmd",
-        "return" => "enter",
-        "esc" => "escape",
-        "spacebar" => "space",
-        "del" => "delete",
-        "pgup" => "pageup",
-        "pgdn" | "pgdown" => "pagedown",
-        "arrowup" | "uparrow" => "up",
-        "arrowdown" | "downarrow" => "down",
-        "arrowleft" | "leftarrow" => "left",
-        "arrowright" | "rightarrow" => "right",
-        other => other,
-    };
-    KEY_NAMES.iter().find(|k| **k == named).map(|k| (*k).to_string())
-}
-
 /// What is known as some [`Act`]s begin.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Start {
@@ -175,22 +112,12 @@ pub enum Within {
     /// Whichever is in front: they only move about.
     #[default]
     Anywhere,
-    /// The one [`Sight::app`] named, or did not.
-    App { name: Option<String> },
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_key_is_read_however_it_was_written() {
-        assert_eq!(key_name("Ctrl").as_deref(), Some("ctrl"));
-        assert_eq!(key_name("Page_Down").as_deref(), Some("pagedown"));
-        assert_eq!(key_name("ArrowUp").as_deref(), Some("up"));
-        assert_eq!(key_name("T").as_deref(), Some("t"));
-        assert_eq!(key_name(" ").as_deref(), Some("space"));
-        assert_eq!(key_name("hyper"), None);
-        assert_eq!(key_name(""), None);
-    }
+    /// The one [`Sight::app`] named, or did not -- and the window
+    /// [`Sight::window`] did, where the desktop tells windows apart: another of
+    /// the same application is another place.
+    App {
+        name: Option<String>,
+        #[serde(default)]
+        window: Option<String>,
+    },
 }

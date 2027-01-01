@@ -119,8 +119,10 @@ struct Held {
 struct Seen {
     width: u32,
     height: u32,
-    /// As the desk named it: what it is asked to find in front again.
+    /// As the desk named it, and which of its windows: what it is asked to
+    /// find in front again.
     app: Option<String>,
+    window: Option<String>,
     /// The picture listed a field a secret goes in: see [`shows_a_secret`].
     secret: bool,
     at: Instant,
@@ -716,7 +718,7 @@ fn holds(text: &str, words: &[&str]) -> bool {
 }
 
 /// Whether what is called `name` reaches somebody, spends or cannot be undone.
-fn consequential_word(name: &str) -> bool {
+pub(super) fn consequential_word(name: &str) -> bool {
     says(name, CONSEQUENCES) || says(name, FOREIGN) || holds(name, UNSPACED)
 }
 
@@ -1204,6 +1206,7 @@ fn shown(here: &Here, sight: Sight, part: bool, mut answer: Value) -> Value {
                 width: sight.width,
                 height: sight.height,
                 app: sight.app.clone(),
+                window: sight.window.clone(),
                 secret,
                 at: Instant::now(),
             });
@@ -1328,7 +1331,18 @@ fn use_tool(here: Here) -> PortableDynamicTool {
 
 /// Tells the desk to stop if the call is dropped before it is done -- the
 /// turn was stopped, or talked over.
-struct StopIfDropped(Option<Arc<dyn Desk>>);
+pub(super) struct StopIfDropped(Option<Arc<dyn Desk>>);
+
+impl StopIfDropped {
+    pub(super) fn new(desk: &Arc<dyn Desk>) -> Self {
+        Self(Some(desk.clone()))
+    }
+
+    /// It is done, and there is nothing to stop.
+    pub(super) fn done(mut self) {
+        self.0 = None;
+    }
+}
 
 impl Drop for StopIfDropped {
     fn drop(&mut self) {
@@ -1373,17 +1387,17 @@ async fn use_computer(here: &Here, arguments: &Value) -> Result<ToolOutput, Tool
     let within = if moves {
         Within::Anywhere
     } else {
-        let app = here
-            .service
-            .screens
-            .with(here.conversation, |h| h.seen.as_ref().map(|s| s.app.clone()));
-        Within::App { name: app.ok_or_else(look_first)? }
+        let seen = here.service.screens.with(here.conversation, |h| {
+            h.seen.as_ref().map(|s| (s.app.clone(), s.window.clone()))
+        });
+        let (name, window) = seen.ok_or_else(look_first)?;
+        Within::App { name, window }
     };
     // Kept on a failure too: a desk that was given up on may still be going.
-    let mut guard = StopIfDropped(Some(here.desk.clone()));
+    let guard = StopIfDropped::new(&here.desk);
     let done = here.desk.act(acts, Start { answered, within }).await;
     if done.is_ok() {
-        guard.0 = None;
+        guard.done();
     }
     if let Err(why) = done {
         // Some of it may have happened.
@@ -1468,6 +1482,7 @@ mod tests {
                 width: 1000,
                 height: 500,
                 app: Some(app.into()),
+                window: None,
                 secret: false,
                 at: Instant::now(),
             });

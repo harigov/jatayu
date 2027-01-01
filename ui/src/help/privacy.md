@@ -75,6 +75,19 @@ Choose these providers in [Settings → Models](settings:models). Speech recogni
 | Ask for a picture to be made                            | Your description                                                                                                             | Your image provider  |
 | Run models on a model server                            | The sound, the words to read aloud, the mail being sorted and your descriptions of pictures, for the models you downloaded   | That server          |
 
+## Going to places on your computer
+
+This works only once you turn on seeing the screen and using the mouse and keyboard. Forget an app under **Places** in [Settings → Assistant](settings:assistant), and it asks again before going there. See [going to a place by name](help:assistant#going-to-a-place-by-name).
+
+| When you                                        | What is sent                                                                              | To                                       |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------- |
+| Let Jatayu learn an app, with web search on     | The app’s name, your system’s and “keyboard shortcuts”, then a request for each page read | Your search engine, then the sites       |
+| Let Jatayu learn an app                         | What the pages say about shortcuts, one picture of that app’s window and the words in it  | Your AI provider                         |
+| Let Jatayu learn your first app                 | A request for what reads the words on the screen, about 23 MB, once                       | Hugging Face                             |
+| Go somewhere, or get asked which place you mean | As part of the chat: where it arrived, the names it offers, or which apps are open        | Your AI provider, with your next message |
+
+While it goes somewhere, the window is read on your computer, and no picture of it is sent. If it can’t get there, the assistant may try with its screen tools instead, which send pictures as in the table under Asking Jatayu.
+
 ## The web, weather and places
 
 Turn off **Let Jatayu use the web** in [Settings → Web search](settings:web) to stop the assistant’s searches, pages, weather and places, and sets of cards from the web.
@@ -181,6 +194,7 @@ Some things stay readable so Jatayu can be fast:
 Some files aren’t encrypted:
 
 - **Your Files folder.** It’s an ordinary folder, so other apps can use it, and file names and what’s in most files can be read there. Chat attachments and documents Jatayu writes are in it. In a new vault with a password, photos and files you add in your journal and notes are encrypted. In an older one they are ordinary files until you turn encryption on in [Settings → Files](settings:files) and press **Encrypt them**, and backups made before still hold them. Health documents are always encrypted.
+- **Apps you let Jatayu go places in.** Which they are and how to get around them is kept on that computer, outside the vault. It holds the apps’ own words, not names or messages from them. The names you give places are encrypted in the vault.
 - **Copies.** Exports, files opened in another program and Files copied to a second computer are plain. Reading or playing an encrypted file makes a temporary copy that is deleted afterwards.
 - **Sharing from a phone.** What you share is first copied, unencrypted, to a private folder of Jatayu’s on the phone. It is removed when sharing is done, within ten minutes while Jatayu runs, or when it locks.
 - **After a restore that left files out,** their names stay readable until you choose **Carry on backing up**.

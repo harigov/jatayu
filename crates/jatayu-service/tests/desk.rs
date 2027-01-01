@@ -4,9 +4,11 @@
 
 use futures::future::BoxFuture;
 use jatayu_core::ConversationId;
+use jatayu_core::going::{Arrived, Went};
 use jatayu_service::Service;
 use jatayu_service::agent::{AgentEvent, ConfirmAnswer, Sink};
 use jatayu_service::ctx::{Caller, Ctx};
+use jatayu_service::desk::places::{Answer, Ask};
 use jatayu_service::desk::screen::{Act, Area, Sight, Start};
 use jatayu_service::desk::{
     Abilities, Desk, DeskSetting, InstalledApp, MediaAction, NowPlaying, Timer, Volume,
@@ -16,9 +18,10 @@ use jatayu_service::voice::VoiceAssistant;
 use jatayu_service::voice::assistant::ServiceAssistant;
 use std::sync::{Arc, Mutex};
 
-/// A desk that writes down what it was asked.
+/// A desk that writes down what it was asked. The second is what it answers
+/// about places, in order: without any, it cannot go to one.
 #[derive(Default)]
-struct Notebook(Mutex<Vec<String>>);
+struct Notebook(Mutex<Vec<String>>, Mutex<std::collections::VecDeque<Answer>>);
 
 impl Notebook {
     fn asked(&self) -> Vec<String> {
@@ -36,7 +39,8 @@ impl Notebook {
 
 impl Desk for Notebook {
     fn abilities(&self) -> Abilities {
-        Abilities { media: true, see: true, act: true, ..Abilities::default() }
+        let go = !self.1.lock().unwrap().is_empty();
+        Abilities { media: true, see: true, act: true, go, ..Abilities::default() }
     }
     fn open_url(&self, url: String) -> BoxFuture<'static, Result<(), String>> {
         self.note(format!("open_url {url}"), ())
@@ -74,6 +78,7 @@ impl Desk for Notebook {
     }
     fn see(&self, area: Option<Area>) -> BoxFuture<'static, Result<Sight, String>> {
         let sight = Sight {
+            window: None,
             jpeg: "U0NSRUVO".into(),
             width: 1000,
             height: 500,
@@ -85,6 +90,11 @@ impl Desk for Notebook {
     }
     fn act(&self, acts: Vec<Act>, start: Start) -> BoxFuture<'static, Result<(), String>> {
         self.note(format!("act {acts:?} {:?} {}", start.within, start.answered), ())
+    }
+    fn places(&self, ask: Ask) -> BoxFuture<'static, Result<Answer, String>> {
+        let answer = self.1.lock().unwrap().pop_front();
+        self.0.lock().unwrap().push(format!("{ask:?}"));
+        Box::pin(async move { answer.ok_or_else(|| "It went wrong.".to_string()) })
     }
     fn ring(&self, timer: Timer) {
         self.0.lock().unwrap().push(format!("ring {}", timer.id));
@@ -377,6 +387,15 @@ async fn with_the_switch_off_or_no_desk_nothing_is_offered() {
 /// Typed in the window, with every question answered `yes` -- and what each
 /// asked, as `(kind, subject)`.
 async fn answering(svc: &Arc<Service>, prompt: &str, yes: bool) -> Vec<(String, String)> {
+    answering_in(svc, ConversationId::new(), prompt, yes).await
+}
+
+async fn answering_in(
+    svc: &Arc<Service>,
+    conversation: ConversationId,
+    prompt: &str,
+    yes: bool,
+) -> Vec<(String, String)> {
     let asked: Arc<Mutex<Vec<(String, String)>>> = Arc::default();
     let channel: Sink = {
         let (pending, asked) = (svc.pending(), asked.clone());
@@ -388,7 +407,7 @@ async fn answering(svc: &Arc<Service>, prompt: &str, yes: bool) -> Vec<(String, 
             }
         })
     };
-    let args = serde_json::json!({ "conversationId": ConversationId::new(), "prompt": prompt });
+    let args = serde_json::json!({ "conversationId": conversation, "prompt": prompt });
     svc.send_message(Ctx::local(), args, channel).await.unwrap();
     Arc::try_unwrap(asked).map_or_else(|a| a.lock().unwrap().clone(), |a| a.into_inner().unwrap())
 }
@@ -477,4 +496,123 @@ async fn a_no_leaves_the_mouse_alone_and_scrolling_asks_nothing() {
         desk.asked(),
         ["see None", "act [Scroll { at: None, down: 8, right: 0 }] Anywhere true"]
     );
+}
+
+fn open(apps: &[&str]) -> Answer {
+    Answer::Open { apps: apps.iter().map(|a| a.to_string()).collect(), reads: true }
+}
+
+fn there(app: &str, name: Option<&str>) -> Answer {
+    Answer::Went {
+        went: Went::There {
+            at: Arrived {
+                app: app.into(),
+                name: name.map(str::to_string),
+                part: None,
+                sure: true,
+                typing: true,
+            },
+        },
+    }
+}
+
+/// A desk with these answers about places.
+fn going(answers: impl IntoIterator<Item = Answer>) -> Arc<Notebook> {
+    Arc::new(Notebook(Mutex::default(), Mutex::new(answers.into_iter().collect())))
+}
+
+/// What is in the thread, oldest first: what was said, and the tools called.
+fn thread(svc: &Arc<Service>, conversation: ConversationId) -> Vec<(String, Vec<String>)> {
+    let messages = svc.vault().unwrap().messages(conversation).unwrap();
+    messages
+        .into_iter()
+        .filter(|m| m.role != jatayu_core::agent::Role::Tool)
+        .map(|m| (m.text, m.tool_calls.into_iter().map(|c| c.name).collect()))
+        .collect()
+}
+
+#[tokio::test]
+async fn going_somewhere_known_asks_no_model_and_which_one_is_answered_in_a_word() {
+    let model = fake_model(Script::calling(&[])).await;
+    let (svc, _dir) = service(&model.endpoint, true);
+    let desk = going([
+        open(&["Slack", "Terminal"]),
+        Answer::Went {
+            went: Went::Which {
+                app: "Slack".into(),
+                names: vec!["Nick Alvarez".into(), "Nick Brown".into()],
+                same: false,
+            },
+        },
+        there("Slack", Some("Nick Brown")),
+        there("Slack", Some("Nick Brown")),
+    ]);
+    svc.set_desk(desk.clone());
+    let chat = ConversationId::new();
+
+    assert!(answering_in(&svc, chat, "Find Nick on Slack", true).await.is_empty());
+    assert!(answering_in(&svc, chat, "The second one", true).await.is_empty());
+
+    assert!(model.requests.lock().unwrap().is_empty(), "no model was needed");
+    assert_eq!(
+        thread(&svc, chat),
+        [
+            ("Find Nick on Slack".to_string(), vec![]),
+            ("Nick Alvarez, or Nick Brown?".into(), vec!["go_to".to_string()]),
+            ("The second one".into(), vec![]),
+            ("Nick Brown in Slack.".into(), vec!["go_to".into()]),
+        ]
+    );
+    let went: Vec<String> = desk.asked().into_iter().filter(|a| a.starts_with("Go ")).collect();
+    assert_eq!(went.len(), 2, "{went:?}");
+    assert!(went[0].contains("\"nick\"") && went[1].contains("\"Nick Brown\""), "{went:?}");
+
+    // The answer is what they mean by it from then on.
+    let names = svc.vault().unwrap().place_names().unwrap();
+    assert_eq!(names.find("Nick", Some("Slack")).unwrap().stands_for, "Nick Brown");
+}
+
+#[tokio::test]
+async fn an_application_is_gone_about_in_only_after_a_yes() {
+    let model = fake_model(Script::calling(&[
+        ("go_to", serde_json::json!({ "app": "Slack", "name": "Nick" })),
+        ("learn_app", serde_json::json!({ "app": "Slack" })),
+    ]))
+    .await;
+    let (svc, _dir) = service(&model.endpoint, true);
+    let desk = going([
+        open(&["Slack"]),
+        Answer::Went { went: Went::FirstTime { app: "Slack".into() } },
+        Answer::Went { went: Went::FirstTime { app: "Slack".into() } },
+        open(&["Slack"]),
+    ]);
+    svc.set_desk(desk.clone());
+
+    let asked = answering(&svc, "Find Nick on Slack", false).await;
+
+    assert_eq!(asked.len(), 1, "{asked:?}");
+    assert_eq!(asked[0].0, "learn_app");
+    assert!(asked[0].1.starts_with("Slack\n"), "{asked:?}");
+    assert!(!desk.asked().iter().any(|a| a.starts_with("Look")), "{:?}", desk.asked());
+    let requests = model.requests.lock().unwrap();
+    for tool in ["go_to", "learn_app", "use_shortcuts", "name_place", "send_it"] {
+        assert!(offered(&requests[0]).contains(&tool.to_string()), "{tool} is not offered");
+    }
+}
+
+#[tokio::test]
+async fn nobody_goes_anywhere_without_leave_to_use_the_mouse() {
+    let model = fake_model(Script::calling(&[])).await;
+    let (svc, _dir) = service(&model.endpoint, true);
+    let vault = svc.vault().unwrap();
+    let mut settings = vault.agent_settings().unwrap();
+    settings.use_computer = false;
+    vault.save_agent_settings(&settings).unwrap();
+    let desk = going([open(&["Slack"]), there("Slack", None)]);
+    svc.set_desk(desk.clone());
+
+    typed(&svc, Ctx::local(), "Go to Slack").await;
+
+    assert!(desk.asked().is_empty(), "{:?}", desk.asked());
+    assert!(!offered(&model.requests.lock().unwrap()[0]).contains(&"go_to".to_string()));
 }

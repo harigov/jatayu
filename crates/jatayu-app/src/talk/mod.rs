@@ -610,11 +610,9 @@ pub fn key(
         watch_for_release(app, &mut inner);
         return;
     }
-    if pressed {
-        // Their own key, not the mouse being taken back: see
-        // `screen::answered_here`.
-        crate::screen::answered_here();
-    }
+    // Their own key, pressed or let go, not the mouse being taken back: see
+    // `screen::answered_here`.
+    crate::screen::answered_here();
     edge_happened(app, inner, edge, now, releases);
 }
 
@@ -780,7 +778,10 @@ impl Typist for Keyboard {
         let app = self.0.clone();
         Box::pin(async move {
             let token = lock().token.clone();
-            crate::voicetyping::paste::paste(&app, &text, token).await
+            crate::voicetyping::paste::paste(&app, &text, token).await?;
+            // Theirs, though they said it: not the mouse being taken back.
+            crate::screen::answered_here();
+            Ok(())
         })
     }
 

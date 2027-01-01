@@ -91,6 +91,7 @@ use futures_util::future::BoxFuture;
 use jatayu_core::FileId;
 use jatayu_server::desk::DeskCall;
 use jatayu_service::Service;
+use jatayu_service::desk::places;
 use jatayu_service::desk::screen::{Act, Area, Sight, Start};
 use jatayu_service::desk::{
     Abilities, Desk, DeskSetting, InstalledApp, MediaAction, NowPlaying, Timer, Volume,
@@ -110,7 +111,13 @@ pub fn install(app: &AppHandle, service: &Service) {
 /// What this computer's desk can do, the screen included.
 fn here() -> Abilities {
     let (see, act) = crate::screen::Screen::abilities();
-    Abilities { see, act, ..platform::abilities() }
+    Abilities {
+        see,
+        act,
+        go: see && act && crate::going::here(),
+        system: Some(crate::going::system().to_string()),
+        ..platform::abilities()
+    }
 }
 
 /// What the assistant can do at this computer, so that the page promises no
@@ -256,6 +263,10 @@ impl Desk for AppDesk {
     fn act(&self, acts: Vec<Act>, start: Start) -> BoxFuture<'static, Result<(), String>> {
         let screen = self.screen.clone();
         async move { screen.act(acts, start).await }.boxed()
+    }
+
+    fn places(&self, ask: places::Ask) -> BoxFuture<'static, Result<places::Answer, String>> {
+        crate::going::answer(self.screen.clone(), ask).boxed()
     }
 
     fn stop_acting(&self) {

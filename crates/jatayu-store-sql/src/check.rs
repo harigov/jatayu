@@ -375,6 +375,10 @@ impl SqlStore {
         walk.single::<AssistantBook>("assistant_book", jatayu_core::agent::proactive::book_aad());
         walk.single::<jatayu_core::karma::KarmaBook>("karma_book", jatayu_core::karma::book_aad());
         walk.single::<jatayu_core::board::Boards>("boards", jatayu_core::board::boards_aad());
+        walk.single::<jatayu_core::going::named::PlaceNames>(
+            "place_names",
+            jatayu_core::going::named::place_names_aad(),
+        );
         walk.single::<jatayu_core::brief::BriefBook>(
             "brief_book",
             store::routines::brief_book_aad(),

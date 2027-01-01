@@ -7,10 +7,11 @@ small extension is the collector: it watches the focused window, the idle
 time and the lock screen, and posts runs of "this application, from then to
 then" to the app every thirty seconds. See `docs/plans/screentime.md`.
 
-It does two more things GNOME on Wayland keeps from programs. It tells Jatayu
+It does three more things GNOME on Wayland keeps from programs. It tells Jatayu
 where its own windows are, and puts them back there when the app starts (see
-"Windows" below). And it shows what you dictate in the field you are dictating
-into, as you say it (see "Typing" below).
+"Windows" below). It shows what you dictate in the field you are dictating
+into, as you say it (see "Typing" below). And it lets you go to a window by
+name (see "Places" below).
 
 ## Installing
 
@@ -92,7 +93,30 @@ caller must send the token from `screentime-gnome.json`, which only this user's
 own programs can read. The app's half is
 `crates/jatayu-app/src/voicetyping/live/linux.rs`.
 
+## Places
+
+The extension serves `app.jatayu.Places` at `/app/jatayu/Places` for going
+places by voice (`docs/plans/going-places.md`):
+
+- `Windows(s token) -> a(susssbbb(iiii))`: every window the window switcher
+  would offer, on every workspace, the one used last first: its id, process,
+  application id and name, title, whether it is minimised, an X11 program's
+  and the one in front, and its frame.
+- `Raise(s token, s id) -> b`: brings that window forward, switching workspace
+  and restoring it if need be. False if it has closed.
+- `Field(s token) -> s (iiii) b`: where the keyboard is (`none`, `text`,
+  `secret` or `unknown`), the text cursor, and whether that is known. It is
+  `unknown` with no window in front, and in an X11 program's, which never
+  tells the Shell of its fields.
+
+What is open is nobody else's business, so the caller must send the same token
+as for typing, and nothing is answered while the screen is locked. The app's
+half is `crates/jatayu-focus/src/senses/linux/gnome.rs`.
+
+## After an update
+
 An update of the app writes the new extension over an installed one as it
-starts; the Shell loads it at the next login.
+starts; the Shell loads it only at the next login, so log out and in once. Until
+then what the update added here does not answer.
 
 Logs go to the shell's journal: `journalctl --user -b /usr/bin/gnome-shell | grep "Jatayu"`.

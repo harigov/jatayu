@@ -1129,6 +1129,11 @@ for (const junk of [
     'cancel_timer',
     'look_at_screen',
     'use_computer',
+    'go_to',
+    'send_it',
+    'name_place',
+    'learn_app',
+    'use_shortcuts',
   ]) {
     for (const state of ['running', 'done', 'waiting']) {
       assert.equal(typeof toolLabel(name, junk, state).text, 'string', `${name} with ${junk}`)

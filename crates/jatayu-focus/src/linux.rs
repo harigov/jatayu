@@ -32,7 +32,7 @@
 //! [`lock`].
 
 mod gnome;
-mod kde;
+pub(crate) mod kde;
 mod lock;
 mod wlroots;
 mod x11;

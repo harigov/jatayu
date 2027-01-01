@@ -42,7 +42,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use image::{RgbaImage, imageops};
+use image::{RgbImage, RgbaImage, imageops};
 use jatayu_focus::{Backend, Watcher};
 use jatayu_service::desk::screen::{
     Act, Area, Control, LONGEST_SIDE, MouseButton, Sight, Start, Within,
@@ -178,14 +178,18 @@ impl Screen {
             }
             tokio::time::timeout(FRONT_WITHIN, platform::front()).await.unwrap_or_default()
         };
-        let (picture, front) = tokio::join!(picture, front);
+        // Most applications tell assistive technology nothing until they are
+        // asked for their controls; the window system knows them all.
+        let (picture, front, window) =
+            tokio::join!(picture, front, async { crate::going::in_front().await.ok().flatten() });
         let (jpeg, width, height) = picture?;
         Ok(Sight {
             jpeg,
             width,
             height,
-            app: front.app,
-            title: front.title,
+            app: front.app.or_else(|| window.as_ref().map(|w| w.name.clone())),
+            title: front.title.or_else(|| window.as_ref().map(|w| w.title.clone())),
+            window: window.map(|w| w.id),
             controls: front.controls,
         })
     }
@@ -240,13 +244,11 @@ impl Screen {
             // happen in; a key goes wherever the keyboard is by then.
             let keyed = matches!(act, Act::Type { .. } | Act::Keys { .. } | Act::Press { .. });
             if (keyed || (nth == 0 && !from_ours))
-                && let Within::App { name } = &start.within
+                && let Within::App { name, window } = &start.within
+                && let Some(now) = elsewhere(name.as_deref(), window.as_deref()).await
             {
-                let now = front_app().await;
-                if now != *name {
-                    result = Err(moved_on(now.as_deref()));
-                    break;
-                }
+                result = Err(moved_on(now.as_deref()));
+                break;
             }
             if matches!(act, Act::Type { .. } | Act::Keys { .. }) && self.own_window_focused() {
                 result = Err(OWN_WINDOW.to_string());
@@ -297,6 +299,21 @@ fn moved_on(now: Option<&str>) -> String {
     )
 }
 
+/// Whether something else is in front than `window` of the application `name`,
+/// and what. By the window, where this desktop tells windows apart; by the
+/// application's name, which two windows share and some have none of, where it
+/// does not.
+async fn elsewhere(name: Option<&str>, window: Option<&str>) -> Option<Option<String>> {
+    if let Some(window) = window
+        && let Ok(now) = crate::going::in_front().await
+    {
+        let same = now.as_ref().is_some_and(|now| now.id == window);
+        return (!same).then(|| now.map(|now| now.name));
+    }
+    let now = front_app().await;
+    (now.as_deref() != name).then_some(now)
+}
+
 async fn front_app() -> Option<String> {
     tokio::time::timeout(FRONT_WITHIN, platform::front_app()).await.unwrap_or_default()
 }
@@ -325,13 +342,7 @@ impl Inner {
         match act {
             Act::Click { x, y, button, times } => {
                 self.point(*x, *y).await?;
-                for _ in 0..(*times).clamp(1, 3) {
-                    self.hold(*button, true).await?;
-                    tokio::time::sleep(BEAT).await;
-                    self.hold(*button, false).await?;
-                    tokio::time::sleep(BEAT).await;
-                }
-                Ok(())
+                self.press(*button, *times).await
             }
             Act::Drag { x, y, to_x, to_y } => {
                 self.point(*x, *y).await?;
@@ -357,41 +368,59 @@ impl Inner {
                 self.moved();
                 Ok(())
             }
-            Act::Type { text } => {
-                for run in runs_of(text) {
-                    if stopped() {
-                        return Err(STOPPED.to_string());
-                    }
-                    match run {
-                        "\n" => self.chord(&["enter".to_string()]).await?,
-                        "\t" => self.chord(&["tab".to_string()]).await?,
-                        // Not every keyboard has every character, and one it
-                        // has not is dropped without a word: such a run goes
-                        // in as a dictation does.
-                        run if !run.chars().all(platform::has_key) => {
-                            crate::voicetyping::paste::paste(app, run, None).await?;
-                            self.moved();
-                        }
-                        run => {
-                            for (nth, c) in run.chars().enumerate() {
-                                if stopped() {
-                                    return Err(STOPPED.to_string());
-                                }
-                                if nth % AT_A_TIME == AT_A_TIME - 1 && self.touched().await {
-                                    return Err(TOOK_IT_BACK.to_string());
-                                }
-                                self.hand.character(c).await?;
-                                self.moved();
-                                tokio::time::sleep(KEYSTROKE).await;
-                            }
-                        }
-                    }
-                }
-                Ok(())
-            }
+            Act::Type { text } => self.write(app, text, stopped).await,
             Act::Keys { keys } => self.chord(keys).await,
             Act::Press { control } => platform::press(control.clone()).await,
         }
+    }
+
+    async fn write(
+        &mut self,
+        app: &AppHandle,
+        text: &str,
+        stopped: &(dyn Fn() -> bool + Sync),
+    ) -> Result<(), String> {
+        for run in runs_of(text) {
+            if stopped() {
+                return Err(STOPPED.to_string());
+            }
+            match run {
+                "\n" => self.chord(&["enter".to_string()]).await?,
+                "\t" => self.chord(&["tab".to_string()]).await?,
+                // Not every keyboard has every character, and one it has not is
+                // dropped without a word: such a run goes in as a dictation
+                // does.
+                run if !run.chars().all(platform::has_key) => {
+                    crate::voicetyping::paste::paste(app, run, None).await?;
+                    self.moved();
+                }
+                run => {
+                    for (nth, c) in run.chars().enumerate() {
+                        if stopped() {
+                            return Err(STOPPED.to_string());
+                        }
+                        if nth % AT_A_TIME == AT_A_TIME - 1 && self.touched().await {
+                            return Err(TOOK_IT_BACK.to_string());
+                        }
+                        self.hand.character(c).await?;
+                        self.moved();
+                        tokio::time::sleep(KEYSTROKE).await;
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Press `button` where the pointer is, `times` times.
+    async fn press(&mut self, button: MouseButton, times: u8) -> Result<(), String> {
+        for _ in 0..times.clamp(1, 3) {
+            self.hold(button, true).await?;
+            tokio::time::sleep(BEAT).await;
+            self.hold(button, false).await?;
+            tokio::time::sleep(BEAT).await;
+        }
+        Ok(())
     }
 
     /// Put the pointer at a fraction of the desktop as it was last pictured.
@@ -401,6 +430,11 @@ impl Inner {
         // Not the very last unit, which is past the edge.
         let x = whole.x + (x * whole.width).min(whole.width - 1.0);
         let y = whole.y + (y * whole.height).min(whole.height - 1.0);
+        self.point_at(x, y).await
+    }
+
+    /// Put the pointer at a place on the desktop, in its own units.
+    async fn point_at(&mut self, x: f64, y: f64) -> Result<(), String> {
         self.hand.move_to(x, y).await?;
         self.moved();
         tokio::time::sleep(BEAT).await;
@@ -438,6 +472,94 @@ impl Inner {
         result
     }
 }
+
+// ---- a step at a time ------------------------------------------------------
+
+/// The screen and the hand, held for somebody who looks between one thing and
+/// the next and knows which window they mean: see [`crate::going`]. What stops
+/// [`Screen::act`] stops this too.
+pub(crate) struct Held {
+    screen: Screen,
+    inner: tokio::sync::OwnedMutexGuard<Inner>,
+    /// How many stops there had been when this began.
+    stops: u64,
+    /// The hand has been taken, and is moving.
+    moving: Option<Moving>,
+}
+
+impl Screen {
+    pub(crate) async fn hold(&self) -> Held {
+        let stops = self.stops.load(Ordering::Acquire);
+        let inner = self.inner.clone().lock_owned().await;
+        Held { screen: self.clone(), inner, stops, moving: None }
+    }
+}
+
+impl Held {
+    pub(crate) async fn shots(&mut self) -> Result<Vec<Shot>, String> {
+        self.inner.hand.shots().await
+    }
+
+    /// Before each thing done: nobody has stopped this or taken the mouse back.
+    async fn ready(&mut self) -> Result<(), String> {
+        if self.moving.is_none() {
+            let asked = self.inner.hand.take().await?;
+            // What began this was theirs: said, typed or pressed. Lent to
+            // another computer, this one has to have seen that.
+            if asked || !self.screen.lent || take_answer(self.inner.acted) {
+                self.inner.acted = None;
+            }
+            self.moving = Some(Moving::begin());
+        }
+        if self.screen.stops.load(Ordering::Acquire) != self.stops {
+            return Err(STOPPED.to_string());
+        }
+        if self.inner.touched().await {
+            return Err(YOURS.to_string());
+        }
+        Ok(())
+    }
+
+    /// Click at a place on the desktop, in its own units.
+    pub(crate) async fn click(&mut self, x: f64, y: f64) -> Result<(), String> {
+        self.ready().await?;
+        self.inner.point_at(x, y).await?;
+        self.inner.press(MouseButton::Left, 1).await
+    }
+
+    pub(crate) async fn keys(&mut self, keys: &[String]) -> Result<(), String> {
+        self.ready().await?;
+        self.inner.chord(keys).await
+    }
+
+    pub(crate) async fn write(&mut self, text: &str) -> Result<(), String> {
+        self.ready().await?;
+        let (stops, began) = (self.screen.stops.clone(), self.stops);
+        let app = self.screen.app.clone();
+        self.inner.write(&app, text, &move || stops.load(Ordering::Acquire) != began).await
+    }
+}
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.screen.let_go_later();
+    }
+}
+
+/// What is said when the person used the mouse or keyboard on the way.
+const YOURS: &str = "You used the mouse or keyboard yourself, so I stopped.";
+
+/// Whether the person has used the mouse or keyboard since `acted`, other than
+/// to say something to Jatayu: what they said then is about what is in front of
+/// them.
+pub(crate) async fn touched_since_then(acted: Instant) -> bool {
+    let answered = *ANSWERED.lock().unwrap_or_else(|e| e.into_inner());
+    touched(answered.map_or(acted, |at| acted.max(at + LET_GO))).await
+}
+
+/// How long after a key was pressed to say something it may still be let go,
+/// where the desktop says nothing of that.
+const LET_GO: Duration = Duration::from_millis(600);
 
 /// `text` as it is typed: each line break and tab by itself, since each is a
 /// key, and what is between them.
@@ -574,15 +696,24 @@ fn whole_of(shots: &[Shot]) -> Option<Place> {
 /// larger than [`LONGEST_SIDE`], and no larger than the sharpest monitor
 /// makes it.
 fn picture_of(shots: &[Shot], area: Option<Area>) -> Result<(String, u32, u32), String> {
-    use base64::Engine;
     let whole = whole_of(shots).ok_or("There is no screen to look at.")?;
     let part = area.map_or(whole, |a| part_of(whole, a));
-    let sharpest = shots
+    let scale = sharpest(shots).min(f64::from(LONGEST_SIDE) / part.width.max(part.height));
+    jpeg_of(part_at(shots, part, scale))
+}
+
+/// How many pixels the sharpest monitor has to one of the desktop's units.
+fn sharpest(shots: &[Shot]) -> f64 {
+    shots
         .iter()
         .map(|s| f64::from(s.image.width()) / s.place.width.max(1.0))
-        .fold(0.1_f64, f64::max);
-    let scale = sharpest.min(f64::from(LONGEST_SIDE) / part.width.max(part.height));
-    let pixels = |units: f64| ((units * scale).round() as u32).clamp(1, LONGEST_SIDE);
+        .fold(0.1_f64, f64::max)
+}
+
+/// `part` of the desktop, `scale` pixels to each of its units. What no monitor
+/// shows is black.
+fn part_at(shots: &[Shot], part: Place, scale: f64) -> RgbImage {
+    let pixels = |units: f64| ((units * scale).round() as u32).max(1);
     let (width, height) = (pixels(part.width), pixels(part.height));
     let mut canvas = RgbaImage::new(width, height);
     for shot in shots {
@@ -611,7 +742,37 @@ fn picture_of(shots: &[Shot], area: Option<Area>) -> Result<(String, u32, u32), 
             ((seen.y - part.y) * scale).round() as i64,
         );
     }
-    let rgb = image::DynamicImage::ImageRgba8(canvas).into_rgb8();
+    image::DynamicImage::ImageRgba8(canvas).into_rgb8()
+}
+
+/// A window at `part` of the desktop, as sharp as its words need to be read,
+/// and how many pixels that is to a unit.
+pub(crate) fn window_at(shots: &[Shot], part: Place) -> (RgbImage, f64) {
+    /// More is slower to read and no surer.
+    const ENOUGH: f64 = 1.5;
+    let scale = sharpest(shots).min(ENOUGH);
+    (part_at(shots, part, scale), scale)
+}
+
+/// `picture` as a JPEG in base64, no longer than [`LONGEST_SIDE`], and its
+/// size.
+pub(crate) fn shown(picture: &RgbImage) -> Result<(String, u32, u32), String> {
+    let longest = picture.width().max(picture.height());
+    if longest <= LONGEST_SIDE {
+        return jpeg_of(picture.clone());
+    }
+    let sized = |side: u32| (side * LONGEST_SIDE / longest).max(1);
+    jpeg_of(imageops::resize(
+        picture,
+        sized(picture.width()),
+        sized(picture.height()),
+        imageops::FilterType::Triangle,
+    ))
+}
+
+fn jpeg_of(rgb: RgbImage) -> Result<(String, u32, u32), String> {
+    use base64::Engine;
+    let (width, height) = rgb.dimensions();
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 82)
         .encode_image(&rgb)

@@ -66,7 +66,10 @@ impl DeskPolicy<'_> {
             | DeskCall::Volume { .. }
             | DeskCall::Setting { .. }
             | DeskCall::LockScreen
-            | DeskCall::Copy { .. } => Ok(()),
+            | DeskCall::Copy { .. }
+            // Where it may go, and by what, is this computer's own to keep:
+            // see `crate::going`.
+            | DeskCall::Places { .. } => Ok(()),
         }
     }
 

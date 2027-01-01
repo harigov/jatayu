@@ -23,7 +23,7 @@ use jatayu_core::error::{Error, Result};
 
 /// Schema the code in this crate expects: the baseline, then each of
 /// [`steps`] on top of it.
-pub const SCHEMA_VERSION: i64 = 23;
+pub const SCHEMA_VERSION: i64 = 24;
 
 /// What each version after the baseline adds, in order: `(version, its
 /// statements)`. A fresh database gets the baseline -- which already holds
@@ -70,6 +70,7 @@ fn steps(d: Dialect) -> Vec<(i64, Vec<String>)> {
         // No table: sets of cards, what a card came in with, and a topic's
         // pace.
         (23, Vec::new()),
+        (24, place_names(d)),
     ]
 }
 
@@ -220,6 +221,20 @@ pub fn baseline(d: Dialect) -> Vec<String> {
     // removed chat links' table and secrets, which a fresh database never had.
     let later = steps(d).into_iter().filter(|(at, _)| *at != 7);
     first.into_iter().chain(later.map(|(_, statements)| statements)).flatten().collect()
+}
+
+/// Version 24: what somebody calls the places they go to --
+/// `jatayu_core::going::named::PlaceNames`. One sealed row and nothing in the
+/// clear, on `boards`' pattern: not which applications somebody uses, nor whom
+/// they have names for.
+fn place_names(d: Dialect) -> Vec<String> {
+    let (blob, int) = (d.blob(), d.int());
+    vec![format!(
+        "CREATE TABLE IF NOT EXISTS place_names (
+             id       {int} PRIMARY KEY CHECK (id = 1),
+             data     {blob} NOT NULL
+         )"
+    )]
 }
 
 /// Version 2: what the assistant knows, organised, and what it changed on its

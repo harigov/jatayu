@@ -167,6 +167,7 @@ use tokio::sync::{oneshot, watch};
 use crate::error::{CommandError, CommandResult, codes};
 
 // Which tools a turn is offered, and `load_tools`: see the module's own doc.
+mod at_once;
 mod kits;
 
 pub(crate) mod activity;

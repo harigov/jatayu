@@ -167,6 +167,7 @@ pub fn guidance(can: &Abilities) -> String {
          set.\", \"Opened Amazon.\"",
     );
     said.push_str(&super::screen_tools::guidance(can));
+    said.push_str(&super::places::tools::guidance(can));
     if !can.act {
         said.push_str(" Anything else on this computer you have no tool for: say so.");
     }
@@ -930,6 +931,8 @@ mod tests {
             copy: true,
             see: true,
             act: true,
+            go: true,
+            system: None,
         };
         let elsewhere =
             Abilities { files: true, sections: true, copy: true, ..Abilities::default() };
@@ -947,6 +950,8 @@ mod tests {
                 (CANCEL_TIMER, true),
                 (crate::desk::screen_tools::LOOK, can.see),
                 (crate::desk::screen_tools::USE, can.act),
+                (crate::desk::places::tools::GO, can.go),
+                (crate::desk::places::tools::SEND, can.go),
             ];
             for (tool, offered) in offered {
                 assert_eq!(said.contains(tool), offered, "{tool} for {can:?}: {said}");

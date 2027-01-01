@@ -1041,6 +1041,44 @@ export function toolLabel(name: string, args: unknown, state: ToolCard['state'])
         text: running ? 'Using your computer' : done ? 'Used your computer' : 'Use your computer',
         detail: arg(args, 'goal'),
       }
+    // While one of these is asked, its subject is the whole sentence.
+    case 'go_to':
+      return {
+        text: state === 'waiting' ? '' : running ? 'Going there' : done ? 'Went there' : 'Go there',
+        detail: null,
+      }
+    case 'send_it':
+      return {
+        text: state === 'waiting' ? '' : running ? 'Sending' : done ? 'Sent' : 'Send',
+        detail: null,
+      }
+    case 'name_place':
+      return {
+        text:
+          state === 'waiting'
+            ? ''
+            : running
+              ? 'Naming this place'
+              : done
+                ? 'Named this place'
+                : 'Name this place',
+        detail: null,
+      }
+    // Asked, the subject starts with the application's name.
+    case 'learn_app':
+      return {
+        text: running ? 'Learning to use' : done ? 'Learned to use' : 'Learn to use',
+        detail: arg(args, 'app'),
+      }
+    case 'use_shortcuts':
+      return {
+        text: running
+          ? 'Setting up shortcuts in'
+          : done
+            ? 'Set up shortcuts in'
+            : 'Use shortcuts in',
+        detail: arg(args, 'app'),
+      }
     case 'copy_to_clipboard':
       return {
         text: running ? 'Copying' : done ? 'Copied' : 'Copy',

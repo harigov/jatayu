@@ -3,6 +3,7 @@ import type {
   DeskAbilities,
   DeviceSpeech,
   DeviceSpeechView,
+  GoingKnown,
   KeyBinding,
   KeyStatus,
   MicrophoneSettings,
@@ -206,6 +207,12 @@ export const desktopApi = {
 
   /** What the assistant can do at this computer. The desktop app's alone. */
   deskAbilities: () => invoke<DeskAbilities>('desk_abilities'),
+
+  /** The applications Jatayu may go about in on this computer, and what it
+   *  knows of each. The desktop app's alone. */
+  goingKnown: () => invoke<GoingKnown[]>('going_known'),
+  /** Forget one, and take back the leave. */
+  goingForget: (id: string) => invoke<void>('going_forget', { id }),
 
   /**
    * The wake word: calling the assistant by name instead of pressing the

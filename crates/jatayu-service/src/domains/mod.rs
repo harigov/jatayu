@@ -59,6 +59,7 @@ pub mod notices;
 pub mod openrouter;
 pub mod ownbrowser;
 pub mod phones;
+pub mod places;
 pub mod podcasts;
 pub mod practice;
 pub mod proactive;
@@ -118,6 +119,7 @@ pub fn catalog() -> &'static [&'static Command] {
             vault::COMMANDS,
             backup::COMMANDS,
             boards::COMMANDS,
+            places::COMMANDS,
             connections::COMMANDS,
             accounts::COMMANDS,
             journals::COMMANDS,

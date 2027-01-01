@@ -458,7 +458,7 @@ fn a_fresh_database_opens_at_the_baseline_and_reopening_keeps_it() {
             .pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0))
             .unwrap();
         assert_eq!(v, SCHEMA_VERSION);
-        assert_eq!(v, 23);
+        assert_eq!(v, 24);
     }
 }
 
@@ -927,6 +927,30 @@ fn a_version_15_database_steps_up_and_gains_the_phone_book() {
     // Opening it again is not another step.
     let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
     assert_eq!(store.phone_book().unwrap(), book);
+}
+
+#[test]
+fn a_version_23_database_steps_up_and_gains_the_names_of_places() {
+    // A vault made by a build before places had names: every table but theirs.
+    let dir = tempfile::tempdir().unwrap();
+    let card = CustomCard::new("Quote", "2026-12-31T08:00:00Z".parse().unwrap());
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    store.put_custom_card(&card).unwrap();
+    drop(store);
+    {
+        let db = raw(dir.path());
+        db.execute_batch("DROP TABLE place_names;").unwrap();
+        db.pragma_update(None, "user_version", 23i64).unwrap();
+    }
+
+    let store = SqliteStore::open(ctx(dir.path(), true)).unwrap();
+    let v =
+        raw(dir.path()).pragma_query_value(None, "user_version", |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(v, SCHEMA_VERSION);
+    assert_eq!(store.custom_cards().unwrap(), [card]);
+    assert_eq!(store.place_names().unwrap(), None);
+    store.put_place_names(&Default::default()).unwrap();
+    assert_eq!(store.place_names().unwrap(), Some(Default::default()));
 }
 
 #[test]
