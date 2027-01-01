@@ -66,6 +66,7 @@ mod notes;
 mod notices;
 mod period_plans;
 mod phonebook;
+mod places;
 mod plans;
 mod practice;
 mod proactive;
@@ -358,6 +359,8 @@ struct EditLocks {
     conversations: Mutex<()>,
     /// The pages of cards -- see `Vault::update_boards`.
     boards: Mutex<()>,
+    /// What they call places -- see `Vault::update_place_names`.
+    places: Mutex<()>,
     /// The stock book -- see `Vault::update_stock_book`.
     stocks: Mutex<()>,
     /// What was said about subscriptions -- see `Vault::mark_subscription`.

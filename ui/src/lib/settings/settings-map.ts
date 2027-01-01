@@ -732,6 +732,14 @@ export const SETTINGS_ENTRIES: SettingsEntry[] = [
     'screen mouse keyboard control',
     'desktop',
   ),
+  e(
+    'assistant',
+    'computer',
+    'Places',
+    'Places',
+    'go to find switch window app voice shortcuts names forget',
+    'desktop',
+  ),
   e('memory', null, null, 'What Jatayu remembers', 'facts forget topics'),
   e(
     'memory',

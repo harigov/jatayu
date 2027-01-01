@@ -102,7 +102,7 @@ fn list() {
     ];
     for (what, kind) in kinds {
         println!("{what}");
-        for spec in files::catalogue_of(kind).filter(|s| is_model(s.id)) {
+        for spec in files::catalogue_of(kind).filter(|s| is_model(s)) {
             let here = files::status(spec.id).is_some_and(|s| s.installed);
             let (mark, mb) = (if here { "downloaded" } else { "" }, spec.bytes() / 1_000_000);
             println!("  {:<22} {:>6} MB  {:<32} {mark}", spec.id, mb, spec.name);
@@ -111,8 +111,8 @@ fn list() {
 }
 
 /// Whether a catalogue entry is a model by itself, and not something one needs.
-fn is_model(id: &str) -> bool {
-    !files::is_small_part(id) && id != files::SD_CLI_ID
+fn is_model(spec: &files::ModelSpec) -> bool {
+    !files::is_small_part(spec.id) && spec.id != files::SD_CLI_ID && spec.kind != ModelKind::Screen
 }
 
 /// Whether a server answers on this computer, for a container's health check.
@@ -154,7 +154,7 @@ impl Wanted {
     /// nothing does.
     fn already(installed: impl Fn(&str) -> bool) -> Self {
         let mut wanted = Self::default();
-        let of = |kind| files::catalogue_of(kind).filter(|s| is_model(s.id));
+        let of = |kind| files::catalogue_of(kind).filter(|s| is_model(s));
         if !of(ModelKind::Speech).any(|s| installed(s.id)) {
             let _ = wanted.add(SMALLEST.recogniser().id());
         }
@@ -172,7 +172,7 @@ impl Wanted {
             false => name,
         };
         let spec = files::catalogue()
-            .find(|s| is_model(s.id) && s.id.eq_ignore_ascii_case(id))
+            .find(|s| is_model(s) && s.id.eq_ignore_ascii_case(id))
             .ok_or_else(|| {
                 invalid(format!(
                     "{MODELS} names “{name}”, which is not a model. `models` lists those there are."
@@ -182,7 +182,7 @@ impl Wanted {
         let needs = match spec.kind {
             ModelKind::Speech => Some(files::SPEECH_KIT_ID),
             ModelKind::Image => Some(files::SD_CLI_ID),
-            ModelKind::Voice | ModelKind::Decision => None,
+            ModelKind::Voice | ModelKind::Decision | ModelKind::Screen => None,
         };
         for id in needs.into_iter().chain([spec.id]) {
             if !self.ids.contains(&id) {

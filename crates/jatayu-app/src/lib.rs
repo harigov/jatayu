@@ -77,6 +77,8 @@ mod appicons;
 #[cfg(any(mobile, test))]
 #[cfg_attr(not(mobile), allow(dead_code))]
 mod applock;
+#[cfg(desktop)]
+mod going;
 mod guard;
 // Files going out: saved where the person says, or shared from a phone.
 mod handoff;

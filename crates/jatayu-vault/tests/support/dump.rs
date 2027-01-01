@@ -656,6 +656,9 @@ fn since_1_0(vault: &Vault, rows: &mut Vec<(&'static str, String, Value)>) {
     }
     rows.push(("boards", "singleton".into(), value(&vault.boards().unwrap())));
 
+    // ---- the names of places -----------------------------------------------------
+    rows.push(("place_names", "singleton".into(), value(&vault.place_names().unwrap())));
+
     // ---- sessions and practice -------------------------------------------------
     for s in vault.saved_sessions().unwrap() {
         rows.push(("saved_session", s.id.to_string(), value(&s)));

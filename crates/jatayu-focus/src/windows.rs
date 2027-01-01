@@ -132,7 +132,7 @@ fn foreground() -> Result<Option<(HWND, String)>> {
     Ok(Some((window, path)))
 }
 
-fn is_frame_host(path: &str) -> bool {
+pub(crate) fn is_frame_host(path: &str) -> bool {
     exe_names(path).is_some_and(|(app_id, _)| app_id.eq_ignore_ascii_case(FRAME_HOST))
 }
 
@@ -145,7 +145,7 @@ struct Hosted {
 
 /// The program of the first window inside `frame` that is not the frame's own
 /// (`host`). `None` when there is none, or it cannot be opened.
-fn hosted_path(frame: HWND, host: u32) -> Option<String> {
+pub(crate) fn hosted_path(frame: HWND, host: u32) -> Option<String> {
     let mut hosted = Hosted { host, found: 0 };
     // SAFETY: `frame` is a window handle, and the callback is given back the
     // pointer passed here, to a value that outlives the call.
@@ -174,7 +174,7 @@ unsafe extern "system" fn first_other(window: HWND, hosted: LPARAM) -> BOOL {
 }
 
 /// The full path of process `pid`'s executable.
-fn image_path(pid: u32) -> Result<String> {
+pub(crate) fn image_path(pid: u32) -> Result<String> {
     // SAFETY: plain values in; a null handle out on failure.
     let process = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
     if process.is_null() {
@@ -196,7 +196,7 @@ fn image_path(pid: u32) -> Result<String> {
 }
 
 /// The window's title, or empty.
-fn window_title(window: HWND) -> String {
+pub(crate) fn window_title(window: HWND) -> String {
     // SAFETY: a window handle in; 0 for a stale handle or no title.
     let length = unsafe { GetWindowTextLengthW(window) };
     let Ok(length) = usize::try_from(length) else {
@@ -217,7 +217,7 @@ fn window_title(window: HWND) -> String {
 
 /// The app id and name an executable path gives: the file name and its
 /// stem. `None` for a path with no file name.
-fn exe_names(path: &str) -> Option<(String, String)> {
+pub(crate) fn exe_names(path: &str) -> Option<(String, String)> {
     let file = path.rsplit(['\\', '/']).next().unwrap_or(path).trim();
     if file.is_empty() {
         return None;

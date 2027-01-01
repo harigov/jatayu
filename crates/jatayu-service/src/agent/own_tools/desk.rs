@@ -139,10 +139,11 @@ pub(in crate::agent) fn typing_tools(
     service: &Arc<Service>,
     typist: &Arc<dyn Typist>,
     typing: &TypingRule,
+    places: Option<crate::desk::places::tools::Here>,
 ) -> Vec<PortableDynamicTool> {
     vec![
         type_text_tool(typist.clone()),
-        start_dictation_tool(),
+        start_dictation_tool(places),
         // And changing what they have selected there, or writing a message
         // from a few words of theirs.
         rewrite_selection_tool(service.clone(), typist.clone(), typing.clone()),

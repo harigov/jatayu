@@ -114,6 +114,8 @@ pub fn bundle() -> Value {
         schema_of::<crate::board::BoardPage>("BoardPage"),
         schema_of::<crate::board::Boards>("Boards"),
         schema_of::<crate::board::custom::CustomCard>("CustomCard"),
+        schema_of::<crate::going::named::PlaceName>("PlaceName"),
+        schema_of::<crate::going::named::PlaceNames>("PlaceNames"),
         schema_of::<crate::sitting::Sitting>("Sitting"),
         schema_of::<crate::sitting::SavedSession>("SavedSession"),
         schema_of::<crate::sitting::StampedAct>("StampedAct"),

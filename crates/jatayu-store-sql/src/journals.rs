@@ -314,6 +314,14 @@ impl JournalStore for SqlStore {
         self.write_boards(boards)
     }
 
+    fn place_names(&self) -> Result<Option<jatayu_core::going::named::PlaceNames>> {
+        self.read_place_names()
+    }
+
+    fn put_place_names(&self, names: &jatayu_core::going::named::PlaceNames) -> Result<()> {
+        self.write_place_names(names)
+    }
+
     fn custom_cards(&self) -> Result<Vec<jatayu_core::board::custom::CustomCard>> {
         self.read_custom_cards()
     }

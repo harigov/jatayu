@@ -35,6 +35,7 @@
   import InfoTip from '../../ui/InfoTip.svelte'
   import LinkRow from '../LinkRow.svelte'
   import NumberRow from '../NumberRow.svelte'
+  import PlacesSection from '../parts/PlacesSection.svelte'
   import SettingsSection from '../SettingsSection.svelte'
   import SwitchRow from '../SwitchRow.svelte'
 
@@ -415,6 +416,13 @@
         />
       {/if}
     </SettingsSection>
+    {#if can?.go}
+      <PlacesSection
+        on={(settings.desktop ?? false) &&
+          (settings.seeScreen ?? false) &&
+          (settings.useComputer ?? false)}
+      />
+    {/if}
   {/if}
 
   {#if helping}

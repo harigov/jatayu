@@ -6,7 +6,7 @@ app: assistant
 settings: assistant, skills
 order: 1
 related: ai-models, activity, routines, memory, privacy
-words: ai, chatbot, chat, chart, infographic, delete, clear, history, bulk, select, video, youtube, link, shopping, product, ask, agent, copilot, chatgpt, siri, dreaming, proactive, undo, approve, permission, skills, soul, pin, pinned, emoji
+words: ai, chatbot, chat, chart, infographic, delete, clear, history, bulk, select, video, youtube, link, shopping, product, ask, agent, copilot, chatgpt, siri, dreaming, proactive, undo, approve, permission, skills, soul, pin, pinned, emoji, go to, switch to, jump to, places, window, slack, dictate
 ---
 
 Assistant is where you ask Jatayu for things in your own words. It can look across your apps, answer, and make changes for you. It needs an [AI provider](help:ai-models) and **Use Assistant** turned on in [Settings → Assistant](settings:assistant).
@@ -88,6 +88,31 @@ Once you allow it, Jatayu can act on the computer you’re asking from. A phone 
 - **Windows:** links, files, Jatayu’s own apps, the clipboard and timers. Not other apps, music, volume or locking yet.
 
 With your say-so it can also see the screen and use the mouse and keyboard. On a Mac and Windows it works from the picture, so it can be less exact than on Linux. Timers ring only on a computer; from a phone or browser, ask for a reminder instead.
+
+## Going to a place by name
+
+Ask, by voice or in the chat on your computer, and Jatayu brings that window forward, finds the name and leaves the cursor where you write. Then it waits. It works from what is on the screen, in any app.
+
+- “Find Nick on Slack”, or “Switch to the browser workspace in Paseo”.
+- “Go to my terminal”, “The message box”, “Next tab” or “Back”.
+- “Call this one browser” gives the open place a name of yours.
+- “Dictate” types what you say next. “Send it” sends what you wrote there. Say these two with the talk key or after calling Jatayu by name.
+
+If several names fit, answer with the name or its number. Where it can’t make out a name, it asks instead of guessing.
+
+To set it up, turn on these three under **This computer** in [Settings → Assistant](settings:assistant): **Let Jatayu act on this computer**, **Let Jatayu see your screen** and **Let Jatayu use your mouse and keyboard**. On GNOME, also press **Install the GNOME extension** in [Settings → Screen time](settings:screentime), then log out and back in.
+
+Bringing a window forward needs nothing more. The first time you go to something inside an app, a card asks whether Jatayu may learn it. Press **Allow**; saying yes aloud doesn’t count. It then looks up the app’s shortcuts on the web by its name, and shows one picture of its window to your AI model. The first time of all, it also downloads what reads the words on the screen, 23 MB. If it finds shortcuts, a second card lists them; press **Use these** if you want them used.
+
+**Places**, under **Computer** in [Settings → Assistant](settings:assistant), lists the **Apps Jatayu can go to** and the **Names you gave places**. Press **Forget** to remove one.
+
+What it can’t do yet:
+
+- On GNOME, log out and back in once after updating Jatayu, so the new extension loads.
+- On KDE it switches windows and clicks names that are on show, but can’t type into a field, so it can’t look a name up or go to the next one.
+- On a Mac it doesn’t see windows on other Spaces.
+- Other Linux desktops, such as Sway or Hyprland, don’t have this yet.
+- It reads Latin letters, Chinese and Japanese on the screen, and not Hindi or Telugu, say.
 
 ## Needs you
 

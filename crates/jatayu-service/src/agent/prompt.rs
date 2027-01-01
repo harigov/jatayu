@@ -203,6 +203,24 @@ impl TurnMeta {
         if here { self.desk.as_ref() } else { None }
     }
 
+    /// What going to a place by name needs, when this turn may: at a computer
+    /// that can, with the screen and the hand on it both switched on.
+    pub(super) fn places(
+        &self,
+        vault: &Arc<Vault>,
+        settings: &AgentSettings,
+    ) -> Option<crate::desk::places::tools::Here> {
+        let desk = self.desk_here().filter(|_| settings.desktop)?;
+        let can = desk.abilities();
+        let may = can.see && can.act && can.go && settings.see_screen && settings.use_computer;
+        may.then(|| crate::desk::places::tools::Here {
+            desk: desk.clone(),
+            service: self.service.clone(),
+            vault: vault.clone(),
+            conversation: self.conversation,
+        })
+    }
+
     /// The browser tab this turn was asked from, when somebody lent it and is
     /// there to watch: the one question that decides whether it is offered
     /// the tab's tools and told what they are for ([`TAB_NOTE`]). Unlike the
@@ -780,7 +798,8 @@ pub(super) fn build(
     // keyboard is the window's own, and on a call there is no desktop. See
     // [`TurnMeta::typist_here`].
     if let Some(typist) = meta.typist_here() {
-        offered.extend(typing_tools(&meta.service, typist, &meta.typing));
+        let places = meta.places(&vault, settings);
+        offered.extend(typing_tools(&meta.service, typist, &meta.typing, places));
     }
     // Acting on this computer -- a link in their browser, the music, a timer
     // -- only for a turn somebody is taking at it, typed or talked, and only
@@ -804,6 +823,11 @@ pub(super) fn build(
             turn: meta.turn_id.clone(),
         };
         offered.extend(crate::desk::screen_tools::tools(&screen, &can));
+        let places = meta.places(&vault, settings);
+        can.go = places.is_some();
+        if let Some(places) = places {
+            offered.extend(crate::desk::places::tools::tools(&places));
+        }
         crate::desk::tools::guidance(&can)
     });
     // The browser tab the question was asked from, when the panel lent it.

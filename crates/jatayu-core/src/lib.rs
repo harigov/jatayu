@@ -105,6 +105,7 @@ pub mod experiment;
 pub mod files;
 pub mod filing;
 pub mod fsutil;
+pub mod going;
 pub mod habit;
 pub mod health;
 pub mod hex;

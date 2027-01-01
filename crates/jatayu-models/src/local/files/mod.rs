@@ -66,7 +66,8 @@
 //! # The files here
 //!
 //! Each kind of model has a file with its entries and what answers for their
-//! paths: `speech`, `tiny`, `filters`, `decision`, `voice` and `image`.
+//! paths: `speech`, `tiny`, `filters`, `decision`, `voice`, `image` and
+//! `reading`.
 //! `download` is the engine that fetches any of them. A new model is an entry
 //! in its kind's file and its place in [`CATALOGUE`]; TinyASR's packs are a
 //! table of their own, which [`catalogue`] lists after it.
@@ -75,6 +76,7 @@ mod decision;
 mod download;
 mod filters;
 mod image;
+mod reading;
 mod sd_cli;
 mod speech;
 mod tiny;
@@ -90,6 +92,7 @@ pub use self::filters::{
     voice_isolation_paths,
 };
 pub use self::image::{EngineArchive, ImageWeightPaths, SD_CLI_ID, image_paths, sd_cli_archive};
+pub use self::reading::{SCREEN_READER_ID, ScreenReaderPaths, screen_reader_paths};
 pub use self::speech::{
     RecogniserPaths, SPEECH_KIT_ID, SpeechKitPaths, installed, installed_for, recogniser_of,
     recogniser_paths, speech_kit_installed, speech_kit_paths,
@@ -182,6 +185,8 @@ pub enum ModelKind {
     Voice,
     /// A picture model, or the stable-diffusion.cpp binary that runs one.
     Image,
+    /// Reading the words on the screen: see `crate::reading`.
+    Screen,
 }
 
 /// One downloadable model: the speech kit, a recogniser, or a decision
@@ -262,6 +267,7 @@ pub static CATALOGUE: &[ModelSpec] = &[
     image::SD_CLI,
     image::FLUX2_KLEIN_Q4,
     image::Z_IMAGE_TURBO_Q4,
+    reading::SCREEN_READER,
 ];
 
 /// Everything that can be downloaded: [`CATALOGUE`], then TinyASR's packs.
@@ -283,10 +289,11 @@ pub fn runs_here(id: &str) -> bool {
     cfg!(feature = "decisions") || !on_llama
 }
 
-/// Whether `id` is one of the small audio parts, which run beside the microphone
-/// wherever the large models do: see [`crate::place`].
+/// Whether `id` is one of the small parts, which run beside the microphone or
+/// the screen wherever the large models do: see [`crate::place`].
 pub fn is_small_part(id: &str) -> bool {
-    [SPEECH_KIT_ID, VOICE_ISOLATION_ID, NOISE_FILTER_ID, TURN_DETECTOR_ID].contains(&id)
+    [SPEECH_KIT_ID, VOICE_ISOLATION_ID, NOISE_FILTER_ID, TURN_DETECTOR_ID, SCREEN_READER_ID]
+        .contains(&id)
 }
 
 /// The models of one kind, in catalogue order.
@@ -343,6 +350,7 @@ mod tests {
                 "sdCli",
                 "flux2KleinQ4",
                 "zImageTurboQ4",
+                "screenReader",
             ]
         );
     }

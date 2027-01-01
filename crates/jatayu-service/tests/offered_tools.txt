@@ -613,6 +613,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 
 == voice at this computer, with the talk key ==
 overview
@@ -931,6 +936,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 read_aloud
 
 == voice on a call ==
@@ -1830,6 +1840,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 
 == the follow-up to a job ==
 overview
@@ -2130,6 +2145,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 
 == asked from a browser tab ==
 overview
@@ -4665,6 +4685,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 
 == routed: chat, every kit ==
@@ -4733,6 +4758,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 list_accounts
 search_mail
@@ -5052,6 +5082,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 
 == routed: routine, the core ==
@@ -5453,6 +5488,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 list_accounts
 search_mail
@@ -5550,6 +5590,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 health_today
 health_series
@@ -5652,6 +5697,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 list_bank_accounts
 find_transactions
@@ -5736,6 +5786,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 list_news_sources
 list_stories
@@ -5818,6 +5873,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 find_files
 file_info
@@ -5902,6 +5962,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 list_shelves
 list_items
@@ -5982,6 +6047,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 list_trackers
 create_tracker
@@ -6060,6 +6130,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 list_areas
 list_goals
@@ -6147,6 +6222,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 list_routines
 create_routine
@@ -6223,6 +6303,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 start_research
 start_watch
@@ -6297,6 +6382,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 add_talking_point
 list_talking_points
@@ -6370,6 +6460,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 list_time_blocks
 create_time_block
@@ -6443,6 +6538,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 search_places
 get_directions
@@ -6513,6 +6613,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 search_images
 generate_image
@@ -6585,6 +6690,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 browser_open
 browser_click
@@ -6662,6 +6772,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 find_connection_tools
 use_connection_tool
@@ -6732,6 +6847,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 search_help
 list_proposals
@@ -6830,6 +6950,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 keep_me_informed
 standing_requests
@@ -6903,6 +7028,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 show_board
 arrange_board
@@ -6975,6 +7105,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 read_period_plans
 period_numbers
@@ -7048,6 +7183,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 list_practice_topics
 list_practice_cards
@@ -7122,6 +7262,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 load_tools
 list_sessions
 current_session
@@ -7425,6 +7570,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 
 == chat, the browser off ==
 overview
@@ -7730,6 +7880,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 
 == chat, the desktop off ==
 overview
@@ -8961,6 +9116,11 @@ list_timers
 cancel_timer
 look_at_screen
 use_computer
+go_to
+learn_app
+use_shortcuts
+name_place
+send_it
 
 == a routine, a connection allowed unattended ==
 overview
@@ -9867,6 +10027,7 @@ get_task 1f1af289f389f0bd
 get_transcript ee964cf41ebaca8b
 get_weather 17fad148883c338c
 glucose_report 01c55f65ecc2b36d
+go_to 3d63a49c96db995e
 goal_progress c4535e1a715a6fb2
 habit_stats 5350b67717128cc0
 health_insights 94e01e342518c85e
@@ -9877,6 +10038,7 @@ job_status bc8d73ab50426547
 keep_me_informed f4e29571080de5cb
 lab_trend 409d199e7448b23c
 label_thread ab717aee54645130 d6f649a570486355
+learn_app 35f1f772be34b3d0
 list_accounts 4ef5949d58bfcbcb
 list_activity 3e2776c1b9743469
 list_areas 1bbee5cc93a33781
@@ -9953,6 +10115,7 @@ meeting_brief 13f2389a175dead5
 merge_memories 2d302ae848776dec 90e0716d6b5f7d82
 mind 835ebee43a2c6862
 move_thread 0d9df11efe9547af 736a6670e9fd8190
+name_place ff6a7ba74fb97a49
 nutrition_report a34cd02cda43c75e
 offer_choices c307a68e703f80e4
 offer_feedback 3857e6ac29724f6f 0f0ce857587f1d54
@@ -10020,6 +10183,7 @@ search_mail 105b834fa029d29c
 search_places 4345cffeb9ac2ca2
 search_site 82cad1886c6b2291 a66eb255ba58874a
 send_draft e659928731ee4e43 452838bfe7417f0d
+send_it c6567c80b442efde
 session_step fbd8855fcb87da69 fc359fdfece854a3
 set_attention 99e5c568863538fd 934953511c0342f5
 set_away af71cbd70392af7f
@@ -10092,6 +10256,7 @@ update_time_block 25925187a6cc1224 d89d00f556ee9f10
 update_transactions d5a843bc61da3319 1e134572f7a9486e
 use_computer 2463496f1876cb8a
 use_connection_tool ee90c82d33137d99
+use_shortcuts b7ed22d7ce2dd594
 visit_facts eec392a370c432d5
 web_search 560cc6ef40933fc0
 what_was_said b1e458df06cff0fc

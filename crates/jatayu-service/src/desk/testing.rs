@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use futures::future::BoxFuture;
 use jatayu_core::FileId;
 
+use super::places::{Answer, Ask};
 use super::{Abilities, Desk, DeskSetting, InstalledApp, MediaAction, NowPlaying};
 use super::{Timer, Volume, VolumeChange};
 
@@ -16,6 +17,8 @@ pub struct FakeDesk {
     pub can: Abilities,
     pub apps: Vec<InstalledApp>,
     pub asked: Mutex<Vec<String>>,
+    /// What it answers about places, in order; nothing left is a refusal.
+    pub places: Mutex<Vec<Answer>>,
 }
 
 impl FakeDesk {
@@ -33,6 +36,8 @@ impl FakeDesk {
                 copy: true,
                 see: true,
                 act: true,
+                go: true,
+                system: Some("Linux".into()),
             },
             ..Self::default()
         }
@@ -102,6 +107,12 @@ impl Desk for FakeDesk {
     fn copy(&self, text: String) -> BoxFuture<'static, Result<(), String>> {
         self.note(format!("copy {text}"));
         done(())
+    }
+    fn places(&self, ask: Ask) -> BoxFuture<'static, Result<Answer, String>> {
+        self.note(format!("places {ask:?}"));
+        let mut answers = self.places.lock().unwrap();
+        let answer = if answers.is_empty() { None } else { Some(answers.remove(0)) };
+        Box::pin(async move { answer.ok_or_else(|| "It went wrong.".to_string()) })
     }
     fn ring(&self, timer: Timer) {
         self.note(format!("ring {}", timer.id));

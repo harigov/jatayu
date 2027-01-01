@@ -1,15 +1,19 @@
 // What the Jatayu app needs of GNOME Shell and cannot do from outside it: to
 // know which application had your attention, reported to the app as
-// heartbeats, to put the app's own windows back where they were, and to show
-// what you dictate in the field you are dictating it into as you say it.
+// heartbeats, to put the app's own windows back where they were, to show what
+// you dictate in the field you are dictating it into as you say it, and to go
+// to the window you name.
 //
 // GNOME on Wayland tells no ordinary program which window has focus, so the
 // app cannot watch it from outside; code running inside gnome-shell can. Nor
 // does it tell a program where its windows are, or let it move them: the
 // second half, `Windows` below, answers that over D-Bus, to each program about
 // its own windows alone. Nor does it let a program write in another's text
-// field, as an input method does: `Typing`, at the end of that, does so for the
-// app's voice typing, and for a caller who knows the token below and no other.
+// field, as an input method does: `Typing`, after it, does so for the app's
+// voice typing. Nor does it tell a program what else is open, bring another's
+// window forward, or say whether a field has the keyboard: `Places`, after
+// that, does so for going somewhere by voice. Those two answer a caller who
+// knows the token below and no other.
 //
 // The first half watches the focused window, the idle
 // time and the lock screen, joins what it sees into runs, and posts the runs
@@ -106,10 +110,37 @@ const TYPING_INTERFACE = `
 // Wayland gives a field at most 4000 bytes at a time.
 const MOST_BYTES = 3900;
 
+// What is open, and where the keyboard is. Its other half is
+// `crates/jatayu-focus/src/senses/linux/gnome.rs`.
+const PLACES_PATH = "/app/jatayu/Places";
+// A window is its id, process, application id and name, title, whether it is
+// minimised, an X11 program's and the one in front, and its frame.
+const PLACES_INTERFACE = `
+<node>
+  <interface name="app.jatayu.Places">
+    <method name="Windows">
+      <arg type="s" direction="in" name="token"/>
+      <arg type="a(susssbbb(iiii))" direction="out" name="windows"/>
+    </method>
+    <method name="Raise">
+      <arg type="s" direction="in" name="token"/>
+      <arg type="s" direction="in" name="id"/>
+      <arg type="b" direction="out" name="found"/>
+    </method>
+    <method name="Field">
+      <arg type="s" direction="in" name="token"/>
+      <arg type="s" direction="out" name="field"/>
+      <arg type="(iiii)" direction="out" name="cursor"/>
+      <arg type="b" direction="out" name="known"/>
+    </method>
+  </interface>
+</node>`;
+
 export default class ScreenTimeExtension extends Extension {
   enable() {
     this._windows = new Windows();
     this._typing = new Typing(() => this._config?.token);
+    this._places = new Places(() => this._config?.token);
 
     // The config as last read (null until there is one), and its text, so
     // an unchanged file is not reparsed.
@@ -177,6 +208,8 @@ export default class ScreenTimeExtension extends Extension {
     this._windows = null;
     this._typing?.destroy();
     this._typing = null;
+    this._places?.destroy();
+    this._places = null;
     if (this._focusId) global.display.disconnect(this._focusId);
     for (const id of [
       this._tickId,
@@ -269,19 +302,9 @@ export default class ScreenTimeExtension extends Extension {
     if (idleMs >= this._idleMinutes * 60 * 1000) return null;
     const win = global.display.focus_window;
     if (!win) return null;
-    const app = this._tracker.get_window_app(win);
-    let id = app?.get_id() ?? "";
-    if (id.endsWith(".desktop")) id = id.slice(0, -".desktop".length);
-    // A window with no desktop file is a `window:<n>` app to the
-    // tracker, which names nothing that lasts past the window.
-    if (!id || id.startsWith("window:"))
-      id = win.get_wm_class() || win.get_wm_class_instance() || "";
-    if (!id) return null;
-    return {
-      app: id,
-      name: app?.get_name() ?? "",
-      title: win.get_title() ?? "",
-    };
+    const { app, name } = appOf(this._tracker, win);
+    if (!app) return null;
+    return { app, name, title: win.get_title() ?? "" };
   }
 
   // --- Sending -------------------------------------------------------------
@@ -634,16 +657,7 @@ class Typing {
   }
 
   _answer(invocation, token, work) {
-    const name = "app.jatayu.Typing.Failed";
-    if (!token || token !== this._token()) {
-      invocation.return_dbus_error(name, "not the Jatayu app");
-      return;
-    }
-    try {
-      invocation.return_value(work());
-    } catch (e) {
-      invocation.return_dbus_error(name, e.message);
-    }
+    answer(invocation, "app.jatayu.Typing.Failed", token, this._token, work);
   }
 
   _watch(sender) {
@@ -672,15 +686,163 @@ class Typing {
   }
 }
 
+// --- Going to a place by name ----------------------------------------------
+
+// Serves `app.jatayu.Places` beside the other two: every window a person can go
+// to, bringing one of them forward, and whether a field has the keyboard.
+//
+// It tells what is open and moves other programs' windows, which GNOME lets no
+// program do unasked, so a caller must know the token, as for `Typing`. Nothing
+// is answered while the screen is locked, and nothing here is ever typed.
+class Places {
+  constructor(token) {
+    this._token = token;
+    this._object = Gio.DBusExportedObject.wrapJSObject(PLACES_INTERFACE, this);
+    this._object.export(Gio.DBus.session, PLACES_PATH);
+  }
+
+  destroy() {
+    this._object.unexport();
+  }
+
+  // The windows, the one used last first.
+  WindowsAsync([token], invocation) {
+    this._answer(invocation, token, () => {
+      const tracker = Shell.WindowTracker.get_default();
+      const focus = global.display.focus_window;
+      // A dialog attached to a window is that window, as the switcher has it.
+      const front = focus?.is_attached_dialog()
+        ? focus.get_transient_for()
+        : focus;
+      const windows = openWindows().map((win) => {
+        const { app, name } = appOf(tracker, win);
+        const { x, y, width, height } = plain(win.get_frame_rect());
+        return [
+          String(win.get_id()),
+          Math.max(0, win.get_pid()),
+          app,
+          name,
+          win.get_title() ?? "",
+          win.minimized,
+          isX11(win),
+          win === front,
+          [x, y, width, height],
+        ];
+      });
+      return new GLib.Variant("(a(susssbbb(iiii)))", [windows]);
+    });
+  }
+
+  // Bring the window `id` forward, on whichever workspace it is. False if it
+  // has closed.
+  RaiseAsync([token, id], invocation) {
+    this._answer(invocation, token, () => {
+      const win = openWindows().find((w) => String(w.get_id()) === id);
+      if (win) {
+        if (Main.overview.visible) Main.overview.hide();
+        Main.activateWindow(win);
+      }
+      return new GLib.Variant("(b)", [!!win]);
+    });
+  }
+
+  // Where the keyboard is: "none", "text", "secret" or "unknown", the text
+  // cursor, and whether that is known.
+  FieldAsync([token], invocation) {
+    this._answer(invocation, token, () => {
+      const win = global.display.focus_window;
+      const input = Main.inputMethod;
+      let field = "unknown";
+      let cursor = null;
+      // An X11 program never tells the Shell of its fields, so "none" would
+      // be a guess.
+      if (win && !isX11(win)) {
+        if (!input?.currentFocus) {
+          field = "none";
+        } else if (isSecret(input)) {
+          field = "secret";
+        } else {
+          field = "text";
+          cursor = input._cursorRect ?? null;
+        }
+      }
+      const at = [
+        cursor?.x ?? 0,
+        cursor?.y ?? 0,
+        cursor?.width ?? 0,
+        cursor?.height ?? 0,
+      ].map(Math.round);
+      // All zero is a field that has not said where its cursor is.
+      const known = at.some((n) => n !== 0);
+      return new GLib.Variant("(s(iiii)b)", [field, at, known]);
+    });
+  }
+
+  _answer(invocation, token, work) {
+    answer(invocation, "app.jatayu.Places.Failed", token, this._token, () => {
+      if (Main.screenShield?.locked || Main.sessionMode.isLocked)
+        throw new Error("the screen is locked");
+      return work();
+    });
+  }
+}
+
+// The windows the window switcher would offer, on every workspace, the one used
+// last first.
+function openWindows() {
+  return global.display
+    .get_tab_list(Meta.TabList.NORMAL_ALL, null)
+    .map((w) => (w.is_attached_dialog() ? w.get_transient_for() : w))
+    .filter((w, i, all) => !w.skip_taskbar && all.indexOf(w) === i);
+}
+
+function isX11(win) {
+  return win.get_client_type() === Meta.WindowClientType.X11;
+}
+
+// --- What both of those use ------------------------------------------------
+
+// Answer `invocation` with what `work` makes, for a caller whose `given` token
+// is the one `token()` returns, and for no other.
+function answer(invocation, failed, given, token, work) {
+  if (!given || given !== token()) {
+    invocation.return_dbus_error(failed, "not the Jatayu app");
+    return;
+  }
+  try {
+    invocation.return_value(work());
+  } catch (e) {
+    invocation.return_dbus_error(failed, e.message);
+  }
+}
+
+// The application `win` belongs to: its id, "" when there is nothing to call it
+// by, and its name, which may be "" too.
+function appOf(tracker, win) {
+  const app = tracker.get_window_app(win);
+  let id = app?.get_id() ?? "";
+  if (id.endsWith(".desktop")) id = id.slice(0, -".desktop".length);
+  // A window with no desktop file is a `window:<n>` app to the tracker, which
+  // names nothing that lasts past the window.
+  if (!id || id.startsWith("window:"))
+    id = win.get_wm_class() || win.get_wm_class_instance() || "";
+  return { app: id, name: app?.get_name() ?? "" };
+}
+
+// Whether the field that has the keyboard is for something secret.
+function isSecret(input) {
+  // Kept by the Shell as IBus says them, not as Clutter does.
+  const { PASSWORD, PIN } = IBus.InputPurpose;
+  if (input._purpose === PASSWORD || input._purpose === PIN) return true;
+  const { HIDDEN_TEXT, PRIVATE } = IBus.InputHints;
+  return !!(input._hints & (HIDDEN_TEXT | PRIVATE));
+}
+
 // Whether a field that takes text has the keyboard, and `text` may go in it.
 function canType(text) {
   const input = Main.inputMethod;
   if (!input?.currentFocus || Main.sessionMode.isLocked) return false;
-  // Kept by the Shell as IBus says them, not as Clutter does.
-  const { PASSWORD, PIN } = IBus.InputPurpose;
-  if (input._purpose === PASSWORD || input._purpose === PIN) return false;
-  const { HIDDEN_TEXT, PRIVATE } = IBus.InputHints;
-  if (input._hints & (HIDDEN_TEXT | PRIVATE)) return false;
+  if (isSecret(input)) return false;
   // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(text)) return false;
   return new TextEncoder().encode(text).length <= MOST_BYTES;

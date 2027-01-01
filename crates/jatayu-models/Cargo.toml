@@ -29,6 +29,10 @@ speech = [
 # with CMake. On in the desktop app and the model server only, so a plain
 # `cargo test` never builds llama.cpp. See docs/plans/mail-sorting.md.
 decisions = ["dep:llama-cpp-sys-2", "dep:cc"]
+# Reading the words on the screen (`reading`), for going to a place by name.
+# On in the desktop app only, which has a screen. See
+# docs/plans/going-places.md.
+reading = ["dep:rten", "dep:rten-tensor"]
 
 [dependencies]
 jatayu-core.workspace = true
@@ -139,6 +143,15 @@ symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac
 # phone record. libopus (BSD) is built from the source the crate bundles.
 opus = { version = "0.4", optional = true }
 ogg = { version = "0.9", optional = true }
+
+# ── Reading the screen ─────────────────────────────────────────────────────
+
+# Runs the two small ONNX models that read the words in a window (`reading`).
+# Pure Rust, MIT or Apache-2.0, with the processor's vector instructions picked
+# at run time: no second native ONNX runtime beside sherpa-onnx's, which is
+# built with only the parts speech needs and lends nobody its own.
+rten = { version = "0.28", optional = true, default-features = false, features = ["onnx_format"] }
+rten-tensor = { version = "0.28", optional = true }
 
 # ── llama.cpp ──────────────────────────────────────────────────────────────
 

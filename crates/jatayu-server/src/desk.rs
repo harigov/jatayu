@@ -45,6 +45,7 @@ use jatayu_service::agent::proactive::{DeskNow, Presence};
 use jatayu_service::agent::{ConfirmAnswer, Typist};
 use jatayu_service::asking::{DeskAsk, DeskAsker, DeskQuestion};
 use jatayu_service::desk::hub::DeskLink;
+use jatayu_service::desk::places;
 use jatayu_service::desk::screen::{Act, Area, Sight, Start};
 use jatayu_service::desk::{
     Abilities, Desk, DeskSetting, InstalledApp, MediaAction, NowPlaying, Timer, Volume,
@@ -86,6 +87,10 @@ const SELECTION: Duration = Duration::from_secs(5);
 /// over; typing a long text is seconds of key presses besides.
 const SEEING: Duration = Duration::from_secs(60);
 const ACTING: Duration = Duration::from_secs(120);
+
+/// Looking at an application to learn it downloads what reads the words on
+/// the screen, the first time.
+const LEARNING: Duration = Duration::from_secs(300);
 
 // ---- the wire ------------------------------------------------------------
 
@@ -261,9 +266,11 @@ pub enum DeskCall {
     },
     /// Answers `null`.
     Act { acts: Vec<Act>, start: Start },
-    /// Stop the [`DeskCall::Act`] under way. Answers `null`, which nobody
-    /// waits for.
+    /// Stop the [`DeskCall::Act`] or the going under way. Answers `null`, which
+    /// nobody waits for.
     StopActing,
+    /// Answers [`places::Answer`].
+    Places { ask: places::Ask },
     /// Answers `null`.
     TypeText { text: String },
     /// Answers `string`.
@@ -511,6 +518,15 @@ impl Desk for RemoteDesk {
         // Its answer finds nobody waiting, and is dropped.
         let id = self.0.next_id.fetch_add(1, Ordering::Relaxed);
         self.0.send(&DeskServer::Request { id, call: DeskCall::StopActing });
+    }
+
+    fn places(&self, ask: places::Ask) -> BoxFuture<'static, Result<places::Answer, String>> {
+        let within = match ask {
+            places::Ask::Look { .. } => LEARNING,
+            places::Ask::Go { .. } | places::Ask::Send { .. } => ACTING,
+            _ => SEEING,
+        };
+        self.value(DeskCall::Places { ask }, within)
     }
 
     fn ring(&self, timer: Timer) {
@@ -831,6 +847,18 @@ mod tests {
             DeskCall::Copy { text: "hi".into() },
             DeskCall::TypeText { text: "hello".into() },
             DeskCall::SelectedText,
+            DeskCall::Places { ask: places::Ask::Standing },
+            DeskCall::Places {
+                ask: places::Ask::Go {
+                    going: jatayu_core::going::Going::Pick {
+                        app: Some("Slack".into()),
+                        name: "Nick Alvarez".into(),
+                        list: None,
+                        nth: None,
+                    },
+                },
+            },
+            DeskCall::Places { ask: places::Ask::Send { window: "7".into() } },
         ];
         let mut messages: Vec<DeskServer> = calls
             .into_iter()

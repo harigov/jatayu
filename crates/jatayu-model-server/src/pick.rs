@@ -257,12 +257,14 @@ mod tests {
             M::named(id).is_some()
         }
         let parts = |id| files::is_small_part(id) || id == files::SD_CLI_ID;
-        for spec in files::catalogue().filter(|s| !parts(s.id)) {
+        let ours = |s: &&files::ModelSpec| !parts(s.id) && s.kind != ModelKind::Screen;
+        for spec in files::catalogue().filter(ours) {
             let found = match spec.kind {
                 ModelKind::Speech => named::<LocalModel>(spec.id),
                 ModelKind::Voice => named::<LocalVoice>(spec.id),
                 ModelKind::Decision => named::<LocalDecisionModel>(spec.id),
                 ModelKind::Image => named::<LocalImageModel>(spec.id),
+                ModelKind::Screen => unreachable!("what reads the screen is not served"),
             };
             assert!(found, "{} cannot be asked for", spec.id);
         }

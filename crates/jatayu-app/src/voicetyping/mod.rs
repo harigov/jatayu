@@ -1158,6 +1158,9 @@ async fn run(
     };
     match typed {
         Ok(()) => {
+            // What was typed is theirs, and no sign of the mouse being taken
+            // back: see `screen::typed_here`.
+            crate::screen::typed_here();
             let shown = emit(&app, seq, Phase::Done, None, None);
             let typed = locked(&app).pending.take_if(|p| p.seq == seq);
             if typed.is_some() {
@@ -1178,6 +1181,7 @@ async fn run(
 /// Finish a dictation whose words were all typed as they were said: keep the
 /// record of it that every one has, as heard, and say so.
 async fn typed_already(app: &AppHandle, seq: u64, text: String) {
+    crate::screen::typed_here();
     let shown = emit(app, seq, Phase::Done, None, None);
     let session = app.state::<AppState>().session().as_session();
     let args = json!({ "text": text, "clean": false });

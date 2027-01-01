@@ -42,6 +42,8 @@ use none as platform;
 
 use std::time::Duration;
 
+pub mod senses;
+
 /// The window that has focus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Focused {

@@ -415,6 +415,7 @@ fn uses_the_computer(call: &DeskCall) -> bool {
         | DeskCall::Copy { .. }
         | DeskCall::See { .. }
         | DeskCall::Act { .. }
+        | DeskCall::Places { .. }
         | DeskCall::TypeText { .. }
         | DeskCall::SelectedText => true,
     }
@@ -454,6 +455,7 @@ async fn answer(offer: &DeskOffer, call: DeskCall) -> DeskResult {
         DeskCall::Copy { text } => nothing(desk.copy(text).await),
         DeskCall::See { area } => value(desk.see(area).await),
         DeskCall::Act { acts, start } => nothing(desk.act(acts, start).await),
+        DeskCall::Places { ask } => value(desk.places(ask).await),
         DeskCall::StopActing => {
             desk.stop_acting();
             Ok(Value::Null)
