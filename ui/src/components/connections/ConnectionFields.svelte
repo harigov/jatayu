@@ -17,14 +17,15 @@
   // ever be read again.
 
   import { untrack } from 'svelte'
-  import { isWeb } from '../../lib/api'
   import {
+    editedAddress,
+    editedArgs,
     fillAddress,
     fillArgs,
+    hasGap,
     isBlank,
     joinArgs,
-    namesLocalhost,
-    returnAddress,
+    movedTo,
     splitArgs,
   } from '../../lib/connections/connections'
   import { connections } from '../../lib/connections/connections.svelte'
@@ -91,32 +92,57 @@
 
   const places = $derived(preset?.places ?? [])
   const gaps = $derived(needs.filter((n) => n.kind === 'address' && !!n.name))
-  /** The address, or the arguments, before its gaps are filled. */
-  let template = $state(untrack(() => (transport.type === 'http' ? transport.url : '')))
-  const argsTemplate = untrack(() => (transport.type === 'stdio' ? [...transport.args] : []))
+  /** Which of the places, by its address as the catalogue has it. */
+  let place = $state(untrack(() => (transport.type === 'http' ? transport.url : '')))
+  const firstArgs = untrack(() => (transport.type === 'stdio' ? [...transport.args] : []))
+  // The address, and the arguments, before their gaps are filled. What is
+  // changed in them by hand is changed here too, so that it is still there
+  // when a gap is typed in or another place chosen afterwards.
+  let addressTemplate = $state(untrack(() => place))
+  let argsTemplate = $state(untrack(() => firstArgs))
   let typed = $state<Record<string, string>>({})
 
   function choosePlace(url: string) {
-    template = url
-    setUrl(fillAddress(template, typed))
+    addressTemplate = movedTo(url, place, addressTemplate)
+    place = url
+    setUrl(fillAddress(addressTemplate, typed))
   }
   function setGap(need: ConnectionPresetNeed, text: string) {
-    typed[need.name as string] = text
-    if (transport.type === 'http') setUrl(fillAddress(template, typed))
-    else setArgs(joinArgs(fillArgs(argsTemplate, typed)))
+    const name = need.name as string
+    typed[name] = text
+    // One written over by hand starts again from the catalogue's.
+    if (transport.type === 'http') {
+      if (!hasGap(addressTemplate, name)) addressTemplate = place
+      setUrl(fillAddress(addressTemplate, typed))
+    } else {
+      if (!argsTemplate.some((arg) => hasGap(arg, name))) argsTemplate = firstArgs
+      setArgs(joinArgs(fillArgs(argsTemplate, typed)))
+    }
+  }
+  function editUrl(url: string) {
+    const now = editedAddress({ template: addressTemplate, typed }, url)
+    addressTemplate = now.template
+    typed = now.typed
+    setUrl(url)
+  }
+  function editArgs(text: string) {
+    const now = editedArgs({ template: argsTemplate, typed }, splitArgs(text))
+    argsTemplate = now.template
+    typed = now.typed
+    setArgs(text)
   }
 
-  /** Worth showing only to somebody making an app there. */
+  /** The service was told the one address to come back to. As it was when this
+   *  was opened: a port being typed moves nothing under the cursor. */
+  const toldPort = untrack(() => auth.type === 'oAuth' && !!auth.redirectPort)
+  const ownApp = $derived(!!clientIdNeed || (auth.type === 'oAuth' && !!auth.clientId))
+  /** Worth showing only to somebody who has to write it down there. */
   const comesBackTo = $derived(
-    clientIdNeed || (auth.type === 'oAuth' && auth.clientId)
-      ? returnAddress(
-          auth,
-          connections.view?.returnAddress,
-          isWeb,
-          namesLocalhost(connections.presets, transport),
-        )
-      : null,
+    toldPort || ownApp ? connections.returnAddress(transport, auth) : null,
   )
+  /** One that signs in like any other once somebody has allowed that address:
+   *  it is said in the open. */
+  const allowFirst = $derived(known && !clientIdNeed && toldPort)
   /** What an app made there has to be allowed, when it has to be told. */
   const permissions = $derived(clientIdNeed && auth.type === 'oAuth' ? auth.scopes : [])
 
@@ -186,7 +212,7 @@
   /** What the preset says of a secret it asks for, marked when it must be given. */
   function needHint(need: ConnectionPresetNeed | null): string | null {
     if (!need) return null
-    return need.optional ? need.help : `Required. ${need.help}`
+    return need.optional && need.kind !== 'address' ? need.help : `Required. ${need.help}`
   }
 
   // ── Headers or variables ────────────────────────────────────────────
@@ -305,7 +331,7 @@
     value={transport.type === 'http' ? transport.url : ''}
     disabled={fixedAddress}
     placeholder="https://mcp.example.com/mcp"
-    oninput={setUrl}
+    oninput={editUrl}
   />
 {/snippet}
 
@@ -324,7 +350,7 @@
     value={argsText}
     disabled={fixedProgram}
     placeholder="-y some-mcp-server@latest"
-    oninput={setArgs}
+    oninput={editArgs}
   />
 {/snippet}
 
@@ -342,7 +368,9 @@
   {#if comesBackTo}
     <CopyRow
       label="Return address"
-      hint="Add this to your app there, as its redirect URL."
+      hint={ownApp
+        ? 'Add this to your app there, as its redirect URL.'
+        : 'Have this allowed there first.'}
       value={comesBackTo}
     />
   {/if}
@@ -359,7 +387,7 @@
   {#if places.length > 0}
     <ChoiceRow
       label="Where your account is"
-      value={template}
+      value={place}
       options={places.map((p) => ({ value: p.url, label: p.label }))}
       disabled={fixedAddress}
       onchange={choosePlace}
@@ -399,6 +427,8 @@
     {#if clientIdNeed && !clientIdNeed.optional}
       {@render comesBack()}
       {@render clientId()}
+    {:else if allowFirst}
+      {@render comesBack()}
     {/if}
     {#if clientSecretNeed && !clientSecretNeed.optional}{@render clientSecret()}{/if}
   {/if}
@@ -430,7 +460,7 @@
 {#snippet oauthExtras()}
   {#if !clientIdNeed || clientIdNeed.optional}
     {@render clientId()}
-    {@render comesBack()}
+    {#if !allowFirst}{@render comesBack()}{/if}
   {/if}
   {#if !clientSecretNeed || clientSecretNeed.optional}{@render clientSecret()}{/if}
   <TextRow

@@ -88,6 +88,13 @@ export interface PresetGroup {
   presets: ConnectionPreset[]
 }
 
+/** A server from before there were headings sends none, and a later one may
+ *  send one this does not know. */
+function categoryOf(preset: ConnectionPreset): ConnectionCategory {
+  const sent = preset.category
+  return sent && sent in CATEGORIES ? sent : 'other'
+}
+
 /** Whether a preset is one of the blank forms, for a service not listed. */
 export function isBlank(preset: ConnectionPreset): boolean {
   return preset.key.startsWith('custom-')
@@ -129,9 +136,9 @@ function wordScore(preset: ConnectionPreset, word: string): number {
   const name = words(preset.name)
   if (name.join('').startsWith(word)) return 5
   if (name.some((w) => w.startsWith(word))) return 4
-  const also = preset.also.flatMap((a) => [...words(a), words(a).join('')])
+  const also = (preset.also ?? []).flatMap((a) => [...words(a), words(a).join('')])
   if (also.some((w) => w.startsWith(word))) return 3
-  if (words(CATEGORIES[preset.category]).some((w) => w.startsWith(word))) return 2
+  if (words(CATEGORIES[categoryOf(preset)]).some((w) => w.startsWith(word))) return 2
   return words(preset.description).some((w) => w.startsWith(word)) ? 1 : 0
 }
 
@@ -145,7 +152,7 @@ export function presetGroups(presets: ConnectionPreset[], query: string): Preset
       .map((category) => ({
         category,
         title: CATEGORIES[category],
-        presets: presets.filter((p) => p.category === category),
+        presets: presets.filter((p) => categoryOf(p) === category),
       }))
       .filter((g) => g.presets.length > 0)
   }
@@ -194,38 +201,156 @@ export function presetNote(preset: ConnectionPreset): string {
 
 const GAP = /\{([a-z-]+)\}/g
 
+/** What was typed for each gap, by its name. */
+type Typed = Record<string, string>
+
+/** What stands in `template`'s gap `name`, which begins at `at`; empty for
+ *  one still to be filled. */
+type GapValue = (template: string, name: string, at: number, typed: Typed) => string
+
 /**
- * `template` with what was typed for its gaps, `{account}`. One left empty
- * stays as it is, for `formProblem` to ask for.
- *
- * Somebody asked for their site pastes what is in the browser's address bar,
- * so in the host a whole address does as well as a name: the scheme, the path
- * and the part the template already has are taken off.
+ * In the address. Somebody asked for their site pastes what is in the
+ * browser's address bar, so in the host a whole address does as well as a
+ * name: the scheme, the path and the part the template already has are taken
+ * off. The server is often at a host of its own beside that one
+ * (acme.chargebee.com, acme.mcp.chargebee.com), and then it is the first word
+ * that is theirs.
  */
-export function fillAddress(template: string, typed: Record<string, string>): string {
-  return template.replace(GAP, (gap: string, name: string, at: number) => {
-    const text = (typed[name] ?? '').trim()
-    if (!text) return gap
-    if (/^[a-z]+:\/\/.*[/?#]/i.test(template.slice(0, at))) {
-      return encodeURIComponent(text.replace(/^\/+|\/+$/g, ''))
-    }
-    const host = text
-      .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
-      .split(/[/?#]/)[0]!
-      .split('@')
-      .pop()!
-      .toLowerCase()
-    const rest = template.slice(at + gap.length).split(/[/?#{]/)[0]!
-    return rest && host.endsWith(rest) ? host.slice(0, -rest.length) : host
-  })
+const inAddress: GapValue = (template, name, at, typed) => {
+  const text = (typed[name] ?? '').trim()
+  if (/^[a-z]+:\/\/.*[/?#]/i.test(template.slice(0, at))) {
+    return encodeURIComponent(text.replace(/^\/+|\/+$/g, ''))
+  }
+  const host = text
+    .replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
+    .split(/[/?#]/)[0]!
+    .split('@')
+    .pop()!
+    .toLowerCase()
+  const rest = template.slice(at + name.length + 2).split(/[/?#{]/)[0]!
+  if (!rest.startsWith('.')) return host
+  if (host.endsWith(rest)) return host.slice(0, -rest.length)
+  const domain = rest.split('.').slice(-2).join('.')
+  return host.endsWith(`.${domain}`) ? host.split('.')[0]! : host
 }
 
-/** The same for a program's arguments, which take what was typed as it is:
- *  nothing but the program reads them. */
-export function fillArgs(template: string[], typed: Record<string, string>): string[] {
-  return template.map((arg) =>
-    arg.replace(GAP, (gap: string, name: string) => (typed[name] ?? '').trim() || gap),
+/** In a program's arguments, which take what was typed as it is: nothing but
+ *  the program reads them. */
+const inArgument: GapValue = (_template, name, _at, typed) => (typed[name] ?? '').trim()
+
+function fill(template: string, typed: Typed, value: GapValue): string {
+  return template.replace(
+    GAP,
+    (gap: string, name: string, at: number) => value(template, name, at, typed) || gap,
   )
+}
+
+/** `template` with what was typed for its gaps, `{account}`. One left empty
+ *  stays as it is, for `formProblem` to ask for. */
+export function fillAddress(template: string, typed: Typed): string {
+  return fill(template, typed, inAddress)
+}
+
+/** The same for a program's arguments. */
+export function fillArgs(template: string[], typed: Typed): string[] {
+  return template.map((arg) => fill(arg, typed, inArgument))
+}
+
+/** Whether `template` has the gap `name`. */
+export function hasGap(template: string, name: string): boolean {
+  return template.includes(`{${name}}`)
+}
+
+/** A template and what fills it. */
+export interface Filled<T> {
+  template: T
+  typed: Typed
+}
+
+/**
+ * A filled template once somebody has changed the text by hand to `text`:
+ * filling what this answers gives `text` again, so that what they changed is
+ * still there when a gap is typed in next.
+ *
+ * One edit replaces one stretch of text. Inside a gap's value it is a new
+ * value for that gap, where it can be; over the edge of one, the gap is gone
+ * and its text is only text.
+ */
+function rewritten(from: Filled<string>, text: string, value: GapValue): Filled<string> {
+  const { template, typed } = from
+  // Each gap, where it is in the template and where its value is in the text.
+  const gaps: { name: string; start: number; end: number }[] = []
+  let shift = 0
+  for (const m of template.matchAll(GAP)) {
+    const shown = value(template, m[1]!, m.index, typed) || m[0]
+    const start = m.index + shift
+    gaps.push({ name: m[1]!, start, end: start + shown.length })
+    shift += shown.length - m[0].length
+  }
+  const before = fill(template, typed, value)
+  const first = sharedStart(before, text)
+  const backwards = (s: string) => s.slice(first).split('').reverse()
+  const last = sharedStart(backwards(before), backwards(text))
+  const end = before.length - last
+
+  for (const gap of gaps.filter((g) => g.start <= first && end <= g.end)) {
+    const now = text.slice(gap.start, gap.end + text.length - before.length)
+    // Written beside one still to be filled, which it is no value for.
+    if (hasGap(now, gap.name)) continue
+    const next = { template, typed: { ...typed, [gap.name]: now } }
+    if (fill(template, next.typed, value) === text) return next
+  }
+
+  const kept = gaps.filter((g) => g.end <= first || end <= g.start)
+  let out = ''
+  let done = 0
+  for (const gap of kept) {
+    const by = gap.end <= first ? 0 : text.length - before.length
+    out += `${text.slice(done, gap.start + by)}{${gap.name}}`
+    done = gap.end + by
+  }
+  return { template: out + text.slice(done), typed: only(typed, kept) }
+}
+
+/** How many of `a` and `b` are the same from the start. */
+function sharedStart<T>(a: ArrayLike<T>, b: ArrayLike<T>): number {
+  let n = 0
+  while (n < a.length && n < b.length && a[n] === b[n]) n += 1
+  return n
+}
+
+function only(typed: Typed, kept: { name: string }[]): Typed {
+  return Object.fromEntries(Object.entries(typed).filter(([n]) => kept.some((g) => g.name === n)))
+}
+
+/** `from` once the address it fills was changed by hand to `url`. */
+export function editedAddress(from: Filled<string>, url: string): Filled<string> {
+  return rewritten(from, url, inAddress)
+}
+
+/** `from` once the arguments it fills were changed by hand to `args`. */
+export function editedArgs(from: Filled<string[]>, args: string[]): Filled<string[]> {
+  const before = fillArgs(from.template, from.typed)
+  const first = sharedStart(before, args)
+  const last = sharedStart(before.slice(first).reverse(), args.slice(first).reverse())
+  const tail = from.template.slice(before.length - last)
+  const changed = args.slice(first, args.length - last)
+  let { typed } = from
+  // One argument changed is a change within it; any more, and they are new.
+  if (changed.length === 1 && before.length - last - first === 1) {
+    const now = rewritten({ template: from.template[first]!, typed }, changed[0]!, inArgument)
+    changed[0] = now.template
+    typed = { ...typed, ...now.typed }
+  }
+  const template = [...from.template.slice(0, first), ...changed, ...tail]
+  const kept = template.flatMap((arg) => [...arg.matchAll(GAP)].map((m) => ({ name: m[1]! })))
+  return { template, typed: only(typed, kept) }
+}
+
+/** The address at another of a service's places, with whatever was added by
+ *  hand to the end of the one before. */
+export function movedTo(place: string, from: string, template: string): string {
+  return template.startsWith(from) ? place + template.slice(from.length) : place
 }
 
 /** The first of `preset`'s gaps that `transport` still has. */
@@ -234,7 +359,7 @@ function emptyGap(
   preset: ConnectionPreset | null,
 ): ConnectionPresetNeed | undefined {
   const text = transport.type === 'http' ? transport.url : transport.args.join(' ')
-  return preset?.needs.find((n) => n.kind === 'address' && text.includes(`{${n.name}}`))
+  return preset?.needs.find((n) => n.kind === 'address' && !!n.name && hasGap(text, n.name))
 }
 
 // ── Coming back from a sign-in ───────────────────────────────────────────
@@ -243,22 +368,23 @@ function emptyGap(
  *  when the service has to know beforehand. Never changes. */
 export const SIGN_IN_PORT = 33418
 
-/** Whether the service at `transport` takes `localhost` by name: the
- *  catalogue's word for it, by the host, so that a connection made by hand is
- *  treated the same. */
+/** Whether the service at `transport` takes `localhost` by name: by its host,
+ *  so that a connection made by hand is treated the same. `hosts` is the
+ *  view's `localhostOnly`, read as `comes_back_to_localhost` in
+ *  `jatayu_core::connection` reads it: one that starts with a dot is every
+ *  host that ends with it. */
 export function namesLocalhost(
-  presets: ConnectionPreset[],
+  hosts: string[] | undefined,
   transport: ConnectionTransport,
 ): boolean {
-  const host = (t: ConnectionTransport) => {
-    try {
-      return t.type === 'http' ? new URL(t.url).host : null
-    } catch {
-      return null
-    }
+  if (!hosts || transport.type !== 'http') return false
+  try {
+    // A gap still to be filled is a name like any other.
+    const host = new URL(transport.url.trim().replace(GAP, 'x')).hostname
+    return hosts.some((by) => host === by || (by.startsWith('.') && host.endsWith(by)))
+  } catch {
+    return false
   }
-  const there = host(transport)
-  return there !== null && presets.some((p) => p.namesLocalhost && host(p.transport) === there)
 }
 
 /** The port this device listens on for a connection's sign-in. The one the
@@ -266,14 +392,14 @@ export function namesLocalhost(
  *  asked for first, for services that read addresses to the letter. */
 export function signInPort(
   connection: McpConnection | undefined,
-  presets: ConnectionPreset[] = [],
+  localhostOnly?: string[],
 ): CatchPort | undefined {
   if (connection?.auth.type !== 'oAuth') return undefined
   const fixed = connection.auth.redirectPort
   return {
     port: fixed ?? SIGN_IN_PORT,
     only: !!fixed,
-    byName: namesLocalhost(presets, connection.transport),
+    byName: namesLocalhost(localhostOnly, connection.transport),
   }
 }
 

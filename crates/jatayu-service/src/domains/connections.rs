@@ -24,8 +24,8 @@ use std::sync::Arc;
 
 use jatayu_core::activity::SecurityEvent;
 use jatayu_core::connection::{
-    AuthMethod, Connection, ConnectionSecret, ConnectionState, ConnectionStates, Preset,
-    SecretsSet, ToolPolicy, Transport, presets,
+    AuthMethod, Connection, ConnectionSecret, ConnectionState, ConnectionStates, LOCALHOST_BY_NAME,
+    Preset, SecretsSet, ToolPolicy, Transport, presets,
 };
 use jatayu_core::{ConnectionId, Vault};
 use serde::{Deserialize, Serialize};
@@ -82,6 +82,9 @@ pub struct ConnectionsView {
     /// to write down in an app made at a service. None where it comes back to
     /// the computer that began it.
     pub return_address: Option<String>,
+    /// The services that take that address only as `localhost`, for an app
+    /// that listens for the sign-in itself. See [`LOCALHOST_BY_NAME`].
+    pub localhost_only: &'static [&'static str],
 }
 
 #[derive(Deserialize)]
@@ -285,7 +288,12 @@ fn all_views(vault: &Vault, hub: &Hub) -> jatayu_core::Result<ConnectionsView> {
         .map(|c| view_of(vault, hub, c, &states))
         .collect::<jatayu_core::Result<Vec<_>>>()?;
     let return_address = hub.sign_ins().return_address();
-    Ok(ConnectionsView { connections, presets: presets(), return_address })
+    Ok(ConnectionsView {
+        connections,
+        presets: presets(),
+        return_address,
+        localhost_only: LOCALHOST_BY_NAME,
+    })
 }
 
 /// `new` unless it is empty, which clears the secret.

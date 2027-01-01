@@ -118,10 +118,15 @@ async fn call(svc: &Arc<Service>, name: &str, args: Value) -> Result<Value, Comm
 }
 
 async fn add(svc: &Arc<Service>, fake: &Fake, name: &str) -> Value {
+    add_on(svc, fake, name, None).await
+}
+
+/// One whose service was told the port it comes back to.
+async fn add_on(svc: &Arc<Service>, fake: &Fake, name: &str, port: Option<u16>) -> Value {
     let args = json!({
         "name": name,
         "transport": { "type": "http", "url": format!("{}/mcp", fake.base), "headers": [] },
-        "auth": { "type": "oAuth" },
+        "auth": { "type": "oAuth", "redirectPort": port },
     });
     call(svc, "add_connection", args).await.unwrap()["connection"]["id"].clone()
 }
@@ -182,6 +187,29 @@ async fn jatayus_own_page_introduces_it_and_registering_is_the_second_try() {
 
     let checked = call(&svc, "check_connection", json!({ "id": id })).await.unwrap();
     assert_eq!(checked["status"], "ready", "{checked}");
+}
+
+#[tokio::test]
+async fn the_only_port_is_taken_from_a_sign_in_nobody_finished() {
+    let fake = Fake::start().await;
+    let (svc, _dir) = support::vault::service(None);
+    // A port nobody has, found by taking one and giving it back.
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let left = add_on(&svc, &fake, "Left open", Some(port)).await;
+    let next = add_on(&svc, &fake, "Next", Some(port)).await;
+    let any = add(&svc, &fake, "Any port").await;
+
+    let (left, _) = begin(&svc, json!({ "id": left })).await;
+    let (next, asked) = begin(&svc, json!({ "id": next })).await;
+    assert_eq!(asked["redirect_uri"], format!("http://127.0.0.1:{port}/callback"));
+    let ended = call(&svc, "await_connection_sign_in", json!({ "signInId": left })).await;
+    assert!(ended.is_err(), "{ended:?}");
+
+    // One that can use any port ends nobody's.
+    begin(&svc, json!({ "id": any })).await;
+    come_back(&asked, &fake.base).await;
+    let view = call(&svc, "await_connection_sign_in", json!({ "signInId": next })).await.unwrap();
+    assert_eq!(view["secrets"]["signedIn"], true, "{view}");
 }
 
 #[tokio::test]

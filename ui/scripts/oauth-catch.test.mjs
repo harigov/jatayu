@@ -18,7 +18,7 @@ globalThis.__TAURI_INTERNALS__ = {
   transformCallback: () => 0,
   invoke: async (cmd, args) => {
     asked.push(cmd)
-    if (cmd === 'oauth_catch_begin') ports.push(args?.port)
+    if (cmd === 'oauth_catch_begin') ports.push(args?.only ? `only ${args.port}` : args?.port)
     if (cmd === 'oauth_catch_begin' && taken.has(args?.port)) throw new Error('in use')
     if (cmd === 'oauth_catch_begin') return { catchId: 'c1', redirect: 'http://127.0.0.1:1/cb' }
     if (cmd === 'oauth_catch_wait') return ends()
@@ -105,7 +105,8 @@ for (const code of ['cancelled', 'timeout']) {
   assert.ok(asked.includes('oauth_catch_cancel'))
 }
 
-// A service told one port gets that one or the old way, never another. One that
+// A service told one port gets that one, from whatever else is waiting there,
+// or the old way; never another. One that
 // was told none gets the usual port, and any when that is taken.
 {
   ends = async () => ({ state: 's', code: 'c' })
@@ -116,9 +117,15 @@ for (const code of ['cancelled', 'timeout']) {
     return { ports: [...ports], caught: catcher !== null }
   }
   assert.deepEqual(await tried(), { ports: [undefined], caught: true })
-  assert.deepEqual(await tried({ port: 33418, only: true }), { ports: [33418], caught: true })
+  assert.deepEqual(await tried({ port: 33418, only: true }), {
+    ports: ['only 33418'],
+    caught: true,
+  })
   taken.add(33418)
-  assert.deepEqual(await tried({ port: 33418, only: true }), { ports: [33418], caught: false })
+  assert.deepEqual(await tried({ port: 33418, only: true }), {
+    ports: ['only 33418'],
+    caught: false,
+  })
   assert.deepEqual(await tried({ port: 33418, only: false }), {
     ports: [33418, undefined],
     caught: true,

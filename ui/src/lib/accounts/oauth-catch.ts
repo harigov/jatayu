@@ -51,9 +51,10 @@ async function shell<T>(cmd: string, args?: Record<string, unknown>): Promise<T>
   return shellInvoke<T>(cmd, args)
 }
 
-/** `port` asks for that one; without it, whichever is free. */
-export const oauthCatchBegin = (port?: number) =>
-  shell<BegunCatch>('oauth_catch_begin', port ? { port } : {})
+/** `port` asks for that one; without it, whichever is free. With `only`, a
+ *  sign-in already waiting there gives way to this one. */
+export const oauthCatchBegin = (port?: number, only = false) =>
+  shell<BegunCatch>('oauth_catch_begin', port ? { port, only } : {})
 export const oauthOpen = (catchId: string, url: string) =>
   shell<boolean>('oauth_open', { catchId, url })
 export const oauthCatchWait = (catchId: string, authUrl: string) =>
@@ -133,7 +134,7 @@ export interface CatchPort {
 async function listen(want?: CatchPort): Promise<BegunCatch> {
   if (!want) return oauthCatchBegin()
   try {
-    return await oauthCatchBegin(want.port)
+    return await oauthCatchBegin(want.port, want.only)
   } catch (e) {
     if (want.only) throw e
     return oauthCatchBegin()

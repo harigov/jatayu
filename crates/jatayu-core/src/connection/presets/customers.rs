@@ -273,8 +273,9 @@ pub(super) fn all() -> Vec<Preset> {
             ("United States", "https://mcp.braze.com/mcp"),
             ("Europe", "https://mcp.braze.eu/mcp"),
         ])
+        .told_beforehand()
         .help(
-            "A company admin turns on MCP sign-in and allows Jatayu’s return address first. It \
+            "A company admin turns on MCP sign-in and allows the return address below first. It \
              doesn’t work with a free trial.",
         )
         .docs("https://www.braze.com/docs/user_guide/brazeai/mcp_server/setup/"),
@@ -488,11 +489,11 @@ pub(super) fn all() -> Vec<Preset> {
             Customers,
             "microsoft-dynamics-365",
             "Microsoft Dynamics 365",
-            "https://{host}/api/mcp",
+            "https://{org}.dynamics.com/api/mcp",
             "Read and update records in your Dataverse tables.",
         )
         .also(&["Dataverse", "CRM"])
-        .gap("host", "Dynamics address", "Where you open Dynamics, like contoso.crm.dynamics.com.")
+        .gap("org", "Dynamics address", "Where you open Dynamics, like contoso.crm.dynamics.com.")
         .own_app("The app’s Application (client) ID in Microsoft Entra.", None)
         .id_called("Application ID")
         .help(

@@ -49,7 +49,7 @@ const MAX_CONNECTIONS = 64
 /** The real catalogue, as `jatayu-core` writes it: `UPDATE_PRESETS=1 cargo
  *  test --profile checked -p jatayu-core presets`. */
 function presets(): ConnectionPreset[] {
-  return JSON.parse(JSON.stringify(catalogue)) as ConnectionPreset[]
+  return JSON.parse(JSON.stringify(catalogue.presets)) as ConnectionPreset[]
 }
 
 // ── Canned servers ───────────────────────────────────────────────────────
@@ -429,7 +429,11 @@ function viewOf(e: Entry): ConnectionView {
 }
 
 function allView(m: MockConnections): ConnectionsView {
-  return { connections: m.entries.map(viewOf), presets: presets() }
+  return {
+    connections: m.entries.map(viewOf),
+    presets: presets(),
+    localhostOnly: catalogue.localhostOnly,
+  }
 }
 
 // ── Checks ───────────────────────────────────────────────────────────────

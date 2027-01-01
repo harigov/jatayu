@@ -83,6 +83,8 @@ pub struct Begun {
 
 struct Pending {
     connection: ConnectionId,
+    /// The port it listens on, when it listens here.
+    port: Option<u16>,
     /// Turned true to withdraw the sign-in. The task holds the receiving end.
     cancel: watch::Sender<bool>,
     outcome: watch::Receiver<Outcome>,
@@ -137,8 +139,12 @@ impl ConnectionSignIns {
 
         // A second click on "Sign in" must not find the first one's port
         // still held (Slack's is fixed), so the earlier attempt is ended and
-        // given a moment to let go of it.
-        self.end_for(id).await;
+        // given a moment to let go of it. So is any other connection's that
+        // has the only port this one can use: most listen there by preference,
+        // and a tab somebody closed would hold it for ten minutes.
+        let here = device_redirect.is_none() && self.redirect.get().is_none();
+        let only = redirect_port.filter(|p| here && *p != 0);
+        self.end_where(|p| p.connection == id || (only.is_some() && p.port == only)).await;
 
         // Which client this is, and what the server's own answers may point
         // it at, is decided by the address the person typed: see [`OAuthHttp`].
@@ -199,6 +205,7 @@ impl ConnectionSignIns {
             Some(l) if comes_back_to_localhost(url) => Some(l.named_localhost()),
             other => other,
         };
+        let port = loopback.as_ref().and_then(Loopback::port);
         let redirect_uri = match (&fixed, &loopback) {
             (Some(uri), _) => uri.clone(),
             (None, Some(loopback)) => loopback.redirect_uri().to_string(),
@@ -263,6 +270,7 @@ impl ConnectionSignIns {
             sign_in_id.clone(),
             Pending {
                 connection: id,
+                port,
                 cancel: cancel_tx,
                 outcome: outcome_rx,
                 began: Instant::now(),
@@ -395,14 +403,14 @@ impl ConnectionSignIns {
         });
     }
 
-    /// End the connection's earlier, unfinished sign-ins, and wait (briefly)
-    /// for each to give up its port.
-    async fn end_for(&self, id: ConnectionId) {
+    /// End the unfinished sign-ins `which` picks, and wait (briefly) for each
+    /// to give up its port.
+    async fn end_where(&self, which: impl Fn(&Pending) -> bool) {
         let mut waiting = Vec::new();
         {
             let mut pending = self.pending.lock().unwrap();
             pending.retain(|_, p| {
-                if p.connection != id {
+                if !which(p) {
                     return true;
                 }
                 if p.outcome.borrow().is_none() {

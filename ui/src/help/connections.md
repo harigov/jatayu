@@ -112,7 +112,7 @@ It uses a connection for what you ask, and for routines and background work you 
 Not directly: WhatsApp has no way in for a personal account. **Beeper** can reach it, with Beeper Desktop open on your computer. That way in is unofficial, which can put your WhatsApp account at risk.
 
 **Why does Slack refuse the return address?**
-Slack wants it exactly as the form shows it. An app you made earlier may have `127.0.0.1` in it. Add the address that starts with `http://localhost` too.
+Slack wants it exactly as the form shows it. An app you made earlier may have a different one. Add the one in the form too.
 
 **Why did a routine skip a Slack step?**
 The connection isn’t allowed for routines, or the tool is set to **Ask** and nobody could be asked.

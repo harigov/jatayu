@@ -61,7 +61,7 @@ struct Catch {
     loopback: Option<Loopback>,
     /// Turns true to end the wait.
     cancel: watch::Sender<bool>,
-    /// The port asked for by number, when it was.
+    /// The port it listens on.
     port: Option<u16>,
 }
 
@@ -95,8 +95,7 @@ impl Catches {
         }
     }
 
-    /// End whatever was begun on `port`: an earlier try at the same sign-in,
-    /// which would keep the port from this one.
+    /// End whatever listens on `port`, for a sign-in that can use no other.
     fn end_on(&mut self, port: u16) {
         let holding: Vec<String> = self
             .by_id
@@ -150,25 +149,33 @@ const PORT_FREES: Duration = Duration::from_secs(2);
 
 /// Bind a port on this device's loopback: `port`, for a service that was told
 /// the whole address beforehand (an app made at Slack names it), or whichever
-/// is free.
+/// is free. `only` says no other port will do, so a sign-in already listening
+/// there gives way to this one; otherwise it is left alone and this fails, for
+/// the page to ask again without a port.
 #[tauri::command]
-pub async fn oauth_catch_begin(port: Option<u16>) -> CommandResult<Begun> {
+pub async fn oauth_catch_begin(port: Option<u16>, only: Option<bool>) -> CommandResult<Begun> {
     let port = port.filter(|p| *p != 0);
-    if let Some(port) = port {
+    let only = port.filter(|_| only == Some(true));
+    if let Some(port) = only {
         catches().end_on(port);
     }
-    let loopback = listen(port).await.map_err(|e| {
+    let bound = match (only, port) {
+        (Some(port), _) => bind_when_free(port).await,
+        (None, Some(port)) => Loopback::bind_port(port).await,
+        (None, None) => Loopback::bind().await,
+    };
+    let loopback = bound.map_err(|e| {
         CommandError::new(codes::IO, format!("Couldn’t listen for the sign-in on this device: {e}"))
     })?;
     let redirect = loopback.redirect_uri().to_string();
+    let port = loopback.port();
     let (cancel, _) = watch::channel(false);
     let catch_id = new_id();
     catches().add(catch_id.clone(), Catch { loopback: Some(loopback), cancel, port });
     Ok(Begun { catch_id, redirect })
 }
 
-async fn listen(port: Option<u16>) -> std::io::Result<Loopback> {
-    let Some(port) = port else { return Loopback::bind().await };
+async fn bind_when_free(port: u16) -> std::io::Result<Loopback> {
     let until = tokio::time::Instant::now() + PORT_FREES;
     loop {
         match Loopback::bind_port(port).await {
@@ -300,15 +307,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_second_try_takes_the_port_from_the_first() {
+    async fn only_a_sign_in_that_needs_the_port_takes_it_from_another() {
         // A port nobody has, found by taking one and giving it back.
         let port = {
             let free = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
             free.local_addr().unwrap().port()
         };
-        let first = oauth_catch_begin(Some(port)).await.unwrap();
+        let first = oauth_catch_begin(Some(port), None).await.unwrap();
         assert_eq!(first.redirect, format!("http://127.0.0.1:{port}/callback"));
-        let second = oauth_catch_begin(Some(port)).await.unwrap();
+        assert!(oauth_catch_begin(Some(port), Some(false)).await.is_err());
+        assert!(catches().by_id.contains_key(&first.catch_id));
+        let second = oauth_catch_begin(Some(port), Some(true)).await.unwrap();
         assert_eq!(second.redirect, first.redirect);
         let mut all = catches();
         assert!(!all.by_id.contains_key(&first.catch_id));

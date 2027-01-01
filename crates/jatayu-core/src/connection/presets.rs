@@ -55,9 +55,6 @@ pub struct Preset {
     /// trial copy. The first is the address in `transport`. Empty for one
     /// address.
     pub places: Vec<Place>,
-    /// [`comes_back_to_localhost`], for the address to write down in an app
-    /// made there.
-    pub names_localhost: bool,
     /// A sentence or two on setting it up, shown above the form.
     pub help: String,
     pub help_url: Option<String>,
@@ -139,8 +136,6 @@ impl Preset {
         transport: Transport,
         auth: AuthMethod,
     ) -> Self {
-        let names_localhost =
-            matches!(&transport, Transport::Http { url, .. } if comes_back_to_localhost(url));
         Self {
             key: key.into(),
             name: name.into(),
@@ -151,7 +146,6 @@ impl Preset {
             auth,
             needs: Vec::new(),
             places: Vec::new(),
-            names_localhost,
             help: String::new(),
             help_url: None,
         }
@@ -200,15 +194,21 @@ impl Preset {
 
     /// It signs in only through an app the person makes there, which is told
     /// the one address to come back to.
-    fn own_app(mut self, id_help: &str, secret_help: Option<&str>) -> Self {
-        if let AuthMethod::OAuth { redirect_port, .. } = &mut self.auth {
-            *redirect_port = Some(SIGN_IN_PORT);
-        }
-        let with_id = self.need(NeedKind::ClientId, None, "Client ID", id_help);
+    fn own_app(self, id_help: &str, secret_help: Option<&str>) -> Self {
+        let with_id = self.told_beforehand().need(NeedKind::ClientId, None, "Client ID", id_help);
         match secret_help {
             Some(help) => with_id.need(NeedKind::ClientSecret, None, "Client secret", help),
             None => with_id,
         }
+    }
+
+    /// It signs in like any other, once somebody there has allowed the one
+    /// address to come back to.
+    fn told_beforehand(mut self) -> Self {
+        if let AuthMethod::OAuth { redirect_port, .. } = &mut self.auth {
+            *redirect_port = Some(SIGN_IN_PORT);
+        }
+        self
     }
 
     /// What the service calls a client ID, where it has a word of its own.
@@ -285,8 +285,12 @@ impl Preset {
     }
 
     /// Part of the address, or of the arguments.
+    ///
+    /// Sent as optional, though nothing works without it: an app from before
+    /// there were gaps draws no field for one, and would wait for it for
+    /// ever. One that knows them asks by the gap still being there.
     fn gap(self, name: &str, label: &str, help: &str) -> Self {
-        self.need(NeedKind::Address, Some(name), label, help)
+        self.need(NeedKind::Address, Some(name), label, help).optional()
     }
 
     fn scopes(mut self, wanted: &[&str]) -> Self {
@@ -328,8 +332,9 @@ impl Preset {
 /// Services that take `http://localhost` as a return address and say nothing
 /// of `127.0.0.1`. By their address, as `env_for_args` goes by a command's
 /// arguments, so that a connection made by hand is treated the same. One that
-/// starts with a dot is every host that ends with it.
-const LOCALHOST_BY_NAME: &[&str] =
+/// starts with a dot is every host that ends with it. The interface is given
+/// the list, since it may be the one listening (`oauth-catch.ts`).
+pub const LOCALHOST_BY_NAME: &[&str] =
     &["mcp.slack.com", "mcp.webexapis.com", "mcp.frontapp.com", "mcp.hubspot.com", ".dynamics.com"];
 
 /// Whether a sign-in at `url` has to come back to `localhost` by name.
@@ -340,6 +345,15 @@ pub fn comes_back_to_localhost(url: &str) -> bool {
             .iter()
             .any(|by| host == *by || (by.starts_with('.') && host.ends_with(by)))
     })
+}
+
+/// The names in braces in an address, or in a program's arguments: what has to
+/// come from the person. Lower-case letters and dashes and nothing else, so
+/// that braces which mean something to a service are not taken for one.
+pub(super) fn gaps(text: &str) -> impl Iterator<Item = &str> {
+    text.split('{').skip(1).filter_map(|rest| rest.split_once('}')).map(|(name, _)| name).filter(
+        |name| !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase() || b == b'-'),
+    )
 }
 
 fn http(url: &str) -> Transport {
@@ -379,12 +393,8 @@ mod tests {
     use super::*;
     use crate::connection::Connection;
 
-    /// The names in braces in a preset's address, every place it is at, and
-    /// its arguments.
-    fn gaps(text: &str) -> Vec<&str> {
-        text.split('{').skip(1).filter_map(|rest| rest.split_once('}')).map(|(n, _)| n).collect()
-    }
-
+    /// Everything of a preset's that may have gaps: its address, every other
+    /// place it is at, and its arguments.
     fn templates(p: &Preset) -> Vec<String> {
         match &p.transport {
             Transport::Http { url, .. } => {
@@ -392,6 +402,10 @@ mod tests {
             }
             Transport::Stdio { args, .. } => vec![args.join(" ")],
         }
+    }
+
+    fn template_braces(p: &Preset) -> bool {
+        templates(p).iter().any(|t| t.matches(['{', '}']).count() != 2 * gaps(t).count())
     }
 
     /// Every rule at once, so that a new row hears of all it breaks.
@@ -441,14 +455,25 @@ mod tests {
                 .filter_map(|n| n.name.as_deref())
                 .collect();
             for template in templates(&p) {
-                if gaps(&template).into_iter().collect::<BTreeSet<_>>() != asked {
+                if gaps(&template).collect::<BTreeSet<_>>() != asked {
                     say(&format!("the gaps in {template} are not the ones asked for"));
                 }
+            }
+            if template_braces(&p) {
+                say("something in braces is no gap");
             }
             if let (Some(first), Transport::Http { url, .. }) = (p.places.first(), &p.transport)
                 && first.url != *url
             {
                 say("its first place is not its address");
+            }
+            // What is to be written down there is on the form.
+            let port = match &p.auth {
+                AuthMethod::OAuth { redirect_port, .. } => redirect_port.is_some(),
+                _ => false,
+            };
+            if p.help.contains("return address") != port {
+                say("the return address is spoken of and not shown, or the other way about");
             }
             // A client ID is asked for where there is a sign-in to use it.
             let asks = |kind| p.needs.iter().any(|n| n.kind == kind);
@@ -525,6 +550,13 @@ mod tests {
         assert!(!comes_back_to_localhost("https://notdynamics.com/api/mcp"));
         assert!(!comes_back_to_localhost("https://mcp.linear.app/mcp"));
         assert!(!comes_back_to_localhost("mcp.slack.com"));
+        // Before its gap is filled, too: the form shows the address by then.
+        let Some(Transport::Http { url, .. }) =
+            preset("microsoft-dynamics-365").map(|p| p.transport)
+        else {
+            panic!("no Dynamics")
+        };
+        assert!(url.contains('{') && comes_back_to_localhost(&url), "{url}");
     }
 
     /// What the interface's stand-in for the server offers, so that the panel
@@ -534,7 +566,11 @@ mod tests {
     fn the_interface_has_the_same_list() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/src/lib/generated/presets.json");
         let rows: Vec<_> = presets().iter().map(|p| serde_json::to_string(p).unwrap()).collect();
-        let now = format!("[\n{}\n]\n", rows.join(",\n"));
+        let now = format!(
+            "{{\n\"localhostOnly\": {},\n\"presets\": [\n{}\n]\n}}\n",
+            serde_json::to_string(LOCALHOST_BY_NAME).unwrap(),
+            rows.join(",\n")
+        );
         if std::env::var_os("UPDATE_PRESETS").is_some() {
             std::fs::write(path, &now).unwrap();
             return;

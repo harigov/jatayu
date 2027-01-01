@@ -215,6 +215,11 @@ impl Loopback {
         &self.redirect_uri
     }
 
+    /// The port it listens on.
+    pub fn port(&self) -> Option<u16> {
+        self.listener.local_addr().ok().map(|a| a.port())
+    }
+
     /// The same listener under the name `localhost`, for a service that turns
     /// `127.0.0.1` down. RFC 8252 prefers the number, which no resolver can
     /// point elsewhere.

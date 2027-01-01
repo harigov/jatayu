@@ -178,11 +178,16 @@ and no other. The rest ask for 33418 first, for services that read addresses
 to the letter, and take any free port if it is busy. A phone or another
 computer listening on the vault's behalf does the same.
 
+That makes 33418 the port most unfinished sign-ins are waiting on, for up to
+ten minutes each. So one that can use no other ends whatever is waiting there,
+and one that has a choice leaves it alone.
+
 Most services take `http://127.0.0.1`. Slack, Webex, Front, HubSpot and
 Dynamics take only `http://localhost`, so `comes_back_to_localhost` picks the
 word by the server's host. It goes by the host and not by the preset, so that
-a connection made by hand is treated the same. The form shows the address to
-write down. Somebody whose Slack app lists only
+a connection made by hand is treated the same. The list goes to the app with
+the connections (`localhostOnly`), for a phone that listens itself. The form
+shows the address to write down. Somebody whose Slack app lists only
 `http://127.0.0.1:33418/callback` has to add
 `http://localhost:33418/callback` to it before signing in again.
 
@@ -261,9 +266,21 @@ always offers the two blank forms, by address and by command.
 | --- | --- |
 | `sign_in`, `key`, `open`, `program` | the four shapes: a browser sign-in, a pasted key, nothing at all, a program run where the vault is |
 | `own_app`, `google`, `google_cloud` | a service that signs in only through an app the person makes there. The form shows the return address and the permissions to copy into it |
+| `told_beforehand` | a service that signs in like any other once an admin there has allowed the return address, which the form then shows |
 | `gap` | part of the address, or of a program's arguments, that is the person's own: `https://{host}/api/v4/mcp` |
 | `places` | the same service at several addresses, one to choose: regions, a sandbox |
 | `header`, `env`, with `optional` and `plain` | named values. `plain` is typed in the open |
+
+A gap is filled from what the person types, which may be the whole of what is
+in their browser's address bar. The address and the arguments can be changed by
+hand as well, and what was changed stays when a gap or another place is filled
+in after it (`editedAddress`, `editedArgs`).
+
+An app and the server it talks to may be of different ages. A gap is sent as
+`optional`, because an older app has no field for one and would wait for it for
+ever; `Connection::validate` then refuses the address by the gap's name. An
+older server sends no headings, other words, places or `localhostOnly`, and the
+app does without.
 
 What is left out, and why:
 

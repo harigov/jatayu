@@ -204,6 +204,13 @@ impl Connection {
                         "the address must start with https:// or http://".into(),
                     ));
                 }
+                // A preset's gap nobody filled, sent by an app that does not
+                // know of them.
+                if let Some(gap) = presets::gaps(url).next() {
+                    return Err(Error::Invalid(format!(
+                        "put your own in place of {{{gap}}} in the address"
+                    )));
+                }
                 // Plain HTTP only to this machine: a token sent in the clear
                 // anywhere else is a token given away.
                 if parsed.scheme() == "http" && !is_loopback_host(parsed.host_str().unwrap_or("")) {
@@ -622,7 +629,8 @@ pub fn search_tools(
 mod presets;
 
 pub use presets::{
-    Category, NeedKind, Place, Preset, PresetNeed, comes_back_to_localhost, preset, presets,
+    Category, LOCALHOST_BY_NAME, NeedKind, Place, Preset, PresetNeed, comes_back_to_localhost,
+    preset, presets,
 };
 
 /// The loopback port a sign-in comes back to where the address has to be known
@@ -832,6 +840,16 @@ mod tests {
         assert!(ok.validate().is_ok());
         let bad = Connection::new("X", http("http://example.com/mcp"), AuthMethod::None);
         assert!(bad.validate().is_err());
+    }
+
+    #[test]
+    fn a_gap_nobody_filled_is_asked_for_by_name() {
+        for url in ["https://{site}.example.com/mcp", "https://example.com/{site}/mcp"] {
+            let e = Connection::new("X", http(url), AuthMethod::None).validate().unwrap_err();
+            assert!(e.to_string().contains("{site}"), "{e}");
+        }
+        let theirs = http("https://example.com/mcp?config={\"a\":1}");
+        assert!(Connection::new("X", theirs, AuthMethod::None).validate().is_ok());
     }
 
     #[test]
