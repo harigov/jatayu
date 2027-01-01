@@ -16,8 +16,9 @@
 //!   client -> here  text    {"type":"open","conversationId":..,"onScreen":..}   first, once
 //!                           (and, from a desktop's talk key or wake word,
 //!                           "typing", "woken", "voiceCheck", "focusedApp",
-//!                           and "device", what it hears and speaks with
-//!                           itself: see [`crate::engine`])
+//!                           "audio", how it can take what is said: see
+//!                           [`crate::pieces`]; and "device", what it hears
+//!                           and speaks with itself: see [`crate::engine`])
 //!                           {"type":"played","utterance":n}, muted, screen, stop,
 //!                           interrupted {interrupted} (the microphone was taken
 //!                           by a call or another app, or is back; a computer
@@ -33,12 +34,16 @@
 //!                           and selectedText {id}: this end asking that
 //!                           desktop's keyboard (see [`RemoteTypist`])
 //!                   binary  audio to play: utterance (u64 LE), sample rate
-//!                           (u32 LE), then the samples (i16 LE)
+//!                           (u32 LE), then the samples (i16 LE) -- or, to a
+//!                           client that said it can take them, pieces of
+//!                           that, and Opus: see [`crate::pieces`]
 //! ```
 //!
-//! Plain PCM rather than a codec: 16 kHz speech is 32 kB a second up and
-//! about that down, nothing on a home network or a tailnet, and it keeps a
-//! codec out of a phone build that has none.
+//! The microphone is plain PCM rather than a codec: 16 kHz speech is 32 kB a
+//! second, nothing on a home network or a tailnet, and it keeps a codec out of
+//! a phone build that has none. What is said the other way is not nothing: a
+//! voice is up to 88 kB a second, and it leaves by a home connection's slow
+//! direction.
 //!
 //! The two halves are [`relay`] here and [`link_over`] there, each working on
 //! channels of [`Frame`]s rather than on a WebSocket library's own types, so
@@ -65,7 +70,8 @@ use serde_json::Value;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot;
 
-use crate::frames::{bytes_to_samples, parse_play, play_frame, samples_to_bytes, text};
+use crate::frames::{bytes_to_samples, samples_to_bytes, text};
+use crate::pieces::{Receiving, Sending, Takes};
 // The socket helpers began here and moved to `crate::frames`; the routes and
 // the client still reach them by these names.
 pub use crate::frames::{Frame, LOST, axum_socket, tungstenite_socket, until};
@@ -102,6 +108,11 @@ pub enum ClientMessage {
         /// it uses its own.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         device: Option<DeviceSpeech>,
+        /// How this device can take what is said ([`Takes`]). One that says
+        /// nothing is sent each utterance whole, as before; a computer too
+        /// old to know it sends them so.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        audio: Vec<String>,
     },
     Played {
         utterance: u64,
@@ -184,19 +195,22 @@ pub enum ServerMessage {
     },
 }
 
-/// A session's output, as the frame that carries it to the client.
-fn output_frame(output: VoiceOutput) -> Frame {
-    match output {
-        VoiceOutput::Play { utterance, samples, sample_rate } => {
-            play_frame(utterance, sample_rate, &samples)
+/// A session's output, as the frames that carry it to the client.
+fn output_frames(output: VoiceOutput, sending: &mut Sending) -> Vec<Frame> {
+    vec![match output {
+        VoiceOutput::Play { utterance, samples, sample_rate, more } => {
+            return sending.play(utterance, samples, sample_rate, more);
         }
         VoiceOutput::Pause => text(&ServerMessage::Pause),
         VoiceOutput::Resume => text(&ServerMessage::Resume),
-        VoiceOutput::Clear => text(&ServerMessage::Clear),
+        VoiceOutput::Clear => {
+            sending.clear();
+            text(&ServerMessage::Clear)
+        }
         VoiceOutput::Working(on) => text(&ServerMessage::Working { on }),
         VoiceOutput::Chime => text(&ServerMessage::Chime),
         VoiceOutput::Event(event) => text(&ServerMessage::Event { event }),
-    }
+    }]
 }
 
 /// What a client hands its session, as the frame that carries it here.
@@ -231,18 +245,21 @@ fn screen(on_screen: Option<Value>) -> VoiceInput {
 /// back out, until either the client goes -- which stops the session -- or
 /// the session ends.
 pub async fn relay(frames: UnboundedReceiver<Frame>, out: UnboundedSender<Frame>, link: VoiceLink) {
-    relay_with(frames, out, link, None).await;
+    relay_with(frames, out, link, None, Takes::default()).await;
 }
 
 /// [`relay`], with the typist the client's answers to type and read the
-/// selection go to. `None` for a session that never offered to type.
+/// selection go to -- `None` for a session that never offered to type -- and
+/// how the client takes what is said.
 pub async fn relay_with(
     mut frames: UnboundedReceiver<Frame>,
     out: UnboundedSender<Frame>,
     link: VoiceLink,
     typist: Option<Arc<RemoteTypist>>,
+    takes: Takes,
 ) {
     let VoiceLink { input, mut output } = link;
+    let mut sending = Sending::new(takes);
     loop {
         tokio::select! {
             frame = frames.recv() => match frame {
@@ -302,7 +319,10 @@ pub async fn relay_with(
                 // Over, and everything it had to say has been sent.
                 None => break,
                 Some(said) => {
-                    if out.send(output_frame(said)).is_err() {
+                    let gone = output_frames(said, &mut sending)
+                        .into_iter()
+                        .any(|frame| out.send(frame).is_err());
+                    if gone {
                         let _ = input.send(VoiceInput::Stop);
                         break;
                     }
@@ -338,6 +358,7 @@ pub async fn serve(
         voice_check,
         focused_app,
         device,
+        audio,
     }) = serde_json::from_str(&first)
     else {
         return fail(CommandError::new(
@@ -359,7 +380,7 @@ pub async fn serve(
         Ok(link) => {
             let _ = link.input.send(screen(on_screen));
             let _ = out.send(text(&ServerMessage::Opened));
-            relay_with(frames, out, link, typist).await;
+            relay_with(frames, out, link, typist, Takes::from_words(&audio)).await;
         }
     }
 }
@@ -492,6 +513,7 @@ pub fn link_over_with(
     let (outputs, output) = unbounded_channel::<VoiceOutput>();
     tokio::spawn(async move {
         let mut ended = false;
+        let mut receiving = Receiving::default();
         // The app with the keyboard changes while the person talks, and the
         // server only knows the one the session opened in; so each change is
         // sent on. Polled, because a typist is asked, not told.
@@ -524,10 +546,10 @@ pub fn link_over_with(
                 frame = frames.recv() => match frame {
                     None | Some(Frame::Close) => break,
                     Some(Frame::Binary(bytes)) => {
-                        let Some((utterance, sample_rate, samples)) = parse_play(&bytes) else {
+                        let Some(piece) = receiving.read(&bytes) else {
                             continue;
                         };
-                        let _ = outputs.send(VoiceOutput::Play { utterance, samples, sample_rate });
+                        let _ = outputs.send(piece);
                     }
                     Some(Frame::Text(raw)) => {
                         let said = match serde_json::from_str::<ServerMessage>(&raw) {
@@ -642,11 +664,12 @@ mod tests {
                 utterance: 7,
                 samples: vec![5, -5, 300],
                 sample_rate: 24_000,
+                more: false,
             })
             .unwrap();
         match w.client.output.recv().await.unwrap() {
-            VoiceOutput::Play { utterance, samples, sample_rate } => {
-                assert_eq!((utterance, sample_rate), (7, 24_000));
+            VoiceOutput::Play { utterance, samples, sample_rate, more } => {
+                assert_eq!((utterance, sample_rate, more), (7, 24_000, false));
                 assert_eq!(samples, vec![5, -5, 300]);
             }
             other => panic!("expected audio to play, got {other:?}"),
@@ -743,8 +766,8 @@ mod tests {
     fn an_older_client_open_still_reads() {
         let old = r#"{"type":"open","conversationId":"00000000-0000-0000-0000-000000000000"}"#;
         match serde_json::from_str::<ClientMessage>(old) {
-            Ok(ClientMessage::Open { typing, woken, voice_check, focused_app, .. }) => {
-                assert!(!typing && !woken);
+            Ok(ClientMessage::Open { typing, woken, voice_check, focused_app, audio, .. }) => {
+                assert!(!typing && !woken && audio.is_empty());
                 assert!(voice_check.is_none() && focused_app.is_none());
             }
             other => panic!("expected an open, got {other:?}"),
@@ -801,6 +824,7 @@ mod tests {
             down_tx,
             VoiceLink { input: session_input, output: session_output },
             Some(typist.clone()),
+            Takes::default(),
         ));
         let keys: Arc<dyn Typist> = Arc::new(Keys);
         let _client = link_over_with(down_rx, up_tx, Some(keys));
@@ -823,6 +847,7 @@ mod tests {
             down_tx,
             VoiceLink { input: session_input, output: session_output },
             Some(typist.clone()),
+            Takes::default(),
         ));
         let _client = link_over(down_rx, up_tx);
         assert!(typist.type_text("x".into()).await.is_err());

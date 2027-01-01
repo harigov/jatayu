@@ -225,7 +225,7 @@ async fn try_start(
                 let _ = channel.send(ListenEvent::Trouble { message });
                 let _ = input.send(ListenInput::Stop);
             }
-            EngineEvent::Microphone(_) | EngineEvent::Interrupted(_) => {}
+            EngineEvent::Hearing | EngineEvent::Microphone(_) | EngineEvent::Interrupted(_) => {}
         })
     };
     let options = EngineOptions {
@@ -312,7 +312,7 @@ async fn pump(
             }
             ListenOutput::Play { utterance, samples, sample_rate } => {
                 if !window_gone {
-                    engine.play(utterance, samples, sample_rate);
+                    engine.play(utterance, samples, sample_rate, false);
                 }
             }
             ListenOutput::Pause => engine.pause(),

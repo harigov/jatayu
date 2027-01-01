@@ -153,23 +153,46 @@ class StreamResampler {
 }
 
 /**
- * One finished utterance to play, at the rate the voice made it, read out at
- * the context's rate a block at a time (`render`). Output sample `n` is the
+ * One utterance to play, at the rate the voice made it, read out at the
+ * context's rate a block at a time (`render`). Output sample `n` is the
  * filtered input at `n × fromRate / toRate`, with silence either side of the
  * clip: centred, so the sentence starts on time rather than a filter's delay
  * late. `length` is how many output samples it is.
+ *
+ * One still being said has `more` to come: it is made longer as its pieces
+ * arrive (`add`), and until the last has, `length` stops where the filter
+ * would reach past what is here, so that no sample is ever made with silence
+ * where speech is about to be.
  */
 class Clip {
-  constructor(samples, fromRate, toRate, kernel) {
+  constructor(samples, fromRate, toRate, kernel, more = false) {
     this.samples = samples
+    this.held = samples.length
     this.kernel = fromRate === toRate ? null : kernel
     this.step = fromRate / toRate
-    this.length =
-      samples.length === 0
-        ? 0
-        : this.kernel
-          ? Math.max(1, Math.round(samples.length / this.step))
-          : samples.length
+    this.more = more
+    this.measure()
+  }
+
+  add(samples, more) {
+    if (this.held + samples.length > this.samples.length) {
+      const grown = new Int16Array(Math.max(this.samples.length * 2, this.held + samples.length))
+      grown.set(this.samples.subarray(0, this.held))
+      this.samples = grown
+    }
+    this.samples.set(samples, this.held)
+    this.held += samples.length
+    this.more = more
+    this.measure()
+  }
+
+  measure() {
+    if (this.held === 0) this.length = 0
+    else if (!this.kernel) this.length = this.held
+    else if (this.more) {
+      const reached = this.held - 1 - this.kernel.reach
+      this.length = Math.max(0, Math.floor(reached / this.step) + 1)
+    } else this.length = Math.max(1, Math.round(this.held / this.step))
   }
 
   /** Write output samples `from`..`from + count` into `out` at `at`. */
@@ -181,7 +204,7 @@ class Clip {
     }
     const { kernel, step } = this
     const reach = kernel.reach
-    const last = samples.length - 1
+    const last = this.held - 1
     for (let i = 0; i < count; i++) {
       const centre = (from + i) * step
       const lo = Math.ceil(centre - reach)
@@ -201,7 +224,7 @@ class Clip {
 /** Nothing to play: what a clip at a rate nobody can convert becomes, so
  *  whoever waits for it to be played is not left waiting -- as the desktop
  *  queues speech it could not convert (`Control::Play` in `engine.rs`). */
-const SILENT_CLIP = { length: 0, render() {} }
+const SILENT_CLIP = { length: 0, render() {}, add() {} }
 
 /**
  * A sample in -1..1 as a 16-bit one. Past full scale is held at full scale,
@@ -381,6 +404,12 @@ class Bed {
 
 // ── The playback queue, from `crates/jatayu-app/src/audio/playback.rs` ──
 
+/** How much of an utterance in pieces is here before it starts, and the most
+ *  that is ever waited for once that was not enough, in seconds (`LEAD` and
+ *  `LONGEST_LEAD` there). */
+const START_SECONDS = 0.2
+const LONGEST_START_SECONDS = 1
+
 /**
  * What is waiting to come out of the speaker: utterances in the order they
  * came, each with a marker at its end so the page can say exactly when the
@@ -392,13 +421,23 @@ class Bed {
  * so it is neither reported nor held by a pause, and it is mixed in rather
  * than queued, so it never cuts speech off or waits for it.
  *
+ * One may come in pieces, while the voice is still saying it. It starts once a
+ * little of it is here rather than at its first sample, or the first late
+ * piece would be a hole in a word; one that runs dry all the same is silent
+ * until as much is ready again, with twice as much wanted from then on; and
+ * it is finished when its last piece is.
+ *
  * A clip is anything with a `length` in output samples and
- * `render(out, at, from, count)`.
+ * `render(out, at, from, count)`, and, for one in pieces, `add(samples, more)`.
  */
 class SpeakerQueue {
-  constructor(bed, chime) {
+  constructor(bed, chime, rate = 0) {
     this.segments = []
     this.paused = false
+    /** The utterance at the front has started, and has not run dry. */
+    this.flowing = false
+    this.lead = samplesIn(START_SECONDS, rate)
+    this.longestLead = samplesIn(LONGEST_START_SECONDS, rate)
     /** Utterances whose last sample has gone out, oldest first. */
     this.finished = []
     this.bed = bed
@@ -421,13 +460,23 @@ class SpeakerQueue {
   /** Queue an utterance after whatever is queued. One with nothing in it is
    *  finished at once if nothing is ahead of it, and when the audio ahead of
    *  it has gone if something is, so reports keep the order utterances came
-   *  in. */
-  push(utterance, clip) {
-    if (clip.length === 0 && this.segments.length === 0) {
+   *  in. One with `more` to come is added to by `grow`. */
+  push(utterance, clip, more = false) {
+    if (clip.length === 0 && this.segments.length === 0 && !more) {
       this.finished.push(utterance)
       return
     }
-    this.segments.push({ utterance, clip, position: 0 })
+    this.segments.push({ utterance, clip, position: 0, more })
+  }
+
+  /** The next piece of an utterance queued with more to come. False for one
+   *  that is not: it is a new one. */
+  grow(utterance, samples, more) {
+    const segment = this.segments.at(-1)
+    if (!segment || !segment.more || segment.utterance !== utterance) return false
+    segment.clip.add(samples, more)
+    segment.more = more
+    return true
   }
 
   /** Hold where it is: silence until resumed, and nothing finishes. */
@@ -445,6 +494,7 @@ class SpeakerQueue {
    *  sound goes too: whatever asked to clear is about the person talking. */
   clear() {
     this.paused = false
+    this.flowing = false
     this.chimeAt = this.chime.length
     this.segments.length = 0
   }
@@ -459,6 +509,10 @@ class SpeakerQueue {
       const segment = this.segments[0]
       if (!segment) break
       const left = segment.clip.length - segment.position
+      if (!this.flowing) {
+        if (segment.more && left < this.lead) break
+        this.flowing = true
+      }
       if (left > 0) {
         if (written === out.length) break
         const count = Math.min(left, out.length - written)
@@ -467,9 +521,18 @@ class SpeakerQueue {
         written += count
         if (segment.position < segment.clip.length) continue
       }
+      if (segment.more) {
+        // Out of it in the middle of what is being said.
+        if (written < out.length) {
+          this.flowing = false
+          this.lead = Math.min(this.lead * 2, this.longestLead)
+        }
+        break
+      }
       // Either the last of it just went, or it was empty to begin with.
       this.segments.shift()
       this.finished.push(segment.utterance)
+      this.flowing = false
     }
     if (this.bed) {
       // Speech comes first, and a hold is a hold on everything.
@@ -538,7 +601,7 @@ class MicProcessor extends AudioWorkletProcessor {
 /**
  * Plays what the computer says. Told by the page, in order:
  *
- *   {type: 'play', utterance, rate, samples: Int16Array}
+ *   {type: 'play', utterance, rate, samples: Int16Array, more}
  *   {type: 'pause'} {type: 'resume'} {type: 'clear'}
  *   {type: 'working', on} {type: 'chime'}
  *
@@ -548,7 +611,7 @@ class MicProcessor extends AudioWorkletProcessor {
 class SpeakerProcessor extends AudioWorkletProcessor {
   constructor() {
     super()
-    this.queue = new SpeakerQueue(new Bed(sampleRate), listeningChime(sampleRate))
+    this.queue = new SpeakerQueue(new Bed(sampleRate), listeningChime(sampleRate), sampleRate)
     /** One filter per voice's rate, made the first time it is heard. */
     this.kernels = new Map()
     this.port.onmessage = (event) => this.take(event.data)
@@ -556,9 +619,14 @@ class SpeakerProcessor extends AudioWorkletProcessor {
 
   take(message) {
     switch (message.type) {
-      case 'play':
-        this.queue.push(message.utterance, this.clip(message.samples, message.rate))
+      case 'play': {
+        const { utterance, samples, rate } = message
+        const more = message.more === true
+        if (!this.queue.grow(utterance, samples, more)) {
+          this.queue.push(utterance, this.clip(samples, rate, more), more)
+        }
         break
+      }
       case 'pause':
         this.queue.pause()
         break
@@ -579,15 +647,15 @@ class SpeakerProcessor extends AudioWorkletProcessor {
     this.report()
   }
 
-  clip(samples, rate) {
+  clip(samples, rate, more) {
     if (!samples || !(rate > 0)) return SILENT_CLIP
-    if (rate === sampleRate) return new Clip(samples, rate, sampleRate, null)
+    if (rate === sampleRate) return new Clip(samples, rate, sampleRate, null, more)
     let kernel = this.kernels.get(rate)
     if (!kernel) {
       kernel = new Kernel(rate, sampleRate)
       this.kernels.set(rate, kernel)
     }
-    return new Clip(samples, rate, sampleRate, kernel)
+    return new Clip(samples, rate, sampleRate, kernel, more)
   }
 
   process(_inputs, outputs) {

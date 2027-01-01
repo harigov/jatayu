@@ -40,8 +40,8 @@ finish", and is what the session ends with only when the real words never came.
 | ----------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------- |
 | Phone keyboards                           | Marked text (`setMarkedText`), composing text on Android       | The written-up text takes its place, with Undo |
 | GNOME on Wayland                          | The same, by our Shell extension                               | The written-up text takes its place            |
-| X11, Windows, macOS, hands-free           | Typed as keys, a word at a time                                | Stays as heard; not written up                 |
-| The same, holding the key; KDE and others | On the card                                                    | Written up and pasted, as before               |
+| macOS; X11 and Windows, hands-free        | Typed as keys, a word at a time                                | Stays as heard; not written up                 |
+| X11, Windows, key held; KDE and others    | On the card                                                    | Written up and pasted, as before               |
 | Jatayu's own boxes                        | They draw the session's words, so they only had to come sooner | As before                                      |
 
 **Marked text** is how every input method shows a word half typed: underlined,
@@ -61,8 +61,16 @@ extension is loaded at the next login.
 So a word is typed once two guesses in a row agree on it and on the one after it
 (`Words` in `voicetyping/live.rs`), and when the sentence's own words come, what
 follows the typed ones is typed. That is why there is no write-up there. A
-dictation so short that nothing was typed on the way is written up as usual. Not
-while the key is held: its Ctrl and Alt would make shortcuts of the letters.
+dictation so short that nothing was typed on the way is written up as usual. On
+X11 and Windows, not while the key is held: its Ctrl and Alt would make shortcuts
+of the letters.
+
+On macOS it types while the key is held too, since 31 December 2026
+(`TYPES_PAST_HELD_KEYS`). What `enigo` posts there comes from an event source
+apart from the keyboard's and says that no modifier is down, so a held ⌃⌥ makes no
+shortcut of it. The modifiers are not let go of first, as they are elsewhere: that
+could tell the shortcut the person had let go, and end the dictation. Written on
+Linux and not yet tried on a Mac.
 
 Settings → Keyboard & voice → Voice typing → **Type while you speak** turns it
 off on this computer.

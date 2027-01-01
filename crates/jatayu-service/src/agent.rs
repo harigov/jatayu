@@ -175,6 +175,7 @@ mod confirm;
 mod gate;
 pub mod growth;
 mod host;
+mod lanes;
 mod moving;
 mod notes;
 mod own_tools;

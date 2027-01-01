@@ -19,6 +19,75 @@ async fn a_barge_in_that_was_only_an_echo_resumes() {
     assert_eq!(rig.heard_texts(), ["what is the weather"], "nothing new was announced");
 }
 
+/// Waiting to see whether more follows is for somebody who is saying
+/// something: a cough or an "um" is over at the first pause after it.
+#[tokio::test]
+async fn an_um_over_a_reply_holds_it_up_only_until_the_first_pause() {
+    for murmur in ["um", "mm-hmm", FIRST] {
+        let mut rig = Rig::start(vec![long_reply()], &["what is the weather", murmur]).await;
+        rig.talk();
+        rig.next_play().await;
+        rig.begin();
+        rig.until("the pause", |o| matches!(o, VoiceOutput::Pause)).await;
+        rig.pause_as_if_done();
+        // They are never said to have stopped.
+        rig.until("the resume", |o| matches!(o, VoiceOutput::Resume)).await;
+        assert_eq!(rig.record.cancels.load(Ordering::SeqCst), 0, "{murmur}: the turn went on");
+        assert_eq!(rig.heard_texts(), ["what is the weather"], "{murmur}");
+        stop_and_drain(&mut rig).await;
+    }
+}
+
+/// Somebody who begins with the reply's own words has more to say about them.
+#[tokio::test]
+async fn words_of_the_reply_that_sound_unfinished_are_waited_on() {
+    let begins = "The weather today is sunny";
+    let all = "The weather today is sunny but tell me about next week instead please";
+    let mut rig = Rig::start(vec![long_reply()], &["what is the weather", begins, all]).await;
+    rig.talk();
+    rig.next_play().await;
+    rig.begin();
+    rig.until("the pause", |o| matches!(o, VoiceOutput::Pause)).await;
+    rig.pause();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    rig.drain();
+    assert_eq!(rig.count(|o| matches!(o, VoiceOutput::Resume)), 0);
+    rig.end();
+    eventually("the turn is stopped", || rig.record.cancels.load(Ordering::SeqCst) == 1).await;
+    stop_and_drain(&mut rig).await;
+}
+
+#[tokio::test]
+async fn words_over_a_reply_are_waited_for_at_a_pause() {
+    for words in ["stop", "no the other one"] {
+        let mut rig = Rig::start(vec![long_reply()], &["what is the weather", words, words]).await;
+        rig.talk();
+        rig.next_play().await;
+        rig.begin();
+        rig.until("the pause", |o| matches!(o, VoiceOutput::Pause)).await;
+        rig.pause();
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        rig.drain();
+        assert_eq!(rig.count(|o| matches!(o, VoiceOutput::Resume)), 0, "{words}");
+        rig.end();
+        eventually("the turn is stopped", || rig.record.cancels.load(Ordering::SeqCst) == 1).await;
+        stop_and_drain(&mut rig).await;
+    }
+}
+
+/// With nothing held up, "um" is how a question begins.
+#[tokio::test]
+async fn an_um_while_only_listening_is_waited_on() {
+    let mut rig =
+        Rig::start(vec![short_reply("m1", FIRST)], &["um", "um what is the weather"]).await;
+    rig.begin();
+    rig.pause();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    rig.end();
+    rig.play_out().await;
+    assert_eq!(rig.heard_texts(), ["um what is the weather"]);
+}
+
 #[tokio::test]
 async fn words_that_could_not_be_made_out_are_said_to_be_once_in_a_while() {
     let mut rig = Rig::start(Vec::new(), &[FAILS_TO_HEAR, FAILS_TO_HEAR]).await;

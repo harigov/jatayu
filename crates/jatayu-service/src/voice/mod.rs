@@ -175,8 +175,13 @@ pub enum VoiceInput {
 /// What a session asks of a transport.
 #[derive(Debug)]
 pub enum VoiceOutput {
-    /// Queue this to be played after whatever is queued already.
-    Play { utterance: u64, samples: Vec<i16>, sample_rate: u32 },
+    /// Queue this to be played after whatever is queued already. With `more`,
+    /// it is a piece of the utterance and the next [`VoiceOutput::Play`] carries
+    /// it on, at the same rate, with nothing else between them: it comes as it
+    /// is made, so a transport keeps a little of it ready before it starts, and
+    /// leaves silence where the next piece is late. Only once the last piece has
+    /// played -- which may have nothing in it -- has the utterance.
+    Play { utterance: u64, samples: Vec<i16>, sample_rate: u32, more: bool },
     /// Hold playback where it is: the person may be talking over it.
     Pause,
     /// Carry on from where [`VoiceOutput::Pause`] held it.

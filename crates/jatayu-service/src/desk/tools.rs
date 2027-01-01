@@ -84,7 +84,7 @@ pub(crate) const SPECS: &[ServiceTool] = &[
     ServiceTool::new(LOCK_SCREEN, Effect::Write, Gate::Runs, plain),
     ServiceTool::new(COPY_TO_CLIPBOARD, Effect::Write, Gate::Copy, plain),
     ServiceTool::new(SET_TIMER, Effect::Write, Gate::Runs, plain),
-    ServiceTool::new(LIST_TIMERS, Effect::Read, Gate::Runs, plain),
+    ServiceTool::new(LIST_TIMERS, Effect::Read, Gate::Runs, plain).alongside(),
     ServiceTool::new(CANCEL_TIMER, Effect::Write, Gate::Runs, plain),
 ];
 

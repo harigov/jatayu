@@ -39,6 +39,9 @@ pub fn hide(_app: &AppHandle, window: &WebviewWindow) {
 /// The modifier a copy and a paste are pressed with.
 pub const COMMAND: Key = Key::Control;
 
+/// A modifier somebody is holding makes shortcuts of the letters typed.
+pub const TYPES_PAST_HELD_KEYS: bool = false;
+
 /// What is pressed with the command modifier to copy.
 ///
 /// Ctrl+C where somebody has just asked for writing help by pressing its key;

@@ -14,6 +14,11 @@
 //!
 //! Only the edges: a pause inside a clip, at a comma or between two short
 //! sentences said together, is the voice's own.
+//!
+//! A clip that comes a piece at a time ([`Pacer`]) is treated the same as it
+//! comes: nothing goes out before the speech in it starts, and a quiet in it is
+//! kept back until there is speech after it, since only then is it known to be a
+//! pause and not the end.
 
 use super::Speech;
 use std::time::Duration;
@@ -31,6 +36,11 @@ const ONSET_FRAMES: usize = 3;
 const LEAD: Duration = Duration::from_millis(30);
 /// Kept after the speech ends: the decay of the last sound.
 const TAIL: Duration = Duration::from_millis(80);
+/// The level, of a sample's 32768, under which a clip still being made is
+/// quiet however quiet it has been so far: [`QUIET_DB`] under a voice at an
+/// ordinary level. Of a whole clip the loudest moment is known, and this is not
+/// needed.
+const QUIET_SO_FAR: f32 = 25.0;
 const FADE_IN: Duration = Duration::from_millis(8);
 const FADE_OUT: Duration = Duration::from_millis(30);
 
@@ -55,19 +65,145 @@ pub fn paced(speech: Speech, pause: Duration) -> Speech {
     Speech { samples, sample_rate }
 }
 
+/// [`paced`], for a clip that comes a piece at a time: what may be played of
+/// it so far, as each piece comes, and the rest at the end.
+pub struct Pacer {
+    pause: Duration,
+    rate: u32,
+    /// All of the clip so far.
+    samples: Vec<i16>,
+    /// The level of each whole [`FRAME`] of it.
+    levels: Vec<f32>,
+    loudest: f32,
+    /// The end of the last frame with speech in it.
+    spoken: usize,
+    /// How much of `samples` has gone out or been cut: `None` until the speech
+    /// in it has started.
+    sent: Option<usize>,
+}
+
+impl Pacer {
+    pub fn new(pause: Duration) -> Self {
+        Self {
+            pause,
+            rate: 0,
+            samples: Vec::new(),
+            levels: Vec::new(),
+            loudest: 0.0,
+            spoken: 0,
+            sent: None,
+        }
+    }
+
+    /// The next piece of the clip: what may be played now, if anything.
+    pub fn push(&mut self, piece: Speech) -> Option<Speech> {
+        self.take(piece);
+        if self.rate == 0 {
+            return None;
+        }
+        let from = match self.sent {
+            Some(sent) => sent,
+            None => {
+                let line = self.line();
+                let first =
+                    self.levels.windows(ONSET_FRAMES).position(|w| w.iter().all(|&l| l > line))?;
+                (first * self.frame()).saturating_sub(samples_in(LEAD, self.rate))
+            }
+        };
+        // As far as the last of the speech and what is always kept after it,
+        // and never the last moment of what there is, which is faded if it
+        // turns out to be the end.
+        let kept = samples_in(TAIL, self.rate).saturating_sub(samples_in(FADE_OUT, self.rate));
+        let last = self.samples.len().saturating_sub(samples_in(FADE_OUT, self.rate));
+        let to = (self.spoken + kept).min(last);
+        // The first of it holds the whole of its fade.
+        let least = if self.sent.is_none() { 2 * samples_in(FADE_IN, self.rate) } else { 1 };
+        if to < from + least {
+            return None;
+        }
+        let mut samples = self.samples[from..to].to_vec();
+        if self.sent.is_none() {
+            fade_in(&mut samples, samples_in(FADE_IN, self.rate));
+        }
+        self.sent = Some(to);
+        Some(Speech { samples, sample_rate: self.rate })
+    }
+
+    /// The last piece, which may have nothing in it: the rest of the clip, its
+    /// own silence cut back, faded out, and the pause after it.
+    pub fn finish(mut self, last: Speech) -> Speech {
+        self.take(last);
+        let Some(sent) = self.sent else {
+            // Nothing of it has gone out: a whole clip, like any other.
+            return paced(Speech { samples: self.samples, sample_rate: self.rate }, self.pause);
+        };
+        // The frame that was never filled is speech as far as anybody knows.
+        let part = self.samples.len() % self.frame();
+        if part > 0 && level(&self.samples[self.samples.len() - part..]) > self.line() {
+            self.spoken = self.samples.len();
+        }
+        let end = (self.spoken + samples_in(TAIL, self.rate))
+            .max(sent + samples_in(FADE_OUT, self.rate))
+            .min(self.samples.len());
+        let mut samples = self.samples.get(sent..end).unwrap_or_default().to_vec();
+        let over = samples_in(FADE_OUT, self.rate).min(samples.len());
+        fade_out(&mut samples, over);
+        samples.resize(samples.len() + samples_in(self.pause, self.rate), 0);
+        Speech { samples, sample_rate: self.rate }
+    }
+
+    fn frame(&self) -> usize {
+        samples_in(FRAME, self.rate).max(1)
+    }
+
+    /// Louder than this is speech, by the loudest there has been so far.
+    fn line(&self) -> f32 {
+        (self.loudest * quiet()).max(QUIET_SO_FAR)
+    }
+
+    fn take(&mut self, piece: Speech) {
+        if piece.sample_rate > 0 && self.rate == 0 {
+            self.rate = piece.sample_rate;
+        }
+        self.samples.extend(piece.samples);
+        if self.rate == 0 {
+            return;
+        }
+        let frame = self.frame();
+        while let Some(next) =
+            self.samples.get(self.levels.len() * frame..(self.levels.len() + 1) * frame)
+        {
+            let level = level(next);
+            self.levels.push(level);
+            self.loudest = self.loudest.max(level);
+            if level > self.line() {
+                self.spoken = self.levels.len() * frame;
+            }
+        }
+    }
+}
+
+/// How loud `samples` are, on the whole.
+fn level(samples: &[i16]) -> f32 {
+    (samples.iter().map(|&s| f32::from(s).powi(2)).sum::<f32>() / samples.len().max(1) as f32)
+        .sqrt()
+}
+
+/// [`QUIET_DB`], as a share of the loudest.
+fn quiet() -> f32 {
+    10f32.powf(QUIET_DB / 20.0)
+}
+
 /// Where the speech in `samples` starts and ends, with [`LEAD`] and [`TAIL`]
 /// round it, or `None` when there is none.
 fn speech_span(samples: &[i16], rate: u32) -> Option<(usize, usize)> {
     let frame = samples_in(FRAME, rate).max(1);
-    let levels: Vec<f32> = samples
-        .chunks(frame)
-        .map(|c| (c.iter().map(|&s| f32::from(s).powi(2)).sum::<f32>() / c.len() as f32).sqrt())
-        .collect();
+    let levels: Vec<f32> = samples.chunks(frame).map(level).collect();
     let loudest = levels.iter().copied().fold(0.0f32, f32::max);
     if loudest < 1.0 {
         return None;
     }
-    let line = loudest * 10f32.powf(QUIET_DB / 20.0);
+    let line = loudest * quiet();
     let loud: Vec<bool> = levels.iter().map(|&l| l > line).collect();
     let first = (0..loud.len())
         .find(|&i| loud[i..(i + ONSET_FRAMES).min(loud.len())].iter().all(|&l| l))
@@ -80,14 +216,22 @@ fn speech_span(samples: &[i16], rate: u32) -> Option<(usize, usize)> {
 
 /// A straight ramp up at the start and down at the end.
 fn fade(samples: &mut [i16], rate: u32) {
-    let len = samples.len();
-    let fade_in = samples_in(FADE_IN, rate).min(len / 2);
-    let fade_out = samples_in(FADE_OUT, rate).min(len / 2);
-    for (i, s) in samples.iter_mut().take(fade_in).enumerate() {
-        *s = (f32::from(*s) * i as f32 / fade_in as f32) as i16;
+    let half = samples.len() / 2;
+    fade_in(samples, samples_in(FADE_IN, rate).min(half));
+    fade_out(samples, samples_in(FADE_OUT, rate).min(half));
+}
+
+/// Up from nothing over the first `over` samples.
+fn fade_in(samples: &mut [i16], over: usize) {
+    for (i, s) in samples.iter_mut().take(over).enumerate() {
+        *s = (f32::from(*s) * i as f32 / over as f32) as i16;
     }
-    for (i, s) in samples.iter_mut().rev().take(fade_out).enumerate() {
-        *s = (f32::from(*s) * i as f32 / fade_out as f32) as i16;
+}
+
+/// Down to nothing over the last `over` samples.
+fn fade_out(samples: &mut [i16], over: usize) {
+    for (i, s) in samples.iter_mut().rev().take(over).enumerate() {
+        *s = (f32::from(*s) * i as f32 / over as f32) as i16;
     }
 }
 
@@ -161,5 +305,59 @@ mod tests {
         assert_eq!(paced(silent, Duration::from_millis(100)).samples.len(), ms(300));
         let none = Speech { samples: Vec::new(), sample_rate: 0 };
         assert!(paced(none, Duration::from_millis(100)).samples.is_empty());
+    }
+
+    /// `clip` through a [`Pacer`], `piece` samples at a time: each piece that
+    /// came out, the last one with the pause.
+    fn in_pieces(clip: &Speech, piece: usize, pause: Duration) -> Vec<Vec<i16>> {
+        let mut pacer = Pacer::new(pause);
+        let mut out = Vec::new();
+        for samples in clip.samples.chunks(piece) {
+            let piece = Speech { samples: samples.to_vec(), sample_rate: RATE };
+            out.extend(pacer.push(piece).map(|p| p.samples));
+        }
+        let last = pacer.finish(Speech { samples: Vec::new(), sample_rate: RATE });
+        assert_eq!(last.sample_rate, RATE);
+        out.push(last.samples);
+        out
+    }
+
+    #[test]
+    fn a_clip_in_pieces_comes_out_as_the_whole_of_it_would() {
+        let pause = Duration::from_millis(300);
+        for (before, after) in [(0, 0), (0, 730), (320, 460), (45, 5)] {
+            // Two stretches of speech, with a pause of the voice's own between.
+            let mut whole = clip(before, 700, 240);
+            whole.samples.extend(clip(0, 500, after).samples);
+            let expected = paced(whole.clone(), pause).samples;
+            for piece in [ms(7), ms(66), ms(533), whole.samples.len()] {
+                let pieces = in_pieces(&whole, piece, pause);
+                assert_eq!(pieces.concat(), expected, "{before} {after}, {piece} at a time");
+            }
+        }
+    }
+
+    #[test]
+    fn a_quiet_waits_to_be_known_for_a_pause_before_it_goes_out() {
+        let mut pacer = Pacer::new(Duration::ZERO);
+        assert!(pacer.push(clip(200, 0, 0)).is_none(), "nothing has been said yet");
+        let first = pacer.push(clip(0, 400, 0)).expect("speech goes out as it comes");
+        assert!(first.samples.len() < ms(30 + 400), "not the silence before it");
+        let tail = pacer.push(clip(0, 0, 400)).map_or(0, |p| p.samples.len());
+        assert!(tail <= ms(90), "only what is always kept after speech: {tail}");
+        assert!(pacer.push(clip(0, 0, 400)).is_none(), "still perhaps the end");
+        let more = pacer.push(clip(0, 200, 0)).expect("a pause after all");
+        assert!(more.samples.len() > ms(700), "and all of it is kept");
+    }
+
+    #[test]
+    fn a_clip_in_pieces_with_no_sound_is_the_pause() {
+        let silent = Speech { samples: vec![0; ms(200)], sample_rate: RATE };
+        let pieces = in_pieces(&silent, ms(50), Duration::from_millis(100));
+        assert_eq!(pieces.len(), 1);
+        assert_eq!(pieces[0].len(), ms(300));
+        let nothing = Pacer::new(Duration::from_millis(100));
+        let none = nothing.finish(Speech { samples: Vec::new(), sample_rate: 0 });
+        assert!(none.samples.is_empty());
     }
 }

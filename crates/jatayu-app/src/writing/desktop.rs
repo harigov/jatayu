@@ -59,8 +59,14 @@ pub(crate) enum NotTyped {
     PartWay(String),
 }
 
+/// Whether [`type_text`] types letters, and not shortcuts, while somebody is
+/// holding a key down.
+pub(crate) const TYPES_PAST_HELD_KEYS: bool = platform::TYPES_PAST_HELD_KEYS;
+
 /// Type `text` as keys would, leaving the clipboard alone, having first let go
-/// of every modifier a shortcut may still be holding. On the main thread.
+/// of every modifier a shortcut may still be holding -- unless they do not
+/// matter ([`TYPES_PAST_HELD_KEYS`]), when letting go of them would only tell
+/// the shortcut that the person had. On the main thread.
 pub(crate) fn type_text(text: &str) -> Result<(), NotTyped> {
     TYPIST.with_borrow_mut(|held| {
         let typist = match held {
@@ -69,8 +75,10 @@ pub(crate) fn type_text(text: &str) -> Result<(), NotTyped> {
                 Enigo::new(&Settings::default()).map_err(|e| NotTyped::Nothing(e.to_string()))?,
             ),
         };
-        for modifier in [Key::Shift, Key::Control, Key::Alt, Key::Meta] {
-            let _ = typist.key(modifier, Direction::Release);
+        if !TYPES_PAST_HELD_KEYS {
+            for modifier in [Key::Shift, Key::Control, Key::Alt, Key::Meta] {
+                let _ = typist.key(modifier, Direction::Release);
+            }
         }
         let typed = typist.text(text).map_err(|e| NotTyped::PartWay(e.to_string()));
         // One that failed may have lost the display: the next is made anew.

@@ -64,6 +64,23 @@
 //!   is nothing more for now ([`Narrator::flush`]). The owner looks again
 //!   when told ([`Narrator::wake_at`]).
 //!
+//! # Clips that come in pieces
+//!
+//! A voice that can hands a clip over as it makes it
+//! ([`Synthesiser::synthesise_in_pieces`]), and an owner that asks for it
+//! ([`Narrator::in_pieces`]) gets each piece as it comes, as
+//! [`Narrated::Ready`] with `more` set for all but the last. A clip counts as
+//! being made until its last piece is in, and as being played from its first,
+//! and nothing else is made meanwhile. It may be as long as a clip can be,
+//! since a longer one is heard no later and can be stopped as soon, and the
+//! first never waits for a second sentence. One that goes wrong half way ends
+//! where it is, and its last piece says why (`broke`): what of it has been
+//! handed over cannot be taken back, and saying it again would repeat it. How
+//! much of it was heard nobody can tell, so its sentences come back from
+//! [`Narrator::played`] with no words in them.
+//!
+//! # A clip's sentences
+//!
 //! A clip comes back as one [`Sentence`]: the last one's id, their words
 //! joined, and the first one's tag; and is played as that. When that id is
 //! [played](Narrator::played), each sentence in it comes back on its own, as
@@ -111,12 +128,15 @@ const LIKELY_NEXT: usize = 60;
 /// stays silent for good.
 const OVERDUE_GRACE: Duration = Duration::from_secs(8);
 
-/// One sentence's synthesis finishing: handed back to [`Narrator::finished`].
+/// One sentence's synthesis finishing, or a piece of it being ready: handed
+/// back to [`Narrator::finished`].
 #[derive(Debug)]
 pub struct Synthesised {
     pub generation: u64,
     pub id: u64,
     pub result: CommandResult<Speech>,
+    /// There is more of the clip to come: a last piece, or why there is none.
+    pub more: bool,
 }
 
 /// Making speech at `0` characters a second.
@@ -147,8 +167,19 @@ pub struct Sentence<T> {
 #[derive(Debug)]
 pub enum Narrated<T> {
     /// Ready to play. It now counts as waiting to be played, until
-    /// [`Narrator::played`] says it has been.
-    Ready { sentence: Sentence<T>, speech: Speech },
+    /// [`Narrator::played`] says it has been. With `more`, it is a piece of
+    /// the clip and more of it follows under the same id, `first` saying which
+    /// piece begins it: a clip that comes whole is both. The last piece of one
+    /// that came in pieces may have nothing in it, and has to be handed on all
+    /// the same, since it says that the clip is whole -- or, with why in
+    /// `broke`, that the voice failed half way and there is no more of it.
+    Ready {
+        sentence: Sentence<T>,
+        speech: Speech,
+        first: bool,
+        more: bool,
+        broke: Option<CommandError>,
+    },
     /// It could not be said, and has been skipped. `error` is `None` when the
     /// voice answered with nothing to play.
     Failed { sentence: Sentence<T>, error: Option<CommandError> },
@@ -168,6 +199,15 @@ impl<T> Drop for AbortOnDrop<T> {
     }
 }
 
+/// A clip being made.
+struct Making<T> {
+    clip: Vec<Sentence<T>>,
+    /// The sample rate of the pieces of it handed over to be played, once
+    /// one has been.
+    begun: Option<u32>,
+    task: JoinHandle<()>,
+}
+
 /// Whether two sentences in a row, by their tags, may be said together.
 type Joins<T> = Box<dyn Fn(&T, &T) -> bool + Send + Sync>;
 
@@ -178,6 +218,8 @@ pub struct Narrator<T> {
     /// How many clips may wait to be played.
     max_ahead: usize,
     done: Arc<dyn Fn(Synthesised) + Send + Sync>,
+    /// Clips are handed over as they are made, a piece at a time.
+    in_pieces: bool,
     /// `None` says every sentence alone.
     joins: Option<Joins<T>>,
     /// How much later than its first sentence alone would have a clip said
@@ -202,7 +244,7 @@ pub struct Narrator<T> {
     queued: VecDeque<(Instant, Sentence<T>)>,
     /// Being made: one clip at a time, in order -- one sentence, or several
     /// said together. The task is aborted if the queue is cleared.
-    making: Option<(Vec<Sentence<T>>, JoinHandle<()>)>,
+    making: Option<Making<T>>,
     /// Made, and not yet played: clips, each one or more sentences.
     ready: VecDeque<Vec<Sentence<T>>>,
     /// Sentences up to this id are made one at a time: they were in a clip
@@ -222,6 +264,7 @@ impl<T: Clone + Send + 'static> Narrator<T> {
             synthesiser,
             max_ahead: max_ahead.max(1),
             done,
+            in_pieces: false,
             joins: None,
             first_wait: Duration::ZERO,
             audio_until: None,
@@ -250,6 +293,13 @@ impl<T: Clone + Send + 'static> Narrator<T> {
     /// [`Narrator::joining`], and only for tags that join their own kind.
     pub fn waiting(mut self, wait: Duration) -> Self {
         self.first_wait = wait;
+        self
+    }
+
+    /// Have each clip handed over as it is made, a piece at a time, by a voice
+    /// that can: see the module docs.
+    pub fn in_pieces(mut self) -> Self {
+        self.in_pieces = true;
         self
     }
 
@@ -323,7 +373,9 @@ impl<T: Clone + Send + 'static> Narrator<T> {
         {
             let played = self.played(id);
             tracing::warn!(
+                last_clip = id,
                 sentences = played.len(),
+                making_more = self.making.is_some(),
                 "the speaker never said it had played what it was handed; going on without it"
             );
             return played;
@@ -332,30 +384,49 @@ impl<T: Clone + Send + 'static> Narrator<T> {
         Vec::new()
     }
 
-    /// A synthesis has finished: what became of it. Starts the next one,
-    /// except after a [`Narrated::Stale`] result, which changes nothing.
+    /// A synthesis has finished, or a piece of one is ready: what became of
+    /// it. Starts the next one once it has finished, except after a
+    /// [`Narrated::Stale`] result, which changes nothing.
     pub fn finished(&mut self, done: Synthesised) -> Narrated<T> {
         // Cleared since: what was asked for is not wanted.
         if done.generation != self.generation {
             return Narrated::Stale;
         }
-        let Some((mut clip, _)) =
-            self.making.take_if(|(clip, _)| clip.last().is_some_and(|s| s.id == done.id))
+        let Some(mut making) =
+            self.making.take_if(|making| making.clip.last().is_some_and(|s| s.id == done.id))
         else {
             return Narrated::Stale;
         };
+        if done.more {
+            let Ok(speech) = done.result else {
+                self.making = Some(making);
+                return Narrated::Stale;
+            };
+            let first = making.begun.replace(speech.sample_rate).is_none();
+            self.plays_for(&speech, !first);
+            let sentence = together(&making.clip);
+            self.making = Some(making);
+            return Narrated::Ready { sentence, speech, first, more: true, broke: None };
+        }
+        let Making { mut clip, begun, .. } = making;
         let narrated = match done.result {
-            Ok(speech) if !speech.samples.is_empty() => {
-                // Played after what is ahead of it, or now if nothing is.
-                let now = self.playback_now();
-                let from = match self.ready.is_empty() {
-                    true => now,
-                    false => self.audio_until.filter(|&until| until > now).unwrap_or(now),
+            result
+                if begun.is_some()
+                    || result.as_ref().is_ok_and(|speech| !speech.samples.is_empty()) =>
+            {
+                let nothing =
+                    Speech { samples: Vec::new(), sample_rate: begun.unwrap_or_default() };
+                let (speech, broke) = match result {
+                    Ok(speech) => (speech, None),
+                    Err(e) => (nothing, Some(e)),
                 };
-                self.audio_until = Some(from + length_of(&speech));
+                self.plays_for(&speech, begun.is_some());
                 let sentence = together(&clip);
+                if broke.is_some() {
+                    clip.iter_mut().for_each(|sentence| sentence.text.clear());
+                }
                 self.ready.push_back(clip);
-                Narrated::Ready { sentence, speech }
+                Narrated::Ready { sentence, speech, first: begun.is_none(), more: false, broke }
             }
             // Several that could not be said together: each again, alone.
             result if clip.len() > 1 => {
@@ -375,16 +446,31 @@ impl<T: Clone + Send + 'static> Narrator<T> {
         narrated
     }
 
+    /// `speech` is handed over to be played after what is ahead of it, or now
+    /// if nothing is. `begun` says it carries on a clip already handed over.
+    fn plays_for(&mut self, speech: &Speech, begun: bool) {
+        let now = self.playback_now();
+        let ahead = begun || !self.ready.is_empty();
+        let from = self.audio_until.filter(|&until| ahead && until > now).unwrap_or(now);
+        self.audio_until = Some(from + length_of(speech));
+    }
+
+    /// Whether some of the clip being made has been handed over to be played.
+    fn begun(&self) -> bool {
+        self.making.as_ref().is_some_and(|making| making.begun.is_some())
+    }
+
     /// `id` has been played, and so has everything before it: answers those
     /// sentences, in order, each on its own, and starts the next synthesis if
     /// there is room for it now. An id that is not waiting to be played --
     /// cleared since, or never made -- names nothing, and nothing is answered.
+    /// Those of a clip the voice broke off have no words in them.
     pub fn played(&mut self, id: u64) -> Vec<Sentence<T>> {
         let Some(at) = self.ready.iter().position(|clip| clip.iter().any(|s| s.id == id)) else {
             return Vec::new();
         };
         let played: Vec<Sentence<T>> = self.ready.drain(..=at).flatten().collect();
-        if self.ready.is_empty() {
+        if self.ready.is_empty() && !self.begun() {
             self.audio_until = None;
         }
         self.pump();
@@ -395,8 +481,8 @@ impl<T: Clone + Send + 'static> Narrator<T> {
     pub fn clear(&mut self) {
         self.generation += 1;
         self.queued.clear();
-        if let Some((_, task)) = self.making.take() {
-            task.abort();
+        if let Some(making) = self.making.take() {
+            making.task.abort();
         }
         self.ready.clear();
         self.alone_through = None;
@@ -409,7 +495,7 @@ impl<T: Clone + Send + 'static> Narrator<T> {
     /// Whether anything made has been handed over to be played and has not
     /// been played yet: whether the transport has something to play.
     pub fn playing(&self) -> bool {
-        !self.ready.is_empty()
+        !self.ready.is_empty() || self.begun()
     }
 
     /// Whether anything is queued, being made or still to be played.
@@ -421,6 +507,11 @@ impl<T: Clone + Send + 'static> Narrator<T> {
     /// [`Self::audio_until`] is counted in.
     fn playback_now(&self) -> Instant {
         self.paused_since.unwrap_or_else(Instant::now)
+    }
+
+    /// Whether a clip is heard as it is made.
+    fn hands_over_pieces(&self) -> bool {
+        self.in_pieces && self.synthesiser.in_pieces()
     }
 
     /// How fast the voice makes speech: as it says, once it has been timed.
@@ -451,6 +542,8 @@ impl<T: Clone + Send + 'static> Narrator<T> {
             let silence = self.ready.is_empty();
             // How much there is time to make: see the module docs.
             let room = match silence {
+                // Heard as it is made: a longer clip is heard no later.
+                _ if self.hands_over_pieces() => MAX_CLIP,
                 true => {
                     let left = (queued_at + self.first_wait).saturating_duration_since(now);
                     first_len + pace.chars_in(left)
@@ -481,6 +574,7 @@ impl<T: Clone + Send + 'static> Narrator<T> {
                 && joins(&first.tag, &first.tag)
                 && !text::ends_line(&first.text)
                 && first_len + likely <= MAX_CLIP
+                && !self.hands_over_pieces()
                 && self.flushed_through.is_none_or(|through| first.id > through)
                 && let Some(wait) = self.first_wait.checked_sub(pace.time_for(likely))
                 && now < queued_at + wait
@@ -494,21 +588,30 @@ impl<T: Clone + Send + 'static> Narrator<T> {
         let Sentence { id, text, .. } = together(&clip);
         let synthesiser = self.synthesiser.clone();
         let done = self.done.clone();
+        let in_pieces = self.in_pieces;
         let task = tokio::spawn(async move {
+            let pieces = done.clone();
             // The work is its own task so that a panic in it is an error
             // here and not a sentence that never comes back; and it is
             // aborted with this one when the queue is cleared.
-            let mut work =
-                AbortOnDrop(tokio::spawn(async move { synthesiser.synthesise(&text).await }));
+            let mut work = AbortOnDrop(tokio::spawn(async move {
+                if !in_pieces {
+                    return synthesiser.synthesise(&text).await;
+                }
+                let hand_over = |speech| {
+                    pieces(Synthesised { generation, id, result: Ok(speech), more: true });
+                };
+                synthesiser.synthesise_in_pieces(&text, &hand_over).await
+            }));
             let result = match (&mut work.0).await {
                 Ok(result) => result,
                 Err(e) => {
                     Err(CommandError::new(codes::PANIC, format!("speech synthesis failed: {e}")))
                 }
             };
-            done(Synthesised { generation, id, result });
+            done(Synthesised { generation, id, result, more: false });
         });
-        self.making = Some((clip, task));
+        self.making = Some(Making { clip, begun: None, task });
     }
 }
 
@@ -521,7 +624,7 @@ fn together<T: Clone>(clip: &[Sentence<T>]) -> Sentence<T> {
 }
 
 /// How long `speech` takes to play.
-fn length_of(speech: &Speech) -> Duration {
+pub fn length_of(speech: &Speech) -> Duration {
     match speech.sample_rate {
         0 => Duration::ZERO,
         rate => Duration::from_secs_f64(speech.samples.len() as f64 / f64::from(rate)),
@@ -551,12 +654,14 @@ mod tests {
     /// and `hang` go wrong in the ways their names say, the word `refuse`
     /// fails whatever is said with it, and anything else is as long as a
     /// person would take to say it, made at once. It says it makes speech at
-    /// `rate`.
+    /// `rate`. With `pieces`, what it can say it hands over in halves, and
+    /// "breaks" goes wrong between the two.
     #[derive(Default)]
     struct Fake {
         started: Mutex<Vec<String>>,
         abandoned: Arc<AtomicBool>,
         rate: Option<f64>,
+        pieces: bool,
     }
 
     /// How fast [`Fake`] speaks: characters a second, at a thousand samples a
@@ -587,6 +692,29 @@ mod tests {
                     other => Ok(spoken(other)),
                 }
             })
+        }
+
+        fn synthesise_in_pieces<'a>(
+            &'a self,
+            text: &'a str,
+            hand_over: crate::speech::synth::HandOver<'a>,
+        ) -> BoxFuture<'a, CommandResult<Speech>> {
+            Box::pin(async move {
+                let mut speech = self.synthesise(text).await?;
+                if !self.pieces || speech.samples.is_empty() {
+                    return Ok(speech);
+                }
+                let samples = speech.samples.split_off(speech.samples.len() / 2);
+                hand_over(speech);
+                if text == "breaks" {
+                    return Err(CommandError::new(codes::NETWORK, "half way"));
+                }
+                Ok(Speech { samples, sample_rate: 1000 })
+            })
+        }
+
+        fn in_pieces(&self) -> bool {
+            self.pieces
         }
 
         fn rate(&self) -> Option<f64> {
@@ -638,6 +766,13 @@ mod tests {
         Rig { narrator: narrator.waiting(Duration::from_millis(500)), results, voice }
     }
 
+    /// A waiting rig whose voice, and whose owner, take clips in pieces.
+    fn pieces_rig() -> Rig {
+        let voice = Fake { rate: Some(1000.0), pieces: true, ..Fake::default() };
+        let Rig { narrator, results, voice } = waiting_rig_with(voice);
+        Rig { narrator: narrator.in_pieces(), results, voice }
+    }
+
     const OPENING: &str = "Okay, here is what I found for you.";
 
     impl Rig {
@@ -685,7 +820,7 @@ mod tests {
 
         let first = rig.finish().await;
         match &first {
-            Narrated::Ready { sentence, speech } => {
+            Narrated::Ready { sentence, speech, .. } => {
                 assert_eq!(sentence, &Sentence { id: 0, text: "a".into(), tag: "first" });
                 assert_eq!(speech, &spoken("a"));
             }
@@ -751,6 +886,77 @@ mod tests {
         assert_eq!(rig.narrator.wake_at(), None);
         tokio::time::sleep(Duration::from_secs(60)).await;
         assert!(rig.narrator.wake().is_empty());
+    }
+
+    /// A piece as `(id, first, more, samples)`.
+    fn piece(narrated: Narrated<&'static str>) -> (u64, bool, bool, usize) {
+        match narrated {
+            Narrated::Ready { sentence, speech, first, more, .. } => {
+                (sentence.id, first, more, speech.samples.len())
+            }
+            other => panic!("expected a piece, got {other:?}"),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_clip_in_pieces_is_playing_from_its_first_and_ready_at_its_last() {
+        let mut rig = pieces_rig();
+        rig.narrator.say(OPENING.into(), "");
+        // A second sentence is not waited for: this one is heard as it is made.
+        assert_eq!(rig.narrator.wake_at(), None);
+        rig.settle().await;
+        assert_eq!(rig.started(), vec![OPENING]);
+
+        let whole = spoken(OPENING).samples.len();
+        assert_eq!(piece(rig.finish().await), (0, true, true, whole / 2));
+        assert!(rig.narrator.playing());
+        rig.narrator.say("And the next.".into(), "");
+        rig.settle().await;
+        assert_eq!(rig.started().len(), 1, "one clip at a time, to its end");
+        assert!(rig.narrator.played(0).is_empty(), "it cannot have been: there is more of it");
+
+        assert_eq!(piece(rig.finish().await), (0, false, false, whole - whole / 2));
+        assert_eq!(rig.narrator.played(0).len(), 1);
+        assert_eq!(piece(rig.finish().await).0, 1);
+    }
+
+    #[tokio::test]
+    async fn a_clip_that_goes_wrong_half_way_ends_there_and_is_not_said_again() {
+        let mut rig = pieces_rig();
+        rig.narrator.say("breaks".into(), "");
+        rig.narrator.say("goes on".into(), "other");
+        assert!(matches!(piece(rig.finish().await), (0, true, true, 1..)));
+        let end = rig.finish().await;
+        let Narrated::Ready { broke: Some(why), .. } = &end else {
+            panic!("expected to be told why, got {end:?}");
+        };
+        assert_eq!(why.message, "half way");
+        assert_eq!(piece(end), (0, false, false, 0), "an end with nothing in it");
+        let played = rig.narrator.played(0);
+        assert_eq!(played.len(), 1);
+        assert_eq!(played[0].text, "", "nobody knows how much of it was heard");
+        assert_eq!(piece(rig.finish().await).0, 1);
+        assert_eq!(rig.started(), vec!["breaks", "goes on"]);
+    }
+
+    #[tokio::test]
+    async fn a_clip_cleared_in_the_middle_of_its_pieces_is_forgotten() {
+        let mut rig = pieces_rig();
+        rig.narrator.say("one".into(), "");
+        rig.finish().await;
+        let rest = rig.next().await;
+        rig.narrator.clear();
+        assert!(!rig.narrator.playing());
+        assert!(matches!(rig.narrator.finished(rest), Narrated::Stale));
+        assert!(!rig.narrator.outstanding());
+    }
+
+    #[tokio::test]
+    async fn an_owner_that_does_not_ask_gets_whole_clips_from_any_voice() {
+        let voice = Fake { pieces: true, ..Fake::default() };
+        let mut rig = rig_with(2, voice);
+        rig.narrator.say("one".into(), "");
+        assert_eq!(piece(rig.finish().await), (0, true, false, spoken("one").samples.len()));
     }
 
     #[tokio::test]

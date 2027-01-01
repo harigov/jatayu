@@ -182,6 +182,13 @@ impl Synthesiser for Steady {
         self.failing() && self.backup.get().is_some()
     }
 
+    /// The chosen voice's, and nobody's while another stands in for it. The
+    /// rest of what a voice can say of itself is left unsaid: a voice over a
+    /// connection makes clips whole, and not on this computer.
+    fn kept_as(&self, text: &str) -> Option<String> {
+        if self.standing_in() { None } else { self.voice.kept_as(text) }
+    }
+
     /// The chosen voice's: what the one standing in cannot do, it leaves out.
     fn cues(&self) -> &'static [Cue] {
         self.voice.cues()
@@ -242,6 +249,10 @@ mod tests {
 
         fn rate(&self) -> Option<f64> {
             self.rate
+        }
+
+        fn kept_as(&self, text: &str) -> Option<String> {
+            Some(format!("{}: {text}", self.sample_rate))
         }
     }
 
@@ -366,6 +377,19 @@ mod tests {
         tokio::time::advance(Duration::from_secs(61)).await;
         assert_eq!(steady.rate(), Some(50.0));
         assert!(!steady.standing_in());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn clips_are_kept_as_the_chosen_voices_and_as_nobodys_while_it_is_failing() {
+        let primary = Fake::new(PRIMARY, None, vec![Step::Hang]);
+        let backup = Fake::new(BACKUP, None, vec![]);
+        let steady = Steady::new(primary, Some(maker(Arc::default(), 0, backup)));
+        let chosen = Some(format!("{PRIMARY}: One sec."));
+        assert_eq!(steady.kept_as("One sec."), chosen);
+        assert_eq!(said(&steady).await.unwrap(), BACKUP);
+        assert_eq!(steady.kept_as("One sec."), None);
+        tokio::time::advance(Duration::from_secs(61)).await;
+        assert_eq!(steady.kept_as("One sec."), chosen);
     }
 
     #[tokio::test(start_paused = true)]

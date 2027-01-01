@@ -22,7 +22,7 @@ pub(super) async fn start_engine(
     session: &Session,
     sink: EngineSink,
 ) -> Result<AudioEngine, AudioError> {
-    let cleanup = crate::microphone::cleanup(session).await;
+    let cleanup = crate::microphone::cleanup(session);
     AudioEngine::start(options, cleanup, sink).await
 }
 

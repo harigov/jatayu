@@ -504,6 +504,9 @@ pub(super) struct ConfirmGate {
     /// several -- see [`ConfirmGate::ask_together`]. Each is taken out as its
     /// call arrives, so a second identical call in a later step asks afresh.
     pub(super) together: Arc<Mutex<Vec<Together>>>,
+    /// Which of a step's calls may run at once. Fresh for each attempt at the
+    /// turn -- see [`ConfirmGate::for_attempt`].
+    pub(super) lanes: lanes::Lanes,
     /// Where every address this turn has come by honestly came from -- the
     /// person's own words, seeded by `run_turn`, and every address a
     /// `web_search` or `read_web_page` has returned since, added by

@@ -69,6 +69,7 @@ mod hearing;
 mod pacing;
 mod playback;
 mod reading;
+mod stages;
 mod turn;
 mod updates;
 
@@ -78,6 +79,7 @@ use self::asking::Confirm;
 use self::dictation::Dictation;
 use self::pacing::{Filler, Pacing};
 use self::reading::Reading;
+use self::stages::Heard;
 use self::turn::TurnState;
 use super::phrases::{self as text, Errand, Phrasebook};
 use super::rehearse::Rehearsed;
@@ -88,11 +90,13 @@ use super::{
 use crate::agent::AgentEvent;
 use crate::error::CommandResult;
 use crate::listen::ReadAloud;
-use crate::speech::detect::DetectorMode;
+use crate::speech::detect::{DetectorMode, JUDGED_PAUSE_SECONDS};
 use crate::speech::listen::{Piece, PieceStream};
 use crate::speech::live::{LiveControl, LiveEvent, LiveTranscription};
 use crate::speech::narrate::{Narrator, Synthesised};
+use crate::speech::pcm;
 use crate::speech::script::Shown;
+use crate::speech::synth::Synthesiser;
 use crate::speech::text::sentences;
 use jatayu_assistant::onscreen::OnScreen;
 use std::collections::{HashMap, VecDeque};
@@ -160,12 +164,25 @@ fn spawn_with(parts: VoiceParts, pacing: Pacing) -> VoiceLink {
         }),
     )
     .joining(|a, b| a == b && matches!(a, Kind::Reply | Kind::Reading))
-    .waiting(pacing.first_wait);
+    .waiting(pacing.first_wait)
+    .in_pieces();
     let mut phrasebook = Phrasebook::default();
-    // What a slow turn begins with, ready before the first one.
+    // Every phrase there is, ready before it is wanted, from a voice on this
+    // computer: it costs a minute of what it would otherwise do nothing with.
+    // From any other, the next for each kind of work: what is asked of it is
+    // paid for.
     let to_rehearse = match pacing.filler {
         Filler::Never => Vec::new(),
-        _ => vec![phrasebook.peek(Errand::Thinking)],
+        #[cfg(test)]
+        Filler::After(_) => vec![phrasebook.peek(Errand::Thinking)],
+        Filler::Expected => {
+            let (mut phrases, first_round) = phrasebook.in_rounds();
+            if !voice.made_here() {
+                phrases.truncate(first_round);
+            }
+            phrases.splice(first_round..first_round, [turn::SORRY, MISHEARD]);
+            phrases
+        }
     };
     let session = Session {
         assistant: parts.assistant,
@@ -184,6 +201,7 @@ fn spawn_with(parts: VoiceParts, pacing: Pacing) -> VoiceLink {
         speaking: false,
         talking: None,
         utterances: HashMap::new(),
+        fed: 0,
         understanding: 0,
         paused: false,
         said: VecDeque::new(),
@@ -253,6 +271,11 @@ struct Utterance {
     /// started -- not merely the end of it still in the air -- so a murmur
     /// from them is a listener's, and not the start of something to say.
     over_playing: bool,
+    /// How long they had been quiet when it was over, and then how long its
+    /// words took: for the log.
+    heard: Heard,
+    /// When it was over.
+    ended: Option<Instant>,
 }
 
 /// What somebody said that begins a turn.
@@ -268,6 +291,8 @@ struct Said {
     /// [`spoken_confidence`]. Approves and refuses nothing here. `None` for
     /// words heard before the session opened, which come with no figure.
     confidence: Option<f32>,
+    /// How long it took to know them, for the log.
+    heard: Heard,
 }
 
 /// What a sentence is, which decides whether it is part of the reply.
@@ -376,6 +401,9 @@ struct Session {
     /// utterance that is not here when its words do was dropped on purpose
     /// (it was said while muted) and is not listened to.
     utterances: HashMap<u64, Utterance>,
+    /// How much audio has been listened to, in samples: the clock what was
+    /// heard is timed by ([`LiveEvent::Ended`]).
+    fed: u64,
     /// Utterances being transcribed.
     understanding: usize,
     /// Playback is held because they may be talking over it.
@@ -582,11 +610,19 @@ impl Session {
             && self.pulse_after().is_some_and(|at| at <= Instant::now());
         self.set_working(working);
         // Phrases are rehearsed while only listening: making one alongside a
-        // reply could hold up a sentence of it on a voice on this computer.
-        if state == VoiceState::Listening {
+        // reply could hold up a sentence of it on a voice on this computer,
+        // and so could one begun just before they spoke.
+        if state == VoiceState::Listening && !self.stopping {
             for phrase in self.to_rehearse.drain(..) {
-                self.voice.rehearse(phrase.to_string());
+                self.voice.want(phrase);
             }
+            self.voice.go();
+        } else if self.voice.made_here() {
+            self.voice.rest();
+        }
+        let held = self.paused || self.interrupted;
+        if let Some(t) = self.turn.as_mut() {
+            t.stages.holding(held);
         }
         // Not guarded for the sound of working: most of it is silence, a
         // speaker may not be playing it at all, and a short "stop" said while
@@ -642,6 +678,7 @@ impl Session {
         match input {
             VoiceInput::Audio(samples) => {
                 if !self.muted && !self.interrupted {
+                    self.fed += samples.len() as u64;
                     self.control.feed(samples);
                 }
             }
@@ -652,6 +689,7 @@ impl Session {
                     // Whatever was half heard is forgotten, and what is being
                     // said goes on: held playback is let go.
                     self.control.reset();
+                    self.fed = 0;
                     self.speaking = false;
                     if let Some(id) = self.talking.take() {
                         self.utterances.remove(&id);
@@ -670,6 +708,7 @@ impl Session {
                 self.interrupted = taken;
                 if taken {
                     self.control.reset();
+                    self.fed = 0;
                     self.speaking = false;
                     if let Some(id) = self.talking.take() {
                         self.utterances.remove(&id);
@@ -719,7 +758,8 @@ impl Session {
                         self.close_by_voice().await;
                         return;
                     }
-                    self.start_turn(Said { text, clear: true, confidence: None });
+                    let heard = Heard::default();
+                    self.start_turn(Said { text, clear: true, confidence: None, heard });
                 }
             }
             // 14. The listening sound: asked for once, and over nothing else.
@@ -755,6 +795,7 @@ impl Session {
                         answers: self.answerable_question(),
                         over_audio: self.audio_outstanding() || self.tail_in_the_air(),
                         over_playing: self.audio_outstanding(),
+                        ..Utterance::default()
                     },
                 );
                 // 4. They may be talking over it: hold it where it is until
@@ -765,9 +806,12 @@ impl Session {
                     self.send(VoiceOutput::Pause);
                 }
             }
-            // Whole turns are answered, never half of one, and none is asked for.
-            LiveEvent::Hearing { .. } => {}
-            LiveEvent::Ended { utterance, .. } => {
+            // Whole turns are answered, never half of one: what a pause has
+            // the words of may still go on.
+            LiveEvent::Hearing { utterance, text, finished } => {
+                self.on_words_so_far(utterance, &text, finished);
+            }
+            LiveEvent::Ended { utterance, end_ms, .. } => {
                 if self.muted || self.interrupted {
                     self.utterances.remove(&utterance);
                     return;
@@ -777,11 +821,19 @@ impl Session {
                 self.understanding += 1;
                 // Started while muted, and unmuted since: nothing is known
                 // of it.
-                self.utterances.entry(utterance).or_default();
+                let facts = self.utterances.entry(utterance).or_default();
+                facts.ended = Some(Instant::now());
+                // Its end is the pause that was heard after their last word;
+                // the rest of the quiet is what has been listened to since.
+                let since = pcm::duration_ms(self.fed as usize).saturating_sub(end_ms);
+                facts.heard.quiet = Some(
+                    Duration::from_millis(since) + Duration::from_secs_f32(JUDGED_PAUSE_SECONDS),
+                );
             }
             LiveEvent::Transcribed { utterance, result, confidence, .. } => {
                 // Dropped when it ended, so it is neither counted nor heard.
-                let Some(facts) = self.utterances.remove(&utterance) else { return };
+                let Some(mut facts) = self.utterances.remove(&utterance) else { return };
+                facts.heard.words = facts.ended.map(|at| at.elapsed());
                 self.understanding = self.understanding.saturating_sub(1);
                 if self.stopping {
                     return;
@@ -852,6 +904,8 @@ impl Session {
     /// (9) Cancel any turn, clear what is queued, cut the reply, and say so.
     async fn stop(&mut self, error: Option<String>) {
         self.stopping = true;
+        // Nobody is left to hear a phrase said at once.
+        self.voice.rest();
         // 17. What was being typed is the last of it; the interface is told
         // it is over before the session is.
         let dictating = self.dictation.take().is_some();

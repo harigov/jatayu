@@ -73,17 +73,31 @@
 //! segment at the first pause of [`JUDGED_PAUSE_SECONDS`], and the judge hears
 //! the turn so far.
 //!
-//! - Sure enough that it is finished ([`FINISHED`]), and the turn ends there,
-//!   a second sooner than it would have.
-//! - Otherwise the turn is held: nothing is reported, the `Started` stays
-//!   open, and everything heard is kept, the pauses with it. Speech that
-//!   follows is more of the same turn, and the judge is asked again at its
-//!   next pause. Quiet ends a held turn after all -- after the tuning's own
-//!   pause while the judge was unsure, as it always did, and after
-//!   [`LONGEST_PAUSE_SECONDS`] when it was sure the turn was unfinished
-//!   ([`SURELY_UNFINISHED`]), which is somebody thinking mid-sentence. What
-//!   is reported then ends with the last speech and the bit of quiet after it,
-//!   not the wait.
+//! The turn is held whatever the judge says: the `Started` stays open, and
+//! everything heard is kept, the pauses with it. Speech that follows is more
+//! of the same turn, and the judge is asked again at its next pause. What the
+//! judge said is how long the quiet has to last:
+//!
+//! - [`SETTLED_SECONDS`] when it is sure enough that the turn is finished
+//!   ([`FINISHED`]), half the wait there would have been. Not at once: people
+//!   say a finished sentence and then another, and ending at the pause between
+//!   them answered the first half (seven of nine recorded turns with a pause
+//!   between two sentences).
+//! - The tuning's own pause while it is unsure, as before there was a judge.
+//! - [`LONGEST_PAUSE_SECONDS`] when it is sure the turn is unfinished
+//!   ([`SURELY_UNFINISHED`]), which is somebody thinking mid-sentence -- but
+//!   no longer than the tuning's own while the assistant is audible, since a
+//!   reply is being held for it.
+//!
+//! What is reported then ends with the last speech and the bit of quiet after
+//! it, not the wait.
+//!
+//! - The wait is not wasted: each pause is reported as it is noticed
+//!   ([`Detected::Paused`]), with everything said up to it, which is what the
+//!   turn will end with if nothing follows. A listener can have the words
+//!   ready by the time the turn is over -- and, when there turn out to be none
+//!   in it, can have the turn [let go](SpeechDetector::let_go) of there and
+//!   then.
 //! - A held turn that grows to [`Tuning::max_turn_seconds`], pauses and all,
 //!   is reported to its last pause, and what is being said then goes on as a
 //!   turn of its own.
@@ -100,6 +114,14 @@ use tokio::sync::mpsc;
 pub enum Detected {
     /// Somebody has begun talking.
     Started,
+    /// A pause in a turn that may go on, and everything said up to it: what
+    /// the `Ended` that follows will hold if nothing more is said. Only from a
+    /// judged detector. See the module doc.
+    Paused {
+        samples: Vec<i16>,
+        /// Whether what was said sounds finished ([`FINISHED`]).
+        finished: bool,
+    },
     /// They have stopped, and this is everything they said.
     Ended {
         samples: Vec<i16>,
@@ -156,8 +178,8 @@ impl Tuning {
     /// One run of two voiced windows (64 ms) is enough voice: a bare "yes"
     /// may hold no more, and 0.12 s dropped most of a recorded one.
     ///
-    /// Judged: a turn that sounds finished ends after 0.2 s, and the 1.2 s is
-    /// for one the judge is unsure of.
+    /// Judged: a turn that sounds finished ends after 0.6 s
+    /// ([`SETTLED_SECONDS`]), and the 1.2 s is for one the judge is unsure of.
     pub const CONVERSATION: Tuning = Tuning {
         end_of_turn_seconds: 1.2,
         min_speech_seconds: 0.15,
@@ -199,8 +221,16 @@ pub(crate) trait Judge: Send {
 /// the sample the detector has just heard.
 pub(crate) const JUDGED_PAUSE_SECONDS: f32 = 0.2;
 
-/// As sure as this that a turn is finished, and it is.
+/// As sure as this that a turn is finished, and it needs only
+/// [`SETTLED_SECONDS`] of quiet to be over.
 pub(crate) const FINISHED: f32 = 0.5;
+
+/// The quiet that ends a turn which sounds finished, in seconds, the pause
+/// the judge is asked after included. The gap people leave between two
+/// sentences of one turn is mostly shorter than this, and the wait before
+/// somebody else's answer begins to feel like one is longer; the words are
+/// worked out meanwhile.
+pub(crate) const SETTLED_SECONDS: f32 = 0.6;
 
 /// Less sure than this, and the judge is taken to be sure that it is not:
 /// the turn is given [`LONGEST_PAUSE_SECONDS`] before quiet ends it.
@@ -215,6 +245,13 @@ pub const LONGEST_PAUSE_SECONDS: f32 = 2.5;
 pub trait SpeechDetector: Send {
     fn push(&mut self, samples: &[i16]) -> Vec<Detected>;
     fn set_mode(&mut self, mode: DetectorMode);
+    /// There were no words in what was said up to a [`Detected::Paused`] of
+    /// `heard` samples: close the turn, empty, rather than wait to see whether
+    /// it goes on -- unless it has gone on already. A detector that reports no
+    /// pauses has nothing to let go of.
+    fn let_go(&mut self, _heard: usize) -> Vec<Detected> {
+        Vec::new()
+    }
     /// Forget anything half heard, and start counting
     /// `Detected::Ended`'s `start_ms` from zero again.
     fn reset(&mut self);
@@ -225,6 +262,10 @@ pub trait SpeechDetector: Send {
 pub enum ListenerInput {
     Audio(Vec<i16>),
     Mode(DetectorMode),
+    /// [`SpeechDetector::let_go`].
+    LetGo {
+        heard: usize,
+    },
     Reset,
 }
 
@@ -270,6 +311,13 @@ pub fn spawn_detector(
                     }
                 }
                 ListenerInput::Mode(mode) => detector.set_mode(mode),
+                ListenerInput::LetGo { heard } => {
+                    for found in detector.let_go(heard) {
+                        if !emit(Heard::Found(found)) {
+                            return;
+                        }
+                    }
+                }
                 ListenerInput::Reset => {
                     detector.reset();
                     if !emit(Heard::Reset) {
@@ -458,6 +506,14 @@ const TAIL_SAMPLES: usize = 3_200;
 #[cfg(feature = "speech")]
 const HEARD_SAMPLES: usize = 16_000 * 4;
 
+/// How much of a quiet room a new Silero hears before the first window it is
+/// given: half a second. It is a recurrent network, and until it has heard
+/// something it is slow to call speech what it is: somebody already talking
+/// at the first sample, as people are when a key starts the microphone, could
+/// lose their first word.
+#[cfg(feature = "speech")]
+const WARM_SAMPLES: usize = WINDOW * 16;
+
 /// Silero through sherpa-onnx.
 #[cfg(feature = "speech")]
 pub(crate) struct SileroVad {
@@ -476,6 +532,7 @@ pub(crate) struct SileroVad {
 impl SileroVad {
     pub(crate) fn new(config: sherpa_onnx::VadModelConfig, buffer_seconds: f32) -> Option<Self> {
         let detector = sherpa_onnx::VoiceActivityDetector::create(&config, buffer_seconds)?;
+        warm(&detector);
         Some(Self {
             detector,
             config,
@@ -492,6 +549,23 @@ impl SileroVad {
         let take = if from < first { 0 } else { TAIL_SAMPLES };
         self.heard.iter().copied().skip(skip as usize).take(take)
     }
+}
+
+/// Let `detector`, just made, hear [`WARM_SAMPLES`] of nothing much.
+#[cfg(feature = "speech")]
+fn warm(detector: &sherpa_onnx::VoiceActivityDetector) {
+    for window in super::pcm::quiet_room(WARM_SAMPLES).chunks(WINDOW) {
+        detector.accept_waveform(window);
+    }
+}
+
+/// A segment as sherpa counts it, from before the detector was warmed, on the
+/// clock of what it was given: where it starts, and how much of its beginning
+/// is [`warm`]'s and not the microphone's.
+#[cfg(feature = "speech")]
+fn since_warm(start: u64) -> (u64, usize) {
+    let warm = WARM_SAMPLES as u64;
+    (start.saturating_sub(warm), warm.saturating_sub(start) as usize)
 }
 
 #[cfg(feature = "speech")]
@@ -514,8 +588,8 @@ impl RawVad for SileroVad {
         // made, and the C++ it comes from does not say that a reset begins
         // the count again. A new detector does, for certain, and is a small
         // model, so a reset is a new one.
-        let start = u64::try_from(front.start()).unwrap_or(0);
-        let mut samples = front.samples().to_vec();
+        let (start, ours) = since_warm(u64::try_from(front.start()).unwrap_or(0));
+        let mut samples = front.samples().get(ours..).unwrap_or_default().to_vec();
         samples.extend(self.after(start + samples.len() as u64));
         self.detector.pop();
         Some(Segment { start, samples })
@@ -533,6 +607,7 @@ impl RawVad for SileroVad {
                 self.detector.clear();
             }
         }
+        warm(&self.detector);
     }
 }
 
@@ -566,8 +641,10 @@ struct Turns<V: RawVad> {
     judge: Option<Box<dyn Judge>>,
     /// The turn the judge said was not over yet, if one is.
     held: Option<Held>,
-    /// The quiet that ends a held turn the judge was unsure of, in samples
-    /// after the pause it was asked after.
+    /// The quiet that ends a held turn that sounds finished, in samples after
+    /// the pause the judge was asked after.
+    settled_wait: usize,
+    /// The same for one the judge was unsure of.
     unsure_wait: usize,
     /// The same for one it was sure was unfinished.
     unfinished_wait: usize,
@@ -633,6 +710,7 @@ impl<V: RawVad> Turns<V> {
             sustained: voicing::Sustained::default(),
             judge: None,
             held: None,
+            settled_wait: 0,
             unsure_wait: 0,
             unfinished_wait: 0,
             max_turn: usize::MAX,
@@ -645,6 +723,7 @@ impl<V: RawVad> Turns<V> {
     fn judged(mut self, judge: Box<dyn Judge>, tuning: Tuning) -> Self {
         let samples = |seconds: f32| (seconds * SAMPLE_RATE as f32).round().max(0.0) as usize;
         let unsure = tuning.end_of_turn_seconds;
+        self.settled_wait = samples(unsure.min(SETTLED_SECONDS) - JUDGED_PAUSE_SECONDS);
         self.unsure_wait = samples(unsure - JUDGED_PAUSE_SECONDS);
         self.unfinished_wait = samples(unsure.max(LONGEST_PAUSE_SECONDS) - JUDGED_PAUSE_SECONDS);
         self.max_turn = samples(tuning.max_turn_seconds);
@@ -709,7 +788,16 @@ impl<V: RawVad> Turns<V> {
             } else {
                 held.quiet += window.len();
             }
-            let quiet = held.quiet >= held.wait;
+            let most = match self.mode {
+                DetectorMode::Open => held.wait,
+                // A reply is waiting on this one.
+                DetectorMode::Guarded => held.wait.min(self.unsure_wait),
+            };
+            // A voice that has gone on may begin with a breath or an "s" that
+            // has no pitch yet: that is not the short quiet of somebody who
+            // is done.
+            let most = if speaking { most.max(self.unsure_wait) } else { most };
+            let quiet = held.quiet >= most;
             if quiet || held.samples.len() >= self.max_turn {
                 tracing::debug!(
                     quiet_ms = pcm::duration_ms(held.quiet),
@@ -810,20 +898,23 @@ impl<V: RawVad> Turns<V> {
         let asked = std::time::Instant::now();
         let finished = judge.finished(&held.samples);
         let took_ms = asked.elapsed().as_millis() as u64;
-        if finished >= FINISHED {
-            tracing::debug!(finished, took_ms, "the turn sounds finished");
-            self.held = Some(held);
-            self.end_held(false, out);
-            return;
-        }
-        held.wait =
-            if finished < SURELY_UNFINISHED { self.unfinished_wait } else { self.unsure_wait };
+        held.wait = if finished >= FINISHED {
+            self.settled_wait
+        } else if finished < SURELY_UNFINISHED {
+            self.unfinished_wait
+        } else {
+            self.unsure_wait
+        };
         tracing::debug!(
             finished,
             took_ms,
             wait_ms = pcm::duration_ms(held.wait),
-            "the turn sounds unfinished; waiting for more"
+            "a pause; waiting to see whether there is more"
         );
+        out.push(Detected::Paused {
+            samples: pcm::to_i16(&held.samples),
+            finished: finished >= FINISHED,
+        });
         self.held = Some(held);
     }
 
@@ -860,6 +951,17 @@ impl<V: RawVad> SpeechDetector for Turns<V> {
 
     fn set_mode(&mut self, mode: DetectorMode) {
         self.mode = mode;
+    }
+
+    fn let_go(&mut self, heard: usize) -> Vec<Detected> {
+        // More has been said since, or is being said now.
+        if self.vad.speaking() || self.held.as_ref().is_none_or(|h| h.spoken_to != heard) {
+            return Vec::new();
+        }
+        let start = self.held.take().map_or(0, |held| held.start);
+        self.started = false;
+        self.sustained = voicing::Sustained::default();
+        vec![Detected::Ended { samples: Vec::new(), start_ms: pcm::duration_ms(start as usize) }]
     }
 
     fn reset(&mut self) {
@@ -1570,17 +1672,94 @@ mod tests {
         Detected::Ended { samples: vec![8192; samples], start_ms: 0 }
     }
 
+    /// The pause the judge was asked at, which it called finished or not.
+    fn paused(samples: usize, finished: bool) -> Detected {
+        Detected::Paused { samples: vec![8192; samples], finished }
+    }
+
+    /// Windows of quiet that end a turn which sounds finished: 0.6 s in all,
+    /// 0.2 s of it before the judge was asked, so 6 400 samples more.
+    const SETTLED: usize = 13;
+
     /// Windows of audio a test pushes: what the judge hears of a held turn.
     fn pushed(n: usize) -> Vec<i16> {
         vec![8192; n * WINDOW]
     }
 
     #[test]
-    fn a_turn_that_sounds_finished_ends_at_the_first_pause() {
+    fn a_turn_that_sounds_finished_ends_after_a_short_quiet() {
         let (mut turns, heard) = judged(said(5), &[0.9]);
-        assert_eq!(turns.push(&pushed(6)), vec![Detected::Started, ended(6 * WINDOW)]);
+        // Its words can be worked out from the pause on.
+        let found = turns.push(&pushed(6 + SETTLED - 1));
+        assert_eq!(found, vec![Detected::Started, paused(6 * WINDOW, true)]);
+        // And are the turn's, exactly: nothing was said after them.
+        assert_eq!(turns.push(&pushed(1)), vec![ended(6 * WINDOW)]);
         assert_eq!(*heard.lock().unwrap(), vec![6 * WINDOW]);
         assert!(!turns.started && turns.held.is_none());
+    }
+
+    #[test]
+    fn a_second_sentence_joins_a_first_that_sounded_finished() {
+        let mut script = said(5);
+        script.extend(repeat(quiet(), SETTLED - 2));
+        script.extend(repeat(speech(), 5));
+        let second = 6 + SETTLED - 2;
+        script.push(ends_at(second as u64 * WINDOW as u64, vec![0.25; 6 * WINDOW]));
+        let (mut turns, _) = judged(script, &[0.9, 0.9]);
+        let all = second + 6;
+        assert_eq!(
+            turns.push(&pushed(all + SETTLED)),
+            vec![
+                Detected::Started,
+                paused(6 * WINDOW, true),
+                paused(all * WINDOW, true),
+                ended(all * WINDOW),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_second_sentence_that_begins_without_a_pitch_is_not_cut() {
+        fn loud(window: &[f32]) -> bool {
+            window.iter().any(|&x| x > 0.2)
+        }
+        let mut script = said(5);
+        script.extend(repeat(quiet(), SETTLED - 2));
+        // "S-s-so": the detector hears speech, and nothing in it is voiced.
+        script.extend(repeat(speech(), 4));
+        let (vad, _) = Scripted::new(script);
+        let judge = Answers { answers: [0.9].into(), heard: Arc::default() };
+        let mut turns = Turns::with_voicing(vad, 2 * WINDOW, loud)
+            .judged(Box::new(judge), Tuning::CONVERSATION);
+        turns.push(&pushed(6));
+        assert!(turns.push(&[0; (SETTLED - 2 + 4) * WINDOW]).is_empty());
+        assert!(turns.held.is_some(), "cut in the middle of a word");
+    }
+
+    #[test]
+    fn a_pause_with_no_words_in_it_is_let_go_of() {
+        let (mut turns, _) = judged(said(5), &[0.1]);
+        assert_eq!(turns.push(&pushed(8)), vec![Detected::Started, paused(6 * WINDOW, false)]);
+        // Said of another pause than this one: nothing.
+        assert!(turns.let_go(5 * WINDOW).is_empty());
+        assert_eq!(turns.let_go(6 * WINDOW), vec![ended(0)]);
+        assert!(!turns.started && turns.held.is_none());
+        // Once is enough, and the quiet after it ends nothing.
+        assert!(turns.let_go(6 * WINDOW).is_empty());
+        assert!(turns.push(&pushed(100)).is_empty());
+    }
+
+    #[test]
+    fn a_pause_is_not_let_go_of_once_they_have_gone_on() {
+        let mut script = said(5);
+        script.extend(repeat(quiet(), 2));
+        script.extend(repeat(speech(), 2));
+        let (mut turns, _) = judged(script, &[0.1]);
+        turns.push(&pushed(10));
+        assert!(turns.let_go(6 * WINDOW).is_empty(), "they are talking");
+        turns.push(&pushed(1));
+        assert!(turns.let_go(6 * WINDOW).is_empty(), "they have said more");
+        assert!(turns.held.is_some());
     }
 
     #[test]
@@ -1592,8 +1771,9 @@ mod tests {
         script.extend(repeat(speech(), 5));
         script.push(ends_at(16 * WINDOW as u64, vec![0.25; 6 * WINDOW]));
         let (mut turns, heard) = judged(script, &[0.3, 0.9]);
-        let found = turns.push(&pushed(22));
-        assert_eq!(found, vec![Detected::Started, ended(22 * WINDOW)]);
+        let found = turns.push(&pushed(22 + SETTLED));
+        let (first, second) = (paused(6 * WINDOW, false), paused(22 * WINDOW, true));
+        assert_eq!(found, vec![Detected::Started, first, second, ended(22 * WINDOW)]);
         assert_eq!(*heard.lock().unwrap(), vec![6 * WINDOW, 22 * WINDOW]);
     }
 
@@ -1602,7 +1782,8 @@ mod tests {
         // 1.2 s in all, 0.2 s of it before the judge was asked: 16 000
         // samples more, which the 32nd window of quiet reaches.
         let (mut turns, _) = judged(said(5), &[0.3]);
-        assert_eq!(turns.push(&pushed(6 + 31)), vec![Detected::Started]);
+        let found = turns.push(&pushed(6 + 31));
+        assert_eq!(found, vec![Detected::Started, paused(6 * WINDOW, false)]);
         // What is reported ends with the pause the judge was asked after.
         assert_eq!(turns.push(&pushed(1)), vec![ended(6 * WINDOW)]);
         assert!(!turns.started);
@@ -1612,7 +1793,17 @@ mod tests {
     fn a_turn_the_judge_was_sure_was_unfinished_waits_longer() {
         // 2.5 s in all: 36 800 samples more, the 72nd window.
         let (mut turns, _) = judged(said(5), &[0.1]);
-        assert_eq!(turns.push(&pushed(6 + 71)), vec![Detected::Started]);
+        let found = turns.push(&pushed(6 + 71));
+        assert_eq!(found, vec![Detected::Started, paused(6 * WINDOW, false)]);
+        assert_eq!(turns.push(&pushed(1)), vec![ended(6 * WINDOW)]);
+    }
+
+    #[test]
+    fn a_reply_does_not_wait_the_longest_pause_out() {
+        let (mut turns, _) = judged(said(5), &[0.1]);
+        turns.push(&pushed(6));
+        turns.set_mode(DetectorMode::Guarded);
+        assert!(turns.push(&pushed(31)).is_empty());
         assert_eq!(turns.push(&pushed(1)), vec![ended(6 * WINDOW)]);
     }
 
@@ -1624,7 +1815,8 @@ mod tests {
         // since the turn is held.
         script.extend(repeat(speech(), 3));
         let (mut turns, _) = judged(script, &[0.3]);
-        assert_eq!(turns.push(&pushed(6 + 20 + 3 + 31)), vec![Detected::Started]);
+        let found = turns.push(&pushed(6 + 20 + 3 + 31));
+        assert_eq!(found, vec![Detected::Started, paused(6 * WINDOW, false)]);
         // Everything to the end of the word, and the pause after it.
         let pause = voiced_samples(JUDGED_PAUSE_SECONDS);
         assert_eq!(turns.push(&pushed(1)), vec![ended(29 * WINDOW + pause)]);
@@ -1645,7 +1837,8 @@ mod tests {
         let judge = Answers { answers: [0.3].into(), heard: heard.clone() };
         let mut turns = Turns::with_voicing(vad, 2 * WINDOW, loud)
             .judged(Box::new(judge), Tuning::CONVERSATION);
-        assert_eq!(turns.push(&pushed(11)), vec![Detected::Started]);
+        let found = turns.push(&pushed(11));
+        assert_eq!(found, vec![Detected::Started, paused(6 * WINDOW, false)]);
         // The keys: not ended, not closed empty, and not asked about.
         assert!(turns.push(&[0; 5 * WINDOW]).is_empty());
         assert!(turns.held.is_some());
@@ -1666,7 +1859,8 @@ mod tests {
         let found = turns.push(&pushed(6 + 27));
         // What is still being said goes on as a turn of its own, started
         // in the window after.
-        assert_eq!(found, vec![Detected::Started, ended(6 * WINDOW), Detected::Started]);
+        let pause = paused(6 * WINDOW, false);
+        assert_eq!(found, vec![Detected::Started, pause, ended(6 * WINDOW), Detected::Started]);
     }
 
     #[test]
@@ -1678,9 +1872,10 @@ mod tests {
         script.extend(repeat(speech(), 2));
         script.push(ends_at(8 * WINDOW as u64, vec![0.25; 3 * WINDOW]));
         let (mut turns, _) = judged(script, &[0.3, 0.9]);
-        assert_eq!(turns.push(&pushed(6)), vec![Detected::Started]);
+        turns.push(&pushed(6));
         turns.set_mode(DetectorMode::Guarded);
-        assert_eq!(turns.push(&pushed(5)), vec![ended(11 * WINDOW)]);
+        let found = turns.push(&pushed(5 + SETTLED));
+        assert_eq!(found, vec![paused(11 * WINDOW, true), ended(11 * WINDOW)]);
     }
 
     #[test]
@@ -1707,6 +1902,19 @@ mod tests {
     #[test]
     fn a_judged_segment_ends_with_the_last_sample_heard() {
         assert_eq!(voiced_samples(JUDGED_PAUSE_SECONDS), TAIL_SAMPLES);
+    }
+
+    #[cfg(feature = "speech")]
+    #[test]
+    fn what_warms_the_detector_is_neither_counted_nor_handed_out() {
+        let warm = WARM_SAMPLES as u64;
+        assert_eq!(WARM_SAMPLES % WINDOW, 0, "whole windows");
+        assert_eq!(since_warm(warm + 100), (100, 0));
+        assert_eq!(since_warm(warm), (0, 0));
+        // Somebody already talking at the first sample: the segment reaches
+        // back into the warming, which is not theirs.
+        assert_eq!(since_warm(warm - 300), (0, 300));
+        assert_eq!(since_warm(0), (0, WARM_SAMPLES));
     }
 
     #[cfg(feature = "speech")]

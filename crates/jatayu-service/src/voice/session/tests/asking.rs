@@ -66,6 +66,32 @@ async fn a_spoken_no_declines_it() {
     assert_eq!(rig.answers(), [("c1".to_string(), ConfirmAnswer::Decline)]);
 }
 
+/// Most of it is the question's own words, straight after it: an echo, if it
+/// were not for the "not".
+#[tokio::test]
+async fn a_no_in_the_questions_own_words_declines_it_at_a_pause_too() {
+    let no = "not flights to Lisbon";
+    let mut rig = Rig::start(
+        vec![confirmation("search", "cheap flights to Lisbon")],
+        &["find me a trip", no, no],
+    )
+    .await;
+    rig.talk();
+    let question = rig.next_play().await;
+    rig.send(VoiceInput::Played { utterance: question });
+    rig.until("asking", |o| is_state(o, VoiceState::Asking)).await;
+    rig.begin();
+    rig.pause_as_if_done();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    rig.end();
+    eventually("the answer", {
+        let record = rig.record.clone();
+        move || !record.answers.lock().unwrap().is_empty()
+    })
+    .await;
+    assert_eq!(rig.answers(), [("c1".to_string(), ConfirmAnswer::Decline)]);
+}
+
 #[tokio::test]
 async fn speech_begun_before_the_question_finished_is_not_an_answer() {
     let mut rig =

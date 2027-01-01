@@ -47,6 +47,27 @@
 //! recogniser that has shown itself too slow for it ([`TOO_SLOW`]) or that is
 //! reached over a connection ([`UtteranceTranscriber::hears_early`]).
 //!
+//! # Words at a pause
+//!
+//! A detector that judges whether a turn is over holds it a little longer
+//! than it takes to be sure, in case there is more ([`Detected::Paused`]). The
+//! wait is spent working the words out: they are heard from the pause on, and
+//! if nothing more is said they are the utterance's, ready when it ends. They
+//! are also told to the caller there and then, as a [`LiveEvent::Hearing`]
+//! that stands for everything said so far.
+//!
+//! An utterance that turns out to have no words in it is ended at that pause,
+//! not held to see whether more of it follows. A caller that can tell there
+//! is nothing in them for it -- an "um" over a reply it is holding -- asks for
+//! the same with [`LiveControl::let_go`].
+//!
+//! A recogniser reached over a connection is asked only at a pause that sounds
+//! like the end, so that a turn with five pauses in it is not sent five times.
+//! So is one on this computer that has shown itself slow at it ([`TOO_SLOW`]).
+//! One on this computer also cannot be stopped once it has begun, and hears one
+//! thing at a time: at a pause that comes while it is still on an earlier one
+//! it is not asked again, or the turn's own words would wait behind both.
+//!
 //! # Times
 //!
 //! `start_ms` and `end_ms` are milliseconds of audio fed to the stream, from the
@@ -89,9 +110,12 @@ use tokio::task::{JoinError, JoinHandle};
 pub enum LiveEvent {
     /// Somebody has begun talking.
     Started { utterance: u64 },
-    /// What they seem to have said so far, while they are still talking. Only
-    /// from a stream begun with [`LiveTranscription::start_hearing_early`].
-    Hearing { utterance: u64, text: String },
+    /// What they seem to have said so far, while they are still talking (only
+    /// from a stream begun with [`LiveTranscription::start_hearing_early`]),
+    /// or at a pause they may go on from (see the module doc). `finished` says
+    /// that it is a pause, and that what they had said by then sounds like all
+    /// of it.
+    Hearing { utterance: u64, text: String, finished: bool },
     /// They have stopped; their words are being worked out.
     Ended { utterance: u64, start_ms: u64, end_ms: u64 },
     /// What they said. Empty when it turned out to be nothing.
@@ -117,6 +141,14 @@ pub struct LiveControl {
     /// The recogniser this stream listens with, for what it is told next:
     /// see [`UtteranceTranscriber::remember`].
     transcriber: Arc<dyn UtteranceTranscriber>,
+    /// What the task that has the words is told: see [`Self::let_go`].
+    nothing_in: mpsc::UnboundedSender<Nothing>,
+}
+
+/// There was nothing for the caller in these words of this utterance.
+struct Nothing {
+    utterance: u64,
+    text: String,
 }
 
 impl LiveControl {
@@ -128,6 +160,13 @@ impl LiveControl {
     /// How much it takes to count as somebody talking, from here on.
     pub fn set_mode(&self, mode: DetectorMode) {
         let _ = self.input.send(ListenerInput::Mode(mode));
+    }
+
+    /// There is nothing in `text`, what `utterance` had said at a pause
+    /// ([`LiveEvent::Hearing`]): end it there, with no words, unless they have
+    /// said more since.
+    pub fn let_go(&self, utterance: u64, text: &str) {
+        let _ = self.nothing_in.send(Nothing { utterance, text: text.to_string() });
     }
 
     /// Forget anything half heard. See the module doc for what that leaves.
@@ -181,8 +220,12 @@ impl LiveTranscription {
         let (events_tx, events) = mpsc::unbounded_channel();
         let (heard_tx, heard) = mpsc::unbounded_channel();
         let input = detect::spawn_detector(detector, move |found| heard_tx.send(found).is_ok());
-        let control = LiveControl { input, transcriber: transcriber.clone() };
-        tokio::spawn(work(heard, events_tx, transcriber, so_far));
+        let (nothing_in, nothing) = mpsc::unbounded_channel();
+        // Weak: the detector ends when the caller's controls are dropped, not
+        // when this task is.
+        let detector = input.downgrade();
+        let control = LiveControl { input, transcriber: transcriber.clone(), nothing_in };
+        tokio::spawn(work(heard, events_tx, transcriber, so_far, Pauses { detector, nothing }));
         Self { control, events }
     }
 }
@@ -244,6 +287,10 @@ impl SpeechDetector for Keeping {
         let mut so_far = self.so_far.lock().unwrap_or_else(|e| e.into_inner());
         so_far.samples.extend_from_slice(samples);
         for one in &found {
+            // Still the same utterance.
+            if matches!(one, Detected::Paused { .. }) {
+                continue;
+            }
             so_far.open = matches!(one, Detected::Started);
             if so_far.open {
                 so_far.number += 1;
@@ -260,6 +307,16 @@ impl SpeechDetector for Keeping {
 
     fn set_mode(&mut self, mode: DetectorMode) {
         self.inner.set_mode(mode);
+    }
+
+    fn let_go(&mut self, heard: usize) -> Vec<Detected> {
+        let found = self.inner.let_go(heard);
+        if !found.is_empty() {
+            let mut so_far = self.so_far.lock().unwrap_or_else(|e| e.into_inner());
+            so_far.open = false;
+            so_far.keep_lead();
+        }
+        found
     }
 
     fn reset(&mut self) {
@@ -366,6 +423,86 @@ async fn running_result(
     }
 }
 
+/// How the task with the words tells the detector there were none, and is
+/// told so by the caller.
+struct Pauses {
+    detector: mpsc::WeakUnboundedSender<ListenerInput>,
+    nothing: mpsc::UnboundedReceiver<Nothing>,
+}
+
+impl Pauses {
+    /// Nothing was said in the `heard` samples up to a pause.
+    fn let_go(&self, heard: usize) {
+        if let Some(detector) = self.detector.upgrade() {
+            let _ = detector.send(ListenerInput::LetGo { heard });
+        }
+    }
+}
+
+/// The words of an utterance at a pause, being worked out while the detector
+/// waits to see whether there is more. See the module doc.
+struct AtPause {
+    utterance: u64,
+    /// How much had been said: an utterance that ends with no more than this
+    /// has these words.
+    heard: usize,
+    /// Whether it sounded finished.
+    finished: bool,
+    asked: tokio::time::Instant,
+    words: Words,
+}
+
+impl AtPause {
+    fn is_coming(&self) -> bool {
+        matches!(self.words, Words::Coming(_))
+    }
+}
+
+enum Words {
+    Coming(JoinHandle<CommandResult<HeardWords>>),
+    Known(HeardWords),
+}
+
+impl Drop for AtPause {
+    fn drop(&mut self) {
+        // They have gone on: what they said is asked for whole when they stop.
+        if let Words::Coming(task) = &self.words {
+            task.abort();
+        }
+    }
+}
+
+/// Wait for the words at a pause, or for ever if none are being worked out.
+async fn words_at_pause(
+    at_pause: &mut Option<AtPause>,
+) -> Result<CommandResult<HeardWords>, JoinError> {
+    match at_pause {
+        Some(AtPause { words: Words::Coming(task), .. }) => task.await,
+        _ => std::future::pending().await,
+    }
+}
+
+/// Have `samples` made into words on a task of their own, given up on where
+/// the recogniser may hang.
+fn hear(
+    transcriber: Arc<dyn UtteranceTranscriber>,
+    samples: Vec<i16>,
+) -> JoinHandle<CommandResult<HeardWords>> {
+    let deadline = transcriber
+        .may_hang()
+        .then(|| HEAR_FLOOR + Duration::from_millis(2 * pcm::duration_ms(samples.len())));
+    tokio::spawn(async move {
+        let hearing = transcriber.hear_scored(&samples);
+        let Some(deadline) = deadline else { return hearing.await };
+        // A recogniser that never answers would hold every utterance
+        // behind this one.
+        tokio::time::timeout(deadline, hearing).await.unwrap_or_else(|_| {
+            tracing::warn!(?deadline, "speech recognition took too long");
+            Err(CommandError::new(codes::NETWORK, "Speech recognition took too long. Try again."))
+        })
+    })
+}
+
 /// What a recogniser that panicked, or was cut off, leaves for the utterance.
 fn failed(e: JoinError) -> CommandError {
     tracing::warn!(error = %e, "speech recognition failed");
@@ -379,7 +516,11 @@ async fn work(
     events: mpsc::UnboundedSender<LiveEvent>,
     transcriber: Arc<dyn UtteranceTranscriber>,
     so_far: Option<Arc<Mutex<SoFar>>>,
+    mut pauses: Pauses,
 ) {
+    let mut at_pause: Option<AtPause> = None;
+    // How many in a row took too long to be worth asking for at every pause.
+    let mut slow_at_pauses = 0;
     let mut guessing = so_far.map(|so_far| Guessing {
         so_far,
         last: (0, 0),
@@ -410,25 +551,25 @@ async fn work(
                 }
                 continue;
             }
-            let transcriber = transcriber.clone();
             let mut job = job;
             let samples = std::mem::take(&mut job.samples);
-            let deadline = transcriber
-                .may_hang()
-                .then(|| HEAR_FLOOR + Duration::from_millis(2 * pcm::duration_ms(samples.len())));
-            let task = tokio::spawn(async move {
-                let hearing = transcriber.hear_scored(&samples);
-                let Some(deadline) = deadline else { return hearing.await };
-                // A recogniser that never answers would hold every utterance
-                // behind this one.
-                tokio::time::timeout(deadline, hearing).await.unwrap_or_else(|_| {
-                    tracing::warn!(?deadline, "speech recognition took too long");
-                    Err(CommandError::new(
-                        codes::NETWORK,
-                        "Speech recognition took too long. Try again.",
-                    ))
-                })
+            // Worked out already, or being worked out, if nothing was said
+            // after the pause it was heard at.
+            let mut early =
+                at_pause.take_if(|p| p.utterance == job.utterance && p.heard == samples.len());
+            let words = early.as_mut().map(|early| {
+                std::mem::replace(&mut early.words, Words::Known(HeardWords::default()))
             });
+            let task = match words {
+                Some(Words::Known(words)) => {
+                    if !send_transcribed(&events, &job, Ok(words)) {
+                        return;
+                    }
+                    continue;
+                }
+                Some(Words::Coming(task)) => task,
+                None => hear(transcriber.clone(), samples),
+            };
             running = Some(Running { job, task });
         }
         if audio_over && running.is_none() {
@@ -437,6 +578,7 @@ async fn work(
         // Only when there is nothing to hear that has been said.
         let may_guess = guessing.is_some()
             && guess.is_none()
+            && at_pause.is_none()
             && running.is_none()
             && open.is_some()
             && !audio_over;
@@ -462,7 +604,11 @@ async fn work(
                         // themselves are on their way.
                         Ok(Ok(words)) if open == Some(finished.utterance) => {
                             let utterance = finished.utterance;
-                            let hearing = LiveEvent::Hearing { utterance, text: words.text };
+                            let hearing = LiveEvent::Hearing {
+                                utterance,
+                                text: words.text,
+                                finished: false,
+                            };
                             if events.send(hearing).is_err() {
                                 return;
                             }
@@ -477,8 +623,70 @@ async fn work(
                     }
                 }
             }
+            done = words_at_pause(&mut at_pause) => match done {
+                Ok(Ok(words)) => {
+                    let Some(early) = &mut at_pause else { continue };
+                    let (utterance, heard) = (early.utterance, early.heard);
+                    let finished = early.finished;
+                    let slow = early.asked.elapsed() > TOO_SLOW;
+                    slow_at_pauses = if slow { slow_at_pauses + 1 } else { 0 };
+                    let text = words.text.trim().to_string();
+                    early.words = Words::Known(words);
+                    if open == Some(utterance) {
+                        if text.is_empty() {
+                            pauses.let_go(heard);
+                        }
+                        let hearing = LiveEvent::Hearing { utterance, text, finished };
+                        if events.send(hearing).is_err() {
+                            return;
+                        }
+                    }
+                }
+                // Asked again, and said, once the utterance is over.
+                Ok(Err(e)) => {
+                    tracing::debug!(error = %e.message, "hearing at a pause failed");
+                    at_pause = None;
+                }
+                Err(e) => {
+                    tracing::debug!(error = %e, "hearing at a pause failed");
+                    at_pause = None;
+                }
+            },
+            Some(Nothing { utterance, text }) = pauses.nothing.recv() => {
+                if let Some(early) = &at_pause
+                    && let Words::Known(words) = &early.words
+                    && early.utterance == utterance
+                    && words.text.trim() == text
+                {
+                    pauses.let_go(early.heard);
+                }
+            }
             found = heard.recv(), if !audio_over => match found {
                 None => audio_over = true,
+                Some(Heard::Found(Detected::Paused { samples, finished })) => {
+                    // Still on an earlier pause, and not to be stopped.
+                    if !transcriber.may_hang()
+                        && at_pause.as_ref().is_some_and(AtPause::is_coming)
+                    {
+                        continue;
+                    }
+                    // They have said more since the last pause, whatever its
+                    // words were. Not while an earlier utterance is being
+                    // worked out: one at a time, and that one is over.
+                    at_pause = None;
+                    let at_any = transcriber.hears_early() && slow_at_pauses < SLOW_IN_A_ROW;
+                    if let Some(utterance) = open
+                        && running.is_none()
+                        && (finished || at_any)
+                    {
+                        // A guess at less of it is worth nothing now.
+                        guess = None;
+                        let heard = samples.len();
+                        let words = Words::Coming(hear(transcriber.clone(), samples));
+                        let asked = tokio::time::Instant::now();
+                        at_pause = Some(AtPause { utterance, heard, finished, asked, words });
+                    }
+                }
                 Some(Heard::Found(Detected::Started)) => {
                     if open.is_none() {
                         let utterance = next_id;
@@ -608,6 +816,10 @@ mod tests {
             self.modes.lock().unwrap().push(mode);
         }
 
+        fn let_go(&mut self, heard: usize) -> Vec<Detected> {
+            vec![ended(0, 0, heard as u64)]
+        }
+
         fn reset(&mut self) {
             self.resets.fetch_add(1, Ordering::SeqCst);
         }
@@ -624,7 +836,7 @@ mod tests {
     }
 
     /// Says "said N" for an utterance of N, except that 1 waits to be let go,
-    /// 98 fails and 99 panics.
+    /// 97 has no words in it, 98 fails and 99 panics.
     struct Fake {
         gate: Arc<Notify>,
         calls: AtomicUsize,
@@ -664,7 +876,7 @@ mod tests {
                 if first == 98 {
                     return Err(CommandError::new(codes::INTERNAL, "no good"));
                 }
-                Ok(format!("said {first}"))
+                Ok(if first == 97 { String::new() } else { format!("said {first}") })
             })
         }
     }
@@ -678,7 +890,7 @@ mod tests {
     fn show(event: &LiveEvent) -> String {
         match event {
             LiveEvent::Started { utterance } => format!("S{utterance}"),
-            LiveEvent::Hearing { utterance, text } => format!("H{utterance} {text:?}"),
+            LiveEvent::Hearing { utterance, text, .. } => format!("H{utterance} {text:?}"),
             LiveEvent::Ended { utterance, start_ms, end_ms } => {
                 format!("E{utterance} {start_ms}-{end_ms}")
             }
@@ -754,6 +966,205 @@ mod tests {
         assert!(paused_at.elapsed() >= Duration::from_secs(32));
         let next = events.recv().await.expect("an event");
         assert_eq!(show(&next), r#"T2 2000-2100 said "said 2""#);
+    }
+
+    fn paused(first: i16, len: usize, finished: bool) -> Detected {
+        Detected::Paused { samples: vec![first; len], finished }
+    }
+
+    #[tokio::test]
+    async fn the_words_at_a_pause_are_the_utterances_if_nothing_follows() {
+        let steps = vec![vec![Detected::Started, paused(3, 1_600, true)], vec![ended(3, 1_600, 0)]];
+        let (detector, _) = detector(steps);
+        let fake = Fake::new();
+        let LiveTranscription { control, mut events } =
+            LiveTranscription::start(detector, fake.clone());
+        feed_n(&control, 1);
+        // Told at the pause, before it is known to be the end.
+        assert_eq!(take(&mut events, 2).await, ["S1", r#"H1 "said 3""#]);
+        feed_n(&control, 1);
+        assert_eq!(take(&mut events, 2).await, ["E1 0-100", r#"T1 0-100 said "said 3""#]);
+        assert_eq!(fake.calls.load(Ordering::SeqCst), 1, "not worked out twice");
+    }
+
+    #[tokio::test]
+    async fn an_end_before_the_words_at_the_pause_are_ready_waits_for_them() {
+        let steps = vec![vec![Detected::Started, paused(1, 1_600, true)], vec![ended(1, 1_600, 0)]];
+        let (detector, _) = detector(steps);
+        let fake = Fake::new();
+        let LiveTranscription { control, mut events } =
+            LiveTranscription::start(detector, fake.clone());
+        feed_n(&control, 2);
+        assert_eq!(take(&mut events, 2).await, ["S1", "E1 0-100"]);
+        fake.gate.notify_one();
+        assert_eq!(take(&mut events, 1).await, [r#"T1 0-100 said "said 1""#]);
+        assert_eq!(fake.calls.load(Ordering::SeqCst), 1);
+    }
+
+    #[tokio::test]
+    async fn an_utterance_that_goes_on_after_a_pause_is_heard_whole() {
+        let steps = vec![
+            vec![Detected::Started, paused(3, 1_600, true)],
+            vec![paused(4, 3_200, true), ended(4, 3_200, 0)],
+        ];
+        let (detector, _) = detector(steps);
+        let LiveTranscription { control, mut events } =
+            LiveTranscription::start(detector, Fake::new());
+        feed_n(&control, 1);
+        assert_eq!(take(&mut events, 2).await, ["S1", r#"H1 "said 3""#]);
+        feed_n(&control, 1);
+        assert_eq!(take(&mut events, 2).await, ["E1 0-200", r#"T1 0-200 said "said 4""#]);
+    }
+
+    #[tokio::test]
+    async fn a_failure_at_a_pause_is_asked_again_at_the_end() {
+        let steps =
+            vec![vec![Detected::Started, paused(98, 1_600, true)], vec![ended(98, 1_600, 0)]];
+        let (detector, _) = detector(steps);
+        let fake = Fake::new();
+        let LiveTranscription { control, mut events } =
+            LiveTranscription::start(detector, fake.clone());
+        feed_n(&control, 1);
+        assert_eq!(take(&mut events, 1).await, ["S1"]);
+        // Said once it is over, and not before.
+        while fake.calls.load(Ordering::SeqCst) == 0 {
+            tokio::task::yield_now().await;
+        }
+        feed_n(&control, 1);
+        assert_eq!(take(&mut events, 2).await, ["E1 0-100", "T1 0-100 failed no good"]);
+    }
+
+    #[tokio::test]
+    async fn a_pause_with_no_words_before_it_ends_there() {
+        let steps = vec![vec![Detected::Started, paused(97, 1_600, true)]];
+        let (detector, _) = detector(steps);
+        let LiveTranscription { control, mut events } =
+            LiveTranscription::start(detector, Fake::new());
+        feed_n(&control, 1);
+        let shown = take(&mut events, 4).await;
+        assert_eq!(shown, ["S1", r#"H1 """#, "E1 1600-1600", r#"T1 1600-1600 said """#]);
+    }
+
+    #[tokio::test]
+    async fn a_caller_can_let_go_of_words_that_mean_nothing_to_it() {
+        let steps = vec![vec![Detected::Started, paused(3, 1_600, true)]];
+        let (detector, _) = detector(steps);
+        let LiveTranscription { control, mut events } =
+            LiveTranscription::start(detector, Fake::new());
+        feed_n(&control, 1);
+        assert_eq!(take(&mut events, 2).await, ["S1", r#"H1 "said 3""#]);
+        // Said of words it has since added to: nothing.
+        control.let_go(1, "said 2");
+        control.let_go(1, "said 3");
+        assert_eq!(take(&mut events, 2).await, ["E1 1600-1600", r#"T1 1600-1600 said """#]);
+    }
+
+    #[tokio::test]
+    async fn a_recogniser_over_a_connection_is_asked_only_at_what_sounds_like_the_end() {
+        let steps =
+            vec![vec![Detected::Started, paused(3, 1_600, false)], vec![ended(3, 1_600, 0)]];
+        let (detector, _) = detector(steps);
+        let LiveTranscription { control, mut events } =
+            LiveTranscription::start(detector, Fake::new());
+        feed_n(&control, 2);
+        // Nothing said at the pause.
+        let shown = take(&mut events, 3).await;
+        assert_eq!(shown, ["S1", "E1 0-100", r#"T1 0-100 said "said 3""#]);
+    }
+
+    #[tokio::test]
+    async fn a_pause_says_whether_it_sounded_like_the_end() {
+        for finished in [true, false] {
+            let steps = vec![vec![Detected::Started, paused(3, 1_600, finished)]];
+            let (detector, _) = detector(steps);
+            let mut live = LiveTranscription::start(detector, Counting::new(false, true));
+            feed_n(&live.control, 1);
+            next(&mut live.events).await;
+            let Some(LiveEvent::Hearing { finished: told, .. }) = next(&mut live.events).await
+            else {
+                panic!("the words at the pause");
+            };
+            assert_eq!(told, finished);
+        }
+    }
+
+    /// [`work`], told here what the detector found.
+    struct Working {
+        found: mpsc::UnboundedSender<Heard>,
+        events: mpsc::UnboundedReceiver<LiveEvent>,
+        /// The other ends of what it is never told here.
+        _detector: (mpsc::UnboundedSender<ListenerInput>, mpsc::UnboundedReceiver<ListenerInput>),
+        _nothing: mpsc::UnboundedSender<Nothing>,
+    }
+
+    impl Working {
+        fn with(transcriber: Arc<dyn UtteranceTranscriber>) -> Self {
+            let (found, heard) = mpsc::unbounded_channel();
+            let (told, events) = mpsc::unbounded_channel();
+            let detector = mpsc::unbounded_channel();
+            let (_nothing, nothing) = mpsc::unbounded_channel();
+            let pauses = Pauses { detector: detector.0.downgrade(), nothing };
+            tokio::spawn(work(heard, told, transcriber, None, pauses));
+            Self { found, events, _detector: detector, _nothing }
+        }
+
+        fn find(&self, one: Detected) {
+            self.found.send(Heard::Found(one)).unwrap();
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_recogniser_here_is_not_asked_at_a_pause_while_it_is_on_an_earlier_one() {
+        let hearing = Counting::new(true, true);
+        let mut working = Working::with(hearing.clone());
+        working.find(Detected::Started);
+        working.find(paused(3, 1_600, false));
+        working.find(paused(3, 3_200, true));
+        working.find(paused(3, 4_800, true));
+        assert_eq!(take(&mut working.events, 1).await, ["S1"]);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(hearing.calls.load(Ordering::SeqCst), 1, "no more behind the first");
+        hearing.gate.notify_one();
+        assert_eq!(take(&mut working.events, 1).await, ["H1 \"1600 from 3\""]);
+        working.find(ended(3, 6_400, 0));
+        assert_eq!(take(&mut working.events, 1).await, ["E1 0-400"]);
+        hearing.gate.notify_one();
+        assert_eq!(take(&mut working.events, 1).await, ["T1 0-400 said \"6400 from 3\""]);
+        assert_eq!(hearing.calls.load(Ordering::SeqCst), 2, "the first pause, and the whole");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_recogniser_is_asked_only_at_what_sounds_like_the_end() {
+        /// Takes longer over everything than it is worth.
+        struct Plodding(AtomicUsize);
+        impl UtteranceTranscriber for Plodding {
+            fn hear<'a>(&'a self, _samples: &'a [i16]) -> BoxFuture<'a, CommandResult<String>> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async {
+                    tokio::time::sleep(TOO_SLOW * 2).await;
+                    Ok("so".to_string())
+                })
+            }
+            fn hears_early(&self) -> bool {
+                true
+            }
+        }
+        let plodding = Arc::new(Plodding(AtomicUsize::new(0)));
+        let asked = || plodding.0.load(Ordering::SeqCst);
+        let mut working = Working::with(plodding.clone());
+        working.find(Detected::Started);
+        next(&mut working.events).await;
+        for n in 1..=SLOW_IN_A_ROW as usize {
+            working.find(paused(3, n * 1_600, false));
+            next(&mut working.events).await;
+            assert_eq!(asked(), n);
+        }
+        working.find(paused(3, 16_000, false));
+        tokio::time::sleep(TOO_SLOW).await;
+        assert_eq!(asked(), SLOW_IN_A_ROW as usize, "not worth it any more");
+        working.find(paused(3, 17_600, true));
+        next(&mut working.events).await;
+        assert_eq!(asked(), SLOW_IN_A_ROW as usize + 1, "but this may be the end");
     }
 
     #[tokio::test]
