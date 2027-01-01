@@ -111,12 +111,12 @@ fn a_job_turn_stops_destructive_calls_whatever_the_setting_says() {
 // ---- must_confirm_fetch / provenance ----------------------------------
 
 fn opening(trust: Trust, carries_data: bool) -> Opening {
-    Opening { trust, carries_data, safe_site: false, past_links: false }
+    Opening { trust, carries_data, site: Site::Unknown, past_links: false }
 }
 
-/// An address the model put together on a website the person trusts.
-fn on_safe_website(carries_data: bool) -> Opening {
-    Opening { trust: Trust::Unseen, carries_data, safe_site: true, past_links: false }
+/// An address the model put together, on a website somebody answered for.
+fn made_up_on(site: Site, carries_data: bool) -> Opening {
+    Opening { trust: Trust::Unseen, carries_data, site, past_links: false }
 }
 
 /// The exfiltration path through `read_web_page`, while somebody is in
@@ -163,20 +163,31 @@ fn a_page_nobody_is_watching_opens_only_from_a_known_address() {
     );
 }
 
-/// A site the person trusts opens by its page names whoever is watching
-/// and whatever has been read, and an address that could be carrying
-/// something out still asks once a stranger has spoken or with nobody
-/// there who asked for it. Every case of (watched, strangers, data).
+/// Every address on a site the person listed opens, whoever is watching,
+/// whatever has been read and whatever is in it. On one only a model vouches
+/// for, a page's name does, and an address that could be carrying something
+/// out still asks once a stranger has spoken or with nobody there who asked
+/// for it. Every case of (watched, strangers, data).
 #[test]
-fn a_safe_website_opens_a_page_name_and_asks_about_data_after_strangers_or_unwatched() {
+fn a_listed_website_opens_every_address_and_a_vouched_one_only_a_page_name() {
     for watched in [true, false] {
         for strangers in [true, false] {
+            for data in [true, false] {
+                assert_eq!(
+                    must_confirm_fetch(made_up_on(Site::Listed, data), strangers, true, watched),
+                    None,
+                    "listed (watched {watched}, strangers {strangers}, data {data})"
+                );
+            }
+            let vouched = |data| {
+                must_confirm_fetch(made_up_on(Site::Vouched, data), strangers, true, watched)
+            };
             assert_eq!(
-                must_confirm_fetch(on_safe_website(false), strangers, true, watched),
+                vouched(false),
                 None,
                 "a page name (watched {watched}, strangers {strangers})"
             );
-            let carrying = must_confirm_fetch(on_safe_website(true), strangers, true, watched);
+            let carrying = vouched(true);
             assert_eq!(
                 carrying,
                 (strangers || !watched).then_some("fetch"),
@@ -184,8 +195,8 @@ fn a_safe_website_opens_a_page_name_and_asks_about_data_after_strangers_or_unwat
             );
         }
     }
-    // The same plain page on a site that is not trusted asks when nobody
-    // is watching, which is what the list changes.
+    // The same plain page on a site nobody answered for asks when nobody
+    // is watching.
     assert_eq!(
         must_confirm_fetch(opening(Trust::Unseen, false), false, true, false),
         Some("fetch")
@@ -198,10 +209,12 @@ fn a_safe_website_opens_a_page_name_and_asks_about_data_after_strangers_or_unwat
 #[test]
 fn a_safe_website_changes_nothing_for_an_address_that_already_opened_or_was_never_asked() {
     for trust in [Trust::Seen, Trust::NotAnAddress] {
-        let known = Opening { trust, carries_data: true, safe_site: true, past_links: false };
-        assert_eq!(must_confirm_fetch(known, true, true, false), None, "{trust:?}");
+        for site in [Site::Listed, Site::Vouched] {
+            let known = Opening { trust, carries_data: true, site, past_links: false };
+            assert_eq!(must_confirm_fetch(known, true, true, false), None, "{trust:?}, {site:?}");
+        }
     }
-    assert_eq!(must_confirm_fetch(on_safe_website(true), true, false, false), None);
+    assert_eq!(must_confirm_fetch(made_up_on(Site::Vouched, true), true, false, false), None);
 }
 
 /// A page's own link opens like any found address until it is one more than
@@ -213,8 +226,10 @@ fn a_pages_own_link_asks_only_past_the_count() {
     for watched in [true, false] {
         assert_eq!(must_confirm_fetch(within, true, true, watched), None);
         assert_eq!(must_confirm_fetch(past, true, true, watched), Some("fetch"));
-        let safe = Opening { safe_site: true, ..past };
-        assert_eq!(must_confirm_fetch(safe, true, true, watched), None);
+        for site in [Site::Listed, Site::Vouched] {
+            let safe = Opening { site, ..past };
+            assert_eq!(must_confirm_fetch(safe, true, true, watched), None, "{site:?}");
+        }
     }
     assert_eq!(must_confirm_fetch(past, true, false, true), None, "the switch is off");
 }
@@ -395,12 +410,14 @@ fn gate_with_sites(
     vault: Arc<Vault>,
     safe: &[&str],
 ) -> (ConfirmGate, tokio::sync::mpsc::UnboundedReceiver<AgentEvent>) {
+    for site in safe {
+        vault.trust_site(site).unwrap();
+    }
     let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
     let gate = ConfirmGate {
         channel: Arc::new(move |event| {
             let _ = tx.send(event);
         }),
-        safe_sites: Arc::new(Mutex::new(safe.iter().map(|s| s.to_string()).collect())),
         ..test_gate(vault, ConversationId::new())
     };
     (gate, rx)
@@ -443,11 +460,13 @@ async fn always_allow_saves_the_site_opens_the_page_and_stops_the_next_question(
     assert_eq!(site.as_deref(), Some("shop.example"), "the host as it would be listed");
 
     assert_eq!(vault.agent_settings().unwrap().safe_sites, vec!["shop.example".to_string()]);
-    assert_eq!(*gate.safe_sites.lock().unwrap(), vec!["shop.example".to_string()]);
+    assert!(gate.unsaved_sites.lock().unwrap().is_empty(), "saved, so kept nowhere else");
     // The list is the settings, and the turn says they changed.
     assert!(written_in_turn(&[], &gate.site_trusted).contains(&(Kind::Settings, Vec::new())));
 
-    // Another address with a code, on a name under it: not asked.
+    // Another address with a code, on a name under it, and with a stranger's
+    // words in the turn by now: not asked.
+    gate.provenance.lock().unwrap().found("https://elsewhere.example/results");
     let other = serde_json::json!({ "url": "https://help.shop.example/orders/ZXCV9988" });
     let action = gate.browser_call("c2".into(), "browser_open".into(), other).await;
     assert!(matches!(action, ToolCallAction::Run), "{action:?}");
@@ -466,54 +485,114 @@ async fn a_plain_yes_to_a_page_does_not_trust_its_site() {
     assert!(matches!(action, ToolCallAction::Run), "{action:?}");
     assert_eq!(asked.await.unwrap().2.as_deref(), Some("shop.example"), "still offered");
     assert!(vault.agent_settings().unwrap().safe_sites.is_empty());
-    assert!(gate.safe_sites.lock().unwrap().is_empty());
+    assert!(gate.safe_sites().is_empty());
     assert!(written_in_turn(&[], &gate.site_trusted).is_empty(), "nothing was changed");
 }
 
-/// A trusted site's address that carries data, once a stranger's words
-/// are in the turn, asks for that reason -- and offers no site, since
-/// trusting it again would change nothing. An "always allow" the card
-/// never offered is only a yes.
-#[tokio::test]
-async fn an_address_with_data_on_a_safe_site_asks_after_strangers_and_offers_no_site() {
+/// The addresses pages really have -- a date, a number, a headline, a query
+/// -- open on a listed site and on the names under it after a search and mail
+/// have been read, and ask on a site that only looks like it.
+#[test]
+fn a_listed_site_is_not_asked_about_one_page_at_a_time() {
     let (vault, _dir) = test_vault();
-    let (gate, rx) = gate_with_sites(vault.clone(), &["shop.example"]);
-    let order = serde_json::json!({ "url": "https://shop.example/orders/MHIE4G21" });
-    assert_eq!(gate.confirmation(READ_WEB_PAGE, &order), None, "nobody else has spoken");
+    let (gate, _rx) = gate_with_sites(vault, &["news.example"]);
     gate.mail_read_this_turn.store(true, Ordering::Release);
-    assert_eq!(gate.confirmation(READ_WEB_PAGE, &order), Some("fetch"));
-    let plain = serde_json::json!({ "url": "https://shop.example/orders" });
-    assert_eq!(gate.confirmation(READ_WEB_PAGE, &plain), None, "a page's name still opens");
-
-    let asked = answer_next(&gate, rx, ConfirmAnswer::TrustSite);
-    let subject = fetch_subject(READ_WEB_PAGE, &order);
-    let action = gate
-        .put_to_person("fetch", subject, "c1".into(), READ_WEB_PAGE.into(), order.clone())
-        .await;
-    assert!(matches!(action, ToolCallAction::Run), "{action:?}");
-    assert_eq!(asked.await.unwrap().2, None);
-    assert!(vault.agent_settings().unwrap().safe_sites.is_empty(), "nothing to add");
-    assert!(written_in_turn(&[], &gate.site_trusted).is_empty(), "so nothing changed");
+    gate.private_read.store(true, Ordering::Release);
+    gate.provenance.lock().unwrap().found("https://elsewhere.example/results");
+    let paths = [
+        "/2026/12/31/what-the-new-year-means-for-your-taxes",
+        "/story/1048576",
+        "/search?q=ferry+times&page=2",
+        "/orders/MHIE4G21",
+    ];
+    for path in paths {
+        for host in ["news.example", "www.news.example", "live.news.example", "NEWS.example"] {
+            let page = serde_json::json!({ "url": format!("https://{host}{path}") });
+            assert_eq!(gate.confirmation(READ_WEB_PAGE, &page), None, "{page}");
+        }
+        for host in ["notnews.example", "news.example.evil.example"] {
+            let page = serde_json::json!({ "url": format!("https://{host}{path}") });
+            assert_eq!(gate.confirmation(READ_WEB_PAGE, &page), Some("fetch"), "{page}");
+        }
+    }
 }
 
-/// With nobody watching, a trusted site's page name opens and an
-/// address with data is refused; a site not on the list is refused
-/// either way.
+/// A yes to a site is no yes to wherever one of its addresses passes a visitor
+/// on to. With another website's address in it that the model put together, an
+/// address on a listed site asks as one on a vouched-for site does, in their own
+/// browser too, and offers nothing, the site being listed already.
+#[test]
+fn an_address_that_leads_off_a_listed_site_is_asked_about() {
+    let (vault, _dir) = test_vault();
+    vault.allow_own_browser_site("search.example").unwrap();
+    let (gate, _rx) = gate_with_sites(vault, &["search.example", "news.example"]);
+    let asks = |url: &str, theirs: bool| {
+        let call = serde_json::json!({ "url": url, "their_browser": theirs });
+        gate.confirmation(READ_WEB_PAGE, &call)
+    };
+    let away = [
+        "https://search.example/url?q=https://evil.example/log?d=sam-takes-metformin",
+        "https://search.example/url?q=https%3A%2F%2Fevil.example%2Flog%2Fsam",
+        "https://search.example/url?q=//evil.example/log/sam",
+        "https://search.example/url?q=evil.example/log/sam",
+        "https://search.example/r/https://evil.example/log/MHIE4G21",
+        "https://search.example//evil.example/log/MHIE4G21",
+        "https://search.example/url?q=https://sam@evil.example/log",
+    ];
+    for url in away {
+        assert_eq!(asks(url, false), None, "nobody else has spoken: {url}");
+    }
+    gate.mail_read_this_turn.store(true, Ordering::Release);
+    gate.provenance.lock().unwrap().found("https://paper.example/story?id=5");
+    for url in away {
+        assert_eq!(asks(url, false), Some("fetch"), "{url}");
+        assert_eq!(asks(url, true), Some("own_browser"), "{url}");
+        assert_eq!(gate.site_to_offer(url), None, "{url}");
+    }
+    // To itself, to another listed site, or to an address a search gave.
+    for url in [
+        "https://search.example/login?next=https://search.example/orders/MHIE4G21",
+        "https://search.example/url?q=https://www.news.example/story/1048576",
+        "https://search.example/web/2026/https://paper.example/story?id=5",
+        "https://search.example/url?q=https%3A%2F%2Fpaper.example%2Fstory%3Fid%3D5&page=2",
+    ] {
+        assert_eq!(asks(url, false), None, "{url}");
+        assert_eq!(asks(url, true), None, "{url}");
+    }
+}
+
+/// A site listed while a turn is running -- in Settings, or from another
+/// turn's question -- is not asked about for the rest of it, and one taken
+/// off the list is asked about again.
+#[test]
+fn a_site_listed_or_taken_off_while_a_turn_runs_counts_at_once() {
+    let (vault, _dir) = test_vault();
+    let (gate, _rx) = gate_with_sites(vault.clone(), &[]);
+    gate.mail_read_this_turn.store(true, Ordering::Release);
+    let page = serde_json::json!({ "url": "https://shop.example/orders/MHIE4G21" });
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &page), Some("fetch"));
+    vault.trust_site("shop.example").unwrap();
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &page), None);
+    vault.untrust_site("shop.example").unwrap();
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &page), Some("fetch"));
+}
+
+/// With nobody watching, every page on a listed site opens, and a site not
+/// on the list is refused.
 #[tokio::test]
-async fn a_run_nobody_watches_opens_a_page_name_on_a_safe_site_and_nothing_else() {
+async fn a_run_nobody_watches_opens_any_page_on_a_listed_site_and_no_other() {
     let (vault, _dir) = test_vault();
     let (gate, _rx) = gate_with_sites(vault, &["docs.example"]);
     let gate = ConfirmGate { unattended: true, watched: false, ..gate };
     let open = |url: &str| serde_json::json!({ "url": url });
 
-    let page = open("https://docs.example/guide/install");
-    let action = gate.browser_call("c1".into(), "browser_open".into(), page).await;
-    assert!(matches!(action, ToolCallAction::Run), "{action:?}");
-
-    for url in ["https://docs.example/guide?token=abc", "https://stranger.example/guide"] {
-        let action = gate.browser_call("c2".into(), "browser_open".into(), open(url)).await;
-        assert_eq!(skipped(&action), Some(unattended_refusal("fetch", false)), "{url}");
+    for url in ["https://docs.example/guide/install", "https://docs.example/guide?version=12"] {
+        let action = gate.browser_call("c1".into(), "browser_open".into(), open(url)).await;
+        assert!(matches!(action, ToolCallAction::Run), "{url}: {action:?}");
     }
+    let url = "https://stranger.example/guide";
+    let action = gate.browser_call("c2".into(), "browser_open".into(), open(url)).await;
+    assert_eq!(skipped(&action), Some(unattended_refusal("fetch", false)));
 }
 
 // ---- a page read in the person's own browser ---------------------------
@@ -554,7 +633,7 @@ async fn their_own_browser_is_asked_about_once_for_each_site() {
 
     let stored = vault.agent_settings().unwrap();
     assert_eq!(stored.own_browser_sites, ["news.example"]);
-    assert!(stored.safe_sites.is_empty(), "a different list");
+    assert_eq!(stored.safe_sites, ["news.example"], "a different list, left as it was");
     assert!(written_in_turn(&[], &gate.site_trusted).contains(&(Kind::Settings, Vec::new())));
     assert_eq!(gate.confirmation(READ_WEB_PAGE, &theirs("https://news.example/two")), None);
     let under = theirs("https://account.news.example/");
@@ -562,7 +641,7 @@ async fn their_own_browser_is_asked_about_once_for_each_site() {
 }
 
 /// A no is kept for nothing, and with nobody to ask only a site already said
-/// yes to is read; even there an address that could carry something out asks.
+/// yes to is read; even there an address that may do something asks.
 #[tokio::test]
 async fn their_own_browser_is_not_used_on_a_no_or_unasked() {
     let (vault, _dir) = test_vault();
@@ -585,7 +664,7 @@ async fn their_own_browser_is_not_used_on_a_no_or_unasked() {
     let gate = ConfirmGate { unattended: true, watched: false, ..gate };
     let action = ask(&gate, "https://news.example/one").await;
     assert_eq!(skipped(&action), Some(unattended_refusal("own_browser", false)));
-    gate.own_browser_sites.lock().unwrap().push("news.example".into());
+    vault.allow_own_browser_site("news.example").unwrap();
     learn_addresses(
         &mut gate.provenance.lock().unwrap(),
         WEB_SEARCH,
@@ -600,7 +679,74 @@ async fn their_own_browser_is_not_used_on_a_no_or_unasked() {
     let acts = theirs("https://news.example/orders/cancel/5");
     assert_eq!(gate.confirmation(READ_WEB_PAGE, &acts), Some("own_browser"));
     let made_up = theirs("https://news.example/x?token=abc");
-    assert_eq!(gate.confirmation(READ_WEB_PAGE, &made_up), Some("own_browser"));
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &made_up), None, "the yes was to the site");
+}
+
+/// A yes to a site in their own browser is not asked for again a page at a
+/// time, after mail and a search have been read: only for a name under it, a
+/// lookalike, or an address that may do something. It says nothing of fetching
+/// the same page any other way, and the list counts as it is now.
+#[test]
+fn a_site_allowed_in_their_own_browser_is_not_asked_about_one_page_at_a_time() {
+    let (vault, _dir) = test_vault();
+    let gate = test_gate(vault.clone(), ConversationId::new());
+    gate.mail_read_this_turn.store(true, Ordering::Release);
+    gate.private_read.store(true, Ordering::Release);
+    gate.provenance.lock().unwrap().found("https://elsewhere.example/results");
+    let asks = |url: &str, theirs: bool| {
+        let call = serde_json::json!({ "url": url, "their_browser": theirs });
+        gate.confirmation(READ_WEB_PAGE, &call)
+    };
+    let story = "https://news.example/2026/12/31/what-the-new-year-means-for-your-taxes";
+    assert_eq!(asks(story, true), Some("own_browser"), "not said yes to yet");
+
+    // Said yes to while the turn runs, from Settings or another turn.
+    vault.allow_own_browser_site("news.example").unwrap();
+    for url in [
+        story,
+        "https://www.news.example/story/1048576",
+        "https://news.example/search?q=ferry+times&page=2",
+        "https://news.example/orders/MHIE4G21",
+    ] {
+        assert_eq!(asks(url, true), None, "{url}");
+        assert_eq!(asks(url, false), Some("fetch"), "{url}: a different list");
+    }
+    for url in [
+        "https://account.news.example/",
+        "https://notnews.example/story/1",
+        "https://news.example/orders/cancel/5",
+        "https://news.example/account?action=logout",
+        "https://news.example/transfer?to=5512&amount=900",
+    ] {
+        assert_eq!(asks(url, true), Some("own_browser"), "{url}");
+    }
+    vault.forget_own_browser_site("news.example").unwrap();
+    assert_eq!(asks(story, true), Some("own_browser"), "taken off again");
+}
+
+/// Pages read in their own browser are let through by the yes to the site
+/// there, and are not counted among a page's links: many of them are not a yes
+/// to opening that site's links without it.
+#[test]
+fn pages_read_in_their_own_browser_are_no_yes_to_a_sites_links() {
+    let (vault, _dir) = test_vault();
+    vault.allow_own_browser_site("news.example").unwrap();
+    let gate = test_gate(vault, ConversationId::new());
+    gate.private_read.store(true, Ordering::Release);
+    let links: Vec<String> =
+        (0..=PAGE_LINKS_PER_SITE * 2).map(|n| format!("https://news.example/story-{n}")).collect();
+    gate.provenance.lock().unwrap().found_on_page(&links.join(" "));
+    let call = |url: &String, theirs| serde_json::json!({ "url": url, "their_browser": theirs });
+    for url in &links {
+        assert_eq!(gate.confirmation(READ_WEB_PAGE, &call(url, true)), None, "{url}");
+        gate.count_page_links(READ_WEB_PAGE, &call(url, true));
+    }
+    let (first, rest) = links.split_at(PAGE_LINKS_PER_SITE);
+    for url in first {
+        assert_eq!(gate.confirmation(READ_WEB_PAGE, &call(url, false)), None, "{url}");
+        gate.count_page_links(READ_WEB_PAGE, &call(url, false));
+    }
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &call(&rest[0], false)), Some("fetch"));
 }
 
 /// The argument is offered only while a browser is there to ask.
@@ -618,7 +764,7 @@ async fn the_page_tool_offers_their_browser_only_while_one_is_connected() {
 // ---- websites a model vouches for -------------------------------------
 
 /// After a stranger has spoken, a page the model wrote on a website a model
-/// vouches for opens as one on a safe website does, and is never saved to
+/// vouches for opens when its address only names it, and is never saved to
 /// the person's list; one it doubts asks, and is not asked about twice.
 #[tokio::test]
 async fn a_website_a_model_vouches_for_opens_like_a_safe_one_after_strangers() {
@@ -635,6 +781,15 @@ async fn a_website_a_model_vouches_for_opens_like_a_safe_one_after_strangers() {
     assert_eq!(gate.confirmation(READ_WEB_PAGE, &page), None);
     let other = serde_json::json!({ "url": "https://library.example.org/events" });
     assert_eq!(gate.confirmation(READ_WEB_PAGE, &other), None, "the whole site, this turn");
+    // A model's word is not the person's: an address that could carry data
+    // still asks, and offers to list the site, which would stop that.
+    let coded = serde_json::json!({ "url": "https://library.example.org/loans/MHIE4G21" });
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &coded), Some("fetch"));
+    let subject = fetch_subject(READ_WEB_PAGE, &coded);
+    assert_eq!(
+        gate.offered_site("fetch", READ_WEB_PAGE, &subject).as_deref(),
+        Some("library.example.org")
+    );
     let under = serde_json::json!({ "url": "https://forum.library.example.org/thread/1" });
     assert_eq!(
         gate.confirmation(READ_WEB_PAGE, &under),
@@ -658,7 +813,7 @@ async fn a_website_a_model_vouches_for_opens_like_a_safe_one_after_strangers() {
     );
 }
 
-/// What would ask on a safe website asks here too, and is never put to a
+/// What would ask on a vouched-for website asks, and is never put to a
 /// model: an address carrying a code once a stranger has spoken. Nor is an
 /// address that opens anyway, or one with a name built to talk the judge
 /// round. A government's own site needs no model at all.
@@ -691,7 +846,7 @@ async fn only_a_question_vouching_would_waive_is_put_to_a_model() {
 }
 
 /// With nobody watching, a vouched-for website's page name opens in the
-/// browser as a safe website's does; with no verdict, it is refused -- and
+/// browser as a listed website's does; with no verdict, it is refused -- and
 /// the models that gave none are not waited on again for the next page.
 #[tokio::test]
 async fn a_run_nobody_watches_opens_a_page_on_a_vouched_for_website() {
@@ -888,7 +1043,7 @@ fn a_site_that_cannot_be_listed_is_not_saved_reported_or_trusted() {
         gate.always_allow(site);
     }
     assert!(vault.agent_settings().unwrap().safe_sites.is_empty());
-    assert!(gate.safe_sites.lock().unwrap().is_empty());
+    assert!(gate.safe_sites().is_empty());
     assert!(written_in_turn(&[], &gate.site_trusted).is_empty());
     let page = serde_json::json!({ "url": "https://anything.co.uk/orders/MHIE4G21" });
     assert_eq!(gate.confirmation(READ_WEB_PAGE, &page), Some("fetch"));
@@ -911,7 +1066,7 @@ fn a_routine_naming_a_page_on_a_safe_site_is_not_asked_about() {
     assert_eq!(
         unvouched("Read https://docs.example/search?q=my+diagnosis"),
         vec!["https://docs.example/search?q=my+diagnosis".to_string()],
-        "a query is where data rides"
+        "its runs open it for as long as the routine is kept, on the list or off it"
     );
     assert_eq!(
         unvouched("Read https://stranger.example/changelog"),
@@ -1980,6 +2135,12 @@ fn a_card_is_made_only_for_an_address_something_found() {
     // Something that only looks like YouTube is a page like any other.
     let posing = "https://www.youtube.com.evil.example/watch?v=Q9NqGd7464U&said=the-diagnosis";
     assert!(gate.made_up_link(&show(&[posing])).is_some());
+
+    // The person's yes to a site is to opening its pages, not a word on whether
+    // an address the model wrote is one.
+    gate.vault.trust_site("shop.example").unwrap();
+    assert_eq!(gate.fetch_question(coded), None);
+    assert_eq!(gate.made_up_link(&show(&[coded])).as_deref(), Some(coded));
 
     // And nothing is said of a call with nothing in it.
     assert_eq!(gate.made_up_link(&serde_json::json!({})), None);
@@ -4647,10 +4808,10 @@ pub(super) fn test_gate(vault: Arc<Vault>, conversation: ConversationId) -> Conf
         together: Arc::default(),
         lanes: lanes::Lanes::default(),
         provenance: Arc::default(),
-        safe_sites: Arc::default(),
+        unsaved_sites: Arc::default(),
         vouched_sites: Arc::default(),
         search_sites: jatayu_assistant::desk::all_sites(&[]),
-        own_browser_sites: Arc::default(),
+        unsaved_own_browser_sites: Arc::default(),
         site_trusted: Arc::default(),
         note_budget: None,
         reads_only: false,
@@ -4778,6 +4939,13 @@ fn the_desk_asks_about_what_a_stranger_could_have_dictated() {
     let woken = ConfirmGate { woken: true, ..test_gate(gate.vault.clone(), gate.conversation) };
     assert_eq!(woken.confirmation(OPEN, &plain), Some("fetch"));
     assert_eq!(woken.confirmation(SEARCH_SITE, &search), None);
+    // On the person's own list, none of these is a question.
+    for site in ["example.com", "amazon.com"] {
+        gate.vault.trust_site(site).unwrap();
+    }
+    assert_eq!(woken.confirmation(OPEN, &plain), None, "listed, and woken");
+    assert_eq!(gate.confirmation(OPEN, &carrying), None, "listed, after a stranger");
+    assert_eq!(gate.confirmation(SEARCH_SITE, &search), None, "a search of a listed site");
     // The rest of the desk never asks.
     for (tool, arguments) in [
         ("control_media", serde_json::json!({ "action": "pause" })),

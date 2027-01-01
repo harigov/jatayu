@@ -81,9 +81,11 @@ pub(super) fn learn_addresses(provenance: &mut Provenance, tool: &str, result: &
 /// the same way.
 ///
 /// An address on one of the person's `safe_sites` that carries nothing that
-/// could be data is vouched for too: a run would open it unasked anyway, being
-/// the name of a page on a site they trust (see [`must_confirm_fetch`]), so
-/// saving it opens nothing that was not open already.
+/// could be data is vouched for too: it names a page on a site they trust. One
+/// that does carry something is asked about here, though a turn would open it
+/// unasked (see [`must_confirm_fetch`]): that holds while the site is on their
+/// list, and a routine's own addresses open for as long as the routine is
+/// kept. It is one question as the routine is saved, not one a run.
 pub(super) fn unvouched_addresses(
     provenance: &Provenance,
     safe_sites: &[String],

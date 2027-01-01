@@ -306,18 +306,12 @@ api.confirmToolCall = realConfirm
   const vault = await api.agentSettings()
   check('and in the vault', vault.safeSites?.includes('collector.example'), true)
 
-  // Asked again, it no longer offers it: the site is on the list already.
+  // The site is on the list now, so the next page on it is not asked about.
   agent.turns = []
-  const second = agent.send('Try the strange one again', null)
-  ok(
-    'asked again, it stops again',
-    await until(() => agent.turns.some((t) => t.cards.some((c) => c.state === 'waiting'))),
-  )
-  const again = agent.turns.flatMap((t) => t.cards).find((c) => c.state === 'waiting')
-  check('with nothing left to allow', again.site ?? null, null)
-  await agent.confirm(again.callId, 'decline')
-  await second
-  check('declined, it is not opened', again.state, 'declined')
+  await agent.send('Try the strange one again', null)
+  const again = agent.turns.flatMap((t) => t.cards).find((c) => c.name === 'read_web_page')
+  check('the next page on it opens', again?.state, 'done')
+  check('without a question', again?.confirmKind ?? null, null)
 }
 
 // A plain yes through the same question adds nothing.
@@ -326,7 +320,7 @@ api.confirmToolCall = realConfirm
   agent.turns = []
   const run = agent.send('Try the strange one once more', null)
   ok(
-    'a third time it asks',
+    'off the list, it asks again',
     await until(() => agent.turns.some((t) => t.cards.some((c) => c.state === 'waiting'))),
   )
   const card = agent.turns.flatMap((t) => t.cards).find((c) => c.state === 'waiting')
@@ -351,7 +345,7 @@ api.confirmToolCall = realConfirm
   }
   const run = agent.send('Try the strange one a fourth time', null)
   ok(
-    'a fourth time it asks',
+    'and once more',
     await until(() => agent.turns.some((t) => t.cards.some((c) => c.state === 'waiting'))),
   )
   const card = agent.turns.flatMap((t) => t.cards).find((c) => c.state === 'waiting')
