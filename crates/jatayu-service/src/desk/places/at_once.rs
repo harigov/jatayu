@@ -43,7 +43,7 @@ pub(crate) fn just_went(thread: &[Message]) -> bool {
 /// The call that `said` is, if it needs no model to tell. `went` is
 /// [`just_went`]; `types`, whether what they say can be typed where they are.
 pub(crate) async fn read(here: &Here, said: &str, went: bool, types: bool) -> Option<Quick> {
-    let places = &here.service.places;
+    let places = &here.service.state.places;
     if went
         && let Some(offered) = places.offered(here.conversation).filter(|o| o.open)
         && let Some(at) = chosen(said, &offered.names)

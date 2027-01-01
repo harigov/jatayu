@@ -783,7 +783,7 @@ impl ConfirmGate {
         let words: Vec<&str> = said.chain(spoken).map(String::as_str).collect();
         let turn = Turn {
             desk,
-            places: &self.service.places,
+            places: &self.service.state.places,
             conversation: self.conversation,
             names: &self.vault.place_names().unwrap_or_default(),
             words: &words,

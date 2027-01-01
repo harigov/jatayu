@@ -82,6 +82,9 @@ pub(crate) struct UserState {
     pub hub: Arc<crate::connections::Hub>,
     /// Search-index opens in flight, which closing waits for.
     pub search_opens: Arc<crate::mail::sync::wiring::Opens>,
+    /// What each conversation is in the middle of about places. See
+    /// [`crate::desk::places`].
+    pub places: crate::desk::places::Places,
 }
 
 impl UserState {
@@ -96,5 +99,6 @@ impl UserState {
         self.extract.clear();
         self.health_connectors.on_lock();
         self.practice_decks.clear();
+        self.places.on_lock();
     }
 }

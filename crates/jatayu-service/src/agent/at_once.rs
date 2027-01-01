@@ -53,7 +53,7 @@ impl ConfirmGate {
                     Err(why) => {
                         // It may know another way, and is told so that it
                         // does not try this one again.
-                        here.service.places.failed(here.conversation, going, why);
+                        here.service.state.places.failed(here.conversation, going, why);
                         None
                     }
                 }

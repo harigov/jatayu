@@ -211,7 +211,7 @@ fn said_name(going: &Going) -> Option<&str> {
 
 /// Go there, and keep what has to be known for what they say next.
 pub(crate) async fn go(here: &Here, going: &Going) -> Result<Came, String> {
-    if let Some(why) = here.service.places.take_failed(here.conversation, going) {
+    if let Some(why) = here.service.state.places.take_failed(here.conversation, going) {
         return Err(why);
     }
     let says = said_name(going).unwrap_or_default().to_string();
@@ -225,7 +225,7 @@ pub(crate) async fn go(here: &Here, going: &Going) -> Result<Came, String> {
     let Answer::Went { went } = moved(here, Ask::Go { going: going.clone() }).await? else {
         return Err(ODD.into());
     };
-    let places = &here.service.places;
+    let places = &here.service.state.places;
     match &went {
         Went::There { at } => {
             let offered = places.offered(here.conversation).filter(|o| o.open);
@@ -582,7 +582,7 @@ fn keys_tool(here: Here) -> PortableDynamicTool {
 
 async fn use_keys(here: &Here, app: &str) -> Result<Value, String> {
     // What they said yes to, and nothing found since.
-    let Some(shown) = here.service.places.take_shown(here.conversation, app) else {
+    let Some(shown) = here.service.state.places.take_shown(here.conversation, app) else {
         return Err(format!(
             "There is no shortcut of {app} to ask about. Going there by clicking works as it is."
         ));
@@ -712,7 +712,7 @@ fn send_tool(here: Here) -> PortableDynamicTool {
 
 /// Press Enter in the window that was judged.
 pub(crate) async fn send(here: &Here) -> Result<Option<bool>, String> {
-    let window = here.service.places.take_sending(here.conversation);
+    let window = here.service.state.places.take_sending(here.conversation);
     let window = window.ok_or("No window of theirs is in front to send in.")?;
     match moved(here, Ask::Send { window }).await? {
         Answer::Sent { gone } => Ok(gone),
@@ -750,7 +750,7 @@ pub(crate) async fn moved_away(
     desk: &Arc<dyn Desk>,
     conversation: ConversationId,
 ) -> Option<(Arrived, String)> {
-    let last = service.places.last(conversation)?;
+    let last = service.state.places.last(conversation)?;
     let Ok(Answer::Standing { standing }) = desk.places(Ask::Standing).await else { return None };
     let front = standing.app?;
     let moved = !standing.still && !standing.touched && standing.at.as_ref() == Some(&last);
@@ -766,7 +766,7 @@ pub(crate) async fn still_there(
 ) -> Result<(), String> {
     let Some((last, front)) = moved_away(service, desk, conversation).await else { return Ok(()) };
     // Said once: after that, going on is their choice.
-    service.places.left(conversation);
+    service.state.places.left(conversation);
     Err(format!(
         "They were taken to {}, and that is not where the keyboard is now: {front} is in front. \
          Tell them, and ask whether to dictate there.",

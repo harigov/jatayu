@@ -1266,7 +1266,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         card_reaches: card_reaches(spoken),
     };
     if asked_by_them {
-        service.places.spoken_to(conversation);
+        service.state.places.spoken_to(conversation);
     }
     // Going somewhere they named and that is known waits for no model.
     let at_once = match meta.places(&vault, &settings).filter(|_| page.is_none()) {

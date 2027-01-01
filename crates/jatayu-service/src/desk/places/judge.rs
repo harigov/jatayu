@@ -370,7 +370,10 @@ mod tests {
         let question = asks(PLACE, "Go to Nick Brown in Slack");
         assert_eq!(chat.judge(GO, nick.clone(), "Find Nick", true).await, question);
         chat.places.spoken_to(chat.id);
-        assert_eq!(chat.judge(GO, nick, "the second one", true).await, Verdict::Run);
+        assert_eq!(chat.judge(GO, nick.clone(), "the second one", true).await, Verdict::Run);
+        // The names are gone with everything else once the vault is locked.
+        chat.places.on_lock();
+        assert_eq!(chat.judge(GO, nick, "the second one", true).await, question);
     }
 
     #[tokio::test]

@@ -173,6 +173,11 @@ impl Places {
         f(mine)
     }
 
+    /// The names in it were read off the screen.
+    pub(crate) fn on_lock(&self) {
+        self.held.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    }
+
     pub(crate) fn offer(&self, conversation: ConversationId, offered: Offered) {
         self.with(conversation, |h| {
             h.offered = Some(offered);
