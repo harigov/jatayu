@@ -229,7 +229,8 @@
     background: var(--sidebar);
     border-right: var(--shell-rule);
     border-radius: var(--r);
-    box-shadow: var(--edge);
+    outline: var(--shell-line);
+    outline-offset: -1px;
   }
   .m-stage {
     position: relative;
@@ -241,7 +242,9 @@
     padding: 7px 8px;
     background: var(--surface);
     border-radius: var(--r);
-    box-shadow: var(--edge), var(--shadow-sm);
+    outline: var(--shell-line);
+    outline-offset: -1px;
+    box-shadow: var(--shadow-sm);
   }
 
   .mini i {

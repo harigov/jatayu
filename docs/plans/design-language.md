@@ -212,9 +212,10 @@ opaque; a menu is `--float`; the app's lock is the backdrop. And a wash is never
 ink: a halo round a point in a chart is `--card`, words on a filled button are
 `--stage`.
 
-A card's edge is `--card-line`, and its top `--card-edge`. On a light page the
-first is a hairline and the second nothing. On a dark one it is the other way
-round: no line at all, and light along the top. A page of cards in a dark theme
+A card's edge is `--card-line`, and its top `--card-edge`, both colours of its
+border (`border-top-color`, never an inset shadow: see `graphics-memory.md`). On
+a light page they are the same hairline. On a dark one there is no line at all,
+and light along the top. A page of cards in a dark theme
 wore both, on a fill well away from the page, and read as slabs.
 
 A tile that opens something, like a folder, is a quiet fill (`--bg-hover`)

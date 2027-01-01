@@ -53,9 +53,9 @@
     margin: var(--sp-2);
     padding: var(--sp-2) var(--sp-3);
     border: 1px solid var(--card-line);
+    border-top-color: var(--card-edge);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
-    box-shadow: var(--card-edge);
     color: var(--fg);
     flex: none;
   }

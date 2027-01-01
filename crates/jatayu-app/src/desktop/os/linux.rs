@@ -1,5 +1,6 @@
-//! Linux: the panel is drawn by this program run again, and the desktop's
-//! proof of a press is put where a second start can pass it on.
+//! Linux: the webview is told how to paint, the panel is drawn by this program
+//! run again, and the desktop's proof of a press is put where a second start
+//! can pass it on.
 
 use std::os::unix::process::CommandExt;
 use std::process::Command;
@@ -10,10 +11,25 @@ use crate::launch::TOKEN_ARG;
 /// else, logging included, since its stdout is how it talks to the app.
 /// See `panel::child`.
 pub(super) fn before_logging() {
+    paint_on_one_thread();
     if std::env::args_os().nth(1).is_some_and(|arg| arg == crate::panel::child::CHILD_FLAG) {
         crate::panel::child::run_child();
     }
     pass_on_token();
+}
+
+/// WebKit paints a window on two threads of its own, and each keeps what it
+/// draws with on the graphics card, which the local models need too. One takes
+/// about 140 MB less for a large window, and opens a page as quickly. The
+/// webview reads this as it starts, and so does the panel's. A number somebody
+/// set themselves is left alone.
+fn paint_on_one_thread() {
+    const PAINTERS: &str = "WEBKIT_SKIA_GPU_PAINTING_THREADS";
+    if std::env::var_os(PAINTERS).is_none() {
+        // SAFETY: the first thing the program does, before there is another
+        // thread to read the environment.
+        unsafe { std::env::set_var(PAINTERS, "1") };
+    }
 }
 
 /// The launcher gives its token in the environment, and the single-instance

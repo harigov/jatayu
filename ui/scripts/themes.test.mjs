@@ -5,7 +5,7 @@
 // relying on that the other themes never define. Also the small amount of
 // logic in `themes.ts`: reading a stored choice and resolving `system`.
 
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { dirname, join } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -226,6 +226,31 @@ for (const theme of THEMES) {
     const ratio = contrast(decls.get(fg) ?? '', decls.get(bg) ?? '')
     ok(`${theme.id}: ${fg} on ${bg} is ${ratio.toFixed(2)}:1, at least 4.5:1`, ratio >= 4.5)
   }
+}
+
+// The two lines that are on large things are colours of a border and an
+// outline. An inset shadow in their place draws the same line and costs the
+// window tens of megabytes of graphics memory (docs/plans/graphics-memory.md);
+// and a shadow made of a colour alone is nothing at all, without an error.
+const src = join(styles, '..')
+const shadowed = readdirSync(src, { recursive: true })
+  .filter((file) => /\.(svelte|css)$/.test(file))
+  .filter((file) =>
+    /box-shadow:[^;]*var\(--(card-edge|shell-line)\)/.test(
+      strip(readFileSync(join(src, file), 'utf8')),
+    ),
+  )
+check('--card-edge and --shell-line are never in a box-shadow', shadowed, [])
+for (const theme of THEMES) {
+  const line = found.get(theme.id)?.get('--shell-line') ?? ''
+  ok(
+    `${theme.id}: --shell-line is an outline or none (${line})`,
+    line === 'none' || /^1px solid rgb\([^)]*\)$/.test(line),
+  )
+  ok(
+    `${theme.id}: --shell-shadow has no inset part`,
+    !/\binset\b/.test(found.get(theme.id)?.get('--shell-shadow') ?? ''),
+  )
 }
 
 // The sky over the brief, the lock and the welcome, which each theme turns

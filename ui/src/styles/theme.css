@@ -206,7 +206,11 @@
  *   --shell-gap      space between the frame's panels (0 = they touch)
  *   --shell-radius   their corners (0 = square, edge to edge)
  *   --shell-rule     the line between touching panels (`none` once apart)
- *   --shell-shadow   what lifts a panel off the backdrop
+ *   --shell-line     the thin line just inside a panel's edge, as an
+ *                    `outline` value (`none` = no line)
+ *   --shell-shadow   what lifts a panel off the backdrop: near and small, or
+ *                    nothing. A large blurred one costs graphics memory for
+ *                    as long as the window is open
  *
  * The typeface
  *   --face           the face `--font-ui` leads with: Inter, or a platform's
@@ -229,14 +233,18 @@
  *   --card-line      the line round a card: `--border` on a light theme, and
  *                    nothing on a dark one, whose cards are told from the
  *                    page by their fill
- *   --card-edge      the light along a card's top edge
+ *   --card-edge      the colour of a card's top border: the same line on a
+ *                    light theme, and a light one on a dark theme. A border
+ *                    and not an inset shadow, which costs graphics memory
  *   --well           the command field in the frame's strip
  *
  * Floating layers -- menus, sheets, toasts
  *   --float          their fill; at least 0.97 opaque even with --glass-blur,
  *                    since what they cover is usually text
  *   --glass-blur     a `backdrop-filter` value, or `none`
- *   --edge           an inset highlight along a card's rim (`0 0 #0000` = none)
+ *   --edge           an inset highlight along their rim (`0 0 #0000` = none).
+ *                    For what is small or soon closed: a large panel has
+ *                    `--shell-line`, and a card `--card-edge`
  *   --scrim          the dimming under a sheet
  *
  * Text and lines

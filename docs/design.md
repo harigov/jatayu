@@ -3330,6 +3330,16 @@ tab picks a recogniser and a voice that have the chosen language, in one press,
 and downloads what is missing.
 The reasons are in [speech-sizes](plans/speech-sizes.md).
 
+### What the window leaves for them
+
+The window's own pictures are on the same card, so it takes as little of it as
+it can. A 3D view (Health's body, the bird) is opened and closed in
+`ui/src/lib/ui/three-view.ts`, which makes everything let go of it: one that is
+only dropped keeps its memory until the program ends. On Linux the webview
+paints on one thread and not two (`desktop/os/linux.rs`), and the lines round
+panels and cards are outlines and borders, never inset shadows. The reasons, and
+what each one saves, are in [graphics-memory](plans/graphics-memory.md).
+
 ### A build without the local speech models
 
 A phone that keeps its own vault has no Silero, which needs a native library.

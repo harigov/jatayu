@@ -137,10 +137,10 @@
     width: 100%;
     max-width: 100%;
     border: 1px solid var(--card-line);
+    border-top-color: var(--card-edge);
     border-radius: var(--radius-lg);
     overflow: hidden;
     background: var(--bg-raised);
-    box-shadow: var(--card-edge);
   }
   iframe {
     display: block;

@@ -152,6 +152,7 @@ export const THEME_TOKENS = [
   '--shell-gap',
   '--shell-radius',
   '--shell-rule',
+  '--shell-line',
   '--shell-shadow',
   // The typeface the interface is set in (`--font-ui` leads with it).
   '--face',

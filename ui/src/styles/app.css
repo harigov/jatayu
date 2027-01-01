@@ -427,11 +427,17 @@ textarea.field-quiet {
    decided by the theme's tokens alone -- nothing here or in a component
    names a theme. `.panes` in `App.svelte` spaces them. */
 
-/* Every panel's corners and lift, the stage's included -- one definition. */
+/* Every panel's corners, line and lift, the stage's included -- one
+   definition. The line is an outline drawn just inside the edge, not an inset
+   shadow: on panels this large the shadow cost about 40 MB of graphics memory
+   in WebKitGTK, in a wide window, and the outline costs nothing to speak of
+   (`docs/plans/graphics-memory.md`). */
 .shell-card,
 .shell-stage {
   border-radius: var(--shell-radius);
-  box-shadow: var(--edge), var(--shell-shadow);
+  outline: var(--shell-line);
+  outline-offset: -1px;
+  box-shadow: var(--shell-shadow);
 }
 
 /* The content. A flex row, as `.panes` was before it, so the list and the
@@ -1395,9 +1401,9 @@ kbd {
 .page-card {
   padding: var(--sp-4) var(--sp-5) var(--sp-5);
   border: 1px solid var(--card-line);
+  border-top-color: var(--card-edge);
   border-radius: var(--radius-lg);
   background: var(--bg-raised);
-  box-shadow: var(--card-edge);
 }
 /* A card's name as the Overview's read: at body size in the text colour,
    not the faint small capitals of a section label, which left every card's
@@ -1524,6 +1530,12 @@ kbd {
   --topbar-h: 52px;
   --sidebar-w: min(86vw, 320px);
   -webkit-tap-highlight-color: transparent;
+}
+/* Just outside the panel rather than inside it: along the top and bottom bars
+   still, and off the screen at the sides, where it would be a line down the
+   edge of the glass. */
+:root[data-phone] :is(.shell-card, .shell-stage) {
+  outline-offset: 0;
 }
 [data-phone],
 [data-phone] body {

@@ -432,9 +432,9 @@
     min-width: 0;
     padding: var(--sp-4);
     border: 1px solid var(--card-line);
+    border-top-color: var(--card-edge);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
-    box-shadow: var(--card-edge);
   }
   /* A result not looked at yet has the dot of something unread. */
   .job.unseen .head::before {

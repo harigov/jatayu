@@ -44,14 +44,12 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshPhysicalMaterial,
-  NeutralToneMapping,
   OctahedronGeometry,
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
   RepeatWrapping,
   ClampToEdgeWrapping,
-  PMREMGenerator,
   Quaternion,
   Scene,
   Shape,
@@ -60,12 +58,13 @@ import {
   TorusGeometry,
   Vector2,
   Vector3,
-  WebGLRenderer,
   type BufferGeometry,
   type Material,
   type Object3D,
+  type WebGLRenderer,
+  type WebGLRenderTarget,
 } from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { closeRenderer, openRenderer, roomLight } from '../ui/three-view'
 import { parks, plumageOf, type Act, type Look } from './companion'
 
 // ── The scene's public face ─────────────────────────────────────────────
@@ -147,7 +146,10 @@ export function createCompanionScene(
 ): CompanionScene | null {
   const renderer = makeRenderer(canvas)
   if (!renderer) return null
-  const scene = studio(renderer)
+  // Small: it only has to be soft, and at this size a sharper one is a
+  // quarter of a second spent on reflections nobody can see.
+  const light = roomLight(renderer, 64)
+  const scene = studio(light)
   const camera = new PerspectiveCamera(24, 1, 0.1, 40)
 
   const props = buildProps(accentOf(options.accent))
@@ -370,29 +372,14 @@ export function createCompanionScene(
       cancelAnimationFrame(frame)
       frame = 0
       dispose(scene)
-      scene.environment?.dispose()
-      renderer.dispose()
-      // Handed back now rather than when the collector gets to it: a
-      // browser allows a page a handful of live WebGL contexts, and the
-      // settings preview and the header can come and go many times.
-      renderer.forceContextLoss()
+      closeRenderer(renderer, light)
     },
   }
 }
 
 function makeRenderer(canvas: HTMLCanvasElement): WebGLRenderer | null {
   try {
-    const renderer = new WebGLRenderer({
-      canvas,
-      alpha: true,
-      antialias: true,
-      powerPreference: 'low-power',
-    })
-    renderer.outputColorSpace = SRGBColorSpace
-    // Neutral rather than filmic: gold plumage should come out gold, not
-    // the orange a film curve would push it to.
-    renderer.toneMapping = NeutralToneMapping
-    renderer.setClearColor(0x000000, 0)
+    const renderer = openRenderer(canvas)
     // Soft shadows between its own parts -- the head's on the chest, a
     // wing's on the body -- are most of what makes it read as a solid thing
     // in a room rather than shapes laid on a page. One small map, from the
@@ -409,16 +396,10 @@ function makeRenderer(canvas: HTMLCanvasElement): WebGLRenderer | null {
  * The room it is lit in: a soft studio for the down to pick up, a warm key
  * from the front left, and a cool rim behind that the velvet catches.
  */
-function studio(renderer: WebGLRenderer): Scene {
+function studio(light: WebGLRenderTarget): Scene {
   const scene = new Scene()
-  const pmrem = new PMREMGenerator(renderer)
-  const room = new RoomEnvironment()
-  // Small: it only has to be soft, and at this size a sharper one is a
-  // quarter of a second spent on reflections nobody can see.
-  scene.environment = pmrem.fromScene(room, 0.04, 0.1, 100, { size: 64 }).texture
+  scene.environment = light.texture
   scene.environmentIntensity = 0.48
-  room.dispose()
-  pmrem.dispose()
 
   // Lit the way a soft toy is photographed: a warm key from above left that
   // casts the only shadows, a fill from the other side so nothing goes

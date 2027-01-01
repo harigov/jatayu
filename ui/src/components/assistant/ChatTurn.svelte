@@ -776,9 +776,9 @@
     margin: 0;
     padding: var(--sp-3);
     border: 1px solid var(--card-line);
+    border-top-color: var(--card-edge);
     border-radius: var(--radius-lg);
     background: var(--bg-raised);
-    box-shadow: var(--card-edge);
     list-style: none;
     font-size: var(--text-sm);
   }
