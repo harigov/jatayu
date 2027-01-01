@@ -3681,6 +3681,26 @@ is held to the same rule, since downloading it is reading it. It cannot reach
 this machine or your network at all, whoever gave it the address: names are
 resolved through the same filter that guards a message's remote images.
 
+**A site on your list is never asked about.** One added under **Safe websites**,
+or with **Always allow** on the card, opens whatever its address holds, whatever
+has been read and whether you are there or not, and so do the names under it.
+The list is read at each page, so a site added while a job runs counts from the
+next page on. Asking there only about addresses that could carry something was
+asking about nearly every page, since an article's address has a date, a number
+or a headline in it. What it costs is that a listed site where anybody can
+collect what an address brings, as with a form or a script on google.com, is a
+way out for what Jatayu has read, which Settings says. A site only a model
+vouches for is still asked about when its address could carry something.
+
+Three things are held to that older rule on a listed site too, because the yes
+does not reach them. An address with another website's inside it
+(`google.com/url?q=https://…`) may pass what it carries on to that one, so it
+asks, unless the address inside is on your list as well or was given by you, a
+search or a page. One saved in a routine opens for as long as the routine is
+kept, on the list or off it, so it asks once as the routine is saved. And a card
+of links is not made for an address Jatayu wrote itself that could carry
+something: being on your site does not make it a page there.
+
 **A page's own links are counted once something of yours has been read.**
 Which of a page's links gets opened is the model's choice, and a page can write
 a link for each thing it wants to be told. So once anything you keep, anything
@@ -3688,7 +3708,7 @@ a connected service holds or a look at your screen is in the conversation, only
 the first three different links of a site that a page wrote, and ten in all,
 open unasked in a reply, whether you are there or not. The next one stops on
 the same card, and a yes lets that site's links through for the rest of the
-reply. Safe websites are not counted. A search never asks, nor does an address
+reply. Sites under Safe websites are not counted. A search never asks, nor does an address
 you typed, a search result or the address a page was read at, and with nothing
 of yours read nothing here changes. From the same point the browser nobody
 sees asks before a click or a key press, and the side panel before anything
@@ -3711,7 +3731,8 @@ that keeps its own vault. If the site refuses that too, the browser you use can
 read it, through the browser extension: a tab behind yours, signed in if you
 are, read and closed, nothing clicked. That one asks the first time for each
 site, whatever the other switches say, and again for an address that reads as
-doing something, like a cancellation or a sign-out. The sites you said yes to
+doing something, like a cancellation, a payment or a sign-out, or that may pass
+you on to another site. The sites you said yes to
 are listed under Settings → Web search → Access. When the vault is on a server
 or on another computer, the browser asks too, the first time for each site,
 and keeps its own list. Nothing pretends to be a person: a site

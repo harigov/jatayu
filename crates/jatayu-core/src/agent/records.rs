@@ -153,10 +153,9 @@ pub struct AgentSettings {
     #[serde(default = "confirm_web_default")]
     pub confirm_web: bool,
     /// Websites the person has said may be opened without asking -- see
-    /// [`sites`]. Each covers the names under it. An address on one opens
+    /// [`sites`]. Each covers the names under it. Every address on one opens
     /// without the question [`confirm_web`](Self::confirm_web) would put,
-    /// except one that carries what could be data once a stranger's words
-    /// are in the turn, or with nobody watching: see `must_confirm_fetch` in
+    /// whatever is in it and whoever is watching: see `must_confirm_fetch` in
     /// `jatayu_service::agent`.
     ///
     /// Changed only by `trust_site` and `untrust_site` (and by "always allow"
@@ -167,8 +166,9 @@ pub struct AgentSettings {
     pub safe_sites: Vec<String>,
     /// Websites the person has said may be read in their own browser, where
     /// they may be signed in, when a site refuses the assistant's -- see
-    /// `jatayu_service::browser::own`. Each is one host and covers no name
-    /// under it: what they allowed for `example.com` is not allowed for
+    /// `jatayu_service::browser::own`. Each is one host, with every address on
+    /// it but those that read as doing something, and covers no name under it:
+    /// what they allowed for `example.com` is not allowed for
     /// `mail.example.com`.
     ///
     /// Changed only by `allow_own_browser_site` and `forget_own_browser_site`

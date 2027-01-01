@@ -952,6 +952,69 @@ fn trim_trailing(mut s: &str) -> &str {
     }
 }
 
+/// The addresses of websites inside `address`: in its path, as an archive's
+/// has (`/web/2026/https://example.com/`), and in its query, as the address a
+/// site passes a visitor on to has (`/url?q=https%3A%2F%2Fexample.com%2F`).
+/// Read the way a browser would read them, so `https:/example.com` and
+/// `//example.com/` are two, and through as many layers of percent-encoding
+/// as a site that passes on to another that does the same needs.
+///
+/// Each runs to the end of the part it is in, words and all, since that is
+/// what the other site would be sent. One that is scrambled (base64, a short
+/// link's code) is not found.
+pub fn addresses_inside(address: &str) -> Vec<String> {
+    /// How many times one address may have been encoded inside another.
+    const LAYERS: usize = 4;
+    let Ok(url) = parse(address) else { return Vec::new() };
+    let mut out: Vec<String> = Vec::new();
+    let parts = url.query_pairs().flat_map(|(name, value)| [name.into_owned(), value.into_owned()]);
+    // An archive's query belongs to the address in its path.
+    let path = match url.query() {
+        Some(query) if url.path().contains("http") => format!("{}?{query}", url.path()),
+        _ => url.path().to_string(),
+    };
+    for mut text in parts.chain([path]) {
+        for _ in 0..LAYERS {
+            addresses_written(&text.replace('\\', "/"), &mut out);
+            let decoded = percent_decoded(&text);
+            if decoded == text {
+                break;
+            }
+            text = decoded;
+        }
+    }
+    out
+}
+
+/// The addresses in one decoded part of another, for [`addresses_inside`]:
+/// each place a scheme is written, and the whole of it when it is a site
+/// without one (`//example.com/a`, `example.com/a`).
+fn addresses_written(text: &str, out: &mut Vec<String>) {
+    let mut keep = |candidate: &str| {
+        if let Ok(url) = Url::parse(candidate)
+            && url.host_str().is_some_and(|host| host.contains('.') || host.contains(':'))
+            && !out.iter().any(|known| known == url.as_str())
+        {
+            out.push(url.into());
+        }
+    };
+    let text = text.trim();
+    let lower = text.to_ascii_lowercase();
+    for scheme in ["http:", "https:"] {
+        for (at, _) in lower.match_indices(scheme) {
+            if at == 0 || !lower.as_bytes()[at - 1].is_ascii_alphanumeric() {
+                keep(&text[at..]);
+            }
+        }
+    }
+    let bare = text.split_once('/').is_some_and(|(host, _)| !bare_hosts_in(host).is_empty());
+    if text.starts_with("//") {
+        keep(&format!("https:{text}"));
+    } else if bare {
+        keep(&format!("https://{text}"));
+    }
+}
+
 /// Words that look like a site somebody named without its scheme:
 /// `bbc.co.uk`, `www.example.com/path`. Two or more dot-separated labels of
 /// letters, digits and hyphens, ending in a label of at least two letters --
@@ -1149,6 +1212,39 @@ mod tests {
             ]
         );
         assert!(urls_in("nothttps://example.com and https:// alone").is_empty());
+    }
+
+    #[test]
+    fn the_addresses_inside_an_address_are_found_however_they_are_written() {
+        for (address, inside) in [
+            ("https://a.example/url?q=https://b.example/x&sa=1", "https://b.example/x"),
+            ("https://a.example/url?q=https%3A%2F%2Fb.example%2Fx", "https://b.example/x"),
+            ("https://a.example/url?q=https%253A%252F%252Fb.example%252Fx", "https://b.example/x"),
+            ("https://a.example/url?q=HTTP:/b.example/x", "http://b.example/x"),
+            ("https://a.example/url?q=//b.example/x", "https://b.example/x"),
+            ("https://a.example/url?q=%5C%5Cb.example/x", "https://b.example/x"),
+            ("https://a.example/url?q=b.example/x", "https://b.example/x"),
+            ("https://a.example/url?https://b.example/x", "https://b.example/x"),
+            ("https://a.example/web/2026/https://b.example/x?y=1", "https://b.example/x?y=1"),
+            ("https://a.example//b.example/x", "https://b.example/x"),
+            (
+                "https://a.example/u?q=https://c.example/?u=https://b.example/x",
+                "https://b.example/x",
+            ),
+        ] {
+            let found = addresses_inside(address);
+            assert!(found.iter().any(|a| a == inside), "{address}: {found:?}");
+        }
+        for address in [
+            "https://a.example/search?q=ferry+times&page=2",
+            "https://a.example/2026/12/31/a-new-year",
+            "https://a.example/search?q=https",
+            "https://a.example/files?path=src/main.rs",
+            "https://a.example/docs/http/caching?q=node.js",
+            "not an address",
+        ] {
+            assert_eq!(addresses_inside(address), Vec::<String>::new(), "{address}");
+        }
     }
 
     #[test]
