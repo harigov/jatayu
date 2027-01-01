@@ -383,9 +383,8 @@ pub enum AgentEvent {
         /// query to a search provider), `"fetch"` (`read_web_page`,
         /// `browser_open`, a feed, a lookup or a cover with an address the
         /// model composed itself rather than one the person gave or a search
-        /// or page returned, and not on a safe website -- or on one, when it
-        /// carries what could be data once a stranger's words are in the
-        /// turn or with nobody watching; or one more of a page's own links
+        /// or page returned, and not on a website the person has listed; or
+        /// one more of a page's own links
         /// than open unasked once something of the person's has been read
         /// -- so the address, which is what would carry anything out, is
         /// shown before it is visited; `site`

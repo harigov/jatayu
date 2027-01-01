@@ -175,7 +175,7 @@
     <SettingsSection
       title="Safe websites"
       note="Jatayu opens these sites, and their subdomains, without asking."
-      info="“Always allow” also adds a site here. Jatayu still asks if an address seems to carry your data after it has read mail or pages."
+      info="“Always allow” also adds a site here. Jatayu opens every address on it, even one that could carry your data, and so do routines. Avoid sites where anyone can make a form, such as google.com."
     >
       <ListEditor
         label="Safe websites"

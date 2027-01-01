@@ -50,7 +50,9 @@ In [Settings → Web search](settings:web), turn on **Let Jatayu use the web**. 
 
 **Let Jatayu use a browser** is for pages that need a click or a form, and for sites that turn Jatayu away. It uses a separate, signed-out Chrome that stays out of sight and is thrown away afterwards. On a phone that keeps its own vault, it only reads pages.
 
-Leave **Ask before opening unfamiliar web addresses** on. Jatayu then asks before opening an address it put together that could carry your information, so a harmful page can’t quietly take it. Add trusted sites under **Safe websites**.
+Leave **Ask before opening unfamiliar web addresses** on. Jatayu then asks before opening an address it put together that could carry your information, so a harmful page can’t quietly take it.
+
+If it keeps asking about a site you trust, choose **Always allow** when it asks, or add the site under **Safe websites**. Jatayu then opens every address on that site and its subdomains without asking, in routines too. Avoid sites where anyone can make a form or a script, such as google.com: a harmful page could send your information there.
 
 ## Choosing a search engine
 

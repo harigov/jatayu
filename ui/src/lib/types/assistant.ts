@@ -116,7 +116,8 @@ export interface AgentSettings {
   confirmWeb?: boolean
   /**
    * Websites the assistant may open without asking -- hosts such as
-   * `wikipedia.org`, each covering the names under it. Changed only with
+   * `wikipedia.org`, each covering the names under it and every address on
+   * them. Changed only with
    * `trustSite` / `untrustSite`: `saveAgentSettings` keeps whatever is stored.
    * Absent when empty.
    */

@@ -515,17 +515,17 @@ pub(super) struct ConfirmGate {
     /// for the reason `ledger` is: the same two hook methods read and write
     /// it. Never held across an `await`.
     pub(super) provenance: Arc<Mutex<Provenance>>,
-    /// The websites the person has said may be opened without asking --
-    /// [`AgentSettings::safe_sites`] as the turn began, and every site an
-    /// "always allow" has added since, so that the next page on it in this
-    /// same turn does not ask again. Read by [`ConfirmGate::fetch_question`]
-    /// and written by [`ConfirmGate::always_allow`]; behind a mutex for the
-    /// reason `provenance` is, and never held across an `await`.
-    pub(super) safe_sites: Arc<Mutex<Vec<String>>>,
-    /// Hosts a model has vouched for this turn ([`vetting`]): counted as
-    /// [`Self::safe_sites`] are by the page rule, and never saved -- the
-    /// person's own list is theirs to change. Written by
-    /// [`ConfirmGate::vet`], read by [`ConfirmGate::on_safe_site`].
+    /// Websites an "always allow" named this turn that could not be saved to
+    /// the person's list, so that the next page on one does not ask again
+    /// before the turn is over. The list itself is read from the vault each
+    /// time ([`ConfirmGate::safe_sites`]). Written by
+    /// [`ConfirmGate::always_allow`]; behind a mutex for the reason
+    /// `provenance` is, and never held across an `await`.
+    pub(super) unsaved_sites: Arc<Mutex<Vec<String>>>,
+    /// Hosts a model has vouched for this turn ([`vetting`]): less than one
+    /// on the person's list ([`Site::Vouched`]), and never saved -- the list
+    /// is theirs to change. Written by [`ConfirmGate::vet`], read by
+    /// [`ConfirmGate::site`].
     pub(super) vouched_sites: Arc<Mutex<Vec<String>>>,
     /// The sites `search_site` searches, as this turn's tools were built
     /// with them ([`jatayu_assistant::desk::all_sites`] of the same
@@ -856,13 +856,24 @@ pub(super) struct Opening {
     /// Whether it has anything in it that could be data -- see
     /// [`webpage::carries_data`].
     pub(super) carries_data: bool,
-    /// Whether its site is one the person has said may be opened without
-    /// asking -- [`AgentSettings::safe_sites`], and what the rule does with it
-    /// is in [`must_confirm_fetch`].
-    pub(super) safe_site: bool,
+    /// Who, if anybody, has said its site may be opened.
+    pub(super) site: Site,
     /// Whether it is a page's own link, after something of the person's was
     /// read, and one more than opens unasked -- see [`PageLinks::past`].
     pub(super) past_links: bool,
+}
+
+/// Who has said that an address's website may be opened without asking. What
+/// each is worth is in [`must_confirm_fetch`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Site {
+    /// Nobody.
+    Unknown,
+    /// A model, for this turn ([`vetting`]).
+    Vouched,
+    /// The person: it is on their list, or a name under one that is
+    /// ([`AgentSettings::safe_sites`]).
+    Listed,
 }
 
 /// How many different addresses of one site that only a page wrote open
@@ -923,13 +934,22 @@ impl PageLinks {
 /// or message has a way out of the vault. So the gate looks at where the
 /// address came from ([`webpage::Provenance`]) and what is in it:
 ///
+/// - **One on a website the person has listed** ([`Site::Listed`]: in
+///   Settings, or by answering "always allow") opens, whatever is in it,
+///   whatever has been read and whoever is watching. It is the site they
+///   answered for, not one page of it. Asking there about an address that
+///   could be carrying data is asking about nearly every page: an article's
+///   has a date, a number or a headline in it, and a search puts a stranger's
+///   words in every turn that looks something up. What this gives up is real
+///   -- a listed site where anybody can collect what an address brings is a
+///   way out -- and is said where a site is listed.
 /// - **One the person gave, a search handed back, or a page was read at,**
 ///   opens, whatever has been read this turn. The model did not write it, so
 ///   nothing of the vault can be in it.
 /// - **One only a page writes, in its text or its links** ([`Trust::OnPage`]),
-///   opens too while nothing of the person's has been read, and on a safe
-///   website. Once something has, the model's choice among a page's links can
-///   spell it out, so only the first few different ones open unasked
+///   opens too while nothing of the person's has been read, and on a website a
+///   model vouches for. Once something has, the model's choice among a page's
+///   links can spell it out, so only the first few different ones open unasked
 ///   (`past_links`, [`PageLinks`]), with somebody watching or not.
 /// - **One the model put together itself,** while the person is in the
 ///   conversation (`watched`): opens when it carries nothing that could be
@@ -943,24 +963,21 @@ impl PageLinks {
 ///   evil.example/" and the journal in words -- so it asks, with the address
 ///   shown, which is exactly where anything being smuggled out would be
 ///   visible.
-/// - **With nobody watching** -- a routine, a dream, a job, a job's
-///   follow-up -- an address the model put together itself always stops
-///   (but on a safe website, below): there is nobody who asked for it, and a
+/// - **With nobody watching** -- a routine, a dream, a job, a job's follow-up
+///   -- an address the model put together itself always stops (but on a
+///   vouched-for website, below): there is nobody who asked for it, and a
 ///   routine's instructions or a job's brief may have been written from a
 ///   stranger's mail.
-/// - **One the model put together itself, on a safe website** (`safe_site`:
-///   a site on the person's list, or one they answered "always allow" to)
-///   opens when it carries nothing that could be data -- after a stranger's
-///   words have come into the turn, and with nobody watching, too. The
-///   person has said which site they trust, so a page's name on it opens in
-///   a routine or a research job as it does in the conversation. An address
-///   that carries what could be data still asks once a stranger's words are
-///   in the turn, or with nobody watching to have asked for it: the site is
-///   trusted, but a query or a sentence in a path is where something would
-///   ride out, and a trusted site can still have a form that takes a
-///   submission by GET and keeps what it was sent. While the person is
-///   watching and no stranger has spoken, the model has only their question
-///   to go on, and such an address opens as well.
+/// - **One the model put together itself, on a website a model vouches for**
+///   ([`Site::Vouched`]) opens when it carries nothing that could be data --
+///   after a stranger's words have come into the turn, and with nobody
+///   watching, too. An address that carries what could be data still asks once
+///   a stranger's words are in the turn, or with nobody watching to have asked
+///   for it: the person has not answered for the site, a query or a sentence in
+///   a path is where something would ride out, and such a site can still have a
+///   form that takes a submission by GET and keeps what it was sent. While the
+///   person is watching and no stranger has spoken, the model has only their
+///   question to go on, and such an address opens as well.
 ///
 /// `confirm_web` off is the person saying not to ask, while they are in the
 /// conversation. The gate for an unattended turn is built with it still
@@ -973,13 +990,13 @@ pub(super) fn must_confirm_fetch(
     confirm_web: bool,
     watched: bool,
 ) -> Option<&'static str> {
-    if !confirm_web {
+    if !confirm_web || open.site == Site::Listed {
         return None;
     }
     match open.trust {
         Trust::NotAnAddress | Trust::Seen => None,
-        Trust::OnPage => (open.past_links && !open.safe_site).then_some("fetch"),
-        Trust::Unseen if open.safe_site => {
+        Trust::OnPage => (open.past_links && open.site == Site::Unknown).then_some("fetch"),
+        Trust::Unseen if open.site == Site::Vouched => {
             (open.carries_data && (strangers || !watched)).then_some("fetch")
         }
         Trust::Unseen if watched && !open.carries_data && !strangers => None,

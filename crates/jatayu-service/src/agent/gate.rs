@@ -180,7 +180,7 @@ impl AgentHook for ConfirmGate {
         }
 
         // A page the page rule would ask about, on a website a model vouches
-        // for, is opened as one on a safe website would be -- see `vet`.
+        // for, is opened if its address only names it -- see `vet`.
         if let Some(address) = self.address_to_vet(&name, &arguments) {
             self.vet(&name, address).await;
         }
@@ -1303,10 +1303,10 @@ impl ConfirmGate {
 
     /// The site and the address `address` is counted by in [`PageLinks`], when
     /// it is counted at all: written only by a page, after something of the
-    /// person's was read, and not on a safe website (`safe_site`).
-    fn page_link(&self, address: &str, safe_site: bool) -> Option<(String, String)> {
+    /// person's was read, and on a website nobody has answered for (`on`).
+    fn page_link(&self, address: &str, on: Site) -> Option<(String, String)> {
         let address = address.trim();
-        if safe_site
+        if on != Site::Unknown
             || !self.private_read.load(Ordering::Acquire)
             || self.provenance.lock().unwrap().check(address) != Trust::OnPage
         {
@@ -1332,8 +1332,7 @@ impl ConfirmGate {
             _ => fetched_address(name, arguments).into_iter().collect(),
         };
         for address in addresses {
-            let safe_site = self.on_safe_site(address.trim());
-            if let Some((site, link)) = self.page_link(address, safe_site) {
+            if let Some((site, link)) = self.page_link(address, self.site(address)) {
                 self.page_links.lock().unwrap().let_through(site, link);
             }
         }
@@ -1348,11 +1347,12 @@ impl ConfirmGate {
         }
         let mut counted = self.page_links.lock().unwrap().clone();
         for address in crate::links::addresses(arguments) {
-            let safe_site = self.on_safe_site(address.trim());
             if crate::links::is_video(address) {
                 continue;
             }
-            let Some((site, link)) = self.page_link(address, safe_site) else { continue };
+            let Some((site, link)) = self.page_link(address, self.site(address)) else {
+                continue;
+            };
             if counted.past(&site, &link) {
                 return Some(address.trim().chars().take(200).collect());
             }
@@ -1365,23 +1365,22 @@ impl ConfirmGate {
     /// from, what is in it, and whether anything a stranger wrote -- mail
     /// read, or a search or page come back -- is in the turn yet.
     pub(super) fn fetch_question(&self, address: &str) -> Option<&'static str> {
-        let safe_site = self.on_safe_site(address.trim());
-        self.fetch_question_as(address, safe_site)
+        self.fetch_question_as(address, self.site(address))
     }
 
-    /// [`Self::fetch_question`], as it would be with `address`'s site on the
-    /// safe list (`safe_site`) or off it -- what [`Self::vet`] weighs.
-    fn fetch_question_as(&self, address: &str, safe_site: bool) -> Option<&'static str> {
+    /// [`Self::fetch_question`], as it would be were `site` what is known of
+    /// `address`'s website -- what [`Self::vet`] weighs.
+    fn fetch_question_as(&self, address: &str, site: Site) -> Option<&'static str> {
         let address = address.trim();
         let past_links = self
-            .page_link(address, safe_site)
+            .page_link(address, site)
             .is_some_and(|(site, link)| self.page_links.lock().unwrap().past(&site, &link));
         let (open, heard) = {
             let seen = self.provenance.lock().unwrap();
             let open = Opening {
                 trust: seen.check(address),
                 carries_data: carries_data(address),
-                safe_site,
+                site,
                 past_links,
             };
             (open, seen.heard_strangers())
@@ -1394,10 +1393,11 @@ impl ConfirmGate {
     /// `open`) must be shown to them first: by the page rule
     /// ([`ConfirmGate::fetch_question`]) -- and always, for one the model
     /// put together itself, in a conversation the wake word opened, where
-    /// what said the name may have been a video reading out an address.
+    /// what said the name may have been a video reading out an address. Not on
+    /// a website they have listed, which nothing asks about.
     pub(super) fn open_question(&self, address: &str) -> Option<&'static str> {
         let unseen = self.provenance.lock().unwrap().check(address.trim()) == Trust::Unseen;
-        if self.woken && unseen && self.confirm_web {
+        if self.woken && unseen && self.confirm_web && self.site(address) != Site::Listed {
             return Some("fetch");
         }
         self.fetch_question(address)
@@ -1412,15 +1412,17 @@ impl ConfirmGate {
     /// be a mail's dictation ("search Google for" and a paragraph of the
     /// journal), so the address is shown. A search of what they have
     /// selected asks nothing: that is their own text, picked by their own
-    /// hand. `confirm_web` off is the person saying not to ask.
+    /// hand. `confirm_web` off is the person saying not to ask, and so is the
+    /// site being on their list: `open` would take the same address unasked.
     ///
     /// One the tool will refuse -- a site there is none of, no query, one
     /// too long -- is not put to the person: they would be asked to allow
     /// what cannot happen, under a blank address. A search of their
     /// selection has no address here either, and asks nothing.
     pub(super) fn search_question(&self, arguments: &Value) -> Option<&'static str> {
-        self.search_address(arguments)?;
-        (self.confirm_web && self.strangers_heard()).then_some("fetch")
+        let address = self.search_address(arguments)?;
+        (self.confirm_web && self.strangers_heard() && self.site(&address) != Site::Listed)
+            .then_some("fetch")
     }
 
     /// The address a `search_site` call opens, built from the very sites its
@@ -1449,37 +1451,56 @@ impl ConfirmGate {
     /// The website "always allow" would add, for a question of `kind` about
     /// a call to `name` with `subject`: only a page's question offers one --
     /// see [`ConfirmGate::site_to_offer`]. Not a search's, though its subject
-    /// is an address: a search asks for the words in its query, which
-    /// trusting the site would not change, so the button would trust the
-    /// site for every page tool and still not stop the next search asking.
+    /// is an address: what is asked about is the words in its query, and its
+    /// site is a search engine's or a shop's, with a great deal under the one
+    /// name. Listing that is more than a yes to a search means; it is done in
+    /// Settings.
     pub(super) fn offered_site(&self, kind: &str, name: &str, subject: &str) -> Option<String> {
         (kind == "fetch" && name != crate::desk::tools::SEARCH_SITE)
             .then(|| self.site_to_offer(subject))
             .flatten()
     }
 
-    /// Whether `address` is on a website the person has said may be opened
-    /// without asking -- one on [`Self::safe_sites`], or a name under one --
-    /// or on one a model vouched for this turn. A vouched host covers itself
-    /// only, never a name under it: the model was shown that one host, and
-    /// `sites.google.com` is not `google.com`.
-    pub(super) fn on_safe_site(&self, address: &str) -> bool {
-        on_safe_site(&self.safe_sites.lock().unwrap(), address)
-            || vetting::host_to_vet(address)
-                .is_some_and(|host| self.vouched_sites.lock().unwrap().contains(&host))
+    /// The websites the person has said may be opened without asking, as the
+    /// list is now: read from the vault each time rather than once as the
+    /// turn begins, because a job runs for an hour, and a site added
+    /// meanwhile -- in Settings, or from another turn's question -- must stop
+    /// this one asking about it, as one taken off must start it again. A list
+    /// that cannot be read is no sites, and so asks.
+    pub(super) fn safe_sites(&self) -> Vec<String> {
+        let mut sites = self.vault.agent_settings().map(|s| s.safe_sites).unwrap_or_default();
+        sites.extend(self.unsaved_sites.lock().unwrap().iter().cloned());
+        sites
+    }
+
+    /// Who has said `address`'s website may be opened: the person, whose
+    /// sites cover the names under them, or a model, this turn. A vouched
+    /// host covers itself only, never a name under it: the model was shown
+    /// that one host, and `sites.google.com` is not `google.com`.
+    pub(super) fn site(&self, address: &str) -> Site {
+        let address = address.trim();
+        if on_safe_site(&self.safe_sites(), address) {
+            Site::Listed
+        } else if vetting::host_to_vet(address)
+            .is_some_and(|host| self.vouched_sites.lock().unwrap().contains(&host))
+        {
+            Site::Vouched
+        } else {
+            Site::Unknown
+        }
     }
 
     /// Before a call that opens `address` is judged: ask whether a model
     /// vouches for its website ([`vetting`]), when that is the one thing that
     /// would keep the page question from being put -- the question would be
-    /// asked as things stand, and would not be on a safe website. A vouched
-    /// host joins [`Self::vouched_sites`] for the rest of the turn.
+    /// asked as things stand, and would not be on a vouched-for website. A
+    /// vouched host joins [`Self::vouched_sites`] for the rest of the turn.
     ///
-    /// Not asked otherwise: a page that opens anyway costs nothing to judge,
-    /// and one that would still ask on a safe website -- an address carrying
+    /// Not asked otherwise: a page that opens anyway costs nothing to judge, and
+    /// one that would still ask on a vouched-for website -- an address carrying
     /// what could be data, once a stranger's words are in the turn -- is asked
-    /// about whoever owns the site. Nor for an address opened in the person's
-    /// own browser in a conversation the wake word opened, which always asks
+    /// about whoever owns the site. Nor for an address opened in the person's own
+    /// browser in a conversation the wake word opened, which always asks
     /// ([`Self::open_question`]).
     pub(super) async fn vet(&self, name: &str, address: &str) {
         let address = address.trim();
@@ -1490,9 +1511,9 @@ impl ConfirmGate {
         {
             return;
         }
-        if self.fetch_question_as(address, false).is_none()
-            || self.fetch_question_as(address, true).is_some()
-            || self.on_safe_site(address)
+        if self.site(address) != Site::Unknown
+            || self.fetch_question_as(address, Site::Unknown).is_none()
+            || self.fetch_question_as(address, Site::Vouched).is_some()
         {
             return;
         }
@@ -1555,23 +1576,19 @@ impl ConfirmGate {
 
     /// The website a "fetch" question about `address` offers to "always
     /// allow", as [`AgentEvent::ConfirmationRequired`]'s `site` names it:
-    /// `address`'s own, unless it is on the list already. Then the question is
-    /// being asked for what the address carries, which trusting the site does
-    /// not change, so there is nothing to offer.
+    /// `address`'s own, unless it is on the list already, when there is
+    /// nothing to add.
     pub(super) fn site_to_offer(&self, address: &str) -> Option<String> {
-        if self.on_safe_site(address) {
-            return None;
-        }
-        sites::site_of(address)
+        (self.site(address) != Site::Listed).then(|| sites::site_of(address)).flatten()
     }
 
-    /// "Always allow" on a fetch question: put `site` on the person's list of
-    /// safe websites, and on this turn's, so the next page on it asks about
-    /// nothing a plain address would not. The person said yes to this page
-    /// either way, so a list that could not be saved is logged and does not
-    /// stop it: they will be asked again next time, which is the cost of the
-    /// vault being unwell, not of their answer. A list that was saved is a
-    /// change to the settings, which the turn reports when it ends -- see
+    /// "Always allow" on a fetch question: put `site` on the person's list of safe
+    /// websites, so that no other page on it asks. The person said yes to this
+    /// page either way, so a list that could not be saved is logged and does not
+    /// stop it, and the site counts until the turn is over
+    /// ([`Self::unsaved_sites`]): they will be asked again next time, which is the
+    /// cost of the vault being unwell, not of their answer. A list that was saved
+    /// is a change to the settings, which the turn reports when it ends -- see
     /// [`ConfirmGate::site_trusted`].
     pub(super) fn always_allow(&self, site: &str) {
         let Ok(site) = sites::normalize_site(site) else {
@@ -1580,11 +1597,10 @@ impl ConfirmGate {
         };
         match self.vault.trust_site(&site) {
             Ok(_) => self.site_trusted.store(true, Ordering::Release),
-            Err(e) => tracing::warn!(error = %e, site, "could not save a website as safe"),
-        }
-        let mut safe = self.safe_sites.lock().unwrap();
-        if !sites::covers(&safe, &site) {
-            safe.push(site);
+            Err(e) => {
+                tracing::warn!(error = %e, site, "could not save a website as safe");
+                self.unsaved_sites.lock().unwrap().push(site);
+            }
         }
     }
 
@@ -2217,7 +2233,7 @@ impl ConfirmGate {
             return None;
         }
         let instructions = arguments.get("instructions").and_then(Value::as_str)?;
-        let safe_sites = self.safe_sites.lock().unwrap().clone();
+        let safe_sites = self.safe_sites();
         Some(unvouched_addresses(&self.provenance.lock().unwrap(), &safe_sites, instructions))
     }
 

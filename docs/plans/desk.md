@@ -69,13 +69,15 @@ stranger's server, or put words under their hands:
   words came into the turn -- and any it made up at all in a conversation
   the wake word opened. The tool opens only what `webpage::parse` reads as
   an address, the parser the gate judged it by: `https://a@evil.example`
-  and `https:evil.example` are refused, not opened unasked.
+  and `https:evil.example` are refused, not opened unasked. An address on
+  one of the person's safe websites never asks, woken or not.
 - `search_site` with a `query` the model wrote, once a stranger's words are
   in the turn, shows the address first ("fetch") -- built from the same
   sites the tool was, so the card shows what will open. A search of the
-  person's own selection does not ask, nor one the tool would refuse. A
-  search's question offers no "always allow": it asks for the query, which
-  trusting the site would not change.
+  person's own selection does not ask, nor one the tool would refuse, nor one
+  of a site on their list of safe websites. A search's question offers no
+  "always allow": listing a whole search engine or shop is more than a yes to
+  one search means.
 - `copy_to_clipboard` after a stranger's words shows the whole text first
   ("copy"), as `type_text` does: what is copied is pasted next, into a
   terminal as easily as a mail.
