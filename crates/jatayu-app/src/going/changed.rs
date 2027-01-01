@@ -75,7 +75,7 @@ fn changed(before: &RgbImage, now: &RgbImage) -> Option<Part> {
             continue;
         }
         let y = y as u32;
-        for (x, (a, b)) in a.chunks_exact(3).zip(b.chunks_exact(3)).enumerate() {
+        for (x, (a, b)) in a.as_chunks::<3>().0.iter().zip(b.as_chunks::<3>().0).enumerate() {
             let apart: u32 = a.iter().zip(b).map(|(a, b)| u32::from(a.abs_diff(*b))).sum();
             if apart > DIFFERENT {
                 let (x, y) = (x as u32 / TILE * TILE, y / TILE * TILE);
