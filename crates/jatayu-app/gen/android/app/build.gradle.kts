@@ -87,13 +87,6 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.10.1")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.lifecycle:lifecycle-process:2.10.0")
-    constraints {
-        // Tauri asks for 2.15.3, which has known holes (GHSA-j3rv-43j4-c7qm
-        // among them). 2.18 is the nearest line to it that is still mended,
-        // and supports Android 8.0. Nothing in CI looks for holes in what
-        // Gradle brings. Goes when Tauri asks for 2.18.11 or newer.
-        implementation("com.fasterxml.jackson.core:jackson-databind:2.18.13")
-    }
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test.ext:junit:1.1.4")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.5.0")
