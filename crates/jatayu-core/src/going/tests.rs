@@ -27,6 +27,13 @@ enum At {
     Terminal,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Tells {
+    Cursor,
+    Rectangle,
+    Neither,
+}
+
 /// A chat application and a text editor beside it.
 struct Chat {
     front: &'static str,
@@ -42,8 +49,20 @@ struct Chat {
     ctrl_k: bool,
     /// Alt+Down archives what is open, which changes the name at the top.
     archives: bool,
+    /// Ctrl+K opens a panel at the right, which takes no keyboard and makes the
+    /// message box narrower.
+    panel: bool,
     /// Nothing opens when the search button is clicked.
     broken: bool,
+    /// A click where people write does nothing.
+    stuck: bool,
+    /// What the system says of a field is its cursor, its rectangle, or
+    /// neither.
+    tells: Tells,
+    /// The list of people does not go round.
+    ends: bool,
+    /// Pressing Enter takes another window to the front.
+    leaves: bool,
     /// Everything done, in order.
     did: Vec<String>,
 }
@@ -62,7 +81,12 @@ impl Chat {
             silent: false,
             ctrl_k: true,
             archives: false,
+            panel: false,
             broken: false,
+            stuck: false,
+            tells: Tells::Cursor,
+            ends: false,
+            leaves: false,
             did: Vec::new(),
         }
     }
@@ -111,9 +135,24 @@ impl Chat {
         self.looked_up.clear();
     }
 
+    /// The field that has the keyboard, all of it.
+    fn rectangle(&self) -> Rect {
+        let (y, height) = match self.keyboard {
+            At::Message => (730.0, 70.0),
+            At::Finder => (190.0, 36.0),
+            _ => (60.0, 640.0),
+        };
+        let width =
+            if self.panel && self.did.iter().any(|d| d == "press ctrl+k") { 400.0 } else { 690.0 };
+        Rect { x: 300.0, y, width, height }
+    }
+
     fn beside(&mut self, by: isize) {
         let at = self.people.iter().position(|p| *p == self.open).unwrap() as isize;
         let count = self.people.len() as isize;
+        if self.ends && !(0..count).contains(&(at + by)) {
+            return;
+        }
         self.open = self.people[(at + by).rem_euclid(count) as usize];
     }
 }
@@ -145,11 +184,17 @@ impl World for Chat {
         match self.keyboard {
             _ if self.silent => Field::None,
             At::Nowhere => Field::None,
-            _ => Field::Text { cursor: Some(self.cursor()) },
+            _ => Field::Text {
+                cursor: (self.tells == Tells::Cursor).then(|| self.cursor()),
+                at: (self.tells == Tells::Rectangle).then(|| self.rectangle()),
+            },
         }
     }
 
-    async fn read(&mut self, _: &Window) -> Result<Vec<Line>, String> {
+    async fn read(&mut self, window: &Window) -> Result<Vec<Line>, String> {
+        if window.id != self.front {
+            return Err("Another window came to the front.".into());
+        }
         Ok(self.lines())
     }
 
@@ -167,7 +212,7 @@ impl World for Chat {
             None if (at.0 - 250.0).abs() < 10.0 && at.1 < 40.0 && !self.broken => {
                 self.keyboard = At::Finder;
             }
-            None if at.1 > 740.0 => self.keyboard = At::Message,
+            None if at.1 > 740.0 && !self.stuck => self.keyboard = At::Message,
             None => {}
         }
         Ok(())
@@ -178,7 +223,7 @@ impl World for Chat {
         self.did.push(format!("press {keys}"));
         match (keys.as_str(), self.keyboard) {
             (_, At::Terminal) => {}
-            ("ctrl+k", _) if self.ctrl_k => self.keyboard = At::Finder,
+            ("ctrl+k", _) if self.ctrl_k && !self.panel => self.keyboard = At::Finder,
             ("escape", At::Finder) => self.to(self.open),
             ("alt+down", _) if self.archives => {
                 let gone = self.people.iter().position(|p| *p == self.open).unwrap();
@@ -187,7 +232,12 @@ impl World for Chat {
             }
             ("alt+down", _) => self.beside(1),
             ("alt+up", _) if !self.archives => self.beside(-1),
-            ("enter", At::Message) => self.draft.clear(),
+            ("enter", At::Message) => {
+                self.draft.clear();
+                if self.leaves {
+                    self.front = "editor";
+                }
+            }
             _ => {}
         }
         Ok(())
@@ -428,6 +478,174 @@ fn back_is_the_place_before_and_back_again_is_this_one() {
     assert_eq!((chat.front, chat.open), ("chat", "Nick Brown"));
     go(&mut guide, &mut chat, &mut maps, &Going::Back).unwrap();
     assert_eq!(chat.front, "editor");
+}
+
+#[test]
+fn back_is_to_the_window_they_asked_from_however_they_got_there() {
+    let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
+    // From the editor, where nothing had taken them.
+    go(&mut guide, &mut chat, &mut maps, &pick("Nick Alvarez")).unwrap();
+    go(&mut guide, &mut chat, &mut maps, &Going::Back).unwrap();
+    assert_eq!(chat.front, "editor");
+    go(&mut guide, &mut chat, &mut maps, &Going::Back).unwrap();
+    assert_eq!((chat.front, chat.open), ("chat", "Nick Alvarez"));
+    // They go back to the editor themselves: the chat is the one before it.
+    chat.front = "editor";
+    go(&mut guide, &mut chat, &mut maps, &Going::Back).unwrap();
+    assert_eq!((chat.front, chat.open), ("chat", "Nick Alvarez"));
+    go(&mut guide, &mut chat, &mut maps, &Going::Back).unwrap();
+    assert_eq!(chat.front, "editor");
+}
+
+#[test]
+fn back_is_to_what_they_had_opened_themselves() {
+    let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
+    go(&mut guide, &mut chat, &mut maps, &Going::Window { app: "text editor".into() }).unwrap();
+    (chat.front, chat.open) = ("chat", "Nora Quinn");
+    go(&mut guide, &mut chat, &mut maps, &pick("Nick Alvarez")).unwrap();
+    // And once it has been in that window itself.
+    chat.open = "Nick Brown";
+    go(&mut guide, &mut chat, &mut maps, &pick("Nora Quinn")).unwrap();
+    for open in ["Nick Brown", "Nora Quinn", "Nick Brown"] {
+        go(&mut guide, &mut chat, &mut maps, &Going::Back).unwrap();
+        assert_eq!((chat.front, chat.open), ("chat", open));
+    }
+}
+
+#[test]
+fn a_shortcut_that_leads_to_another_field_is_not_arriving() {
+    let land = Going::Land { app: None, part: "message box".into() };
+    let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
+    (maps[0].parts[0].key, maps[0].tells) = (key(&["ctrl", "k"]), true);
+    (chat.front, chat.keyboard, chat.stuck) = ("chat", At::Nowhere, true);
+    chat.tells = Tells::Rectangle;
+    let went = go(&mut guide, &mut chat, &mut maps, &land).unwrap();
+    assert!(matches!(went, Went::There { at } if !at.sure), "the finder has it");
+    // The click shows where it is, and that the key leads elsewhere.
+    (chat.keyboard, chat.stuck) = (At::Nowhere, false);
+    let went = go(&mut guide, &mut chat, &mut maps, &land).unwrap();
+    assert!(matches!(went, Went::There { at } if at.sure));
+    assert_eq!((chat.keyboard, &maps[0].parts[0].key), (At::Message, &None));
+}
+
+#[test]
+fn a_field_made_narrower_is_the_same_field() {
+    let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
+    chat.tells = Tells::Rectangle;
+    go(&mut guide, &mut chat, &mut maps, &pick("Nick Alvarez")).unwrap();
+    (maps[0].lists[0].key, chat.panel) = (key(&["ctrl", "k"]), true);
+    chat.did.clear();
+    go(&mut guide, &mut chat, &mut maps, &pick("Nick Brown")).unwrap();
+    assert_eq!(chat.did[..3], ["press ctrl+k", "click ", "write Nick Brown"]);
+    assert_eq!((chat.open, chat.draft.as_str()), ("Nick Brown", ""));
+    assert_eq!(maps[0].lists[0].key, None);
+}
+
+#[test]
+fn a_step_is_not_taken_by_a_key_there_is_no_way_to_check() {
+    let (mut guide, mut chat) = (Guide::default(), Chat::new());
+    let mut maps = stepping(&mut chat);
+    let previous = maps[0].lists[0].previous.take();
+    let why = go(&mut guide, &mut chat, &mut maps, &next()).unwrap_err();
+    assert!(why.contains("Tell me that one too"), "{why}");
+    assert!(chat.did.is_empty() && maps[0].dropped.is_empty());
+    // Told of it, but not yet allowed, that one is asked about.
+    maps[0].lists[0].previous = previous.map(|key| Key { allowed: false, ..key });
+    let went = go(&mut guide, &mut chat, &mut maps, &next()).unwrap();
+    assert!(matches!(went, Went::NotAllowed { key, .. } if key == "Alt+Up"));
+    assert!(chat.did.is_empty());
+}
+
+#[test]
+fn a_key_that_has_worked_is_kept_when_there_is_no_next_one() {
+    let (mut guide, mut chat) = (Guide::default(), Chat::new());
+    let mut maps = stepping(&mut chat);
+    chat.ends = true;
+    go(&mut guide, &mut chat, &mut maps, &next()).unwrap();
+    go(&mut guide, &mut chat, &mut maps, &next()).unwrap();
+    assert_eq!(chat.open, "Nick Brown");
+    let why = go(&mut guide, &mut chat, &mut maps, &next()).unwrap_err();
+    assert!(why.contains("the last person"), "{why}");
+    assert!(maps[0].lists[0].next.is_some() && maps[0].dropped.is_empty());
+}
+
+#[test]
+fn a_field_is_told_from_another_by_its_rectangle_where_it_has_no_cursor() {
+    let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
+    chat.tells = Tells::Rectangle;
+    for name in ["Nick Alvarez", "Nora Quinn"] {
+        let went = go(&mut guide, &mut chat, &mut maps, &pick(name)).unwrap();
+        assert!(matches!(went, Went::There { at } if at.sure && at.typing && at.part.is_some()));
+        assert_eq!(chat.open, name);
+    }
+}
+
+#[test]
+fn where_no_field_can_be_told_from_another_nothing_is_typed_and_no_key_dropped() {
+    let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
+    chat.tells = Tells::Neither;
+    maps[0].lists[0].key = key(&["ctrl", "k"]);
+    let why = go(&mut guide, &mut chat, &mut maps, &pick("Nick Alvarez")).unwrap_err();
+    assert!(why.contains("typed nothing"), "{why}");
+    assert!(!chat.did.iter().any(|d| d.starts_with("write")), "{:?}", chat.did);
+    assert!(maps[0].lists[0].key.is_some());
+}
+
+#[test]
+fn a_click_that_changed_nothing_is_not_taken_for_having_arrived() {
+    let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
+    (chat.front, chat.keyboard, chat.stuck) = ("chat", At::Terminal, true);
+    let land = Going::Land { app: None, part: "message box".into() };
+    let went = go(&mut guide, &mut chat, &mut maps, &land).unwrap();
+    assert!(matches!(went, Went::There { at } if !at.sure), "the terminal still has it");
+}
+
+#[test]
+fn what_was_sent_is_not_said_to_have_failed_because_they_went_elsewhere() {
+    let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
+    go(&mut guide, &mut chat, &mut maps, &pick("Nick Alvarez")).unwrap();
+    (chat.draft, chat.leaves) = ("on my way".into(), true);
+    assert_eq!(now(guide.send(&mut chat, &mut maps, "chat")), Ok(None));
+    assert_eq!(chat.draft, "");
+}
+
+fn claim(does: Does, keys: &[&str], from: &str) -> Claim {
+    Claim { does, keys: keys.iter().map(|k| k.to_string()).collect(), from: from.into() }
+}
+
+#[test]
+fn what_they_say_of_their_own_keys_is_taken_over_what_a_page_said() {
+    let mut map = chat_map();
+    map.lists[0].key = key(&["ctrl", "k"]);
+    let find = || Does::Find("person".into());
+    assert!(!map.claim(claim(find(), &["ctrl", "t"], "other.example"), false));
+    assert!(map.claim(claim(find(), &["ctrl", "j"], "you"), false));
+    let now = map.lists[0].key.as_ref().unwrap();
+    assert_eq!((now.keys.join("+").as_str(), now.allowed), ("ctrl+j", false));
+    // Its own list is better than a page, and no better than what works.
+    map.allow(&map.offered());
+    assert!(map.claim(claim(find(), &["ctrl", "l"], "its own list"), false));
+    map.allow(&map.offered());
+    map.prove(&["ctrl".into(), "l".into()]);
+    assert!(!map.claim(claim(find(), &["ctrl", "m"], "its own list"), false));
+    assert!(map.claim(claim(find(), &["ctrl", "j"], "you"), false));
+    // One that once did nothing is tried again only on their word.
+    map.drop_key(&["ctrl".into(), "j".into()]);
+    assert!(!map.claim(claim(find(), &["ctrl", "j"], "other.example"), false));
+    assert!(map.claim(claim(find(), &["ctrl", "j"], "you"), false));
+    assert!(map.dropped.is_empty());
+}
+
+#[test]
+fn a_page_may_call_the_list_by_another_word_and_so_may_they() {
+    let mut map = chat_map();
+    map.claim(claim(Does::Find("message".into()), &["ctrl", "k"], "chat.example"), false);
+    map.claim(claim(Does::Next("conversation".into()), &["alt", "down"], "chat.example"), false);
+    map.claim(claim(Does::Next("tab".into()), &["ctrl", "tab"], "chat.example"), false);
+    assert_eq!(map.lists.len(), 2, "a tab is something else");
+    assert!(map.lists[0].key.is_some());
+    let next = |of: &str| map.stepping(Some(of), |l| &l.next).map(|l| l.of.as_str());
+    assert_eq!((next("chat"), next("tab"), next("file")), (Some("person"), Some("tab"), None));
 }
 
 #[test]

@@ -319,8 +319,18 @@ Built on 1 January 2027. What differs from the design above, or is left out:
   and with the web switched off nothing is looked up.
 - **Its own list of keys is not hunted for by itself.** When no page gives any, the assistant
   is told it may look under Help with `use_computer` if the person wants them.
-- **A place nobody said** is asked about only once a stranger's words are in the turn. A row
-  that begins like an action is always asked about.
+- **A place nobody said** is asked about only once a stranger's words are in the turn, and so
+  is a name that was offered, until they have answered. A row, or a word on the window that is
+  no field, is always asked about when it begins like an action, offered or not.
+- **A field counts as arrived at only when it is a new one**, or the one that was learned.
+  Where the system names no field but this one could be it, the answer is "I think this is…",
+  and "send it" asks.
+- **A next or a previous shortcut is first tried there and back**, so both have to be known
+  and allowed before either is pressed. One that works and then stays put is at the end of its
+  list, and is kept.
+- **"Back" leads to where they were**, also when they went there by hand.
+- **Learning looks at the window they used last**, after the download, and nothing else may
+  have come in front by then.
 - **"Dictate" does not ask first** when arriving was not certain; "send it" does. Dictating is
   held back only when another window has come forward by itself.
 - **Untried for real:** Windows, macOS, KDE and Slack.

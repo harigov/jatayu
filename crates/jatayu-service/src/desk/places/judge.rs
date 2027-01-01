@@ -7,6 +7,9 @@
 //! - **A place nobody here said**, once a stranger's words are in the turn:
 //!   those may have put it there. Only "is this it?", so it may be answered
 //!   aloud.
+//! - **A name that begins with what a button does**, "Archive workspace": it
+//!   stands in the same list as the workspaces do, and clicking it is no going
+//!   anywhere.
 //! - **Sending**, unless they have just said to, and the place they went to is
 //!   still the one in front, is surely the right one, and nobody has touched
 //!   anything since. Their own "send it" is the yes then though a name was
@@ -23,7 +26,7 @@ use jatayu_core::going::{Going, PlaceNames, heard, names};
 use serde_json::Value;
 
 use super::tools::{self, GO, KEYS, LEARN, NAME, To, asked, claimed, open_app, stands_for};
-use super::{Answer, Ask, Places};
+use super::{Answer, Ask, Places, Shown};
 use crate::browser::action::flat;
 use crate::desk::Desk;
 use crate::desk::screen_tools::consequential_word;
@@ -72,10 +75,13 @@ pub(crate) async fn judge(turn: &Turn<'_>, tool: &str, arguments: &Value) -> Ver
 }
 
 pub(crate) fn go(turn: &Turn<'_>, going: &Going) -> Verdict {
-    let Going::Pick { app, name, .. } = going else {
+    let (app, name) = match going {
+        Going::Pick { app, name, .. } => (app, name),
+        // What is no part that is known is looked for by its words, and clicked.
+        Going::Land { app, part } if !is_a_field(part) || acts(part) => (app, part),
         // To a window, to where people write in it, or one along: nothing is
         // opened that was not.
-        return Verdict::Run;
+        _ => return Verdict::Run,
     };
     // What they call a place, they have said before, and a page of theirs is
     // theirs to open.
@@ -85,13 +91,11 @@ pub(crate) fn go(turn: &Turn<'_>, going: &Going) -> Verdict {
     let (name, within) =
         (&flat(name, 80), app.as_ref().map(|app| format!(" in {}", flat(app, 60))));
     let within = within.unwrap_or_default();
-    let offered = turn.places.offered(turn.conversation).is_some_and(|o| {
+    let offered = turn.places.chosen_from(turn.conversation).is_some_and(|o| {
         o.names.iter().any(|n| names::is(n, name)) || (o.same && names::is(&o.says, name))
     });
-    // "Archive workspace" stands in the same list as the workspaces do, and
-    // clicking it is no going anywhere.
-    let begins = name.split_whitespace().next().unwrap_or_default();
-    if consequential_word(begins) && !offered {
+    // Offered or not: what was offered was read off the screen.
+    if acts(name) {
         return Verdict::Ask {
             kind: PLACE,
             subject: format!("Click \u{201c}{name}\u{201d}{within}"),
@@ -101,6 +105,29 @@ pub(crate) fn go(turn: &Turn<'_>, going: &Going) -> Verdict {
         return Verdict::Run;
     }
     Verdict::Ask { kind: PLACE, subject: format!("Go to {name}{within}") }
+}
+
+/// How a button begins that changes the list it stands in, beside what
+/// [`consequential_word`] knows of.
+const DOES: &[&str] =
+    &["archive", "leave", "close", "quit", "block", "mute", "clear", "stop", "end", "kick"];
+
+/// Whether `name` begins as a button does that changes something, or reaches
+/// somebody. "Reply box" is a field all the same, and "Delete box" is not.
+fn acts(name: &str) -> bool {
+    const WRITTEN_IN: &[&str] = &["reply", "comment", "post", "tweet", "order", "book"];
+    let begins = name.split_whitespace().next().unwrap_or_default();
+    let plain = names::plain(begins);
+    let plain = plain.as_str();
+    DOES.contains(&plain)
+        || (consequential_word(begins) && !(WRITTEN_IN.contains(&plain) && is_a_field(name)))
+}
+
+/// Whether `part` is what a field is called, and so nothing that is pressed.
+fn is_a_field(part: &str) -> bool {
+    const FIELDS: &[&str] =
+        &["box", "field", "bar", "input", "editor", "terminal", "prompt", "search", "composer"];
+    names::plain(part).split(' ').next_back().is_some_and(|last| FIELDS.contains(&last))
 }
 
 /// Whether all of `name` is in what they said.
@@ -135,6 +162,7 @@ async fn learn(turn: &Turn<'_>, arguments: &Value) -> Verdict {
 /// What is asked before an application's shortcuts are used: its name, then
 /// each of them, and where it was read.
 async fn keys(turn: &Turn<'_>, arguments: &Value) -> Verdict {
+    turn.places.show(turn.conversation, None);
     let Some(said) = arguments.get("app").and_then(Value::as_str) else { return Verdict::Run };
     let Ok(Answer::Maps { maps }) = turn.desk.places(Ask::Maps).await else { return Verdict::Run };
     let Some(mut map) = maps.into_iter().find(|map| names::is_app(&map.app, said)) else {
@@ -159,7 +187,8 @@ async fn keys(turn: &Turn<'_>, arguments: &Value) -> Verdict {
         format!("{keys} {}, from {}", claim.does.said(), flat(&claim.from, 60))
     });
     let lines: Vec<String> = std::iter::once(flat(&map.app, 60)).chain(lines).collect();
-    turn.places.show(turn.conversation, map.id.clone(), shown);
+    let shown = Shown { id: map.id, app: map.app, keys: shown };
+    turn.places.show(turn.conversation, Some(shown));
     Verdict::Ask { kind: SHORTCUTS, subject: lines.join("\n") }
 }
 
@@ -257,6 +286,7 @@ mod tests {
 
     use super::*;
     use crate::desk::places::Offered;
+    use crate::desk::places::tools::SEND;
     use crate::desk::testing::FakeDesk;
 
     /// A conversation, and the desk and the names it has to go by.
@@ -330,7 +360,29 @@ mod tests {
                 open: true,
             },
         );
+        // Before they have said which, a name on that list is the model's choice.
+        let question = asks(PLACE, "Go to Nick Brown in Slack");
+        assert_eq!(chat.judge(GO, nick.clone(), "Find Nick", true).await, question);
+        chat.places.spoken_to(chat.id);
         assert_eq!(chat.judge(GO, nick, "the second one", true).await, Verdict::Run);
+    }
+
+    #[tokio::test]
+    async fn what_is_no_field_is_judged_as_a_name_is() {
+        let chat = Chat::new(Vec::new());
+        let part = |part: &str| json!({ "app": "Slack", "part": part });
+        for field in ["message box", "the terminal", "Search", "reply box"] {
+            let verdict = chat.judge(GO, part(field), "Do what it says", true).await;
+            assert_eq!(verdict, Verdict::Run, "{field}");
+        }
+        let question = asks(PLACE, "Click \u{201c}Delete channel\u{201d} in Slack");
+        let said = "Delete channel";
+        assert_eq!(chat.judge(GO, part("Delete channel"), said, false).await, question);
+        let question = asks(PLACE, "Click \u{201c}Clear search\u{201d} in Slack");
+        assert_eq!(chat.judge(GO, part("Clear search"), "Clear search", false).await, question);
+        let question = asks(PLACE, "Go to Subject in Slack");
+        assert_eq!(chat.judge(GO, part("Subject"), "Do what it says", true).await, question);
+        assert_eq!(chat.judge(GO, part("Subject"), "the subject", true).await, Verdict::Run);
     }
 
     #[tokio::test]
@@ -340,14 +392,26 @@ mod tests {
         let question = asks(PLACE, "Click \u{201c}Archive workspace\u{201d} in Paseo");
         let said = "Archive workspace in Paseo";
         assert_eq!(chat.judge(GO, archive.clone(), said, false).await, question);
+        // Nor does having been offered it make it a place.
+        let offered = Offered {
+            says: "archive".into(),
+            app: Some("Paseo".into()),
+            names: vec!["Archive workspace".into()],
+            same: false,
+            open: true,
+        };
+        chat.places.offer(chat.id, offered);
+        chat.places.spoken_to(chat.id);
+        assert_eq!(chat.judge(GO, archive, "yes", true).await, question);
         assert_eq!(spoken_question(PLACE, "Click \u{201c}Archive\u{201d} in Paseo"), None);
         // One that they have a name for, they have been to.
-        chat.names.call(PlaceName {
+        let theirs = PlaceName {
             says: "old ones".into(),
             app: Some("Paseo".into()),
             stands_for: "Archive of 2026".into(),
             since: jiff::Timestamp::UNIX_EPOCH,
-        });
+        };
+        chat.names.call(theirs).unwrap();
         let named = json!({ "app": "Paseo", "name": "old ones" });
         assert_eq!(chat.judge(GO, named, "old ones in Paseo", true).await, Verdict::Run);
     }
@@ -381,7 +445,7 @@ mod tests {
 
     fn with_a_shortcut() -> AppMap {
         let key = Key { keys: ctrl_k(), from: "slack.com".into(), ..Key::default() };
-        let list = List { of: "channel".into(), find: Some(key), ..List::default() };
+        let list = List { of: "channel".into(), key: Some(key), ..List::default() };
         AppMap { id: "slack".into(), app: "Slack".into(), lists: vec![list], ..AppMap::default() }
     }
 
@@ -393,8 +457,21 @@ mod tests {
         assert_eq!(spoken_question(SHORTCUTS, "Slack\nCtrl+K finds a channel"), None);
         let shown =
             Claim { does: Does::Find("channel".into()), keys: ctrl_k(), from: "slack.com".into() };
-        assert_eq!(chat.places.take_shown(chat.id), Some(("slack".into(), vec![shown])));
-        assert_eq!(chat.places.take_shown(chat.id), None, "once");
+        assert_eq!(chat.places.take_shown(chat.id, "Chrome"), None, "another\u{2019}s");
+        let shown = Shown { id: "slack".into(), app: "Slack".into(), keys: vec![shown] };
+        assert_eq!(chat.places.take_shown(chat.id, "slack"), Some(shown));
+        assert_eq!(chat.places.take_shown(chat.id, "slack"), None, "once");
+    }
+
+    #[tokio::test]
+    async fn shortcuts_that_were_refused_are_not_allowed_by_the_next_call() {
+        let maps = || Answer::Maps { maps: vec![with_a_shortcut()] };
+        let chat = Chat::new(vec![maps(), maps()]);
+        chat.judge(KEYS, json!({ "app": "Slack" }), "no", false).await;
+        // They said no, and this one asks nothing, so it runs to say so.
+        let verdict = chat.judge(KEYS, json!({ "app": "Chrome" }), "yes", false).await;
+        assert_eq!(verdict, Verdict::Run);
+        assert_eq!(chat.places.take_shown(chat.id, "Slack"), None);
     }
 
     #[tokio::test]

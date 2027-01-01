@@ -681,7 +681,8 @@ fn field_of(element: &CFType) -> Field {
         Kind::Other => Field::None,
         Kind::Text => {
             let selection = range.as_ref().and_then(|range| selection_bounds(element, range));
-            Field::Text { cursor: cursor(selection, frame(element)) }
+            let at = frame(element).filter(|at| at.width > 0.0 && at.height > 0.0);
+            Field::Text { cursor: cursor(selection, at), at }
         }
     }
 }

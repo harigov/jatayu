@@ -9,7 +9,7 @@
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use super::names::{is, is_part, plain, same_kind};
+use super::names::{is, is_part, plain, same_kind, same_sort};
 use super::{Line, Rect, keys};
 
 /// What is known of one application.
@@ -168,9 +168,11 @@ impl AppMap {
         let before = std::mem::take(&mut self.lists);
         self.lists = looked.lists;
         for old in before {
-            match self.lists.iter_mut().find(|l| same_kind(&l.of, &old.of)) {
+            match self.nearest(&old.of).map(|at| &mut self.lists[at]) {
                 Some(list) => {
-                    (list.key, list.next, list.previous) = (old.key, old.next, old.previous);
+                    list.key = list.key.take().or(old.key);
+                    list.next = list.next.take().or(old.next);
+                    list.previous = list.previous.take().or(old.previous);
                 }
                 None if old.key.is_some() || old.next.is_some() || old.previous.is_some() => {
                     self.lists.push(List { finder: None, strip: None, ..old });
@@ -192,14 +194,32 @@ impl AppMap {
     /// Take in what somebody says a shortcut does, not yet to be used. Says
     /// whether it is anything new: one that could do more than go somewhere,
     /// one that was tried and did not, and one there is a better answer for
-    /// already are left out.
+    /// already are left out. What the person says of their own keys is the
+    /// better answer, whatever a page said and whatever came of it before.
     pub fn claim(&mut self, claim: Claim, mac: bool) -> bool {
-        if !keys::may_go(&claim.keys, mac) || self.dropped.contains(&keys::written(&claim.keys)) {
+        if !keys::may_go(&claim.keys, mac) {
+            return false;
+        }
+        let theirs = claim.from == FROM_THEM;
+        let its_own = claim.from == ITS_OWN_LIST;
+        let written = keys::written(&claim.keys);
+        if theirs {
+            self.dropped.retain(|keys| *keys != written);
+        }
+        if self.dropped.contains(&written) {
             return false;
         }
         let key = Key { keys: claim.keys, from: claim.from, allowed: false, proved: false };
         let slot = match &claim.does {
-            Does::Find(of) => &mut self.list_of(of).key,
+            Does::Find(of) => {
+                // Whatever a page calls what it finds, it is looked up where the
+                // window has the one place to look things up.
+                let only = match self.lists.as_slice() {
+                    [only] => only.finder.is_some() && only.key.is_none(),
+                    _ => false,
+                };
+                if only { &mut self.lists[0].key } else { &mut self.list_of(of).key }
+            }
             Does::Next(of) => &mut self.list_of(of).next,
             Does::Previous(of) => &mut self.list_of(of).previous,
             Does::Land(name) => {
@@ -211,17 +231,26 @@ impl AppMap {
                 &mut part.key
             }
         };
-        if slot.as_ref().is_some_and(|known| known.allowed || known.keys == key.keys) {
+        // The application's own list is over a page's word, but not over what has
+        // been seen to work.
+        let stays = |known: &Key| known.allowed && !theirs && (known.proved || !its_own);
+        let better = |known: &Key| known.keys == key.keys || stays(known);
+        if slot.as_ref().is_some_and(better) {
             return false;
         }
         *slot = Some(key);
         true
     }
 
-    /// The list of these, made if there is none. With only one list known, a
-    /// page's other word for it is taken for the same.
+    /// The list of these: of the same kind, or else of the same sort.
+    fn nearest(&self, of: &str) -> Option<usize> {
+        let by = |same: fn(&str, &str) -> bool| self.lists.iter().position(|l| same(&l.of, of));
+        by(same_kind).or_else(|| by(same_sort))
+    }
+
+    /// The list of these, made if there is none.
     fn list_of(&mut self, of: &str) -> &mut List {
-        let at = self.lists.iter().position(|l| same_kind(&l.of, of));
+        let at = self.nearest(of);
         let at = at.unwrap_or_else(|| {
             self.lists.push(List { of: plain(of), ..List::default() });
             self.lists.len() - 1
@@ -229,13 +258,21 @@ impl AppMap {
         &mut self.lists[at]
     }
 
-    /// The list of `of`, or the one list to look in when nothing was said of
-    /// it: the first that can be looked in.
+    /// The list of `of`, or the one to look in when nothing was said of it or
+    /// none is known by that word: the first that can be looked in.
     pub fn list(&self, of: Option<&str>) -> Option<&List> {
-        match of {
-            Some(of) => self.lists.iter().find(|l| same_kind(&l.of, of)),
-            None => self.lists.iter().find(|l| l.can_find()).or(self.lists.first()),
+        let said = of.and_then(|of| self.nearest(of)).map(|at| &self.lists[at]);
+        said.or_else(|| self.lists.iter().find(|l| l.can_find())).or(self.lists.first())
+    }
+
+    /// The list that has this `key`, for the next of its names or the one
+    /// before: that of `of`, or the first that has one when nothing was said.
+    pub fn stepping(&self, of: Option<&str>, key: fn(&List) -> &Option<Key>) -> Option<&List> {
+        let has = |list: &&List| key(list).is_some();
+        if let Some(of) = of {
+            return self.nearest(of).map(|at| &self.lists[at]).filter(has);
         }
+        self.lists.iter().find(has)
     }
 
     pub fn part(&self, said: &str) -> Option<&Part> {
@@ -338,6 +375,10 @@ impl AppMap {
         lines
     }
 }
+
+/// Who says what a shortcut does, when it is no page.
+pub const FROM_THEM: &str = "you";
+pub const ITS_OWN_LIST: &str = "its own list";
 
 impl List {
     /// Whether a name can be looked up in it.

@@ -25,7 +25,7 @@ use other as platform;
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
-use jatayu_core::going::{AppMap, Guide, Looked, Went, Window, World};
+use jatayu_core::going::{self, AppMap, Guide, Looked, Went, World, names};
 use jatayu_focus::senses::{self, Open, Senses};
 use jatayu_models::reading;
 use jatayu_service::desk::places::{Answer, Ask, View};
@@ -190,18 +190,24 @@ async fn look(
     apps: &mut Vec<AppMap>,
     app: &str,
 ) -> Result<Answer, String> {
-    // Found and brought forward as it is when it is only gone to, by a guide
-    // with nothing to remember.
-    let went = Guide::default().go(world, apps, &going_to(app)).await?;
-    let Went::There { .. } = went else { return Ok(Answer::Went { went }) };
-    let window = front(world).await?;
+    // The one they used last, whichever it is: said again, a name leads to the
+    // next window of it, and this is no going there.
+    let windows = world.windows().await?;
+    let Some(window) = windows.into_iter().find(|w| names::is_app(&w.app, app)) else {
+        return Ok(Answer::Went { went: Went::NotOpen { open: Vec::new() } });
+    };
     if !apps.iter().any(|map| map.id == window.app_id) {
         apps.push(AppMap::new(&window.app_id, &window.app, Timestamp::now()));
     }
-    // Let in is let in, whatever becomes of the rest.
+    // Let in is let in, whatever becomes of the rest. The download comes before
+    // the window does: they go on working while it lasts, and what is looked at
+    // has to be the window they said yes to.
     reading::download().await.map_err(|e| e.message)?;
+    going::bring(world, &window).await?;
     tokio::time::sleep(DRAWN).await;
-    let window = front(world).await?;
+    let windows = world.windows().await?;
+    let window = windows.into_iter().find(|w| w.front && w.id == window.id);
+    let window = window.ok_or(world::ANOTHER)?;
     let lines = world.read(&window).await?;
     let (jpeg, width, height) = world.picture()?;
     Ok(Answer::View {
@@ -216,15 +222,6 @@ async fn look(
             lines,
         },
     })
-}
-
-fn going_to(app: &str) -> jatayu_core::going::Going {
-    jatayu_core::going::Going::Window { app: app.into() }
-}
-
-async fn front(world: &mut world::Here<'_>) -> Result<Window, String> {
-    let windows = world.windows().await?;
-    windows.into_iter().find(|w| w.front).ok_or_else(|| world::ANOTHER.to_string())
 }
 
 // ---- for Settings -------------------------------------------------------------

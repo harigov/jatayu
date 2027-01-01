@@ -553,8 +553,9 @@ const YOURS: &str = "You used the mouse or keyboard yourself, so I stopped.";
 /// to say something to Jatayu: what they said then is about what is in front of
 /// them.
 pub(crate) async fn touched_since_then(acted: Instant) -> bool {
-    let answered = *ANSWERED.lock().unwrap_or_else(|e| e.into_inner());
-    touched(answered.map_or(acted, |at| acted.max(at + LET_GO))).await
+    let at = |at: &Mutex<Option<Instant>>| *at.lock().unwrap_or_else(|e| e.into_inner());
+    let (answered, typed) = (at(&ANSWERED).map(|at| at + LET_GO), at(&TYPED));
+    touched([answered, typed].into_iter().flatten().fold(acted, Instant::max)).await
 }
 
 /// How long after a key was pressed to say something it may still be let go,
@@ -621,6 +622,17 @@ pub(crate) fn answered_here() {
     if !acting() {
         *ANSWERED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
     }
+}
+
+/// When something was last typed here for them: what they dictated, or asked to
+/// have written. Kept apart from [`ANSWERED`]: it is no answer, so a lent screen
+/// is not given on the strength of it.
+static TYPED: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// What they said has just been typed here. The keys were Jatayu's and no sign
+/// of the mouse being taken back.
+pub(crate) fn typed_here() {
+    *TYPED.lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
 }
 
 /// Use up their last answer here, and say whether it excuses what they touched

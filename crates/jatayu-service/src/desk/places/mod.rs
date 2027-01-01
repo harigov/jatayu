@@ -128,7 +128,9 @@ pub struct Places {
 #[derive(Default)]
 struct Held {
     offered: Option<Offered>,
-    shown: Option<(String, Vec<Claim>)>,
+    /// They have said something since those were offered.
+    answered: bool,
+    shown: Option<Shown>,
     /// Where it last arrived, until they were told it is no longer in front.
     arrived: Option<Arrived>,
     /// The window Enter may be pressed in.
@@ -154,6 +156,14 @@ pub(crate) struct Offered {
     pub open: bool,
 }
 
+/// The shortcuts a question listed, and the application they are of.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Shown {
+    pub id: String,
+    pub app: String,
+    pub keys: Vec<Claim>,
+}
+
 impl Places {
     fn with<T>(&self, conversation: ConversationId, f: impl FnOnce(&mut Held) -> T) -> T {
         let mut held = self.held.lock().unwrap_or_else(|e| e.into_inner());
@@ -164,7 +174,21 @@ impl Places {
     }
 
     pub(crate) fn offer(&self, conversation: ConversationId, offered: Offered) {
-        self.with(conversation, |h| h.offered = Some(offered));
+        self.with(conversation, |h| {
+            h.offered = Some(offered);
+            h.answered = false;
+        });
+    }
+
+    /// A turn of the person's own begins: what it does may be their answer to
+    /// "which one?". Until then no name that was offered is one they chose.
+    pub(crate) fn spoken_to(&self, conversation: ConversationId) {
+        self.with(conversation, |h| h.answered = true);
+    }
+
+    /// What was put to them to choose between, once they have answered.
+    pub(crate) fn chosen_from(&self, conversation: ConversationId) -> Option<Offered> {
+        self.with(conversation, |h| h.offered.clone().filter(|_| h.answered))
     }
 
     pub(crate) fn offered(&self, conversation: ConversationId) -> Option<Offered> {
@@ -214,13 +238,15 @@ impl Places {
         self.with(conversation, |h| h.sending.take())
     }
 
-    /// The shortcuts the question about `id` listed.
-    pub(crate) fn show(&self, conversation: ConversationId, id: String, shown: Vec<Claim>) {
-        self.with(conversation, |h| h.shown = Some((id, shown)));
+    /// What the question now being asked lists, or nothing: what an earlier one
+    /// did is not agreed to by a yes to this.
+    pub(crate) fn show(&self, conversation: ConversationId, shown: Option<Shown>) {
+        self.with(conversation, |h| h.shown = shown);
     }
 
-    pub(crate) fn take_shown(&self, conversation: ConversationId) -> Option<(String, Vec<Claim>)> {
-        self.with(conversation, |h| h.shown.take())
+    /// The shortcuts of `app` they were last asked about, once.
+    pub(crate) fn take_shown(&self, conversation: ConversationId, app: &str) -> Option<Shown> {
+        self.with(conversation, |h| h.shown.take_if(|shown| names::is_app(&shown.app, app)))
     }
 }
 

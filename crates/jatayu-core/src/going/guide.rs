@@ -18,7 +18,7 @@
 
 use std::future::Future;
 
-use super::map::{AppMap, Key, List, Part};
+use super::map::{AppMap, Key, List, Part, Spot};
 use super::names::{as_written, candidates, is, is_app, titled};
 use super::{Arrived, Field, Going, Line, Rect, Standing, Went, Window, keys};
 
@@ -86,8 +86,29 @@ struct Place {
 #[derive(Debug, Default)]
 pub struct Guide {
     been: Vec<Place>,
-    /// The last place, until it has been left: see [`Guide::leave`].
+    /// The last place it went to.
     here: Option<Place>,
+    /// The window that was in front when it was asked to go somewhere, and what
+    /// was open in it.
+    began: Option<String>,
+    passed: Option<Place>,
+}
+
+/// What came of opening something to type in.
+enum Opened {
+    /// A field that did not have the keyboard before has it, here.
+    Field(Option<Rect>),
+    /// The system does not say enough of its fields to tell one from another.
+    Untold,
+    Nothing,
+}
+
+/// Whether the keyboard came to be where it was wanted.
+enum Reached {
+    There,
+    /// It is in a field, and nothing says that it is this one.
+    Unsure,
+    No,
 }
 
 /// What a step came to when it did not get there.
@@ -119,6 +140,10 @@ impl Guide {
         maps: &mut Vec<AppMap>,
         going: &Going,
     ) -> Result<Went, String> {
+        if *going == Going::Back {
+            return self.back(world, maps).await;
+        }
+        let from = self.elsewhere(world).await;
         let arrived = match going {
             Going::Window { app } => self.window(world, app).await,
             Going::Pick { app, name, list, nth } => {
@@ -128,12 +153,12 @@ impl Guide {
             Going::Step { app, list, back } => {
                 self.step(world, maps, app.as_deref(), list.as_deref(), *back).await
             }
-            Going::Back => return self.back(world, maps).await,
+            Going::Back => unreachable!("answered above"),
         };
         match arrived {
             Ok(place) => {
                 let at = place.at.clone();
-                self.arrive(place);
+                self.arrive(place, from);
                 Ok(Went::There { at })
             }
             Err(Stop::Went(went)) => Ok(went),
@@ -141,24 +166,58 @@ impl Guide {
         }
     }
 
-    fn arrive(&mut self, place: Place) {
-        if let Some(before) = self.here.replace(place)
-            && self.here.as_ref().is_some_and(|here| {
-                here.window.id != before.window.id || here.at.name != before.at.name
-            })
-        {
-            self.been.push(before);
-            let over = self.been.len().saturating_sub(KEPT);
-            self.been.drain(..over);
+    /// The window they are in, when it is another than it last went to: they
+    /// went there themselves, and it is where "back" leads.
+    async fn elsewhere<W: World>(&mut self, world: &mut W) -> Option<Place> {
+        (self.began, self.passed) = (None, None);
+        let window = world.windows().await.ok()?.into_iter().find(|w| w.front)?;
+        self.began = Some(window.id.clone());
+        if self.here.as_ref().is_some_and(|here| here.window.id == window.id) {
+            return None;
+        }
+        let at = Arrived { app: window.app.clone(), sure: true, ..Arrived::default() };
+        Some(Place { at, window, cursor: None })
+    }
+
+    /// `place` is where it is now, having gone there `from` a window it had not
+    /// gone to itself.
+    fn arrive(&mut self, place: Place, from: Option<Place>) {
+        let last = self.here.replace(place);
+        for before in last.into_iter().chain(from).chain(self.passed.take()) {
+            self.remember(before);
         }
     }
 
-    /// The last place is no longer one to type or send in: what it was for is
-    /// done, or they have been told that it is not in front.
-    pub fn leave(&mut self) {
-        if let Some(here) = self.here.take() {
-            self.been.push(here);
+    /// Note what is open in `window`, where something else is about to be. Where
+    /// they were in that window, they may have opened it themselves, and it is
+    /// where "back" leads.
+    fn pass(&mut self, window: &Window, open: Option<String>) {
+        let open = open.filter(|_| self.began.as_ref() == Some(&window.id));
+        self.passed = open.map(|name| {
+            let (app, name) = (window.app.clone(), Some(name));
+            let at = Arrived { app, name, sure: true, ..Arrived::default() };
+            Place { at, window: window.clone(), cursor: None }
+        });
+    }
+
+    /// Keep a place to go back to, unless it is the one it is at.
+    fn remember(&mut self, before: Place) {
+        let same = self.here.as_ref().is_some_and(|here| {
+            here.window.id == before.window.id
+                && (before.at.name.is_none() || here.at.name == before.at.name)
+        });
+        if same {
+            return;
         }
+        // The same window with more known of it takes the place of that.
+        let less = |last: &mut Place| {
+            last.window.id == before.window.id
+                && (last.at.name.is_none() || last.at.name == before.at.name)
+        };
+        self.been.pop_if(less);
+        self.been.push(before);
+        let over = self.been.len().saturating_sub(KEPT);
+        self.been.drain(..over);
     }
 
     // ---- windows -----------------------------------------------------------
@@ -233,6 +292,8 @@ impl Guide {
             let name = as_written(&open.text, name);
             return self.settle(world, Some(map), window, &name, true).await;
         }
+
+        self.pass(&window, open_name(&window, map, &before));
 
         // On show in its list.
         let list = map.list(list).cloned();
@@ -313,8 +374,9 @@ impl Guide {
         {
             world.press(window, &key.keys).await?;
             match self.new_field(world, window, map, was).await {
-                Some(cursor) => return Ok((cursor, Some(key.clone()))),
-                None => map.drop_key(&key.keys),
+                Opened::Field(cursor) => return Ok((cursor, Some(key.clone()))),
+                Opened::Untold => return failed(untold(window)),
+                Opened::Nothing => map.drop_key(&key.keys),
             }
         }
         let size = (window.place.width, window.place.height);
@@ -337,8 +399,9 @@ impl Guide {
         let Some(at) = finder.find(&lines, size) else { return failed(gone(window)) };
         world.click(window, at).await?;
         match self.new_field(world, window, map, was).await {
-            Some(cursor) => Ok((cursor, None)),
-            None => failed(format!(
+            Opened::Field(cursor) => Ok((cursor, None)),
+            Opened::Untold => failed(untold(window)),
+            Opened::Nothing => failed(format!(
                 "I clicked where {} looks names up and nothing to type in opened, so I typed \
                  nothing.",
                 window.app
@@ -346,32 +409,48 @@ impl Guide {
         }
     }
 
-    /// Wait for a field to take the keyboard that did not have it at `was`, and
-    /// say where its cursor is.
+    /// Wait for a field to take the keyboard that did not have it at `was`.
     async fn new_field<W: World>(
         &self,
         world: &mut W,
         window: &Window,
         map: &mut AppMap,
         was: Field,
-    ) -> Option<Option<Rect>> {
+    ) -> Opened {
+        let mut untold = false;
         for _ in 0..FIELD_BEATS {
             world.wait(BEAT).await;
-            if let Field::Text { cursor } = self.field(world, map, window).await {
-                let new = match (was, cursor) {
-                    (Field::None | Field::Secret, _) => true,
-                    (Field::Text { cursor: Some(was) }, Some(now)) => {
-                        let ((x, y), (to_x, to_y)) = (was.middle(), now.middle());
-                        (x - to_x).abs() > ELSEWHERE || (y - to_y).abs() > ELSEWHERE
-                    }
-                    _ => false,
-                };
-                if new {
-                    return Some(cursor);
-                }
+            let now = self.field(world, map, window).await;
+            match another_field(was, now) {
+                Some(true) => return Opened::Field(anchor(now)),
+                Some(false) => {}
+                None => untold = true,
             }
         }
-        None
+        if untold { Opened::Untold } else { Opened::Nothing }
+    }
+
+    /// Wait for the keyboard to be at `spot`, or in another field than at `was`,
+    /// after that was clicked.
+    async fn reach<W: World>(
+        &self,
+        world: &mut W,
+        window: &Window,
+        map: &mut AppMap,
+        (spot, lines): (&Spot, &[Line]),
+        was: Field,
+    ) -> Reached {
+        let size = (window.place.width, window.place.height);
+        let mut typing = false;
+        for _ in 0..FIELD_BEATS {
+            world.wait(BEAT).await;
+            let now = self.field(world, map, window).await;
+            if at_spot(now, spot, lines, size) || another_field(was, now) == Some(true) {
+                return Reached::There;
+            }
+            typing = matches!(now, Field::Text { .. });
+        }
+        if typing { Reached::Unsure } else { Reached::No }
     }
 
     /// The row to click for `name`, once it is there, among what was not in
@@ -424,12 +503,9 @@ impl Guide {
     /// the keyboard.
     async fn close<W: World>(&self, world: &mut W, window: &Window, cursor: Option<Rect>) {
         let now = world.field(window).await;
-        let same = match (now, cursor) {
-            (Field::Text { cursor: Some(now) }, Some(was)) => {
-                (now.middle().1 - was.middle().1).abs() < ELSEWHERE
-            }
-            (Field::Text { .. }, None) => true,
-            _ => false,
+        let same = match (anchor(now), cursor) {
+            (Some(now), Some(was)) => (now.middle().1 - was.middle().1).abs() < ELSEWHERE,
+            _ => matches!(now, Field::Text { .. }),
         };
         if same {
             // Whatever it says: there is an answer to give already.
@@ -492,25 +568,27 @@ impl Guide {
         };
         let size = (window.place.width, window.place.height);
         // Most put the keyboard there themselves, a moment after they open.
+        let mut was = Field::Unknown;
         for _ in 0..4 {
             world.wait(BEAT).await;
-            if let Field::Text { cursor: Some(cursor) } = self.field(world, map, &window).await
-                && spot.is_at(&cursor, &[], size)
-            {
+            was = self.field(world, map, &window).await;
+            if at_spot(was, spot, &[], size) {
                 return Ok(place(world, window, Some(name), Some(&main.name), sure).await);
             }
         }
         let lines = world.read(&window).await?;
         if let Some(at) = spot.find(&lines, size) {
             world.click(&window, at).await?;
-            for _ in 0..FIELD_BEATS {
-                world.wait(BEAT).await;
-                if matches!(self.field(world, map, &window).await, Field::Text { .. }) {
-                    return Ok(place(world, window, Some(name), Some(&main.name), sure).await);
-                }
+            let reached = self.reach(world, &window, map, (spot, &lines), was).await;
+            if matches!(reached, Reached::There) {
+                return Ok(place(world, window, Some(name), Some(&main.name), sure).await);
             }
         }
-        Ok(place(world, window, Some(name), None, sure).await)
+        // In some field, and not known to be that one: nothing is to be sent
+        // from it unasked.
+        let mut place = place(world, window, Some(name), None, sure).await;
+        place.at.sure &= !place.at.typing;
+        Ok(place)
     }
 
     // ---- landing -------------------------------------------------------------
@@ -526,7 +604,7 @@ impl Guide {
         let Some(map) = known(maps, &window) else { return first_time(&window) };
         let size = (window.place.width, window.place.height);
         let lines = world.read(&window).await?;
-        let was = self.field(world, map, &window).await;
+        let mut was = self.field(world, map, &window).await;
         let name = open_name(&window, map, &lines);
         let Some(part) = map.part(said).cloned() else {
             // Not a part anybody was told of, but it may say its name.
@@ -536,38 +614,55 @@ impl Guide {
             };
             world.click(&window, only.at.middle()).await?;
             return match self.new_field(world, &window, map, was).await {
-                Some(_) => Ok(place(world, window, name.as_deref(), Some(said), true).await),
-                None => failed(format!(
+                Opened::Field(_) => {
+                    Ok(place(world, window, name.as_deref(), Some(said), true).await)
+                }
+                Opened::Untold | Opened::Nothing => failed(format!(
                     "I clicked {said} in {}, and the keyboard is in no new field.",
                     window.app
                 )),
             };
         };
-        let there = |field: Field| match (field, &part.spot) {
-            (Field::Text { cursor: Some(cursor) }, Some(spot)) => spot.is_at(&cursor, &lines, size),
-            _ => false,
+        let there = |field: Field| {
+            part.spot.as_ref().is_some_and(|spot| at_spot(field, spot, &lines, size))
         };
         if there(was) {
             return Ok(place(world, window, name.as_deref(), Some(&part.name), true).await);
         }
+        let mut led = None;
         if let Some(key) =
             part.key.as_ref().filter(|k| k.allowed && self.may_press(was, &window, map, &lines))
         {
             world.press(&window, &key.keys).await?;
-            let worked = match self.new_field(world, &window, map, was).await {
-                Some(cursor) => there(Field::Text { cursor }),
-                None => false,
-            };
-            if worked {
+            let opened = self.new_field(world, &window, map, was).await;
+            // What the click is measured from now: where the key led, if anywhere.
+            was = self.field(world, map, &window).await;
+            if there(was) {
                 map.prove(&key.keys);
                 return Ok(place(world, window, name.as_deref(), Some(&part.name), true).await);
             }
-            map.drop_key(&key.keys);
+            // In another field, it may be that part all the same: one as tall as
+            // a terminal has its cursor anywhere.
+            if matches!(opened, Opened::Nothing) {
+                map.drop_key(&key.keys);
+            } else {
+                led = Some(&key.keys);
+            }
         }
-        self.click_part(world, map, &window, &part, was).await?;
-        Ok(place(world, window, name.as_deref(), Some(&part.name), true).await)
+        let sure = self.click_part(world, map, &window, &part, was).await?;
+        if let Some(keys) = led.filter(|_| sure) {
+            // The click is where it is. By the fields' own rectangles, the key
+            // led to that one or to another.
+            match apart(was, self.field(world, map, &window).await) {
+                Some(true) => map.drop_key(keys),
+                Some(false) => map.prove(keys),
+                None => {}
+            }
+        }
+        Ok(place(world, window, name.as_deref(), Some(&part.name), sure).await)
     }
 
+    /// Click where `part` is, and say whether the keyboard is surely in it.
     async fn click_part<W: World>(
         &self,
         world: &mut W,
@@ -575,29 +670,24 @@ impl Guide {
         window: &Window,
         part: &Part,
         was: Field,
-    ) -> Step<()> {
+    ) -> Step<bool> {
         let size = (window.place.width, window.place.height);
         let lines = world.read(window).await?;
-        let Some(at) = part.spot.as_ref().and_then(|spot| spot.find(&lines, size)) else {
-            return failed(gone(window));
-        };
+        let Some(spot) = &part.spot else { return failed(gone(window)) };
+        let Some(at) = spot.find(&lines, size) else { return failed(gone(window)) };
         world.click(window, at).await?;
         if was == Field::Unknown {
-            return Ok(());
+            return Ok(false);
         }
-        for _ in 0..FIELD_BEATS {
-            world.wait(BEAT).await;
-            if matches!(self.field(world, map, window).await, Field::Text { .. } | Field::Secret) {
-                return Ok(());
-            }
+        match self.reach(world, window, map, (spot, &lines), was).await {
+            Reached::There => Ok(true),
+            Reached::Unsure => Ok(false),
+            Reached::No if !map.tells => Ok(false),
+            Reached::No => failed(format!(
+                "I clicked where the {} is in {}, and the keyboard is in no field.",
+                part.name, window.app
+            )),
         }
-        if !map.tells {
-            return Ok(());
-        }
-        failed(format!(
-            "I clicked where the {} is in {}, and the keyboard is in no field.",
-            part.name, window.app
-        ))
     }
 
     // ---- stepping ------------------------------------------------------------
@@ -613,21 +703,12 @@ impl Guide {
         let window = self.target(world, app).await?;
         let Some(map) = known(maps, &window) else { return first_time(&window) };
         let way = if back { "previous" } else { "next" };
-        let found = map.lists.iter().find(|l| match list {
-            Some(list) => super::names::same_kind(&l.of, list),
-            None => {
-                if back {
-                    l.previous.is_some()
-                } else {
-                    l.next.is_some()
-                }
-            }
-        });
+        let found = map.stepping(list, if back { |l| &l.previous } else { |l| &l.next });
         let what = list.or(found.map(|l| l.of.as_str())).unwrap_or("one").to_string();
         let keys = found.and_then(|l| {
             let (there, and_back) =
                 if back { (&l.previous, &l.next) } else { (&l.next, &l.previous) };
-            Some((there.clone()?, and_back.clone().filter(|k| k.allowed)))
+            Some((there.clone()?, and_back.clone()))
         });
         let Some((key, opposite)) = keys else {
             return failed(format!("I know no shortcut for the {way} {what} in {}.", window.app));
@@ -635,6 +716,24 @@ impl Guide {
         if !key.allowed {
             return Err(not_allowed(&window, &key));
         }
+        // That the name changes is not enough to know it by: archiving something
+        // does that too. Going there and back again is, so there has to be a way
+        // back before it is first pressed.
+        let and_back = match opposite {
+            Some(opposite) if !opposite.allowed && !key.proved => {
+                return Err(not_allowed(&window, &opposite));
+            }
+            None if !key.proved => {
+                let other = if back { "next" } else { "previous" };
+                return failed(format!(
+                    "I know {} for the {way} {what} in {}, and no shortcut for the {other} one to \
+                     check it by. Tell me that one too.",
+                    keys::written(&key.keys),
+                    window.app
+                ));
+            }
+            opposite => opposite,
+        };
         let before = world.read(&window).await?;
         let was = self.field(world, map, &window).await;
         if !self.may_press(was, &window, map, &before) {
@@ -651,8 +750,18 @@ impl Guide {
                 window.app
             ));
         };
+        self.pass(&window, Some(from.clone()));
         world.press(&window, &key.keys).await?;
-        let Some(to) = self.another(world, &window, map, &from, &before).await? else {
+        let known = (!key.proved).then_some(before.as_slice());
+        let Some(to) = self.another(world, &window, map, &from, known).await? else {
+            if key.proved {
+                return failed(format!(
+                    "I pressed {} in {} and it stayed where it was. This may be the last {what} \
+                     there is that way.",
+                    keys::written(&key.keys),
+                    window.app
+                ));
+            }
             map.drop_key(&key.keys);
             return failed(format!(
                 "I pressed {} in {} and nothing says it went to the {way} {what}, so I won\u{2019}t \
@@ -661,19 +770,9 @@ impl Guide {
                 window.app
             ));
         };
-        if !key.proved {
-            // That the name changed is not enough: archiving something does
-            // that too. Going there and back again is.
-            let Some(opposite) = opposite else {
-                map.drop_key(&key.keys);
-                return failed(format!(
-                    "It went somewhere, but I know no way back to be sure of {} by, so I won\u{2019}t \
-                     use it again.",
-                    keys::written(&key.keys)
-                ));
-            };
+        if let Some(opposite) = and_back.filter(|_| !key.proved) {
             world.press(&window, &opposite.keys).await?;
-            let returned = self.another(world, &window, map, &to, &before).await?;
+            let returned = self.another(world, &window, map, &to, known).await?;
             if returned.as_deref().is_none_or(|name| !is(name, &from)) {
                 map.drop_key(&key.keys);
                 map.drop_key(&opposite.keys);
@@ -688,29 +787,30 @@ impl Guide {
             map.prove(&key.keys);
             map.prove(&opposite.keys);
             world.press(&window, &key.keys).await?;
-            if self.another(world, &window, map, &from, &before).await?.is_none() {
+            if self.another(world, &window, map, &from, known).await?.is_none() {
                 return failed(format!("It stayed where it was in {}.", window.app));
             }
         }
         self.settle(world, Some(map), window, &to, true).await
     }
 
-    /// Wait for the window to say that something else from its list is open than
-    /// `from`, and say what.
+    /// Wait for the window to say that something else is open than `from`, and
+    /// say what: something that was written in the window `before`, in its list,
+    /// where the key that was pressed has still to be seen to work.
     async fn another<W: World>(
         &self,
         world: &mut W,
         window: &Window,
         map: &AppMap,
         from: &str,
-        before: &[Line],
+        before: Option<&[Line]>,
     ) -> Step<Option<String>> {
         for _ in 0..LOOKS {
             world.wait(BETWEEN_LOOKS).await;
             let lines = world.read(window).await?;
             if let Some(now) = open_name(window, map, &lines)
                 && !is(&now, from)
-                && before.iter().any(|l| is(&l.text, &now))
+                && before.is_none_or(|before| before.iter().any(|l| is(&l.text, &now)))
             {
                 return Ok(Some(now));
             }
@@ -721,6 +821,14 @@ impl Guide {
     // ---- back ------------------------------------------------------------------
 
     async fn back<W: World>(&mut self, world: &mut W, maps: &mut [AppMap]) -> Result<Went, String> {
+        // From a window they went to themselves, the last place is the one
+        // before this.
+        let from = self.elsewhere(world).await;
+        if from.is_some()
+            && let Some(here) = self.here.take()
+        {
+            self.been.push(here);
+        }
         while let Some(before) = self.been.pop() {
             let windows = world.windows().await?;
             let Some(window) = windows.iter().find(|w| w.id == before.window.id) else {
@@ -741,9 +849,7 @@ impl Guide {
                 Ok(place) => {
                     let at = place.at.clone();
                     // Back again is to where this was asked from.
-                    if let Some(here) = self.here.replace(place) {
-                        self.been.push(here);
-                    }
+                    self.arrive(place, from);
                     Ok(Went::There { at })
                 }
                 Err(Stop::Went(went)) => Ok(went),
@@ -783,13 +889,11 @@ impl Guide {
                 };
         }
         if let Some(here) = here.filter(|here| still && here.at.typing) {
-            still = match (world.field(window).await, here.cursor) {
+            let now = world.field(window).await;
+            still = match (anchor(now), here.cursor) {
                 // Text makes a field grow, and moves the cursor along it.
-                (Field::Text { cursor: Some(now) }, Some(was)) => {
-                    (now.middle().1 - was.middle().1).abs() < GROWN
-                }
-                (Field::Text { .. }, None) => true,
-                _ => false,
+                (Some(now), Some(was)) => (now.middle().1 - was.middle().1).abs() < GROWN,
+                _ => matches!(now, Field::Text { .. }),
             };
         }
         let front = if window.title.is_empty() {
@@ -848,7 +952,10 @@ impl Guide {
         let Some(spot) = spot else { return Ok(None) };
         for _ in 0..LOOKS / 2 {
             world.wait(BETWEEN_LOOKS).await;
-            if spot.words_in(&world.read(window).await?, size).is_some() {
+            // It has been pressed: that the window can no longer be read says
+            // nothing of what was sent, and is no reason to press it again.
+            let Ok(lines) = world.read(window).await else { return Ok(None) };
+            if spot.words_in(&lines, size).is_some() {
                 return Ok(Some(true));
             }
         }
@@ -871,18 +978,81 @@ impl Guide {
     fn may_press(&self, field: Field, window: &Window, map: &AppMap, lines: &[Line]) -> bool {
         match field {
             Field::None => map.tells,
-            Field::Text { cursor: Some(cursor) } => {
+            Field::Text { .. } => {
                 let size = (window.place.width, window.place.height);
                 let put = self.here.as_ref().is_some_and(|here| {
                     here.window.id == window.id && here.at.part.is_some() && here.at.typing
                 });
                 put && map.main().and_then(|main| main.spot.as_ref()).is_some_and(|spot| {
-                    spot.is_at(&cursor, lines, size) && spot.words_in(lines, size).is_some()
+                    at_spot(field, spot, lines, size) && spot.words_in(lines, size).is_some()
                 })
             }
             _ => false,
         }
     }
+}
+
+/// Where the keyboard is, as nearly as the system says: its cursor, or the field
+/// that is in.
+fn anchor(field: Field) -> Option<Rect> {
+    match field {
+        Field::Text { cursor, at } => cursor.or(at),
+        _ => None,
+    }
+}
+
+/// Whether the keyboard is in another field `now` than at `was`. `None` when it
+/// is in one and nothing tells the two apart.
+fn another_field(was: Field, now: Field) -> Option<bool> {
+    let Field::Text { cursor, at } = now else { return Some(false) };
+    let (cursor_was, at_was) = match was {
+        Field::None | Field::Secret => return Some(true),
+        Field::Unknown => return None,
+        Field::Text { cursor, at } => (cursor, at),
+    };
+    // By the field itself, where that is known: a click in the one that has the
+    // keyboard already moves its cursor too.
+    if at_was.is_some() && at.is_some() {
+        return apart(was, now);
+    }
+    let ((x, y), (to_x, to_y)) = (cursor_was?.middle(), cursor?.middle());
+    Some(far(x, to_x) || far(y, to_y))
+}
+
+fn far(a: f32, b: f32) -> bool {
+    (a - b).abs() > ELSEWHERE
+}
+
+/// Whether two fields are not the same one, by their own rectangles. `None`
+/// where those are not known.
+fn apart(was: Field, now: Field) -> Option<bool> {
+    let (Field::Text { at: Some(a), .. }, Field::Text { at: Some(b), .. }) = (was, now) else {
+        return None;
+    };
+    // One that grew, or that a panel beside it made narrower, keeps an edge each
+    // way.
+    let across = far(a.x, b.x) && far(a.x + a.width, b.x + b.width);
+    let down = far(a.y, b.y) && far(a.y + a.height, b.y + b.height);
+    Some(across || down)
+}
+
+/// Whether the keyboard is in the field at `spot`: its cursor is beside it, or
+/// it is inside the field.
+fn at_spot(field: Field, spot: &Spot, lines: &[Line], size: (f32, f32)) -> bool {
+    let Field::Text { cursor, at } = field else { return false };
+    let beside = cursor.is_some_and(|cursor| spot.is_at(&cursor, lines, size));
+    beside
+        || at.zip(spot.find(lines, size)).is_some_and(|(at, (x, y))| {
+            (at.x..=at.x + at.width).contains(&x) && (at.y..=at.y + at.height).contains(&y)
+        })
+}
+
+fn untold(window: &Window) -> String {
+    format!(
+        "I opened where {} looks names up, and it doesn\u{2019}t say whether the keyboard is in it, \
+         so I typed nothing.",
+        window.app
+    )
 }
 
 /// How far down a field the cursor can have gone with what was dictated.
@@ -931,6 +1101,12 @@ fn said(stop: Stop) -> String {
     }
 }
 
+/// Bring `window` to the front and wait until it is there, for somebody who
+/// knows which one they mean.
+pub async fn bring<W: World>(world: &mut W, window: &Window) -> Result<Window, String> {
+    forward(world, window).await.map_err(said)
+}
+
 /// Bring `window` to the front and wait until it is there.
 async fn forward<W: World>(world: &mut W, window: &Window) -> Step<Window> {
     if window.front {
@@ -954,10 +1130,8 @@ async fn place<W: World>(
     part: Option<&str>,
     sure: bool,
 ) -> Place {
-    let (typing, cursor) = match world.field(&window).await {
-        Field::Text { cursor } => (true, cursor),
-        _ => (false, None),
-    };
+    let field = world.field(&window).await;
+    let (typing, cursor) = (matches!(field, Field::Text { .. }), anchor(field));
     let at = Arrived {
         app: window.app.clone(),
         name: name.map(str::to_string),

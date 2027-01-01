@@ -295,8 +295,13 @@ pub(crate) fn told(going: &Going, came: &Came) -> Value {
             json!({
                 "ok": true,
                 "there": there,
-                // The name of the next one is whatever it is called there.
-                "read": matches!(going, Going::Step { .. } | Going::Back),
+                // The name of the next one is whatever it is called there, and
+                // so is that of the one a field was gone to in.
+                "read": match going {
+                    Going::Step { .. } | Going::Back => true,
+                    Going::Land { .. } => at.name.is_some(),
+                    _ => false,
+                },
                 "did": format!("went to {there}"),
                 "note": note,
             })
@@ -577,12 +582,13 @@ fn keys_tool(here: Here) -> PortableDynamicTool {
 
 async fn use_keys(here: &Here, app: &str) -> Result<Value, String> {
     // What they said yes to, and nothing found since.
-    let Some((id, shown)) = here.service.places.take_shown(here.conversation) else {
+    let Some(shown) = here.service.places.take_shown(here.conversation, app) else {
         return Err(format!(
             "There is no shortcut of {app} to ask about. Going there by clicking works as it is."
         ));
     };
-    let Answer::Map { map } = here.desk.places(Ask::AllowKeys { id, shown }).await? else {
+    let allow = Ask::AllowKeys { id: shown.id, shown: shown.keys };
+    let Answer::Map { map } = here.desk.places(allow).await? else {
         return Err(ODD.into());
     };
     Ok(json!({

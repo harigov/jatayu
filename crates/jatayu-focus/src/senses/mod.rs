@@ -72,10 +72,10 @@ pub struct Rect {
 pub enum Field {
     /// In no field that takes text, as far as the system was told.
     None,
-    /// In one, with its text cursor here on the desktop when that is known. The
-    /// field's own rectangle does, where only that is known and it is one line
-    /// high.
-    Text { cursor: Option<Rect> },
+    /// In one, with its text cursor at `cursor` on the desktop and the field
+    /// itself at `at`, each when that is known. The field's own rectangle does
+    /// for the cursor's, where only that is known and it is one line high.
+    Text { cursor: Option<Rect>, at: Option<Rect> },
     /// In one for a password, a PIN or another secret.
     Secret,
     /// The system does not say: of this desktop, or of this application.

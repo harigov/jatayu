@@ -512,9 +512,13 @@ fn read_field(element: &IUIAutomationElement) -> ComResult<Field> {
     if !takes_text(&found) {
         return Ok(Field::None);
     }
-    let cursor =
-        caret.as_ref().and_then(range_rect).or_else(system_caret).or_else(|| one_line(element));
-    Ok(Field::Text { cursor })
+    let at = bounds(element);
+    let cursor = caret
+        .as_ref()
+        .and_then(range_rect)
+        .or_else(system_caret)
+        .or_else(|| at.filter(|at| is_one_line(*at, front_dpi())));
+    Ok(Field::Text { cursor, at })
 }
 
 /// Whether the whole text says it is read only; `None` when it does not say,
@@ -612,16 +616,20 @@ fn system_caret() -> Option<Rect> {
     Some(rectangle(top_left.x, top_left.y, bottom_right.x, bottom_right.y))
 }
 
-/// The element's own rectangle, when it is one line high.
-fn one_line(element: &IUIAutomationElement) -> Option<Rect> {
+/// The element's own rectangle. Nothing drawn answers an empty one.
+fn bounds(element: &IUIAutomationElement) -> Option<Rect> {
     // SAFETY: a live element.
     let rect = unsafe { element.CurrentBoundingRectangle() }.ok()?;
+    let rect = rectangle(rect.left, rect.top, rect.right, rect.bottom);
+    (rect.width > 0.0 && rect.height > 0.0).then_some(rect)
+}
+
+/// How dense the front window's screen is; 0 where that is not known.
+fn front_dpi() -> u32 {
     // SAFETY: no arguments.
     let front = unsafe { GetForegroundWindow() };
     // SAFETY: a window handle or null in, which answers 0.
-    let dpi = unsafe { GetDpiForWindow(front) };
-    let rect = rectangle(rect.left, rect.top, rect.right, rect.bottom);
-    is_one_line(rect, dpi).then_some(rect)
+    unsafe { GetDpiForWindow(front) }
 }
 
 fn is_one_line(rect: Rect, dpi: u32) -> bool {

@@ -3432,12 +3432,13 @@ first time it does something else.
 
 **What asks.** Leave to learn an application, and to use its shortcuts, each by
 a press and never aloud; the first lasts until it is forgotten. After a
-stranger's words are in the turn, a name the person did not say is asked about.
-A row that begins like something that does something ("Archive workspace") is
-always asked about. A row that is only nearly the name asks which. Enter is
-pressed unasked only for the person's own "send it", in the window they were
-taken to, when it is sure where it is, the keyboard is still there and nobody
-has touched anything; otherwise it asks.
+stranger's words are in the turn, a name the person did not say is asked about,
+and so is one that was offered to choose between until they have answered. A
+row, or a word on the window that is no field, that begins like something that
+does something ("Archive workspace") is always asked about. A row that is only
+nearly the name asks which. Enter is pressed unasked only for the person's own
+"send it", in the window they were taken to, when it is sure where it is, the
+keyboard is still there and nobody has touched anything; otherwise it asks.
 
 **What is never done.** No shortcut is pressed from a field, so none in a
 terminal or over a draft; the one field allowed is an empty message box the
@@ -3452,8 +3453,8 @@ places ("call this one browser") are in the vault, sealed as one record (schema
 24). Both are listed, and forgotten, under Settings → Assistant → Computer.
 
 **Taint.** Names read off a screen are a stranger's words. The names offered to
-choose between, and the one a step or "back" arrived at, mark the turn and the
-line kept in the thread, as read mail does.
+choose between, and the one that is open where a step, "back" or a field led,
+mark the turn and the line kept in the thread, as read mail does.
 
 **Limits.** KDE does not say where the keyboard is, so it switches windows and
 clicks what is on show, and types nothing. A Mac does not list windows that are

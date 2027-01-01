@@ -78,7 +78,7 @@ impl Desk for Notebook {
     }
     fn see(&self, area: Option<Area>) -> BoxFuture<'static, Result<Sight, String>> {
         let sight = Sight {
-            window: None,
+            window: Some("7".into()),
             jpeg: "U0NSRUVO".into(),
             width: 1000,
             height: 500,
@@ -464,7 +464,10 @@ async fn an_application_is_asked_about_once_and_sending_every_time() {
     let acts: Vec<String> =
         desk.asked().into_iter().filter(|what| what.starts_with("act")).collect();
     assert_eq!(acts.len(), 3, "the one before the look was refused: {acts:?}");
-    assert!(acts.iter().all(|a| a.contains("App { name: Some(\"Slack\") }")), "{acts:?}");
+    assert!(
+        acts.iter().all(|a| a.contains("name: Some(\"Slack\"), window: Some(\"7\")")),
+        "{acts:?}"
+    );
     assert!(acts[0].contains("x: 0.5, y: 0.5") && acts[0].ends_with("true"), "{acts:?}");
     assert!(acts[1].ends_with("false"), "nobody was asked before this one: {acts:?}");
     assert!(acts[2].ends_with("true"), "{acts:?}");
@@ -523,11 +526,11 @@ fn going(answers: impl IntoIterator<Item = Answer>) -> Arc<Notebook> {
 
 /// What is in the thread, oldest first: what was said, and the tools called.
 fn thread(svc: &Arc<Service>, conversation: ConversationId) -> Vec<(String, Vec<String>)> {
-    let messages = svc.vault().unwrap().messages(conversation).unwrap();
+    let messages = svc.require().unwrap().messages(conversation).unwrap();
     messages
         .into_iter()
         .filter(|m| m.role != jatayu_core::agent::Role::Tool)
-        .map(|m| (m.text, m.tool_calls.into_iter().map(|c| c.name).collect()))
+        .map(|m| (m.content, m.tool_calls.into_iter().map(|c| c.name).collect()))
         .collect()
 }
 
@@ -568,7 +571,7 @@ async fn going_somewhere_known_asks_no_model_and_which_one_is_answered_in_a_word
     assert!(went[0].contains("\"nick\"") && went[1].contains("\"Nick Brown\""), "{went:?}");
 
     // The answer is what they mean by it from then on.
-    let names = svc.vault().unwrap().place_names().unwrap();
+    let names = svc.require().unwrap().place_names().unwrap();
     assert_eq!(names.find("Nick", Some("Slack")).unwrap().stands_for, "Nick Brown");
 }
 
@@ -604,7 +607,7 @@ async fn an_application_is_gone_about_in_only_after_a_yes() {
 async fn nobody_goes_anywhere_without_leave_to_use_the_mouse() {
     let model = fake_model(Script::calling(&[])).await;
     let (svc, _dir) = service(&model.endpoint, true);
-    let vault = svc.vault().unwrap();
+    let vault = svc.require().unwrap();
     let mut settings = vault.agent_settings().unwrap();
     settings.use_computer = false;
     vault.save_agent_settings(&settings).unwrap();

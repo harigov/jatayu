@@ -780,7 +780,7 @@ impl Typist for Keyboard {
             let token = lock().token.clone();
             crate::voicetyping::paste::paste(&app, &text, token).await?;
             // Theirs, though they said it: not the mouse being taken back.
-            crate::screen::answered_here();
+            crate::screen::typed_here();
             Ok(())
         })
     }

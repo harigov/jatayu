@@ -186,21 +186,24 @@ fn rect(at: &senses::Rect, x: f64, y: f64) -> Rect {
     }
 }
 
-/// Where the keyboard is, its cursor counted from the window's own corner. A
-/// cursor that is not in the window is one left over from another field, or a
+/// Where the keyboard is, its cursor and its field counted from the window's own
+/// corner. One that is not in the window is left over from another, or from a
 /// system that counts from somewhere else: it is not known.
 fn in_window(field: senses::Field, window: &Window) -> Field {
     match field {
         senses::Field::None => Field::None,
         senses::Field::Secret => Field::Secret,
         senses::Field::Unknown => Field::Unknown,
-        senses::Field::Text { cursor } => {
+        senses::Field::Text { cursor, at } => {
             let (x, y) = (f64::from(window.place.x), f64::from(window.place.y));
-            let cursor = cursor.map(|at| rect(&at, x, y)).filter(|at| {
-                let (x, y) = at.middle();
-                (0.0..=window.place.width).contains(&x) && (0.0..=window.place.height).contains(&y)
-            });
-            Field::Text { cursor }
+            let inside = |at: Option<senses::Rect>| {
+                at.map(|at| rect(&at, x, y)).filter(|at| {
+                    let (x, y) = at.middle();
+                    (0.0..=window.place.width).contains(&x)
+                        && (0.0..=window.place.height).contains(&y)
+                })
+            };
+            Field::Text { cursor: inside(cursor), at: inside(at) }
         }
     }
 }
@@ -217,11 +220,11 @@ mod tests {
         };
         let text = |x: f64, y: f64| {
             let at = senses::Rect { x, y, width: 1.0, height: 20.0 };
-            in_window(senses::Field::Text { cursor: Some(at) }, &window)
+            in_window(senses::Field::Text { cursor: Some(at), at: Some(at) }, &window)
         };
         let at = Rect { x: 200.0, y: 500.0, width: 1.0, height: 20.0 };
-        assert_eq!(text(300.0, 550.0), Field::Text { cursor: Some(at) });
-        assert_eq!(text(20.0, 550.0), Field::Text { cursor: None });
+        assert_eq!(text(300.0, 550.0), Field::Text { cursor: Some(at), at: Some(at) });
+        assert_eq!(text(20.0, 550.0), Field::Text { cursor: None, at: None });
         assert_eq!(in_window(senses::Field::Secret, &window), Field::Secret);
     }
 }

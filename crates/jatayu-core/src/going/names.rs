@@ -198,6 +198,27 @@ pub fn same_kind(a: &str, b: &str) -> bool {
     !a.is_empty() && a == b
 }
 
+/// What somebody is talked to in. One application's window says chats where its
+/// own help says conversations, and the person says channels.
+const TALKS: &[&str] = &[
+    "chat",
+    "conversation",
+    "channel",
+    "person",
+    "people",
+    "contact",
+    "thread",
+    "dm",
+    "direct message",
+];
+
+/// Whether `a` and `b` are likely two words for the same list: looked for only
+/// where there is none of the [`same_kind`].
+pub fn same_sort(a: &str, b: &str) -> bool {
+    let talks = |kind: &str| TALKS.iter().any(|talk| same_kind(talk, kind));
+    same_kind(a, b) || (talks(a) && talks(b))
+}
+
 /// Whether `said` names the part of a window called `part`: the same words,
 /// or all of one in the other. "box" alone is no name of a message box.
 pub fn is_part(part: &str, said: &str) -> bool {

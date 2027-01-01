@@ -145,7 +145,7 @@ fn open(row: Row, own: u32) -> Option<Open> {
 fn field(word: &str, cursor: Frame, known: bool) -> Field {
     match word {
         "none" => Field::None,
-        "text" => Field::Text { cursor: known.then(|| rect(cursor)) },
+        "text" => Field::Text { cursor: known.then(|| rect(cursor)), at: None },
         "secret" => Field::Secret,
         _ => Field::Unknown,
     }
@@ -208,8 +208,11 @@ mod tests {
         let cursor = (1, 2, 3, 4);
         assert_eq!(field("none", cursor, false), Field::None);
         assert_eq!(field("secret", cursor, true), Field::Secret);
-        assert_eq!(field("text", cursor, true), Field::Text { cursor: Some(rect(cursor)) });
-        assert_eq!(field("text", cursor, false), Field::Text { cursor: None });
+        assert_eq!(
+            field("text", cursor, true),
+            Field::Text { cursor: Some(rect(cursor)), at: None }
+        );
+        assert_eq!(field("text", cursor, false), Field::Text { cursor: None, at: None });
         assert_eq!(field("unknown", cursor, false), Field::Unknown);
         assert_eq!(field("something new", cursor, true), Field::Unknown);
     }

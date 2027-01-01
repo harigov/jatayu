@@ -27,7 +27,7 @@ mod tests;
 
 use serde::{Deserialize, Serialize};
 
-pub use guide::{Guide, World};
+pub use guide::{Guide, World, bring};
 pub use map::{AppMap, By, Claim, Does, Key, List, Looked, Part, Spot, Strip};
 pub use named::{PlaceName, PlaceNames};
 
@@ -91,7 +91,7 @@ pub enum Went {
 }
 
 /// A place that was arrived at.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Arrived {
     pub app: String,
@@ -189,8 +189,9 @@ pub enum Field {
     /// In no field: a key goes to the application.
     None,
     /// In a field that takes text, with its cursor here in the window, where
-    /// the system says. A terminal inside an application is one of these.
-    Text { cursor: Option<Rect> },
+    /// the system says, and the field itself at `at`, where it says that. A
+    /// terminal inside an application is one of these.
+    Text { cursor: Option<Rect>, at: Option<Rect> },
     /// In one for a secret.
     Secret,
     /// The system does not say.

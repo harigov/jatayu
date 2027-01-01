@@ -11,6 +11,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use futures::future::join_all;
 use jatayu_core::Vault;
+use jatayu_core::going::map::{FROM_THEM, ITS_OWN_LIST};
 use jatayu_core::going::{Claim, Does, Line, List, Looked, Part, Rect, Spot, Strip, keys, names};
 use jatayu_core::llm::ModelTier;
 use jatayu_core::prompt::fence;
@@ -238,8 +239,8 @@ pub(crate) fn claimed(one: &Value, mac: bool) -> Option<Claim> {
     let text = |field: &str| one.get(field).and_then(Value::as_str);
     let keys = keys::shortcut(text("keys")?).filter(|keys| keys::may_go(keys, mac))?;
     let from = match text("from")? {
-        "them" => "you",
-        _ => "its own list",
+        "them" => FROM_THEM,
+        _ => ITS_OWN_LIST,
     };
     Some(Claim { does: does(text("does")?, kind_word(text("of")?)?)?, keys, from: from.into() })
 }
@@ -295,7 +296,7 @@ fn same_does(a: &Does, b: &Does) -> bool {
         (Does::Find(a), Does::Find(b))
         | (Does::Land(a), Does::Land(b))
         | (Does::Next(a), Does::Next(b))
-        | (Does::Previous(a), Does::Previous(b)) => names::same_kind(a, b),
+        | (Does::Previous(a), Does::Previous(b)) => names::same_sort(a, b),
         _ => false,
     }
 }
