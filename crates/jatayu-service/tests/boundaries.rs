@@ -5,7 +5,7 @@
 //! from tying them back up, or from making the next split harder, so these do.
 //!
 //! - `Service` gets no more `impl` blocks and no more fields.
-//! - `speech` and `local`, which are to be a crate, name no feature's module.
+//! - `speech`, which is to go into a crate underneath, names no feature's module.
 //! - A crate underneath depends on nothing above it.
 //!
 //! Plain file reading: no parser and no new dependency.
@@ -19,8 +19,8 @@ const IMPL_SERVICE_BLOCKS: usize = 31;
 /// Fields of `struct Service`. Lower it when one goes.
 const SERVICE_FIELDS: usize = 46;
 
-/// The modules `speech` and `local` may name: each other, and what is in a
-/// crate underneath, or is to go into theirs (`decision`).
+/// The modules `speech` may name: its own, and what is in a crate underneath
+/// (`local` is `jatayu-models`), or is to go into its own (`decision`).
 const BELOW_SPEECH: &[&str] = &[
     "speech",
     "local",
@@ -50,14 +50,12 @@ const BELOW_SPEECH: &[&str] = &[
 /// only gets shorter. One that no longer applies fails the test until it is
 /// taken out.
 const EXCEPTIONS: &[(&str, &str, &str)] = &[
-    ("local/decide.rs", "mail", "the benchmark asks mail sorting's own question of its samples"),
     ("speech/access.rs", "service", "`impl Service`: commands, which stay in this crate"),
     ("speech/dictate.rs", "service", "`impl Service`: commands, which stay in this crate"),
     ("speech/expect.rs", "meeting", "the words to expect include the meeting's owner"),
     ("speech/expect.rs", "service", "`impl Service`: gathers the words from the open vault"),
     ("speech/owner.rs", "service", "`impl Service`: commands, which stay in this crate"),
     ("speech/ready.rs", "service", "`impl Service`: commands, which stay in this crate"),
-    ("speech/recording.rs", "meeting", "asks the meeting pipeline which errors are worth a retry"),
     ("speech/render.rs", "service", "renders for the vault: takes `&Arc<Service>`"),
     ("speech/wake.rs", "service", "`impl Service`: commands, which stay in this crate"),
     ("speech/wake/spotted.rs", "service", "`impl Service`: commands, which stay in this crate"),
@@ -100,17 +98,15 @@ fn service_gets_no_more_fields() {
 }
 
 #[test]
-fn speech_and_local_name_no_feature() {
+fn speech_names_no_feature() {
     let src = manifest_dir().join("src");
     let mut found = BTreeSet::new();
-    for dir in ["speech", "local"] {
-        for path in rust_files(&src.join(dir)) {
-            let file = path.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");
-            let code = without_tests(&blank(&read(&path)));
-            for module in named_modules(&file, &code) {
-                if !BELOW_SPEECH.contains(&module.as_str()) {
-                    found.insert((file.clone(), module));
-                }
+    for path in rust_files(&src.join("speech")) {
+        let file = path.strip_prefix(&src).unwrap().to_string_lossy().replace('\\', "/");
+        let code = without_tests(&blank(&read(&path)));
+        for module in named_modules(&file, &code) {
+            if !BELOW_SPEECH.contains(&module.as_str()) {
+                found.insert((file.clone(), module));
             }
         }
     }
@@ -126,9 +122,9 @@ fn speech_and_local_name_no_feature() {
         .collect();
     assert!(
         new.is_empty(),
-        "`speech` and `local` are to be a crate below the features, so outside their tests they \
-         name no feature's module (meeting, mail, the assistant, news, `Service`). Have the \
-         caller hand in what is needed, or move the thing down; do not add an exception.\n{}",
+        "`speech` is to go into a crate below the features, so outside its tests it names no \
+         feature's module (meeting, mail, the assistant, news, `Service`). Have the caller \
+         hand in what is needed, or move the thing down; do not add an exception.\n{}",
         new.join("\n")
     );
     assert!(

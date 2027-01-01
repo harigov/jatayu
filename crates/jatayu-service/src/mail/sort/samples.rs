@@ -2,11 +2,9 @@
 //! the categories Settings → Mail starts with. Also what the real-model
 //! test in `tests/decide_real.rs` checks a model's answers against.
 
+use super::content;
 use crate::decision::ChoiceOption;
 use jatayu_models::local::decide::Timing;
-
-/// [`crate::mail::sort`]'s own question.
-pub const INSTRUCTIONS: &str = crate::mail::sort::INSTRUCTIONS;
 
 /// The starting categories, as mail sorting asks with them.
 pub fn categories() -> Vec<ChoiceOption> {
@@ -18,7 +16,7 @@ pub fn categories() -> Vec<ChoiceOption> {
 }
 
 /// A message as mail sorting shows one to the model -- the text half of
-/// `mailsort`'s own content, built by the same function, so that what is
+/// its own content, built by the same function, so that what is
 /// timed and checked here is what is sent: the app's records first, the
 /// sender's words last, the excerpt (the body) on one line, and no snippet.
 /// `to_you` is how it was addressed -- `to`, `cc`, or anything else for
@@ -29,7 +27,7 @@ pub fn message(from: &str, to_you: &str, subject: &str, body: &str, known: bool)
         "cc" => "cc",
         _ => crate::mail::followup::NOT_BY_NAME,
     };
-    crate::mail::sort::content(from, to_you, subject, "", body, 1, known, false).text
+    content(from, to_you, subject, "", body, 1, known, false).text
 }
 
 /// Six messages, one for each of the starting categories but Other,
@@ -112,7 +110,11 @@ pub fn messages() -> Vec<String> {
 
 /// The questions Settings times a model with.
 pub fn timing() -> Timing {
-    Timing { instructions: INSTRUCTIONS.to_string(), options: categories(), states: messages() }
+    Timing {
+        instructions: super::INSTRUCTIONS.to_string(),
+        options: categories(),
+        states: messages(),
+    }
 }
 
 #[cfg(test)]

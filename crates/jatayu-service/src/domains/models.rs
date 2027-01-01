@@ -351,7 +351,7 @@ async fn benchmark_decision_model(
     args: ModelRef,
 ) -> CommandResult<decide::DecisionBenchmark> {
     crate::error::require_models_admin(&ctx)?;
-    decide::benchmark(decision_model(&args.id)?, decide::samples::timing()).await
+    decide::benchmark(decision_model(&args.id)?, crate::mail::sort::samples::timing()).await
 }
 
 // `Agent` rather than a scope of their own: configuring where a model is and

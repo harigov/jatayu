@@ -66,7 +66,7 @@ pub(super) fn handle(req: Req) -> Answer {
             ok(serde_json::json!({ "freed": freed }))
         }
         Req::DecideBenchmark { model: id } => {
-            let b = run::benchmark(model(&id)?, &decide::samples::timing())?;
+            let b = run::benchmark(model(&id)?, &crate::mail::sort::samples::timing())?;
             ok(serde_json::to_value(WireBenchmark {
                 load_ms: b.load_ms,
                 ms_per_message: b.ms_per_message,

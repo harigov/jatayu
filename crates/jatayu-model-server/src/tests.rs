@@ -4,6 +4,7 @@
 
 use super::*;
 use jatayu_models::decision::ChoiceOption;
+use jatayu_models::local::files::ModelKind;
 use jatayu_models::remote::{self, Address};
 use reqwest::{Method, RequestBuilder, StatusCode};
 use serde_json::{Value, json};
@@ -128,7 +129,8 @@ async fn a_jatayu_reads_what_is_here_and_is_never_given_another_model() {
     let status = jatayu.refresh().await.unwrap();
     assert_eq!(status.version, env!("CARGO_PKG_VERSION"));
     let phonon = jatayu.model("phonon").expect("the whole catalogue is there");
-    assert_eq!(phonon.runs, cfg!(feature = "speech"));
+    // Asked of the library: another crate in the same build may have turned `speech` on.
+    assert_eq!(phonon.runs, jatayu_models::place::can_run(ModelKind::Voice));
     let options = ["a", "b"].map(|name| ChoiceOption { name: name.into(), description: "".into() });
     let missing = jatayu.choose("d9", "state", "which", &options, true).await.unwrap_err();
     assert_eq!(missing.code, codes::NOT_FOUND);

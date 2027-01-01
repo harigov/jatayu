@@ -20,8 +20,9 @@
 
 use jatayu_core::llm::LocalDecisionModel;
 use jatayu_service::decision::Content;
-use jatayu_service::local::decide::{self, run::Weighed, samples};
+use jatayu_service::local::decide::{self, run::Weighed};
 use jatayu_service::local::files;
+use jatayu_service::mail::sort::{INSTRUCTIONS, samples};
 use std::io::Write;
 use std::time::{Duration, Instant};
 
@@ -87,9 +88,8 @@ async fn each_model_sorts_the_sample_mail() {
         );
         let mut right = 0;
         for (want, text) in samples::labelled() {
-            let choice = decide::choose(model, &content(text), samples::INSTRUCTIONS, &options)
-                .await
-                .unwrap();
+            let choice =
+                decide::choose(model, &content(text), INSTRUCTIONS, &options).await.unwrap();
             eprintln!("  {want:>13} -> {} ({:.2})", choice.name, choice.confidence.unwrap_or(0.0));
             assert!(options.iter().any(|o| o.name == choice.name), "{} is no option", choice.name);
             right += usize::from(choice.name == want);
@@ -124,9 +124,8 @@ async fn a_prompt_too_long_for_the_card_is_still_answered() {
     for model in models() {
         ensure_installed(model).await;
         let started = Instant::now();
-        let choice = decide::choose(model, &content(text.clone()), samples::INSTRUCTIONS, &options)
-            .await
-            .unwrap();
+        let choice =
+            decide::choose(model, &content(text.clone()), INSTRUCTIONS, &options).await.unwrap();
         eprintln!("{}: a long prompt took {:?}", model.name(), started.elapsed());
         assert!(options.iter().any(|o| o.name == choice.name), "{} is no option", choice.name);
         assert_eq!(choice.name, want, "{}", model.name());
@@ -178,10 +177,9 @@ async fn each_model_is_scored_on_an_evaluation_set() {
         let mut right = 0;
         let mut wrong = Vec::new();
         for (want, message) in &set {
-            let choice =
-                decide::choose(model, &content(message.clone()), samples::INSTRUCTIONS, &options)
-                    .await
-                    .unwrap();
+            let choice = decide::choose(model, &content(message.clone()), INSTRUCTIONS, &options)
+                .await
+                .unwrap();
             if &choice.name == want {
                 right += 1;
             } else {
@@ -242,7 +240,7 @@ fn probabilities_of_a_gguf_named_by_env() {
     let mut file = std::fs::File::create(out).expect("the output file");
     let (mut right, mut clear, mut ms, mut gpu) = (0, 0, 0u128, true);
     for (category, ambiguous, state) in &asked {
-        let instructions = samples::INSTRUCTIONS;
+        let instructions = INSTRUCTIONS;
         let Weighed { first, rest, probs, whole, took, on_gpu } =
             model.weigh(instructions, state, &options, both).unwrap();
         ms += took.as_millis();
