@@ -29,13 +29,32 @@ async fn an_um_over_a_reply_holds_it_up_only_until_the_first_pause() {
         rig.next_play().await;
         rig.begin();
         rig.until("the pause", |o| matches!(o, VoiceOutput::Pause)).await;
-        rig.pause();
+        rig.pause_as_if_done();
         // They are never said to have stopped.
         rig.until("the resume", |o| matches!(o, VoiceOutput::Resume)).await;
         assert_eq!(rig.record.cancels.load(Ordering::SeqCst), 0, "{murmur}: the turn went on");
         assert_eq!(rig.heard_texts(), ["what is the weather"], "{murmur}");
         stop_and_drain(&mut rig).await;
     }
+}
+
+/// Somebody who begins with the reply's own words has more to say about them.
+#[tokio::test]
+async fn words_of_the_reply_that_sound_unfinished_are_waited_on() {
+    let begins = "The weather today is sunny";
+    let all = "The weather today is sunny but tell me about next week instead please";
+    let mut rig = Rig::start(vec![long_reply()], &["what is the weather", begins, all]).await;
+    rig.talk();
+    rig.next_play().await;
+    rig.begin();
+    rig.until("the pause", |o| matches!(o, VoiceOutput::Pause)).await;
+    rig.pause();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    rig.drain();
+    assert_eq!(rig.count(|o| matches!(o, VoiceOutput::Resume)), 0);
+    rig.end();
+    eventually("the turn is stopped", || rig.record.cancels.load(Ordering::SeqCst) == 1).await;
+    stop_and_drain(&mut rig).await;
 }
 
 #[tokio::test]

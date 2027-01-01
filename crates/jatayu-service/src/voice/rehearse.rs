@@ -124,11 +124,14 @@ impl Rehearsed {
         {
             return;
         }
-        let this = self.clone();
+        // Held only while a phrase is made: the work must not be what keeps the
+        // voice, and itself, going once the conversation has let go of it.
+        let this = Arc::downgrade(self);
         let making = tokio::spawn(async move {
             // A phrase stays wanted until it has been made, or could not be:
             // this may be stopped anywhere.
-            while let Some(phrase) = this.next_wanted() {
+            while let Some(this) = this.upgrade() {
+                let Some(phrase) = this.next_wanted() else { return };
                 this.make_ready(&phrase).await;
                 lock(&this.wanted).phrases.retain(|wanted| *wanted != phrase);
             }
@@ -411,6 +414,21 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(110)).await;
         assert!(rehearsed.is_ready("Two.") && rehearsed.is_ready("Three."));
         assert_eq!(voice.made.load(Ordering::SeqCst), 4, "the one let go of, twice");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn no_more_are_made_once_nobody_has_the_voice() {
+        let voice = Arc::new(Slow::default());
+        let rehearsed = Rehearsed::new(voice.clone());
+        for phrase in ["One.", "Two.", "Three."] {
+            rehearsed.want(phrase);
+        }
+        rehearsed.go();
+        tokio::time::sleep(Duration::from_millis(10)).await;
+        drop(rehearsed);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(voice.made.load(Ordering::SeqCst), 1);
+        assert_eq!(Arc::strong_count(&voice), 1, "and the voice is let go of");
     }
 
     #[tokio::test(start_paused = true)]

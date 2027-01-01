@@ -63,6 +63,10 @@
 //!
 //! A recogniser reached over a connection is asked only at a pause that sounds
 //! like the end, so that a turn with five pauses in it is not sent five times.
+//! So is one on this computer that has shown itself slow at it ([`TOO_SLOW`]).
+//! One on this computer also cannot be stopped once it has begun, and hears one
+//! thing at a time: at a pause that comes while it is still on an earlier one
+//! it is not asked again, or the turn's own words would wait behind both.
 //!
 //! # Times
 //!
@@ -108,8 +112,10 @@ pub enum LiveEvent {
     Started { utterance: u64 },
     /// What they seem to have said so far, while they are still talking (only
     /// from a stream begun with [`LiveTranscription::start_hearing_early`]),
-    /// or at a pause they may go on from (see the module doc).
-    Hearing { utterance: u64, text: String },
+    /// or at a pause they may go on from (see the module doc). `finished` says
+    /// that it is a pause, and that what they had said by then sounds like all
+    /// of it.
+    Hearing { utterance: u64, text: String, finished: bool },
     /// They have stopped; their words are being worked out.
     Ended { utterance: u64, start_ms: u64, end_ms: u64 },
     /// What they said. Empty when it turned out to be nothing.
@@ -440,7 +446,16 @@ struct AtPause {
     /// How much had been said: an utterance that ends with no more than this
     /// has these words.
     heard: usize,
+    /// Whether it sounded finished.
+    finished: bool,
+    asked: tokio::time::Instant,
     words: Words,
+}
+
+impl AtPause {
+    fn is_coming(&self) -> bool {
+        matches!(self.words, Words::Coming(_))
+    }
 }
 
 enum Words {
@@ -504,6 +519,8 @@ async fn work(
     mut pauses: Pauses,
 ) {
     let mut at_pause: Option<AtPause> = None;
+    // How many in a row took too long to be worth asking for at every pause.
+    let mut slow_at_pauses = 0;
     let mut guessing = so_far.map(|so_far| Guessing {
         so_far,
         last: (0, 0),
@@ -587,7 +604,11 @@ async fn work(
                         // themselves are on their way.
                         Ok(Ok(words)) if open == Some(finished.utterance) => {
                             let utterance = finished.utterance;
-                            let hearing = LiveEvent::Hearing { utterance, text: words.text };
+                            let hearing = LiveEvent::Hearing {
+                                utterance,
+                                text: words.text,
+                                finished: false,
+                            };
                             if events.send(hearing).is_err() {
                                 return;
                             }
@@ -606,13 +627,17 @@ async fn work(
                 Ok(Ok(words)) => {
                     let Some(early) = &mut at_pause else { continue };
                     let (utterance, heard) = (early.utterance, early.heard);
+                    let finished = early.finished;
+                    let slow = early.asked.elapsed() > TOO_SLOW;
+                    slow_at_pauses = if slow { slow_at_pauses + 1 } else { 0 };
                     let text = words.text.trim().to_string();
                     early.words = Words::Known(words);
                     if open == Some(utterance) {
                         if text.is_empty() {
                             pauses.let_go(heard);
                         }
-                        if events.send(LiveEvent::Hearing { utterance, text }).is_err() {
+                        let hearing = LiveEvent::Hearing { utterance, text, finished };
+                        if events.send(hearing).is_err() {
                             return;
                         }
                     }
@@ -628,29 +653,38 @@ async fn work(
                 }
             },
             Some(Nothing { utterance, text }) = pauses.nothing.recv() => {
-                if let Some(AtPause { utterance: of, heard, words: Words::Known(words) }) = &at_pause
-                    && *of == utterance
+                if let Some(early) = &at_pause
+                    && let Words::Known(words) = &early.words
+                    && early.utterance == utterance
                     && words.text.trim() == text
                 {
-                    pauses.let_go(*heard);
+                    pauses.let_go(early.heard);
                 }
             }
             found = heard.recv(), if !audio_over => match found {
                 None => audio_over = true,
                 Some(Heard::Found(Detected::Paused { samples, finished })) => {
+                    // Still on an earlier pause, and not to be stopped.
+                    if !transcriber.may_hang()
+                        && at_pause.as_ref().is_some_and(AtPause::is_coming)
+                    {
+                        continue;
+                    }
                     // They have said more since the last pause, whatever its
                     // words were. Not while an earlier utterance is being
                     // worked out: one at a time, and that one is over.
                     at_pause = None;
+                    let at_any = transcriber.hears_early() && slow_at_pauses < SLOW_IN_A_ROW;
                     if let Some(utterance) = open
                         && running.is_none()
-                        && (finished || transcriber.hears_early())
+                        && (finished || at_any)
                     {
                         // A guess at less of it is worth nothing now.
                         guess = None;
                         let heard = samples.len();
                         let words = Words::Coming(hear(transcriber.clone(), samples));
-                        at_pause = Some(AtPause { utterance, heard, words });
+                        let asked = tokio::time::Instant::now();
+                        at_pause = Some(AtPause { utterance, heard, finished, asked, words });
                     }
                 }
                 Some(Heard::Found(Detected::Started)) => {
@@ -856,7 +890,7 @@ mod tests {
     fn show(event: &LiveEvent) -> String {
         match event {
             LiveEvent::Started { utterance } => format!("S{utterance}"),
-            LiveEvent::Hearing { utterance, text } => format!("H{utterance} {text:?}"),
+            LiveEvent::Hearing { utterance, text, .. } => format!("H{utterance} {text:?}"),
             LiveEvent::Ended { utterance, start_ms, end_ms } => {
                 format!("E{utterance} {start_ms}-{end_ms}")
             }
@@ -1036,6 +1070,101 @@ mod tests {
         // Nothing said at the pause.
         let shown = take(&mut events, 3).await;
         assert_eq!(shown, ["S1", "E1 0-100", r#"T1 0-100 said "said 3""#]);
+    }
+
+    #[tokio::test]
+    async fn a_pause_says_whether_it_sounded_like_the_end() {
+        for finished in [true, false] {
+            let steps = vec![vec![Detected::Started, paused(3, 1_600, finished)]];
+            let (detector, _) = detector(steps);
+            let mut live = LiveTranscription::start(detector, Counting::new(false, true));
+            feed_n(&live.control, 1);
+            next(&mut live.events).await;
+            let Some(LiveEvent::Hearing { finished: told, .. }) = next(&mut live.events).await
+            else {
+                panic!("the words at the pause");
+            };
+            assert_eq!(told, finished);
+        }
+    }
+
+    /// [`work`], told here what the detector found.
+    struct Working {
+        found: mpsc::UnboundedSender<Heard>,
+        events: mpsc::UnboundedReceiver<LiveEvent>,
+        /// The other ends of what it is never told here.
+        _detector: (mpsc::UnboundedSender<ListenerInput>, mpsc::UnboundedReceiver<ListenerInput>),
+        _nothing: mpsc::UnboundedSender<Nothing>,
+    }
+
+    impl Working {
+        fn with(transcriber: Arc<dyn UtteranceTranscriber>) -> Self {
+            let (found, heard) = mpsc::unbounded_channel();
+            let (told, events) = mpsc::unbounded_channel();
+            let detector = mpsc::unbounded_channel();
+            let (_nothing, nothing) = mpsc::unbounded_channel();
+            let pauses = Pauses { detector: detector.0.downgrade(), nothing };
+            tokio::spawn(work(heard, told, transcriber, None, pauses));
+            Self { found, events, _detector: detector, _nothing }
+        }
+
+        fn find(&self, one: Detected) {
+            self.found.send(Heard::Found(one)).unwrap();
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_recogniser_here_is_not_asked_at_a_pause_while_it_is_on_an_earlier_one() {
+        let hearing = Counting::new(true, true);
+        let mut working = Working::with(hearing.clone());
+        working.find(Detected::Started);
+        working.find(paused(3, 1_600, false));
+        working.find(paused(3, 3_200, true));
+        working.find(paused(3, 4_800, true));
+        assert_eq!(take(&mut working.events, 1).await, ["S1"]);
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert_eq!(hearing.calls.load(Ordering::SeqCst), 1, "no more behind the first");
+        hearing.gate.notify_one();
+        assert_eq!(take(&mut working.events, 1).await, ["H1 \"1600 from 3\""]);
+        working.find(ended(3, 6_400, 0));
+        assert_eq!(take(&mut working.events, 1).await, ["E1 0-400"]);
+        hearing.gate.notify_one();
+        assert_eq!(take(&mut working.events, 1).await, ["T1 0-400 said \"6400 from 3\""]);
+        assert_eq!(hearing.calls.load(Ordering::SeqCst), 2, "the first pause, and the whole");
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_slow_recogniser_is_asked_only_at_what_sounds_like_the_end() {
+        /// Takes longer over everything than it is worth.
+        struct Plodding(AtomicUsize);
+        impl UtteranceTranscriber for Plodding {
+            fn hear<'a>(&'a self, _samples: &'a [i16]) -> BoxFuture<'a, CommandResult<String>> {
+                self.0.fetch_add(1, Ordering::SeqCst);
+                Box::pin(async {
+                    tokio::time::sleep(TOO_SLOW * 2).await;
+                    Ok("so".to_string())
+                })
+            }
+            fn hears_early(&self) -> bool {
+                true
+            }
+        }
+        let plodding = Arc::new(Plodding(AtomicUsize::new(0)));
+        let asked = || plodding.0.load(Ordering::SeqCst);
+        let mut working = Working::with(plodding.clone());
+        working.find(Detected::Started);
+        next(&mut working.events).await;
+        for n in 1..=SLOW_IN_A_ROW as usize {
+            working.find(paused(3, n * 1_600, false));
+            next(&mut working.events).await;
+            assert_eq!(asked(), n);
+        }
+        working.find(paused(3, 16_000, false));
+        tokio::time::sleep(TOO_SLOW).await;
+        assert_eq!(asked(), SLOW_IN_A_ROW as usize, "not worth it any more");
+        working.find(paused(3, 17_600, true));
+        next(&mut working.events).await;
+        assert_eq!(asked(), SLOW_IN_A_ROW as usize + 1, "but this may be the end");
     }
 
     #[tokio::test]

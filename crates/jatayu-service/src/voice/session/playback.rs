@@ -2,6 +2,7 @@
 //! it makes to the transport, and what follows once that has played.
 
 use super::{Kind, Part, Session};
+use crate::error::CommandError;
 use crate::speech::narrate::{Narrated, Sentence, Synthesised, length_of};
 use crate::speech::script;
 use crate::voice::VoiceOutput;
@@ -76,7 +77,7 @@ impl Session {
 
     pub(super) fn on_synthesised(&mut self, done: Synthesised) {
         match self.narrator.finished(done) {
-            Narrated::Ready { sentence, speech, first, more } => {
+            Narrated::Ready { sentence, speech, first, more, broke } => {
                 // Said from when its first piece is, and until its last.
                 match self.said.back_mut().filter(|_| !first) {
                     Some((at, _)) => *at = Instant::now(),
@@ -104,18 +105,13 @@ impl Session {
                     self.narrator.pause();
                     self.send(VoiceOutput::Pause);
                 }
+                // 8. Broken off in the middle: as if it could not be said.
+                if let Some(e) = broke {
+                    self.not_said(&sentence, Some(e));
+                }
             }
-            // 8. A sentence that cannot be said is skipped -- and if it was
-            // the reply's, or something being read, a sound says so: the
-            // voice has failed, so it cannot, and silence in the middle of an
-            // answer would leave them waiting for the rest.
             Narrated::Failed { sentence, error } => {
-                if let Some(e) = error {
-                    self.trouble(Part::Speaking, e.message);
-                }
-                if matches!(sentence.tag, Kind::Reply | Kind::Reading) {
-                    self.sound_trouble();
-                }
+                self.not_said(&sentence, error);
                 // Never going to be played, so its not being heard says nothing
                 // about whether the person stopped listening: the reply on
                 // screen stays whole.
@@ -128,7 +124,6 @@ impl Session {
                 if sentence.tag == Kind::Reading {
                     self.read_one();
                 }
-                self.skipped(&sentence);
             }
             // Cleared since: what was asked for is not wanted.
             Narrated::Stale => {}
@@ -153,7 +148,17 @@ impl Session {
         self.send(VoiceOutput::Play { utterance, samples, sample_rate: TONE_RATE, more: false });
     }
 
-    fn skipped(&mut self, sentence: &Sentence<Kind>) {
+    /// (8) A sentence that cannot be said, or not to its end, is skipped --
+    /// and if it was the reply's, or something being read, a sound says so:
+    /// the voice has failed, so it cannot, and silence in the middle of an
+    /// answer would leave them waiting for the rest.
+    fn not_said(&mut self, sentence: &Sentence<Kind>, error: Option<CommandError>) {
+        if let Some(e) = error {
+            self.trouble(Part::Speaking, e.message);
+        }
+        if matches!(sentence.tag, Kind::Reply | Kind::Reading) {
+            self.sound_trouble();
+        }
         // A question that cannot be asked is not going to be answered.
         if sentence.tag == Kind::Question
             && self.confirm.as_ref().is_some_and(|c| c.question == Some(sentence.id))

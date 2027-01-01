@@ -35,7 +35,14 @@ At a pause the session is told what has been said (`on_words_so_far`). While a
 reply is being held up for it, something with nothing in it -- a filler, our
 own voice coming back, "mm-hmm" -- ends the utterance there (`let_go`), with no
 words, and the reply goes on. Never a stop word, and never while it is only
-listening: then an "um" is how a question begins.
+listening: then an "um" is how a question begins. Our own words count only where
+they sound finished, since somebody may begin with them and go on, and never
+while a question waits for the yes or no they hold.
+
+A recogniser on this computer cannot be stopped once it has begun and hears one
+thing at a time, so it is not asked at a pause while it is still on an earlier
+one; and one that has been slow three times running is asked only at a pause
+that sounds like the end.
 
 ## Tools side by side
 
@@ -52,6 +59,11 @@ nothing.
 Judging a lookup before the one beside it has answered is safe: both were
 written before either answered, so nothing the first brought back can be in the
 second.
+
+`look_up_item` has the lane alone although it only reads: MusicBrainz and
+OpenStreetMap take one question a second, and a shelf of records is looked up in
+one step. Pages that need the unseen browser wait for each other there, two at a
+time (`browser/reader.rs`), for as long as a step's worth of them can take.
 
 ## Phrases that are ready
 

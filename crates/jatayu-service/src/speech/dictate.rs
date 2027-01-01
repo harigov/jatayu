@@ -357,7 +357,7 @@ async fn run(
                         return;
                     }
                 }
-                Some(LiveEvent::Hearing { utterance, text }) => {
+                Some(LiveEvent::Hearing { utterance, text, .. }) => {
                     if !session.hearing_so_far(utterance, &text) {
                         return;
                     }

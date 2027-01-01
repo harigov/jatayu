@@ -27,8 +27,8 @@ use tokio::sync::Notify;
 // ---- the fakes ---------------------------------------------------------
 
 /// Sentinel audio: `[1]` is somebody starting to talk, `[2]` their stopping,
-/// `[3]` a pause they may go on from. Let go of there, what they said is over
-/// with nothing in it.
+/// `[3]` a pause they may go on from, and `[4]` one that sounds like the end.
+/// Let go of there, what they said is over with nothing in it.
 struct FakeDetector {
     modes: Arc<Mutex<Vec<DetectorMode>>>,
 }
@@ -40,6 +40,7 @@ impl SpeechDetector for FakeDetector {
             // More of it than at a pause: they went on.
             [2] => vec![Detected::Ended { samples: vec![2; 2], start_ms: 0 }],
             [3] => vec![Detected::Paused { samples: vec![3], finished: false }],
+            [4] => vec![Detected::Paused { samples: vec![4], finished: true }],
             _ => Vec::new(),
         }
     }
@@ -111,12 +112,19 @@ struct FakeStreamer {
     begins: AtomicBool,
     /// And the rest of it.
     ends: AtomicBool,
+    /// Which goes wrong, instead.
+    breaks: AtomicBool,
 }
 
 impl FakeStreamer {
     fn new(asked: Arc<Mutex<Vec<String>>>, begins: bool, ends: bool) -> Arc<Self> {
         let whole = FakeSynthesiser { asked, fails: Arc::default() };
-        Arc::new(Self { whole, begins: AtomicBool::new(begins), ends: AtomicBool::new(ends) })
+        Arc::new(Self {
+            whole,
+            begins: AtomicBool::new(begins),
+            ends: AtomicBool::new(ends),
+            breaks: AtomicBool::new(false),
+        })
     }
 
     async fn wait_for(may: &AtomicBool) {
@@ -142,6 +150,9 @@ impl Synthesiser for FakeStreamer {
             let rest = speech.samples.split_off(speech.samples.len() / 2);
             hand_over(speech);
             Self::wait_for(&self.ends).await;
+            if self.breaks.load(Ordering::SeqCst) {
+                return Err(CommandError::new(codes::INTERNAL, "the voice broke off"));
+            }
             Ok(Speech { samples: rest, sample_rate: 1000 })
         })
     }
@@ -528,6 +539,11 @@ impl Rig {
     /// ... or stops for a moment, and may go on.
     fn pause(&self) {
         self.send(VoiceInput::Audio(vec![3]));
+    }
+
+    /// ... or stops for a moment, as if that were all.
+    fn pause_as_if_done(&self) {
+        self.send(VoiceInput::Audio(vec![4]));
     }
 
     fn talk(&self) {

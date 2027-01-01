@@ -74,8 +74,10 @@
 //! and nothing else is made meanwhile. It may be as long as a clip can be,
 //! since a longer one is heard no later and can be stopped as soon, and the
 //! first never waits for a second sentence. One that goes wrong half way ends
-//! where it is: what of it has been handed over cannot be taken back, and
-//! saying it again would repeat it.
+//! where it is, and its last piece says why (`broke`): what of it has been
+//! handed over cannot be taken back, and saying it again would repeat it. How
+//! much of it was heard nobody can tell, so its sentences come back from
+//! [`Narrator::played`] with no words in them.
 //!
 //! # A clip's sentences
 //!
@@ -169,8 +171,15 @@ pub enum Narrated<T> {
     /// the clip and more of it follows under the same id, `first` saying which
     /// piece begins it: a clip that comes whole is both. The last piece of one
     /// that came in pieces may have nothing in it, and has to be handed on all
-    /// the same, since it says that the clip is whole.
-    Ready { sentence: Sentence<T>, speech: Speech, first: bool, more: bool },
+    /// the same, since it says that the clip is whole -- or, with why in
+    /// `broke`, that the voice failed half way and there is no more of it.
+    Ready {
+        sentence: Sentence<T>,
+        speech: Speech,
+        first: bool,
+        more: bool,
+        broke: Option<CommandError>,
+    },
     /// It could not be said, and has been skipped. `error` is `None` when the
     /// voice answered with nothing to play.
     Failed { sentence: Sentence<T>, error: Option<CommandError> },
@@ -397,7 +406,7 @@ impl<T: Clone + Send + 'static> Narrator<T> {
             self.plays_for(&speech, !first);
             let sentence = together(&making.clip);
             self.making = Some(making);
-            return Narrated::Ready { sentence, speech, first, more: true };
+            return Narrated::Ready { sentence, speech, first, more: true, broke: None };
         }
         let Making { mut clip, begun, .. } = making;
         let narrated = match done.result {
@@ -405,14 +414,19 @@ impl<T: Clone + Send + 'static> Narrator<T> {
                 if begun.is_some()
                     || result.as_ref().is_ok_and(|speech| !speech.samples.is_empty()) =>
             {
-                let speech = result.unwrap_or_else(|e| {
-                    tracing::warn!(error = %e, "a clip ends where it is: the voice failed half way");
-                    Speech { samples: Vec::new(), sample_rate: begun.unwrap_or_default() }
-                });
+                let nothing =
+                    Speech { samples: Vec::new(), sample_rate: begun.unwrap_or_default() };
+                let (speech, broke) = match result {
+                    Ok(speech) => (speech, None),
+                    Err(e) => (nothing, Some(e)),
+                };
                 self.plays_for(&speech, begun.is_some());
                 let sentence = together(&clip);
+                if broke.is_some() {
+                    clip.iter_mut().for_each(|sentence| sentence.text.clear());
+                }
                 self.ready.push_back(clip);
-                Narrated::Ready { sentence, speech, first: begun.is_none(), more: false }
+                Narrated::Ready { sentence, speech, first: begun.is_none(), more: false, broke }
             }
             // Several that could not be said together: each again, alone.
             result if clip.len() > 1 => {
@@ -450,6 +464,7 @@ impl<T: Clone + Send + 'static> Narrator<T> {
     /// sentences, in order, each on its own, and starts the next synthesis if
     /// there is room for it now. An id that is not waiting to be played --
     /// cleared since, or never made -- names nothing, and nothing is answered.
+    /// Those of a clip the voice broke off have no words in them.
     pub fn played(&mut self, id: u64) -> Vec<Sentence<T>> {
         let Some(at) = self.ready.iter().position(|clip| clip.iter().any(|s| s.id == id)) else {
             return Vec::new();
@@ -876,7 +891,7 @@ mod tests {
     /// A piece as `(id, first, more, samples)`.
     fn piece(narrated: Narrated<&'static str>) -> (u64, bool, bool, usize) {
         match narrated {
-            Narrated::Ready { sentence, speech, first, more } => {
+            Narrated::Ready { sentence, speech, first, more, .. } => {
                 (sentence.id, first, more, speech.samples.len())
             }
             other => panic!("expected a piece, got {other:?}"),
@@ -911,8 +926,15 @@ mod tests {
         rig.narrator.say("breaks".into(), "");
         rig.narrator.say("goes on".into(), "other");
         assert!(matches!(piece(rig.finish().await), (0, true, true, 1..)));
-        assert_eq!(piece(rig.finish().await), (0, false, false, 0), "an end with nothing in it");
-        assert_eq!(rig.narrator.played(0).len(), 1);
+        let end = rig.finish().await;
+        let Narrated::Ready { broke: Some(why), .. } = &end else {
+            panic!("expected to be told why, got {end:?}");
+        };
+        assert_eq!(why.message, "half way");
+        assert_eq!(piece(end), (0, false, false, 0), "an end with nothing in it");
+        let played = rig.narrator.played(0);
+        assert_eq!(played.len(), 1);
+        assert_eq!(played[0].text, "", "nobody knows how much of it was heard");
         assert_eq!(piece(rig.finish().await).0, 1);
         assert_eq!(rig.started(), vec!["breaks", "goes on"]);
     }

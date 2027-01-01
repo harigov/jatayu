@@ -128,6 +128,11 @@ impl SentenceSplitter {
         let mut pos = start;
         let mut out = Vec::new();
         loop {
+            if let Some(end) = self.opening_again(&self.reply[pos..]) {
+                self.repeats.pop_front();
+                pos += end;
+                continue;
+            }
             match step(&self.reply[pos..], last, self.opening) {
                 Step::Wait => break,
                 Step::Skip(n) if n > 0 => pos += n,
@@ -158,6 +163,22 @@ impl SentenceSplitter {
         self.handed += self.reply[start..pos].chars().count();
         out
     }
+
+    /// Where `rest` has got past the beginning of a sentence that was said on
+    /// its own before the step was retried, if that is how it starts. Looked
+    /// for even with the whole sentence here, which would not match it.
+    fn opening_again(&self, rest: &str) -> Option<usize> {
+        let said = self.repeats.front()?;
+        opening_step(rest).filter(|(_, text)| text == said).map(|(end, _)| end)
+    }
+}
+
+/// The next step of the beginning of a sentence: see [`opening_end`].
+fn opening_step(rest: &str) -> Option<(usize, String)> {
+    let lead = rest.len() - rest.trim_start().len();
+    let body = &rest[lead..];
+    let end = opening_end(body)?;
+    Some((lead + end, speakable(&body[..end])))
 }
 
 /// Every sentence of a complete `text`, made speakable, in order. What the
@@ -213,14 +234,10 @@ enum Step {
 /// person is waiting for the `opening` of a reply.
 fn step(rest: &str, last: bool, opening: bool) -> Step {
     match sentence_step(rest, last) {
-        Step::Wait if opening && !last => {
-            let lead = rest.len() - rest.trim_start().len();
-            let body = &rest[lead..];
-            match opening_end(body) {
-                Some(end) => Step::Emit { end: lead + end, text: speakable(&body[..end]) },
-                None => Step::Wait,
-            }
-        }
+        Step::Wait if opening && !last => match opening_step(rest) {
+            Some((end, text)) => Step::Emit { end, text },
+            None => Step::Wait,
+        },
         step => step,
     }
 }
@@ -1147,6 +1164,37 @@ mod tests {
             splitter.replace("You have three meetings tomorrow morning, the first at nine. So"),
             ["the first at nine."]
         );
+    }
+
+    #[test]
+    fn an_opening_said_before_a_retry_is_not_said_again() {
+        let whole =
+            "You have three meetings tomorrow morning, starting at nine. Then lunch with Sam. ";
+        let rest = ["starting at nine.", "Then lunch with Sam."];
+        // However the retried step arrives: whole, or a few words at a time.
+        for pieces in [vec![whole], whole.split_inclusive(' ').collect()] {
+            let mut splitter = SentenceSplitter::new();
+            splitter.open_early();
+            assert_eq!(splitter.push(&whole[..50]), ["You have three meetings tomorrow morning,"]);
+            assert!(splitter.replace("").is_empty());
+            let mut said: Vec<String> = pieces.iter().flat_map(|p| splitter.push(p)).collect();
+            said.extend(splitter.finish());
+            assert_eq!(said, rest);
+        }
+        // One that goes wrong further on has all of it remembered.
+        let mut splitter = SentenceSplitter::new();
+        splitter.open_early();
+        assert_eq!(splitter.push(&whole[..50]).len(), 1);
+        assert_eq!(splitter.push(&whole[50..]), rest);
+        assert!(splitter.replace("").is_empty());
+        assert!(splitter.push(whole).is_empty());
+        // And other words are said from their start.
+        let mut splitter = SentenceSplitter::new();
+        splitter.open_early();
+        assert_eq!(splitter.push(&whole[..50]).len(), 1);
+        assert!(splitter.replace("").is_empty());
+        let other = "You have three meetings tomorrow, the first of them at nine. ";
+        assert_eq!(splitter.push(other), [other.trim()]);
     }
 
     #[test]

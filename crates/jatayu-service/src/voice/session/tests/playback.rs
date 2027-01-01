@@ -195,6 +195,32 @@ async fn a_voice_that_can_is_heard_as_it_speaks() {
     assert!(rig.record.cuts.lock().unwrap().is_empty(), "all of it was heard");
 }
 
+/// Half of it has been heard and the rest cannot be made: they are told, as
+/// for one that could not be said at all, and the reply they can read stays.
+#[tokio::test]
+async fn a_voice_that_breaks_off_in_a_sentence_sounds_the_trouble_tone() {
+    let asked = Arc::default();
+    let voice = FakeStreamer::new(Arc::clone(&asked), true, false);
+    let script = short_reply("m1", FIRST);
+    let mut rig =
+        Rig::start_saying(vec![script], heard(&["what is new"]), QUIET, voice.clone(), asked).await;
+    rig.talk();
+    let utterance = rig.next_play().await;
+    voice.breaks.store(true, Ordering::SeqCst);
+    voice.ends.store(true, Ordering::SeqCst);
+    assert_eq!(rig.next_play().await, utterance, "the end of it, such as it is");
+    rig.until("the trouble", |o| matches!(o, VoiceOutput::Event(VoiceEvent::Trouble { .. }))).await;
+    rig.until(
+        "the tone",
+        |o| matches!(o, VoiceOutput::Play { utterance, .. } if *utterance > TONE_IDS - 10),
+    )
+    .await;
+    rig.send(VoiceInput::Played { utterance });
+    rig.until("listening", |o| is_state(o, VoiceState::Listening)).await;
+    stop_and_drain(&mut rig).await;
+    assert!(rig.record.cuts.lock().unwrap().is_empty());
+}
+
 /// Talked over in the middle of a sentence still being made: it is cleared,
 /// and no more of it comes.
 #[tokio::test]

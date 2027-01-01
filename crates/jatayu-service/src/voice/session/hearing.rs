@@ -33,13 +33,24 @@ impl Session {
     /// seen whether more follows. The same is made of it as if it had ended by
     /// itself. While only listening an "um" is kept, being the start of what
     /// comes after it.
-    pub(super) fn on_words_so_far(&mut self, utterance: u64, text: &str) {
+    ///
+    /// Words of ours are echo only where they sound `finished`: somebody who
+    /// begins with them ("The dentist on Friday... move it to four") has more
+    /// to say, and is judged on all of it. And never while a question waits for
+    /// an answer that these words give: "not the dentist appointment" has most
+    /// of the question in it.
+    pub(super) fn on_words_so_far(&mut self, utterance: u64, text: &str, finished: bool) {
         let Some(facts) = self.utterances.get(&utterance).copied() else { return };
         let holding_up = self.paused || self.audio_outstanding() || self.working_turn().is_some();
         if !holding_up || self.dictating() {
             return;
         }
-        if text::is_filler(text) || self.is_only_the_room(text, facts) {
+        let asking = self.confirm.as_ref().is_some_and(|c| c.voice && c.question.is_some());
+        if asking && confirm::spoken_answer(text) != SpokenAnswer::Unclear {
+            return;
+        }
+        let following = facts.over_playing && text::is_backchannel(text);
+        if text::is_filler(text) || following || (finished && self.is_only_the_room(text, facts)) {
             self.control.let_go(utterance, text);
         }
     }

@@ -39,6 +39,7 @@ mod live;
 pub mod paste;
 pub mod pill;
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -1296,6 +1297,8 @@ async fn hear(
     // closes; once it has, and the session is open, the session is told.
     let mut close_at: Option<tokio::time::Instant> = None;
     let mut stop_sent = false;
+    // What was in the inbox with the last of the audio, still to be dealt with.
+    let mut later = VecDeque::new();
     let ended = loop {
         let wait = match close_at {
             // Waiting out the tail.
@@ -1307,7 +1310,11 @@ async fn hear(
             // takes: the key or the session ends that.
             _ => tokio::time::Instant::now() + Duration::from_secs(24 * 60 * 60),
         };
-        let message = match tokio::time::timeout_at(wait, messages.recv()).await {
+        let next = match later.pop_front() {
+            Some(message) => Ok(Some(message)),
+            None => tokio::time::timeout_at(wait, messages.recv()).await,
+        };
+        let message = match next {
             Ok(Some(message)) => message,
             Ok(None) => return Ok(None),
             // Nothing heard yet, and nobody has said stop.
@@ -1319,9 +1326,9 @@ async fn hear(
                 if let Some(engine) = engine.take() {
                     engine.finish(crate::audio::engine::FINISH_WITHIN).await;
                 }
-                while let Ok(Msg::Audio(block)) = messages.try_recv() {
+                later = rest_of_the_audio(&mut messages, |block| {
                     send_audio(&session, &mut backlog, block);
-                }
+                });
                 if let Some(input) = &session {
                     let _ = input.send(DictationInput::Stop);
                     stop_sent = true;
@@ -1448,6 +1455,23 @@ impl From<String> for Failure {
     fn from(why: String) -> Self {
         Self { why, heard: None }
     }
+}
+
+/// Hand on every block of audio waiting in `messages`, and answer the rest of
+/// what was waiting, in order: a session that opened while the microphone was
+/// closing is in among the last of the words.
+fn rest_of_the_audio(
+    messages: &mut UnboundedReceiver<Msg>,
+    mut hand_on: impl FnMut(Vec<i16>),
+) -> VecDeque<Msg> {
+    let mut rest = VecDeque::new();
+    while let Ok(message) = messages.try_recv() {
+        match message {
+            Msg::Audio(block) => hand_on(block),
+            other => rest.push_back(other),
+        }
+    }
+    rest
 }
 
 /// Microphone audio to the session, or kept for it until it is open.
@@ -1696,6 +1720,25 @@ pub async fn set_voice_typing_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_that_opens_among_the_last_of_the_audio_is_not_lost() {
+        let (inbox, mut messages) = tokio::sync::mpsc::unbounded_channel();
+        let (input, _session) = tokio::sync::mpsc::unbounded_channel();
+        for message in [
+            Msg::Audio(vec![1]),
+            Msg::Hearing,
+            Msg::Audio(vec![2]),
+            Msg::Opened(Ok(input)),
+            Msg::Audio(vec![3]),
+        ] {
+            assert!(inbox.send(message).is_ok());
+        }
+        let mut heard = Vec::new();
+        let rest = rest_of_the_audio(&mut messages, |block| heard.extend(block));
+        assert_eq!(heard, [1, 2, 3]);
+        assert!(matches!(Vec::from(rest)[..], [Msg::Hearing, Msg::Opened(Ok(_))]));
+    }
 
     fn held(hands_free: bool, down_since: Option<Instant>) -> Stage {
         Stage::Listening { hands_free, down_since }

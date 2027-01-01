@@ -612,7 +612,7 @@ impl Session {
         // Phrases are rehearsed while only listening: making one alongside a
         // reply could hold up a sentence of it on a voice on this computer,
         // and so could one begun just before they spoke.
-        if state == VoiceState::Listening {
+        if state == VoiceState::Listening && !self.stopping {
             for phrase in self.to_rehearse.drain(..) {
                 self.voice.want(phrase);
             }
@@ -808,7 +808,9 @@ impl Session {
             }
             // Whole turns are answered, never half of one: what a pause has
             // the words of may still go on.
-            LiveEvent::Hearing { utterance, text } => self.on_words_so_far(utterance, &text),
+            LiveEvent::Hearing { utterance, text, finished } => {
+                self.on_words_so_far(utterance, &text, finished);
+            }
             LiveEvent::Ended { utterance, end_ms, .. } => {
                 if self.muted || self.interrupted {
                     self.utterances.remove(&utterance);
@@ -902,6 +904,8 @@ impl Session {
     /// (9) Cancel any turn, clear what is queued, cut the reply, and say so.
     async fn stop(&mut self, error: Option<String>) {
         self.stopping = true;
+        // Nobody is left to hear a phrase said at once.
+        self.voice.rest();
         // 17. What was being typed is the last of it; the interface is told
         // it is over before the session is.
         let dictating = self.dictation.take().is_some();
