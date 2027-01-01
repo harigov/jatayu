@@ -3376,6 +3376,16 @@ the home network, as for a chat model there. `jatayu serve` reads
 `JATAYU_MODEL_SERVER` and `JATAYU_MODEL_SERVER_KEY`. The design and what was left out
 are in [model-server](plans/model-server.md).
 
+### What the window leaves for them
+
+The window's own pictures are on the same card, so it takes as little of it as
+it can. A 3D view (Health's body, the bird) is opened and closed in
+`ui/src/lib/ui/three-view.ts`, which makes everything let go of it: one that is
+only dropped keeps its memory until the program ends. On Linux the webview
+paints on one thread and not two (`desktop/os/linux.rs`), and the lines round
+panels and cards are outlines and borders, never inset shadows. The reasons, and
+what each one saves, are in [graphics-memory](plans/graphics-memory.md).
+
 ### A build without the local speech models
 
 A phone that keeps its own vault has no Silero, which needs a native library.

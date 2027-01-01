@@ -26,6 +26,10 @@
   --fg-faint: rgb(255 255 255 / 0.5);
   --border: rgb(255 255 255 / 0.17);
   --border-strong: rgb(255 255 255 / 0.34);
+  /* As a dark theme's cards have them: no line round the picture, and light
+     along its top. */
+  --card-line: transparent;
+  --card-edge: rgb(255 255 255 / 0.055);
   --bg-hover: rgb(255 255 255 / 0.1);
   --bg-active: rgb(255 255 255 / 0.14);
   --bg-selected: rgb(255 255 255 / 0.2);

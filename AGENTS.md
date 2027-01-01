@@ -108,6 +108,7 @@ comes from and everywhere it is used, in the same commit.
 | Reading again, a write in flight, saving as you type, the last answer only | `freshness.ts`, `writes.ts`, `autosave.ts`, `latest.ts` in `ui/src/lib/store`; `app.onLock` clears the store |
 | A date or a time | `DateField`, `TimeField`, `DateTimeField` |
 | A swipe, a pinch, a drag, a picture looked at full screen: anything a finger does | the table under "What a finger does" in `docs/mobile.md`; never a touch listener of your own |
+| Anything in 3D | `ui/src/lib/ui/three-view.ts` to open, light and close it, or it keeps the graphics card's memory until the program ends |
 | A key | a row in `ui/src/lib/shell/shortcuts.svelte.ts`, shown with `data-shortcut` |
 | A toast, an Undo | `notify` in `ui/src/lib/ui/notify.svelte.ts` |
 | A question to a model | `crates/jatayu-service-engines/src/quick.rs`, by tier, never by vendor; code does the counting and the dates |

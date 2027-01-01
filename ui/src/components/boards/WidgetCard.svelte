@@ -434,6 +434,7 @@
     min-width: 0;
     padding: var(--sp-4) var(--card-x) var(--card-b);
     border: 1px solid var(--card-line);
+    border-top-color: var(--card-edge);
     border-radius: var(--radius-lg);
     /* Raised off the page and nothing more, but for the few cards that are
        painted: `--scene` is theirs (`scenes.css`). Every card once wore a wash
@@ -444,16 +445,12 @@
     /* A picture is measured from the border's outer edge, or its far side
        shows again as a thin line along the near one. */
     background-origin: border-box;
-    /* The glass rim the frame's own panels wear, and nothing in a flat
-       theme. Inset and unblurred on purpose: a blurred shadow on each of a
-       page of cards is redrawn for every frame of a scroll in WebKitGTK
-       (see `ItemCard`'s covers). */
-    box-shadow: var(--card-edge);
+    /* No shadow, blurred or inset. A blurred one on each of a page of cards
+       is redrawn for every frame of a scroll in WebKitGTK (see `ItemCard`'s
+       covers), and an inset one costs graphics memory the border does not
+       (`docs/plans/graphics-memory.md`). */
   }
 
-  .card[data-scene] {
-    border-color: transparent;
-  }
   /* Over the picture, which comes first in the card. */
   .card[data-scene] > :is(header, .body) {
     position: relative;
@@ -512,9 +509,7 @@
   /* Where a dragged card would land. A ring rather than a shifted layout:
      re-flowing the whole grid under the pointer makes the target move. */
   .card.over {
-    box-shadow:
-      inset 0 0 0 2px var(--accent),
-      var(--card-edge);
+    box-shadow: inset 0 0 0 2px var(--accent);
   }
 
   header {

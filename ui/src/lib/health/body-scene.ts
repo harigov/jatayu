@@ -25,9 +25,7 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   NearestFilter,
-  NeutralToneMapping,
   PerspectiveCamera,
-  PMREMGenerator,
   RGBAFormat,
   Raycaster,
   Scene,
@@ -35,12 +33,13 @@ import {
   SRGBColorSpace,
   Vector2,
   Vector3,
-  WebGLRenderer,
   type Box3,
+  type WebGLRenderer,
+  type WebGLRenderTarget,
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { phone } from '../phone/phone.svelte'
+import { closeRenderer, openRenderer, roomLight } from '../ui/three-view'
 import { BODY_REGIONS } from './health'
 import {
   morphInfluences,
@@ -126,24 +125,27 @@ interface Pointer {
 export async function createBodyScene(canvas: HTMLCanvasElement): Promise<BodyScene> {
   let renderer: WebGLRenderer
   try {
-    renderer = new WebGLRenderer({
-      canvas,
-      alpha: true,
-      antialias: true,
-      powerPreference: 'low-power',
-    })
+    renderer = openRenderer(canvas)
   } catch (error) {
     throw new Error(`WebGL is not available (${String(error)})`)
   }
-  renderer.outputColorSpace = SRGBColorSpace
-  renderer.toneMapping = NeutralToneMapping
-  renderer.setClearColor(0x000000, 0)
+  const light = roomLight(renderer)
+  try {
+    return await build(canvas, renderer, light)
+  } catch (error) {
+    closeRenderer(renderer, light)
+    throw error
+  }
+}
 
+async function build(
+  canvas: HTMLCanvasElement,
+  renderer: WebGLRenderer,
+  light: WebGLRenderTarget,
+): Promise<BodyScene> {
   const scene = new Scene()
-  // A studio's light from every side, for the clear coat.
-  const pmrem = new PMREMGenerator(renderer)
-  const studio = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-  scene.environment = studio
+  // For the clear coat.
+  scene.environment = light.texture
   scene.environmentIntensity = GLASS.env
   scene.add(new HemisphereLight(GLASS.hemi[0], GLASS.hemi[1], GLASS.hemi[2]))
   const key = new DirectionalLight(GLASS.key[0], GLASS.key[1])
@@ -939,10 +941,7 @@ export async function createBodyScene(canvas: HTMLCanvasElement): Promise<BodySc
       contourMaterial.dispose()
       ghostGeometry?.dispose()
       ghostMaterial.dispose()
-      studio.dispose()
-      pmrem.dispose()
-      renderer.dispose()
-      renderer.forceContextLoss()
+      closeRenderer(renderer, light)
     },
   }
 }
