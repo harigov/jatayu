@@ -1253,7 +1253,7 @@ pub(super) async fn run(turn: Turn, route: bool) -> CommandResult<Turned> {
         lanes: lanes::Lanes::default(),
         provenance,
         unsaved_sites: Arc::default(),
-        own_browser_sites: Arc::new(Mutex::new(settings.own_browser_sites.clone())),
+        unsaved_own_browser_sites: Arc::default(),
         vouched_sites: Arc::default(),
         search_sites: jatayu_assistant::desk::all_sites(&settings.search_sites),
         site_trusted: site_trusted.clone(),

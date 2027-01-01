@@ -121,11 +121,12 @@ tab. It clicks nothing and types nothing.
   not the list of safe websites, which says only that an address may be
   opened. No switch turns the question off, and no model can vouch for a site.
 - A routine or a job with nobody to ask may use a site already on the list.
-- An address that would be asked about anywhere else, because it could carry
-  something out, is asked about here too. So is one that reads as doing
-  something (`own::acts`): `/orders/cancel?id=5`, a sign-out, an unsubscribe.
-  Some sites act on an address alone, as whoever is signed in, and a yes to a
-  site is a yes to reading it.
+- A yes is to the site, not to one page of it, whatever the address holds: asking
+  about each that could carry something out was asking about nearly every page.
+- An address that reads as doing something (`own::acts`) is asked about every
+  time: `/orders/cancel?id=5`, a sign-out, an unsubscribe. Some sites act on an
+  address alone, as whoever is signed in, and a yes to a site is a yes to reading
+  it.
 - **Every card says what a yes is to** (`asking::OWN_BROWSER_TERMS`): the page
   opens signed in, and the site is not asked about again. On a phone's lock
   screen the address alone would have said neither.

@@ -1390,7 +1390,14 @@ impl ConfirmGate {
     /// Count the page links a call that is going ahead opens. Where a call is
     /// decided, so that asking about one twice counts nothing and calls made
     /// in one step are each counted. Counting one call twice counts it once.
+    ///
+    /// Not a page read in their own browser: that is let through by their yes
+    /// to its site there, which is no yes to opening the site's links anywhere
+    /// else -- as [`PageLinks::let_through`] would take one past the limit to be.
     pub(super) fn count_page_links(&self, name: &str, arguments: &Value) {
+        if in_their_browser(name, arguments) {
+            return;
+        }
         let addresses: Vec<&str> = match name {
             SHOW_LINKS => crate::links::addresses(arguments)
                 .into_iter()
@@ -1613,35 +1620,45 @@ impl ConfirmGate {
     /// would for them, signed in if they are, so neither the switch for web
     /// questions nor a site being safe to fetch from says anything about it.
     ///
-    /// On a site they have said yes to, the page rule still holds: an
-    /// address that would be asked about anywhere else is asked about here.
-    /// So is one that reads as doing something, wherever it was found
+    /// A yes is to the site, whatever one of its addresses holds and wherever
+    /// it came from, as it is for one on their safe list ([`Site::Listed`]).
+    /// Two things still ask, because the page opens as them: a name under the
+    /// site, which may be another thing altogether (`mail.example.com`), and
+    /// an address that reads as doing something rather than showing it
     /// ([`crate::browser::own::acts`]).
     pub(super) fn own_browser_question(&self, address: &str) -> Option<&'static str> {
         // One the tool will refuse is not put to the person.
         let url = crate::browser::own::website(address).ok()?;
-        let allowed = sites::names(
-            &self.own_browser_sites.lock().unwrap(),
-            url.host_str().unwrap_or_default(),
-        );
-        (!allowed || crate::browser::own::acts(&url) || self.fetch_question(address).is_some())
-            .then_some("own_browser")
+        let host = url.host_str().unwrap_or_default();
+        let allowed = sites::names(&self.own_browser_sites(), host);
+        (!allowed || crate::browser::own::acts(&url)).then_some("own_browser")
+    }
+
+    /// The websites the person has said may be read in their own browser, as
+    /// the list is now: see [`Self::safe_sites`].
+    pub(super) fn own_browser_sites(&self) -> Vec<String> {
+        let mut sites =
+            self.vault.agent_settings().map(|s| s.own_browser_sites).unwrap_or_default();
+        sites.extend(self.unsaved_own_browser_sites.lock().unwrap().iter().cloned());
+        sites
     }
 
     /// A yes to reading `address` in the person's own browser: its site is
     /// not asked about again, in this turn or a later one. A list that could
-    /// not be saved is logged, as in [`Self::always_allow`].
+    /// not be saved is logged, and the site counts until the turn is over, as
+    /// in [`Self::always_allow`].
     fn allow_own_browser(&self, address: &str) {
         let Some(site) = sites::site_of(address) else { return };
-        let mut allowed = self.own_browser_sites.lock().unwrap();
-        if sites::names(&allowed, &site) {
+        if sites::names(&self.own_browser_sites(), &site) {
             return;
         }
         match self.vault.allow_own_browser_site(&site) {
             Ok(_) => self.site_trusted.store(true, Ordering::Release),
-            Err(e) => tracing::warn!(error = %e, site, "could not save a website as allowed"),
+            Err(e) => {
+                tracing::warn!(error = %e, site, "could not save a website as allowed");
+                self.unsaved_own_browser_sites.lock().unwrap().push(site);
+            }
         }
-        allowed.push(site);
     }
 
     /// The website a "fetch" question about `address` offers to "always

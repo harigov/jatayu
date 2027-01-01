@@ -597,7 +597,7 @@ async fn their_own_browser_is_asked_about_once_for_each_site() {
 }
 
 /// A no is kept for nothing, and with nobody to ask only a site already said
-/// yes to is read; even there an address that could carry something out asks.
+/// yes to is read; even there an address that may do something asks.
 #[tokio::test]
 async fn their_own_browser_is_not_used_on_a_no_or_unasked() {
     let (vault, _dir) = test_vault();
@@ -620,7 +620,7 @@ async fn their_own_browser_is_not_used_on_a_no_or_unasked() {
     let gate = ConfirmGate { unattended: true, watched: false, ..gate };
     let action = ask(&gate, "https://news.example/one").await;
     assert_eq!(skipped(&action), Some(unattended_refusal("own_browser", false)));
-    gate.own_browser_sites.lock().unwrap().push("news.example".into());
+    vault.allow_own_browser_site("news.example").unwrap();
     learn_addresses(
         &mut gate.provenance.lock().unwrap(),
         WEB_SEARCH,
@@ -635,7 +635,73 @@ async fn their_own_browser_is_not_used_on_a_no_or_unasked() {
     let acts = theirs("https://news.example/orders/cancel/5");
     assert_eq!(gate.confirmation(READ_WEB_PAGE, &acts), Some("own_browser"));
     let made_up = theirs("https://news.example/x?token=abc");
-    assert_eq!(gate.confirmation(READ_WEB_PAGE, &made_up), Some("own_browser"));
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &made_up), None, "the yes was to the site");
+}
+
+/// A yes to a site in their own browser is not asked for again a page at a
+/// time, after mail and a search have been read: only for a name under it, a
+/// lookalike, or an address that may do something. It says nothing of fetching
+/// the same page any other way, and the list counts as it is now.
+#[test]
+fn a_site_allowed_in_their_own_browser_is_not_asked_about_one_page_at_a_time() {
+    let (vault, _dir) = test_vault();
+    let gate = test_gate(vault.clone(), ConversationId::new());
+    gate.mail_read_this_turn.store(true, Ordering::Release);
+    gate.private_read.store(true, Ordering::Release);
+    gate.provenance.lock().unwrap().found("https://elsewhere.example/results");
+    let asks = |url: &str, theirs: bool| {
+        let call = serde_json::json!({ "url": url, "their_browser": theirs });
+        gate.confirmation(READ_WEB_PAGE, &call)
+    };
+    let story = "https://news.example/2026/12/31/what-the-new-year-means-for-your-taxes";
+    assert_eq!(asks(story, true), Some("own_browser"), "not said yes to yet");
+
+    // Said yes to while the turn runs, from Settings or another turn.
+    vault.allow_own_browser_site("news.example").unwrap();
+    for url in [
+        story,
+        "https://www.news.example/story/1048576",
+        "https://news.example/search?q=ferry+times&page=2",
+        "https://news.example/orders/MHIE4G21",
+    ] {
+        assert_eq!(asks(url, true), None, "{url}");
+        assert_eq!(asks(url, false), Some("fetch"), "{url}: a different list");
+    }
+    for url in [
+        "https://account.news.example/",
+        "https://notnews.example/story/1",
+        "https://news.example/orders/cancel/5",
+        "https://news.example/account?action=logout",
+    ] {
+        assert_eq!(asks(url, true), Some("own_browser"), "{url}");
+    }
+    vault.forget_own_browser_site("news.example").unwrap();
+    assert_eq!(asks(story, true), Some("own_browser"), "taken off again");
+}
+
+/// Pages read in their own browser are let through by the yes to the site
+/// there, and are not counted among a page's links: many of them are not a yes
+/// to opening that site's links without it.
+#[test]
+fn pages_read_in_their_own_browser_are_no_yes_to_a_sites_links() {
+    let (vault, _dir) = test_vault();
+    vault.allow_own_browser_site("news.example").unwrap();
+    let gate = test_gate(vault, ConversationId::new());
+    gate.private_read.store(true, Ordering::Release);
+    let links: Vec<String> =
+        (0..=PAGE_LINKS_PER_SITE * 2).map(|n| format!("https://news.example/story-{n}")).collect();
+    gate.provenance.lock().unwrap().found_on_page(&links.join(" "));
+    let call = |url: &String, theirs| serde_json::json!({ "url": url, "their_browser": theirs });
+    for url in &links {
+        assert_eq!(gate.confirmation(READ_WEB_PAGE, &call(url, true)), None, "{url}");
+        gate.count_page_links(READ_WEB_PAGE, &call(url, true));
+    }
+    let (first, rest) = links.split_at(PAGE_LINKS_PER_SITE);
+    for url in first {
+        assert_eq!(gate.confirmation(READ_WEB_PAGE, &call(url, false)), None, "{url}");
+        gate.count_page_links(READ_WEB_PAGE, &call(url, false));
+    }
+    assert_eq!(gate.confirmation(READ_WEB_PAGE, &call(&rest[0], false)), Some("fetch"));
 }
 
 /// The argument is offered only while a browser is there to ask.
@@ -4690,7 +4756,7 @@ pub(super) fn test_gate(vault: Arc<Vault>, conversation: ConversationId) -> Conf
         unsaved_sites: Arc::default(),
         vouched_sites: Arc::default(),
         search_sites: jatayu_assistant::desk::all_sites(&[]),
-        own_browser_sites: Arc::default(),
+        unsaved_own_browser_sites: Arc::default(),
         site_trusted: Arc::default(),
         note_budget: None,
         reads_only: false,

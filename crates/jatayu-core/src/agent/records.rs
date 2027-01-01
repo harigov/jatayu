@@ -166,8 +166,9 @@ pub struct AgentSettings {
     pub safe_sites: Vec<String>,
     /// Websites the person has said may be read in their own browser, where
     /// they may be signed in, when a site refuses the assistant's -- see
-    /// `jatayu_service::browser::own`. Each is one host and covers no name
-    /// under it: what they allowed for `example.com` is not allowed for
+    /// `jatayu_service::browser::own`. Each is one host, with every address on
+    /// it but those that read as doing something, and covers no name under it:
+    /// what they allowed for `example.com` is not allowed for
     /// `mail.example.com`.
     ///
     /// Changed only by `allow_own_browser_site` and `forget_own_browser_site`

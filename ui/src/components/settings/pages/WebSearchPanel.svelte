@@ -198,7 +198,7 @@
       <SettingsSection
         title="Sites read in your browser"
         note="When a page won’t open any other way, Jatayu can read it in the browser you use."
-        info="It opens in a tab behind yours, signed in if you are, and closes once it’s read. Jatayu asks the first time for each site. Needs the browser extension, with “Let Jatayu read pages that refuse it” on."
+        info="It opens in a tab behind yours, signed in if you are. Jatayu asks once per site and subdomain, then only before an address that could do something, like cancel an order. Needs the browser extension, with “Let Jatayu read pages that refuse it” on."
       >
         <ListEditor
           label="Sites read in your browser"

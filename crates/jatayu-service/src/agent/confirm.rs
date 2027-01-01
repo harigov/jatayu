@@ -535,11 +535,11 @@ pub(super) struct ConfirmGate {
     /// settings): so the address a question shows is the address the tool
     /// opens, whatever is saved in another window while the card is up.
     pub(super) search_sites: Vec<jatayu_core::agent::desk::SearchSite>,
-    /// The websites the person has said may be read in their own browser --
-    /// [`AgentSettings::own_browser_sites`] as the turn began, and every one
-    /// they have said yes to since. Read by
-    /// [`ConfirmGate::own_browser_question`].
-    pub(super) own_browser_sites: Arc<Mutex<Vec<String>>>,
+    /// Websites they said yes to reading in their own browser this turn that
+    /// could not be saved, kept as [`Self::unsaved_sites`] are. The list
+    /// itself is read from the vault each time
+    /// ([`ConfirmGate::own_browser_sites`]).
+    pub(super) unsaved_own_browser_sites: Arc<Mutex<Vec<String>>>,
     /// Set the moment an "always allow" has saved a site to the person's list
     /// -- by [`ConfirmGate::always_allow`] or
     /// [`ConfirmGate::allow_own_browser`], not for a save that failed. The
