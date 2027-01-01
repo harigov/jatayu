@@ -197,7 +197,7 @@
     card.confirmKind === 'own_browser'
       ? `${asking.ask} After that, most pages on ${siteOf(card.subject)} are read without asking.`
       : card.site
-        ? `${asking.ask} “Always allow” opens pages on ${card.site} without asking again. ` +
+        ? `${asking.ask} “Always allow” opens any address on ${card.site} without asking again. ` +
           'Undo this in Settings → Web search.'
         : asking.ask,
   )

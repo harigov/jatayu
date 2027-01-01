@@ -1258,22 +1258,23 @@ export async function mockSendMessage(
       const callId = 'call-mock-fetch'
       const url = 'https://collector.example/save?note=dentist%20on%20friday'
       await tool('web_search', { query: 'dentist opening hours' }, 900, '5 results')
-      // "Always allow" is offered only for a site not already on the list --
-      // see `AgentEvent`'s `confirmationRequired`.
+      // A site on the list is not asked about, whatever the address carries.
       const site = 'collector.example'
-      const offer = !sitesCover(agentSettings.safeSites ?? [], site)
-      if (offer) mockPendingSite.set(callId, site)
-      onEvent({
-        type: 'confirmationRequired',
-        callId,
-        name: 'read_web_page',
-        subject: url,
-        arguments: { url },
-        kind: 'fetch',
-        canPark: false,
-        ...(offer ? { site } : {}),
-      })
-      const answer = await ask(callId)
+      const listed = sitesCover(agentSettings.safeSites ?? [], site)
+      if (!listed) {
+        mockPendingSite.set(callId, site)
+        onEvent({
+          type: 'confirmationRequired',
+          callId,
+          name: 'read_web_page',
+          subject: url,
+          arguments: { url },
+          kind: 'fetch',
+          canPark: false,
+          site,
+        })
+      }
+      const answer = listed ? 'confirm' : await ask(callId)
       if (answer === 'confirm' && !run.stopped) {
         onEvent({ type: 'toolStarted', callId, name: 'read_web_page', arguments: { url } })
         await pause(800)

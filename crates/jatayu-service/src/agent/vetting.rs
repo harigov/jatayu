@@ -1,5 +1,5 @@
-//! Websites a model vouches for: a page on one opens as a page on one of the
-//! person's safe websites does, without stopping to ask.
+//! Websites a model vouches for: a page on one opens without stopping to ask,
+//! when its address only names it.
 //!
 //! The page gate ([`must_confirm_fetch`](super::must_confirm_fetch)) asks
 //! before an address the model wrote itself is opened once a stranger's
@@ -7,15 +7,16 @@
 //! since a search's results are a stranger's words. Most of those addresses
 //! are on a government's, a library's or a large company's own site, and
 //! asking about each was the bulk of what people were asked. The person can
-//! put a site on their list ("always allow"); this is the same thing done for
-//! them, for the sites nobody would hesitate over.
+//! put a site on their list ("always allow"); this is a smaller thing done
+//! for them, for the sites nobody would hesitate over.
 //!
 //! # What it changes, and what it does not
 //!
-//! A vouched site counts as a safe one for this turn ([`ConfirmGate::vet`](super::ConfirmGate)),
-//! nothing more: an address on it that carries what could be data -- a
-//! query, a code, a sentence in the path -- still asks once a stranger's
-//! words are in the turn, because a trusted site can still take a GET form's
+//! A page's name on a vouched site opens for this turn ([`ConfirmGate::vet`](super::ConfirmGate)),
+//! nothing more. On a site the person listed themselves, every address opens;
+//! here one that carries what could be data -- a query, a code, a sentence in
+//! the path -- still asks once a stranger's words are in the turn, because
+//! nobody but a model has answered for the site, and it may take a GET form's
 //! submission and keep it (a link shortener, an archive's "save this page").
 //! So what a wrong verdict costs is a page's name, a few short words of path,
 //! sent to a site the model was talked into trusting -- which is what an
@@ -36,7 +37,7 @@
 //! than at every page, and again after the vault is closed and opened.
 //!
 //! Asked only when it would change something: when the page question would
-//! be put, and a safe site's would not. See `ConfirmGate::vet`.
+//! be put, and a vouched-for site's would not. See `ConfirmGate::vet`.
 
 use jatayu_core::Vault;
 use jatayu_core::screentime::domain;
