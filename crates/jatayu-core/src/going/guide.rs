@@ -19,7 +19,7 @@
 use std::future::Future;
 
 use super::map::{AppMap, Key, List, Part, Spot};
-use super::names::{as_written, candidates, is, is_app, titled};
+use super::names::{as_written, candidates, in_title, is, is_app, plain, titled};
 use super::{Arrived, Field, Going, Line, Rect, Standing, Went, Window, keys};
 
 /// The screen, the mouse and the keyboard. Each thing done is done in the
@@ -92,6 +92,16 @@ pub struct Guide {
     /// was open in it.
     began: Option<String>,
     passed: Option<Place>,
+    /// The name it was looking up, for when it is stopped half way.
+    looking: Option<Looking>,
+}
+
+/// A name that is being looked up, and where that is written.
+#[derive(Debug, Clone)]
+struct Looking {
+    name: String,
+    window: String,
+    cursor: Rect,
 }
 
 /// What came of opening something to type in.
@@ -137,7 +147,7 @@ impl Guide {
     pub async fn go<W: World>(
         &mut self,
         world: &mut W,
-        maps: &mut Vec<AppMap>,
+        maps: &mut [AppMap],
         going: &Going,
     ) -> Result<Went, String> {
         if *going == Going::Back {
@@ -275,19 +285,34 @@ impl Guide {
         list: Option<&str>,
         nth: Option<u8>,
     ) -> Step<Place> {
-        // A window whose title says so is there already, and needs no leave.
         let windows = world.windows().await?;
         let titled = windows
             .iter()
             .find(|w| app.is_none_or(|app| is_app(&w.app, app)) && titled(&w.title, name));
-        if let Some(window) = titled {
-            let window = forward(world, window).await?;
-            return self.settle(world, known(maps, &window), window, name, true).await;
+        let window = match titled {
+            Some(window) => forward(world, window).await?,
+            None => self.target(world, app).await?,
+        };
+        self.pick_in(world, maps, window, name, list, nth).await
+    }
+
+    /// [`pick`](Self::pick), in `window`, which is in front.
+    async fn pick_in<W: World>(
+        &mut self,
+        world: &mut W,
+        maps: &mut [AppMap],
+        window: Window,
+        name: &str,
+        list: Option<&str>,
+        nth: Option<u8>,
+    ) -> Step<Place> {
+        // One whose title says so is there already, and needs no leave.
+        if let Some(name) = in_title(&window.title, name).map(str::to_string) {
+            return self.settle(world, known(maps, &window), window, &name, true).await;
         }
-        let window = self.target(world, app).await?;
         let Some(map) = known(maps, &window) else { return first_time(&window) };
         let size = (window.place.width, window.place.height);
-        let before = world.read(&window).await?;
+        let before = self.tidied(world, &window).await?;
         if let Some(open) = heading(&before, map, size).filter(|h| is(&h.text, name)) {
             let name = as_written(&open.text, name);
             return self.settle(world, Some(map), window, &name, true).await;
@@ -336,6 +361,10 @@ impl Guide {
         };
 
         // Looked up.
+        self.looking = cursor.map(|cursor| {
+            let (name, window) = (name.to_string(), window.id.clone());
+            Looking { name, window, cursor }
+        });
         world.write(&window, name).await?;
         let row = self.row(world, &window, &before, cursor, name, nth).await;
         let row = match row {
@@ -346,12 +375,11 @@ impl Guide {
             }
         };
         world.click(&window, row.at.middle()).await?;
+        self.looking = None;
         let name = &as_written(&row.text, name);
         let sure = self.shows(world, &window, map, name, &before).await?;
-        if let Some(key) = key.filter(|key| !key.proved) {
-            if sure {
-                map.prove(&key.keys);
-            }
+        if let Some(key) = key.filter(|key| sure && !key.proved) {
+            map.prove(&key.keys);
         }
         self.settle(world, Some(map), window, name, sure).await
     }
@@ -499,6 +527,27 @@ impl Guide {
         }
     }
 
+    /// What is in the window, once what it was looking a name up in when it was
+    /// stopped is closed, if that is still there with the name in it. What that
+    /// lists would be taken for what had been in the window all along.
+    async fn tidied<W: World>(&mut self, world: &mut W, window: &Window) -> Step<Vec<Line>> {
+        let lines = world.read(window).await?;
+        let Some(left) = self.looking.take().filter(|left| left.window == window.id) else {
+            return Ok(lines);
+        };
+        // The cursor is at the end of it, and is read as a letter more.
+        let (y, name) = (left.cursor.middle().1, plain(&left.name));
+        let there = lines
+            .iter()
+            .any(|l| (l.at.middle().1 - y).abs() < ELSEWHERE && plain(&l.text).contains(&name));
+        if !there {
+            return Ok(lines);
+        }
+        self.close(world, window, Some(left.cursor)).await;
+        world.wait(BETWEEN_LOOKS).await;
+        Ok(world.read(window).await?)
+    }
+
     /// Close what was opened to look a name up, if it is still that which has
     /// the keyboard.
     async fn close<W: World>(&self, world: &mut W, window: &Window, cursor: Option<Rect>) {
@@ -601,6 +650,15 @@ impl Guide {
         said: &str,
     ) -> Step<Place> {
         let window = self.target(world, app).await?;
+        // "The terminal" is a part of some windows and a window of its own
+        // beside others.
+        let part = known(maps, &window).and_then(|map| map.part(said));
+        if app.is_none() && part.is_none() {
+            let windows = world.windows().await?;
+            if windows.iter().any(|w| is_app(&w.app, said)) {
+                return self.window(world, said).await;
+            }
+        }
         let Some(map) = known(maps, &window) else { return first_time(&window) };
         let size = (window.place.width, window.place.height);
         let lines = world.read(&window).await?;
@@ -734,7 +792,7 @@ impl Guide {
             }
             opposite => opposite,
         };
-        let before = world.read(&window).await?;
+        let before = self.tidied(world, &window).await?;
         let was = self.field(world, map, &window).await;
         if !self.may_press(was, &window, map, &before) {
             return failed(format!(
@@ -834,16 +892,12 @@ impl Guide {
             let Some(window) = windows.iter().find(|w| w.id == before.window.id) else {
                 continue;
             };
+            let window = forward(world, window).await.map_err(said)?;
             let gone = match &before.at.name {
-                Some(name) => {
-                    let app = before.at.app.clone();
-                    forward(world, window).await.map_err(said)?;
-                    self.pick(world, maps, Some(&app), name, None, None).await
-                }
-                None => match forward(world, window).await {
-                    Ok(window) => Ok(place(world, window, None, None, true).await),
-                    Err(stop) => Err(stop),
-                },
+                // In that window, whatever another of the same application has
+                // open.
+                Some(name) => self.pick_in(world, maps, window, name, None, None).await,
+                None => Ok(place(world, window, None, None, true).await),
             };
             return match gone {
                 Ok(place) => {
@@ -933,7 +987,16 @@ impl Guide {
             return Err("Another window came to the front, so I sent nothing.".into());
         }
         let window = &forward(world, window).await.map_err(said)?;
-        match world.field(window).await {
+        // The keyboard is a moment coming back from that card.
+        let mut field = world.field(window).await;
+        for _ in 0..FIELD_BEATS {
+            if field != Field::None {
+                break;
+            }
+            world.wait(BEAT).await;
+            field = world.field(window).await;
+        }
+        match field {
             Field::Secret => return Err("That is a field for a password.".into()),
             Field::None => return Err("The keyboard is in no field there.".into()),
             _ => {}

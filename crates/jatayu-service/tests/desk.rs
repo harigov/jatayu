@@ -576,6 +576,29 @@ async fn going_somewhere_known_asks_no_model_and_which_one_is_answered_in_a_word
 }
 
 #[tokio::test]
+async fn what_could_not_be_got_to_is_tried_again_when_they_ask_again() {
+    let model = fake_model(Script::calling(&[])).await;
+    let (svc, _dir) = service(&model.endpoint, true);
+    // Done is no answer to going somewhere.
+    let desk = going([
+        open(&["Slack"]),
+        Answer::Done,
+        open(&["Slack"]),
+        there("Slack", Some("Nick Brown")),
+        open(&["Slack"]),
+    ]);
+    svc.set_desk(desk.clone());
+    let chat = ConversationId::new();
+
+    answering_in(&svc, chat, "Find Nick Brown on Slack", true).await;
+    assert_eq!(model.requests.lock().unwrap().len(), 1, "the model is told, and may say why");
+    answering_in(&svc, chat, "Find Nick Brown on Slack", true).await;
+
+    assert_eq!(model.requests.lock().unwrap().len(), 1, "it was gone to without a model");
+    assert_eq!(thread(&svc, chat).last().unwrap().0, "Nick Brown in Slack.");
+}
+
+#[tokio::test]
 async fn an_application_is_gone_about_in_only_after_a_yes() {
     let model = fake_model(Script::calling(&[
         ("go_to", serde_json::json!({ "app": "Slack", "name": "Nick" })),

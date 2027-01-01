@@ -63,6 +63,13 @@ struct Chat {
     ends: bool,
     /// Pressing Enter takes another window to the front.
     leaves: bool,
+    /// How many looks it is until the keyboard is said to be in its field.
+    late: usize,
+    /// They use the mouse themselves when something in the finder is about to
+    /// be clicked, this many times.
+    grabs: usize,
+    /// A second window of it, and what its title says.
+    twin: Option<&'static str>,
     /// Everything done, in order.
     did: Vec<String>,
 }
@@ -87,6 +94,9 @@ impl Chat {
             tells: Tells::Cursor,
             ends: false,
             leaves: false,
+            late: 0,
+            grabs: 0,
+            twin: None,
             did: Vec::new(),
         }
     }
@@ -115,11 +125,8 @@ impl Chat {
         let draft = if self.draft.is_empty() { "Write a message" } else { &self.draft };
         lines.push(line(draft, 310.0, 760.0));
         if self.keyboard == At::Finder {
-            lines.push(line(
-                if self.looked_up.is_empty() { "Find anybody" } else { &self.looked_up },
-                360.0,
-                200.0,
-            ));
+            let (hint, typed) = ("Find anybody", format!("{}|", self.looked_up));
+            lines.push(line(if self.looked_up.is_empty() { hint } else { &typed }, 360.0, 200.0));
             let wanted = self.looked_up.to_lowercase();
             let found = self.people.iter().filter(|p| p.to_lowercase().contains(&wanted));
             for (nth, person) in found.enumerate() {
@@ -170,17 +177,22 @@ impl World for Chat {
         };
         let mut windows =
             vec![window("chat", "Chat", "Chat"), window("editor", "Text Editor", "notes.txt")];
+        windows.extend(self.twin.map(|title| window("twin", "Chat", title)));
         windows.sort_by_key(|w| !w.front);
         Ok(windows)
     }
 
     async fn raise(&mut self, window: &Window) -> Result<(), String> {
-        self.front = if window.id == "chat" { "chat" } else { "editor" };
+        self.front = ["chat", "editor", "twin"].into_iter().find(|id| *id == window.id).unwrap();
         self.did.push(format!("raise {}", window.id));
         Ok(())
     }
 
     async fn field(&mut self, _: &Window) -> Field {
+        if self.late > 0 {
+            self.late -= 1;
+            return Field::None;
+        }
         match self.keyboard {
             _ if self.silent => Field::None,
             At::Nowhere => Field::None,
@@ -199,6 +211,10 @@ impl World for Chat {
     }
 
     async fn click(&mut self, _: &Window, at: (f32, f32)) -> Result<(), String> {
+        if self.grabs > 0 && self.keyboard == At::Finder {
+            self.grabs -= 1;
+            return Err("You used the mouse.".into());
+        }
         let hit = self.lines().into_iter().rev().find(|l| {
             (l.at.x..l.at.x + l.at.width).contains(&at.0) && (l.at.middle().1 - at.1).abs() < 10.0
         });
@@ -301,7 +317,7 @@ fn pick(name: &str) -> Going {
 fn go(
     guide: &mut Guide,
     chat: &mut Chat,
-    maps: &mut Vec<AppMap>,
+    maps: &mut [AppMap],
     going: &Going,
 ) -> Result<Went, String> {
     now(guide.go(chat, maps, going))
@@ -513,6 +529,64 @@ fn back_is_to_what_they_had_opened_themselves() {
 }
 
 #[test]
+fn back_is_to_that_window_and_not_to_another_with_the_same_one_open() {
+    let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
+    go(&mut guide, &mut chat, &mut maps, &pick("Nick Alvarez")).unwrap();
+    go(&mut guide, &mut chat, &mut maps, &Going::Window { app: "text editor".into() }).unwrap();
+    chat.twin = Some("Nick Alvarez - Chat");
+    go(&mut guide, &mut chat, &mut maps, &Going::Back).unwrap();
+    assert_eq!((chat.front, chat.open), ("chat", "Nick Alvarez"));
+}
+
+#[test]
+fn what_it_was_stopped_in_is_closed_before_it_looks_again() {
+    for again in ["Nick Alvarez", "Nick Brown"] {
+        let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
+        chat.grabs = 1;
+        let why = go(&mut guide, &mut chat, &mut maps, &pick("Nick Alvarez")).unwrap_err();
+        assert_eq!((why.as_str(), chat.keyboard), ("You used the mouse.", At::Finder));
+        chat.did.clear();
+        go(&mut guide, &mut chat, &mut maps, &pick(again)).unwrap();
+        assert_eq!((chat.did[0].as_str(), chat.open), ("press escape", again));
+    }
+    // And before it goes to the next one.
+    let (mut guide, mut chat) = (Guide::default(), Chat::new());
+    let mut maps = stepping(&mut chat);
+    go(&mut guide, &mut chat, &mut maps, &pick("Nora Quinn")).unwrap();
+    chat.grabs = 1;
+    go(&mut guide, &mut chat, &mut maps, &pick("Nick Alvarez")).unwrap_err();
+    go(&mut guide, &mut chat, &mut maps, &next()).unwrap();
+    assert_eq!(chat.open, "Nick Alvarez");
+    // They have closed it themselves, and are writing.
+    let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
+    chat.grabs = 1;
+    go(&mut guide, &mut chat, &mut maps, &pick("Nick Alvarez")).unwrap_err();
+    chat.to("Nora Quinn");
+    go(&mut guide, &mut chat, &mut maps, &pick("Nick Alvarez")).unwrap();
+    assert!(!chat.did.iter().any(|did| did == "press escape"), "{:?}", chat.did);
+}
+
+#[test]
+fn a_part_that_is_an_application_of_its_own_is_gone_to() {
+    let land = |part: &str| Going::Land { app: None, part: part.into() };
+    // Whether the one in front is known or not.
+    for mut maps in [Vec::new(), vec![chat_map()]] {
+        let (mut guide, mut chat) = (Guide::default(), Chat::new());
+        chat.front = "chat";
+        let went = go(&mut guide, &mut chat, &mut maps, &land("the text editor")).unwrap();
+        assert!(matches!(went, Went::There { at } if at.app == "Text Editor" && at.sure));
+        assert_eq!(chat.did, ["raise editor"]);
+    }
+    // A part of the window in front is what is meant where there is one.
+    let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
+    let spot = maps[0].parts[0].spot.clone();
+    maps[0].parts.push(Part { name: "text editor".into(), spot, ..Part::default() });
+    chat.front = "chat";
+    go(&mut guide, &mut chat, &mut maps, &land("text editor")).unwrap();
+    assert_eq!(chat.front, "chat");
+}
+
+#[test]
 fn a_shortcut_that_leads_to_another_field_is_not_arriving() {
     let land = Going::Land { app: None, part: "message box".into() };
     let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
@@ -607,6 +681,17 @@ fn what_was_sent_is_not_said_to_have_failed_because_they_went_elsewhere() {
     (chat.draft, chat.leaves) = ("on my way".into(), true);
     assert_eq!(now(guide.send(&mut chat, &mut maps, "chat")), Ok(None));
     assert_eq!(chat.draft, "");
+}
+
+#[test]
+fn what_was_written_is_sent_once_the_keyboard_is_back_from_the_question() {
+    let (mut guide, mut chat, mut maps) = (Guide::default(), Chat::new(), vec![chat_map()]);
+    go(&mut guide, &mut chat, &mut maps, &pick("Nick Alvarez")).unwrap();
+    (chat.draft, chat.late) = ("on my way".into(), 5);
+    assert_eq!(now(guide.send(&mut chat, &mut maps, "chat")), Ok(Some(true)));
+    (chat.draft, chat.late) = ("on my way".into(), usize::MAX);
+    assert!(now(guide.send(&mut chat, &mut maps, "chat")).is_err());
+    assert_eq!(chat.draft, "on my way");
 }
 
 fn claim(does: Does, keys: &[&str], from: &str) -> Claim {

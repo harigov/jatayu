@@ -136,7 +136,7 @@ struct Held {
     /// The window Enter may be pressed in.
     sending: Option<String>,
     /// Where it could not get to a moment ago, and why: not tried again in the
-    /// same breath.
+    /// same turn.
     failed: Option<(Going, String)>,
     at: Option<Instant>,
 }
@@ -181,9 +181,10 @@ impl Places {
     }
 
     /// A turn of the person's own begins: what it does may be their answer to
-    /// "which one?". Until then no name that was offered is one they chose.
+    /// "which one?". Until then no name that was offered is one they chose. And
+    /// what could not be got to before is tried again.
     pub(crate) fn spoken_to(&self, conversation: ConversationId) {
-        self.with(conversation, |h| h.answered = true);
+        self.with(conversation, |h| (h.answered, h.failed) = (true, None));
     }
 
     /// What was put to them to choose between, once they have answered.

@@ -328,9 +328,23 @@ Built on 1 January 2027. What differs from the design above, or is left out:
 - **A next or a previous shortcut is first tried there and back**, so both have to be known
   and allowed before either is pressed. One that works and then stays put is at the end of its
   list, and is kept.
-- **"Back" leads to where they were**, also when they went there by hand.
+- **"Back" leads to where they were**, also when they went there by hand, and to that window
+  even when another of the same application has the same thing open.
+- **A part of the window in front comes before an application of that name.** "The terminal" is
+  Paseo's own where it has one, and the Terminal application otherwise.
+- **The sign before a name is no part of it.** "Design" is #design, and is gone to unasked.
+- **Pictures leave the mouse pointer out** on GNOME, as they do elsewhere. It rests on what was
+  clicked last and hides letters of the next name.
 - **Learning looks at the window they used last**, after the download, and nothing else may
   have come in front by then.
 - **"Dictate" does not ask first** when arriving was not certain; "send it" does. Dictating is
   held back only when another window has come forward by itself.
-- **Untried for real:** Windows, macOS, KDE and Slack.
+- **Stopped half way, it leaves what it had opened**, since the mouse is theirs by then. Asked
+  again, it closes that first: what it lists would be taken for what was there all along.
+- **A card can come to the front** on a Wayland desktop without XWayland, where Jatayu has to
+  show it in a window of its own. It stops then, as it does for any other window.
+- **One nudge of the mouse can go unnoticed** when it falls within a few tenths of a second of
+  something Jatayu did. Using it for longer does not.
+- **Tried for real** on GNOME, in a made-up chat in Chrome with a stand-in model: a name takes
+  1.5 to 2.5 seconds, a next or a previous one about 1, a window a few hundredths.
+- **Untried for real:** Windows, macOS, KDE, Slack, and a real model.

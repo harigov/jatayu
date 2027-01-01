@@ -24,25 +24,35 @@ pub fn plain(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
+/// `text` in [`plain`], without the sign some write before what a name is of:
+/// nobody says it, and "#design" is design.
+fn said(text: &str) -> String {
+    let text = plain(text);
+    match text.trim_start_matches(['#', '@']).trim_start() {
+        "" => text,
+        name => name.to_string(),
+    }
+}
+
 /// Whether `line` says `name` and nothing else, but for what an icon in front
 /// of it was read as: "Q Search", "国Import session", "C3No project".
 pub fn is(line: &str, name: &str) -> bool {
-    let wanted = plain(name);
+    let wanted = said(name);
     if wanted.is_empty() {
         return false;
     }
-    plain(line) == wanted || without_icon(line).is_some_and(|line| plain(line) == wanted)
+    said(line) == wanted || without_icon(line).is_some_and(|line| said(line) == wanted)
 }
 
 /// `name`, which `line` [`is`], as it is written there: without an icon, and
 /// with the capitals nobody can hear.
 pub fn as_written(line: &str, name: &str) -> String {
     let line = line.trim();
-    let wanted = plain(name);
+    let wanted = said(name);
     [Some(line), without_icon(line)]
         .into_iter()
         .flatten()
-        .find(|line| plain(line) == wanted)
+        .find(|line| said(line) == wanted)
         .unwrap_or(name)
         .trim_end_matches(['.', '\u{2026}'])
         .to_string()
@@ -82,22 +92,21 @@ fn without_icon(line: &str) -> Option<&str> {
 /// in it, or begins one of its words, or it reads the same but for letters
 /// that are easily taken for one another.
 pub fn may_be(line: &str, name: &str) -> bool {
+    let begun = |word: &str, wanted: &str| wanted.chars().count() > 2 && word.starts_with(wanted);
+    has_words(line, name, |word, wanted| word == wanted || begun(word, wanted))
+        || (!plain(name).is_empty() && alike(&plain(line)) == alike(&plain(name)))
+}
+
+/// Whether each word of `name` is, by `same`, one of those of `line`. A name
+/// that is only signs has none.
+fn has_words(line: &str, name: &str, same: impl Fn(&str, &str) -> bool) -> bool {
     let (line, name) = (plain(line), plain(name));
-    if name.is_empty() {
-        return false;
-    }
-    let words: Vec<&str> = words(&line).collect();
-    words_of(&name).all(|wanted| {
-        words.iter().any(|w| *w == wanted || (wanted.chars().count() > 2 && w.starts_with(wanted)))
-    }) || alike(&line) == alike(&name)
+    let mut wanted = words(&name).peekable();
+    wanted.peek().is_some() && wanted.all(|wanted| words(&line).any(|word| same(word, wanted)))
 }
 
 fn words(text: &str) -> impl Iterator<Item = &str> {
     text.split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty())
-}
-
-fn words_of(text: &str) -> impl Iterator<Item = &str> {
-    words(text)
 }
 
 /// With the letters a reader takes for one another made the same.
@@ -147,41 +156,67 @@ pub fn candidates<'a>(
     name: &str,
     most: usize,
 ) -> Vec<String> {
-    let mut found: Vec<(bool, f32, String)> = Vec::new();
+    let mut found: Vec<(Fit, f32, String)> = Vec::new();
     for line in lines {
         let line = without_icon(line).unwrap_or(line).trim();
-        let (may, close) = (may_be(line, name), closeness(line, name));
-        if (may || close >= CLOSE) && !found.iter().any(|(_, _, other)| plain(other) == plain(line))
-        {
-            found.push((may, close, line.to_string()));
+        let close = closeness(line, name);
+        let fit = match () {
+            () if has_words(line, name, |word, wanted| word == wanted) => Fit::Words,
+            () if may_be(line, name) => Fit::Begun,
+            () if close >= CLOSE => Fit::Near,
+            () => continue,
+        };
+        if !found.iter().any(|(_, _, other)| plain(other) == plain(line)) {
+            found.push((fit, close, line.to_string()));
         }
     }
-    let any = found.iter().any(|(may, ..)| *may);
-    found.retain(|(may, ..)| *may || !any);
-    found.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let any = found.iter().any(|(fit, ..)| *fit != Fit::Near);
+    found.retain(|(fit, ..)| *fit != Fit::Near || !any);
+    found.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.total_cmp(&a.1)));
     found.into_iter().take(most).map(|(_, _, line)| line).collect()
 }
 
-/// Whether a window's title says that `name` is what is open in it: it is one
-/// of the parts a title is made of. "Nick Alvarez (DM) - Acme - Slack".
+/// How a line fits a name, the best first. "Nick Alvarez" comes before
+/// "#nicknames" for Nick, however much longer it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Fit {
+    /// All its words are there.
+    Words,
+    /// It [`may_be`] it all the same.
+    Begun,
+    Near,
+}
+
+/// Whether a window's title says that `name` is what is open in it.
 pub fn titled(title: &str, name: &str) -> bool {
-    let wanted = plain(name);
+    in_title(title, name).is_some()
+}
+
+/// `name` as a window's title has it, when that says it is what is open: it is
+/// one of the parts a title is made of. "Nick Alvarez (DM) - Acme - Slack".
+pub fn in_title<'a>(title: &'a str, name: &str) -> Option<&'a str> {
+    let wanted = said(name);
     if wanted.is_empty() {
-        return false;
+        return None;
     }
-    let parts = plain(title).replace([':', '|', '\u{b7}', '\u{2022}', '(', ')', '[', ']'], " - ");
-    plain(title) == wanted || parts.split(" - ").any(|part| part.trim() == wanted)
+    let parts = title
+        .split([':', '|', '\u{b7}', '\u{2022}', '(', ')', '[', ']'])
+        .flat_map(|part| part.split(" \u{2014} "))
+        .flat_map(|part| part.split(" \u{2013} "))
+        .flat_map(|part| part.split(" - "));
+    std::iter::once(title).chain(parts).map(str::trim).find(|part| said(part) == wanted)
 }
 
 /// Whether what was said, `said`, is the application called `app`: its name,
-/// or some whole words of it. "Chrome" is Google Chrome.
+/// or some whole words of it. "Chrome" is Google Chrome, and so is "my Chrome".
 pub fn is_app(app: &str, said: &str) -> bool {
     let (app, said) = (plain(app), plain(said));
-    if said.is_empty() {
-        return false;
-    }
     let app: Vec<&str> = words(&app).collect();
     let said: Vec<&str> = words(&said).collect();
+    let said = match said.as_slice() {
+        ["the" | "my", rest @ ..] if !rest.is_empty() => rest,
+        said => said,
+    };
     !said.is_empty() && app.windows(said.len().min(app.len()).max(1)).any(|part| part == said)
         || app.concat() == said.concat()
 }
@@ -253,6 +288,9 @@ mod tests {
     fn an_icon_read_as_letters_is_not_part_of_the_name() {
         assert!(is("Q Search", "search"));
         assert!(is("# general", "general"));
+        assert!(is("#general", "general") && is("general", "#general"));
+        assert!(!is("#general-chat", "general") && !is("#", "general"));
+        assert_eq!(as_written("#general", "general"), "#general");
         assert!(is(">. Terminal 1", "Terminal 1"));
         assert!(is("国Import session", "Import session"));
         assert!(is("C3No project", "No project"));
@@ -270,12 +308,22 @@ mod tests {
         assert!(may_be("All", "Ali"));
         let twice = ["Nick Alvarez", "@ Nick Alvarez"];
         assert_eq!(candidates(twice.into_iter(), "Nick", 5), ["Nick Alvarez"]);
+        let begun = ["#nicknames", "Monica Nickels", "Nick Alvarez-Montgomery", "Nick Chen"];
+        assert_eq!(
+            candidates(begun.into_iter(), "Nick", 3),
+            ["Nick Chen", "Nick Alvarez-Montgomery", "#nicknames"],
+            "a whole word of it comes first"
+        );
+        assert!(candidates(lines.into_iter(), "\u{1f389}", 5).is_empty());
     }
 
     #[test]
     fn a_title_says_what_is_open() {
         assert!(titled("Nick Alvarez (DM) - Acme - Slack", "Nick Alvarez"));
         assert!(titled("browser — Paseo", "Browser"));
+        assert!(titled("Plan: moving - Notes", "plan: moving - notes"));
+        assert_eq!(in_title("(2) Nick Alvarez | Slack", "nick alvarez"), Some("Nick Alvarez"));
+        assert_eq!(in_title("#general - Team chat", "general"), Some("#general"));
         assert!(!titled("Nick Alvarez (DM) - Acme - Slack", "Nick"));
         assert!(!titled("", "Nick"));
     }
@@ -286,6 +334,9 @@ mod tests {
         assert!(is_app("Slack", "slack"));
         assert!(is_app("LibreOffice", "libre office"));
         assert!(is_app("Visual Studio Code", "visual studio"));
+        assert!(is_app("Text Editor", "the text editor"));
+        assert!(is_app("The Unarchiver", "the unarchiver"));
+        assert!(!is_app("Slack", "the"));
         assert!(!is_app("Slack", "lack"));
         assert!(!is_app("Code", "VS Code"));
         assert!(!is_app("Slack", ""));

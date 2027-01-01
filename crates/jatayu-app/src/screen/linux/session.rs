@@ -49,6 +49,11 @@ const ASKED_AFTER: Duration = Duration::from_millis(400);
 /// dialog has to close and the keyboard find its way back.
 const ASKED_SETTLE: Duration = Duration::from_millis(600);
 
+/// The mouse pointer is left out of the picture, as on other systems. It rests
+/// on what was clicked last, over the letters of whatever is there now, and a
+/// name is then read without them.
+const POINTER: CursorMode = CursorMode::Hidden;
+
 const NO_LOOK: &str = "Seeing the screen wasn’t allowed.";
 const NO_HAND: &str = "Using the mouse and keyboard wasn’t allowed.";
 const NO_DEVICES: &str = "The desktop shared the screen but not the mouse and keyboard. Ask them to \
@@ -489,7 +494,7 @@ async fn start_look(token: Option<&str>) -> Result<(Look, Option<String>, bool),
                 SelectSourcesOptions::default()
                     .set_sources(BitFlags::from(SourceType::Monitor))
                     .set_multiple(true)
-                    .set_cursor_mode(CursorMode::Embedded)
+                    .set_cursor_mode(POINTER)
                     .set_persist_mode(PersistMode::ExplicitlyRevoked)
                     .set_restore_token(token),
             )
@@ -536,7 +541,7 @@ async fn start_control(token: Option<&str>) -> Result<(Held, Option<String>, boo
             SelectSourcesOptions::default()
                 .set_sources(BitFlags::from(SourceType::Monitor))
                 .set_multiple(true)
-                .set_cursor_mode(CursorMode::Embedded),
+                .set_cursor_mode(POINTER),
         )
         .await?;
         let asking = Instant::now();

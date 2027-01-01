@@ -57,6 +57,8 @@ pub(crate) struct Turn<'a> {
     pub words: &'a [&'a str],
     /// A stranger's words are in the turn.
     pub strangers: bool,
+    /// The web may be read at all.
+    pub web: bool,
 }
 
 /// Judge a call. One that the tool refuses in its own words runs: it does
@@ -146,11 +148,12 @@ fn says(said: &str, name: &str) -> bool {
 async fn learn(turn: &Turn<'_>, arguments: &Value) -> Verdict {
     let Some(said) = arguments.get("app").and_then(Value::as_str) else { return Verdict::Run };
     let Ok((app, reads)) = open_app(turn.desk, said).await else { return Verdict::Run };
-    let mut subject = format!(
-        "{}\nLook up its shortcuts on the web, by its name\nShow one picture of its window to \
-         your AI model, with whatever is in it now",
-        flat(&app, 60)
-    );
+    let mut subject = flat(&app, 60);
+    if turn.web {
+        subject.push_str("\nLook up its shortcuts on the web, by its name");
+    }
+    subject
+        .push_str("\nShow one picture of its window to your AI model, with whatever is in it now");
     if !reads {
         subject.push_str(
             "\nDownload what reads the words on the screen, 23 MB, once. It runs on this computer",
@@ -295,6 +298,7 @@ mod tests {
         places: Places,
         id: ConversationId,
         names: PlaceNames,
+        web: bool,
     }
 
     impl Chat {
@@ -306,6 +310,7 @@ mod tests {
                 places: Places::default(),
                 id: ConversationId::new(),
                 names: PlaceNames::default(),
+                web: true,
             }
         }
 
@@ -323,6 +328,7 @@ mod tests {
                 names: &self.names,
                 words: &[said],
                 strangers,
+                web: self.web,
             };
             judge(&turn, tool, &arguments).await
         }
@@ -419,7 +425,7 @@ mod tests {
     #[tokio::test]
     async fn leave_says_all_that_will_happen_and_is_a_press() {
         let open = |reads| Answer::Open { apps: vec!["Slack".into()], reads };
-        let chat = Chat::new(vec![open(true), open(false), open(true)]);
+        let mut chat = Chat::new(vec![open(true), open(false), open(true), open(true)]);
         let slack = json!({ "app": "slack" });
         let Verdict::Ask { kind: LEARNING, subject } =
             chat.judge(LEARN, slack.clone(), "Slack", false).await
@@ -437,6 +443,14 @@ mod tests {
         // Nothing to ask about: the tool says that it is not open.
         let other = json!({ "app": "Zoom" });
         assert_eq!(chat.judge(LEARN, other, "Zoom", false).await, Verdict::Run);
+        // Nor is anything looked up for somebody who has switched the web off.
+        chat.web = false;
+        let Verdict::Ask { subject, .. } =
+            chat.judge(LEARN, json!({ "app": "slack" }), "Slack", false).await
+        else {
+            panic!("it has to be asked")
+        };
+        assert!(subject.starts_with("Slack\nShow one picture"), "{subject}");
     }
 
     fn ctrl_k() -> Vec<String> {

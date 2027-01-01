@@ -788,6 +788,7 @@ impl ConfirmGate {
             names: &self.vault.place_names().unwrap_or_default(),
             words: &words,
             strangers: self.strangers_heard(),
+            web: self.vault.agent_settings().is_ok_and(|settings| settings.web),
         };
         judge(&turn, name, arguments).await
     }
