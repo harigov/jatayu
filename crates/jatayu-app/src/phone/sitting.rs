@@ -3,19 +3,24 @@
 //! The page hands over the one in front (`phone_show_sitting`), and this makes
 //! its cards (`jatayu_core::sitting::cards`) for the native side to show. What
 //! is pressed there is queued by the native side and applied here through
-//! `act_on_sitting`, wherever the vault is: at once while the app runs, and
-//! otherwise at the next start, foreground or background pass. A press is
-//! taken off the queue only once it has been answered for, and the page hears
-//! what came of it (`phone-sitting`). On an iPhone the one in front is recorded
+//! `act_on_sitting`, wherever the vault is: at once while the app runs, which
+//! the native side sees to for a while after a press, and otherwise at the
+//! next start, foreground or background pass. One that does not get through is
+//! sent again soon ([`AGAIN`]). A press is taken off the queue only once it has
+//! been answered for, and the page hears what came of it (`phone-sitting`);
+//! opened before that, it asks what is still queued (`phone_sitting_presses`)
+//! and shows it as done. On an iPhone the one in front is recorded
 //! in Apple Health too, when it is exercise: see `workout_shell`.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
 
 use jatayu_core::SittingId;
 use jatayu_core::health::HealthUnits;
 use jatayu_core::sitting::{Act, Did, Sitting, StampedAct, cards};
 use jatayu_phone::{NotifyPermission, PhoneExt, SittingPress, SittingPressKind};
-use jatayu_service::error::{CommandResult, codes};
+use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::push::Preview;
 use jiff::Timestamp;
 use serde::Deserialize;
@@ -29,6 +34,13 @@ use super::workout_shell;
 
 /// The event the page hears when presses from the lock screen were applied.
 const EVENT: &str = "phone-sitting";
+
+/// How long after one that failed presses are sent again, in seconds: a phone
+/// just woken is often a moment away from its network. After the last of these
+/// they wait for the app to be opened, or for a background pass.
+const AGAIN: [u64; 8] = [1, 2, 4, 8, 15, 30, 60, 120];
+/// The longest one sending may take, well inside what iOS gives a press.
+const SENDING: Duration = Duration::from_secs(15);
 
 #[derive(Default)]
 struct Kept {
@@ -45,6 +57,9 @@ static KEPT: Mutex<Kept> = Mutex::new(Kept { front: None, pounds: None, silent: 
 static SHOWING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
 /// One reading of the queue at a time.
 static APPLYING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+/// Counts the times [`apply`] began to try again, so that only the newest goes
+/// on trying.
+static TRYING: AtomicU64 = AtomicU64::new(0);
 
 fn kept() -> MutexGuard<'static, Kept> {
     KEPT.lock().unwrap_or_else(PoisonError::into_inner)
@@ -119,6 +134,15 @@ pub(crate) fn start(app: &AppHandle) {
     });
 }
 
+/// What was pressed on the lock screen and has not reached the vault, for a
+/// page just opened to show as done.
+#[tauri::command]
+pub async fn phone_sitting_presses(app: AppHandle) -> Vec<StampedAct> {
+    let presses = queued(&app).await;
+    let acts = presses.iter().filter_map(read);
+    acts.map(|(id, act)| StampedAct { sitting: Some(id), ..act }).collect()
+}
+
 /// What the native side has queued.
 async fn queued(app: &AppHandle) -> Vec<SittingPress> {
     let asked =
@@ -144,12 +168,32 @@ fn read(press: &SittingPress) -> Option<(SittingId, StampedAct)> {
     Some((id, StampedAct::new(press.op.clone(), press.at.parse().ok()?, act)))
 }
 
-/// Send what was pressed on the lock screen, and show what came of it.
+/// Send what was pressed on the lock screen, and show what came of it: now,
+/// and again in a while if it did not get through.
 pub(crate) async fn apply(app: &AppHandle) {
+    if send(app).await {
+        return;
+    }
+    // Not before: a background pass that is cut short while it waits for its
+    // turn starts no trying of its own, and must not end what is going on.
+    let trying = TRYING.fetch_add(1, Ordering::AcqRel) + 1;
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        for wait in AGAIN {
+            tokio::time::sleep(Duration::from_secs(wait)).await;
+            if TRYING.load(Ordering::Acquire) != trying || send(&app).await {
+                return;
+            }
+        }
+    });
+}
+
+/// Send what is queued once. Whether nothing is left that could be sent again.
+async fn send(app: &AppHandle) -> bool {
     let _turn = APPLYING.lock().await;
     let presses = queued(app).await;
     if presses.is_empty() {
-        return;
+        return true;
     }
     // Presses that are finished with, to come off the queue.
     let mut heard: Vec<String> = Vec::new();
@@ -166,11 +210,19 @@ pub(crate) async fn apply(app: &AppHandle) {
             }
         }
     }
-    let Some(holder) = reach(app).await else { return };
-    let mut changed = false;
+    let Ok(Some(holder)) = tokio::time::timeout(SENDING, reach(app)).await else { return false };
+    // The app was most likely asleep until the press, and its connection with it.
+    if let Holder::Computer(client) = &holder
+        && !super::background::in_front()
+    {
+        client.woke();
+    }
+    let (mut changed, mut all) = (false, true);
     for (id, acts) in batches {
         let ops = acts.iter().map(|a| a.op.clone()).collect::<Vec<_>>();
-        match holder.call("act_on_sitting", json!({ "id": id, "acts": acts })).await {
+        let sending = holder.call("act_on_sitting", json!({ "id": id, "acts": acts }));
+        let sent = tokio::time::timeout(SENDING, sending).await;
+        match sent.unwrap_or_else(|_| Err(CommandError::new("network", "it took too long"))) {
             Ok(answer) => {
                 heard.extend(ops);
                 changed = true;
@@ -184,6 +236,7 @@ pub(crate) async fn apply(app: &AppHandle) {
             }
             Err(e) => {
                 tracing::debug!(code = %e.code, "phone: presses on the lock screen are kept");
+                all = false;
             }
         }
     }
@@ -198,6 +251,7 @@ pub(crate) async fn apply(app: &AppHandle) {
         show(app).await;
         workout_shell::follow(app).await;
     }
+    all
 }
 
 /// Keep the sitting `act_on_sitting` answered with, and tell the page.

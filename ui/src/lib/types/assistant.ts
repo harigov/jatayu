@@ -178,6 +178,9 @@ export interface AgentSettings {
   /** The global switch over every journal's `assistantLearns`. Default on;
    *  off means no journal is read while dreaming, whatever each one says. */
   learnFromJournals?: boolean
+  /** The steps of a session that is saved or started are described, and a video
+   *  of each is looked for, with nobody asking. Default on. */
+  stepHelp?: boolean
   /** Which kinds of record the assistant may propose. */
   proposals?: ProposalPolicy
   /** Filing new tasks, projects and goals. Absent while it is the default: all on. */

@@ -332,7 +332,7 @@ async fn a_shared_server_says_nothing_of_any_vault_before_somebody_signs_in() {
         hello,
         json!({"name":"Shared","protocol":PROTOCOL,"minProtocol":jatayu_service::MIN_PROTOCOL,
                "version":env!("CARGO_PKG_VERSION"),"fingerprint":"","locked":true,
-               "pairing":false,"multiUser":true,"recovery":true})
+               "pairing":false,"multiUser":true,"recovery":true,"finishes":true})
     );
 }
 
@@ -748,7 +748,7 @@ async fn a_personal_server_beside_a_shared_one_is_unchanged() {
         hello,
         json!({"name":"Solo","protocol":PROTOCOL,"minProtocol":jatayu_service::MIN_PROTOCOL,
                "version":env!("CARGO_PKG_VERSION"),"fingerprint":"","locked":true,
-               "pairing":false}),
+               "pairing":false,"finishes":true}),
     );
 
     let code = registry.new_pairing_code();

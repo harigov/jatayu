@@ -7,9 +7,11 @@
 //! nobody asked again. Losing it loses nothing: a video that is not here is
 //! asked about the next time it is drawn.
 //!
-//! Beside them, which video shows how a thing is done ([`Shows`]): looked for
-//! once, when somebody asks to see an exercise, and there from then on.
+//! Beside them, which video shows how a thing is done ([`Shows`]), and what was
+//! written of how ([`StepHelp`]): looked for once, when a session is saved or
+//! started or somebody asks, and there from then on.
 
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::id::BlobId;
@@ -47,6 +49,25 @@ pub struct Shows {
     pub passed: Vec<String>,
 }
 
+/// How a step is done, where the exercise library doesn't say: written once by
+/// the Fast model. One with nothing in it was looked at and needs no help.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StepHelp {
+    /// What is done, as in [`Shows::what`].
+    pub what: String,
+    /// A few short lines, in the order they are done.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<String>,
+    /// What a video of it is looked for by, in general words. Empty for a step
+    /// that wants none, or that is nobody else's business.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub search: String,
+    /// When YouTube was asked and had nothing.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub none_found: Option<Timestamp>,
+}
+
 /// What a video of how something is done is kept under: the exercise it is
 /// where it is one, so that "Squat" and "Back squat" have the one video.
 pub fn how_key(exercise: &str, words: &str) -> String {
@@ -64,6 +85,8 @@ pub struct VideoBook {
     pub videos: Vec<KnownVideo>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub shows: Vec<Shows>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub help: Vec<StepHelp>,
 }
 
 impl VideoBook {
@@ -105,6 +128,24 @@ impl VideoBook {
         self.shows.push(shows);
         let over = self.shows.len().saturating_sub(MAX_KEPT);
         self.shows.drain(..over);
+    }
+
+    /// The video kept for `what`, where it is still known.
+    pub fn video_of(&self, what: &str) -> Option<&KnownVideo> {
+        self.shows(what).and_then(|s| self.find(&s.video))
+    }
+
+    /// What was written of how `what` is done.
+    pub fn help(&self, what: &str) -> Option<&StepHelp> {
+        self.help.iter().find(|h| h.what == what)
+    }
+
+    /// Keep `help` in place of what was written before.
+    pub fn write_help(&mut self, help: StepHelp) {
+        self.help.retain(|h| h.what != help.what);
+        self.help.push(help);
+        let over = self.help.len().saturating_sub(MAX_KEPT);
+        self.help.drain(..over);
     }
 
     /// The pictures this holds, for the sweep of blobs nothing refers to.
@@ -156,11 +197,31 @@ mod tests {
     }
 
     #[test]
+    fn what_is_written_of_a_step_is_kept_once() {
+        let mut book = VideoBook::default();
+        let help = |line: &str| StepHelp {
+            what: "plank".into(),
+            lines: vec![line.into()],
+            ..StepHelp::default()
+        };
+        book.write_help(help("Elbows under shoulders"));
+        book.write_help(help("Hips level"));
+        assert_eq!(book.help("plank"), Some(&help("Hips level")));
+        assert_eq!(book.help.len(), 1);
+        book.show("plank", "a");
+        assert_eq!(book.video_of("plank"), None, "nothing is known of that one");
+        book.keep(video("a"));
+        assert_eq!(book.video_of("plank").unwrap().id, "a");
+    }
+
+    #[test]
     fn the_book_does_not_grow_without_end() {
         let mut book = VideoBook::default();
         for n in 0..MAX_KEPT + 5 {
             book.keep(video(&n.to_string()));
+            book.write_help(StepHelp { what: n.to_string(), ..StepHelp::default() });
         }
+        assert_eq!(book.help.len(), MAX_KEPT);
         assert_eq!(book.videos.len(), MAX_KEPT);
         assert!(book.find("4").is_none() && book.find("5").is_some(), "the oldest went");
     }

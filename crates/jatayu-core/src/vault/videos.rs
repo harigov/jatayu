@@ -3,7 +3,8 @@
 
 use super::Vault;
 use crate::error::Result;
-use crate::websearch::video_book::{KnownVideo, VideoBook};
+use crate::websearch::video_book::{KnownVideo, StepHelp, VideoBook};
+use jiff::Timestamp;
 
 impl Vault {
     pub fn video_book(&self) -> Result<VideoBook> {
@@ -28,6 +29,29 @@ impl Vault {
         self.write(|u| {
             let mut book = u.store.video_book()?;
             book.show(what, video);
+            u.store.put_video_book(&book)
+        })
+    }
+
+    /// Keep what was written of how some steps are done.
+    pub fn write_step_help(&self, written: Vec<StepHelp>) -> Result<()> {
+        self.writable()?;
+        self.write(|u| {
+            let mut book = u.store.video_book()?;
+            written.into_iter().for_each(|help| book.write_help(help));
+            u.store.put_video_book(&book)
+        })
+    }
+
+    /// YouTube was asked for a video of `what` and had none, `at` this time.
+    pub fn no_video_found(&self, what: &str, at: Timestamp) -> Result<()> {
+        self.writable()?;
+        self.write(|u| {
+            let mut book = u.store.video_book()?;
+            let mut help = book.help(what).cloned().unwrap_or_default();
+            help.what = what.to_string();
+            help.none_found = Some(at);
+            book.write_help(help);
             u.store.put_video_book(&book)
         })
     }

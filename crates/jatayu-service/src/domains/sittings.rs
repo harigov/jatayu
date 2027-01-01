@@ -12,8 +12,9 @@ use std::sync::Arc;
 use jatayu_core::agent::LinkCard;
 use jatayu_core::record::RecordKind;
 use jatayu_core::sitting::{
-    SavedSession, SessionLook, SessionsOverview, Sitting, SittingFrom, StampedAct, TodayChange,
+    Act, SavedSession, SessionLook, SessionsOverview, Sitting, SittingFrom, StampedAct, TodayChange,
 };
+use jatayu_core::websearch::video_book::how_key;
 use jatayu_core::{SavedSessionId, SittingId, Vault};
 use serde::Deserialize;
 
@@ -184,6 +185,7 @@ async fn start_sitting(svc: Arc<Service>, _ctx: Ctx, args: StartSitting) -> Comm
     })
     .await?;
     announce_written(&svc, &crate::touched::current(), settings);
+    how_to::ahead::look_up(&svc, sitting.to_show());
     Ok(sitting)
 }
 
@@ -198,6 +200,7 @@ async fn act_on_sitting(
 ) -> CommandResult<Sitting> {
     let vault = svc.require()?;
     let now = svc.now();
+    let changed = args.acts.iter().any(|a| matches!(a.act, Act::Change { .. }));
     let (sitting, settings) = blocking(move || {
         let lifting = !vault.sitting(args.id)?.exercises.is_empty();
         watching_settings(&vault, lifting, || vault.act_on_sitting(args.id, &args.acts, now))
@@ -205,6 +208,9 @@ async fn act_on_sitting(
     })
     .await?;
     announce_written(&svc, &crate::touched::current(), settings);
+    if changed {
+        how_to::ahead::look_up(&svc, sitting.to_show());
+    }
     Ok(sitting)
 }
 
@@ -235,7 +241,10 @@ async fn save_saved_session(
     let vault = svc.require()?;
     let mut session = args.session;
     session.updated_at = svc.now();
-    blocking(move || vault.save_saved_session(&session).map_err(said_as_it_is)).await
+    let session =
+        blocking(move || vault.save_saved_session(&session).map_err(said_as_it_is)).await?;
+    how_to::ahead::look_up_saved(&svc, &session);
+    Ok(session)
 }
 
 async fn delete_saved_session(
@@ -267,12 +276,16 @@ async fn suggest_today(
 
 // ---- how a step is done -----------------------------------------------------
 
-/// What the library says of how a step is done, and the video found for it
-/// before. Nobody is asked anything.
+/// What is known of how a step is done, and the video found for it before.
+/// Nobody is asked anything.
 async fn how_to(svc: Arc<Service>, ctx: Ctx, args: HowToDo) -> CommandResult<HowTo> {
     let health = ctx.holds(Scope::Health);
+    // Before reading: what is found in between is read, or asked for again.
+    let key = how_key(args.exercise.as_deref().unwrap_or_default(), &args.what);
+    let looking = svc.state.how_to.is_looking(&key);
     svc.on_vault(move |vault| {
-        how_to::how_it_is_done(vault, health, args.exercise.as_deref(), &args.what)
+        let known = how_to::how_it_is_done(vault, health, args.exercise.as_deref(), &args.what)?;
+        Ok(HowTo { looking, ..known })
     })
     .await
 }

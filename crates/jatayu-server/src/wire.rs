@@ -250,6 +250,12 @@ pub struct Hello {
     /// older than this field, and left out of an answer that says no.
     #[serde(default, skip_serializing_if = "is_false")]
     pub recovery: bool,
+    /// A command sent with a request id goes on to its end though the
+    /// connection it came on has gone, and sent again with the same id it is
+    /// answered from the first: what makes it safe to send twice. `false` from
+    /// every server older than this field, which stops half way.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub finishes: bool,
 }
 
 impl Hello {
@@ -517,6 +523,7 @@ mod tests {
             pairing: true,
             multi_user: false,
             recovery: false,
+            finishes: false,
         };
         let wire = json!({"name":"desk","protocol":7,"minProtocol":5,"version":"1.2.0",
                           "fingerprint":"ab","locked":true,"pairing":true});
@@ -581,6 +588,7 @@ mod tests {
             pairing: false,
             multi_user: true,
             recovery: false,
+            finishes: false,
         };
         assert_eq!(
             serde_json::to_value(&hello).unwrap(),

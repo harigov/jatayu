@@ -73,6 +73,7 @@ export const MOCK_PHONE_SHELL_COMMANDS: ReadonlySet<string> = new Set([
   'keyboard_open_settings',
   'open_app_settings',
   'phone_show_sitting',
+  'phone_sitting_presses',
   'phone_workout_status',
   'set_phone_workouts',
   'phone_follow_workout',
@@ -467,6 +468,8 @@ export function mockPhone(cmd: string, args: Record<string, unknown>): unknown {
       shown = (args.sitting ?? null) as Sitting | null
       workoutHeard(workoutNow())
       return undefined
+    case 'phone_sitting_presses':
+      return []
     case 'phone_workout_status':
       return workoutNow()
     case 'set_phone_workouts':

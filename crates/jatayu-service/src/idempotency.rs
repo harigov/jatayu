@@ -13,10 +13,15 @@
 //! mine" or "discard mine" for a change that has already been saved, which is
 //! an alarming thing to be shown and is entirely this layer's fault.
 //!
-//! So a write may carry a request id. The first call with a given id runs; a
+//! So a request may carry an id. The first call with a given id runs; a
 //! second with the same id is answered with the first one's result, including
 //! its error if it failed. Ids are the client's to mint and are scoped to the
-//! caller, so two devices cannot collide.
+//! caller, so two devices cannot collide. A read may carry one too: what it
+//! answers is kept only if it took a while ([`SLOW`]).
+//!
+//! The server runs a command with an id to its end though its caller has gone
+//! (`routes::command` in `jatayu-server`). Stopped half way, it would leave an
+//! event made at Google and not here, and the retry would make another.
 //!
 //! # A retry that arrives while the first is still running
 //!
@@ -26,6 +31,7 @@
 //! mechanism would only cover retries that arrive after the original finished,
 //! which is the easy half.
 
+use crate::ctx::Ctx;
 use crate::error::{CommandError, codes};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -36,6 +42,11 @@ use std::time::{Duration, Instant};
 /// retry budget and a reconnect; short enough that this is a cache and not a
 /// log of everything anybody wrote.
 const TTL: Duration = Duration::from_secs(300);
+
+/// A read that took this long is answered from the record if it is asked for
+/// again: it may have been a model's work, which costs money. A quicker one is
+/// done afresh.
+pub const SLOW: Duration = Duration::from_secs(2);
 
 /// Most results to keep. A bound on memory rather than a policy: the TTL is
 /// what usually retires an entry.
@@ -68,6 +79,17 @@ pub fn args_hash(args: &Value) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
     args.to_string().hash(&mut hasher);
     hasher.finish()
+}
+
+/// What the slot of a request is kept under, if it carries an id.
+///
+/// The command and its arguments are part of it: the id is the client's to
+/// mint, and a reused or colliding one must not answer a different request with
+/// the first one's result.
+pub fn key_of(ctx: &Ctx, name: &str, args: &Value) -> Option<String> {
+    let id = ctx.request_id.as_ref()?;
+    let caller = ctx.caller.origin().unwrap_or("anonymous");
+    Some(format!("{caller}:{id}:{name}:{:016x}", args_hash(args)))
 }
 
 /// What a caller got when it asked for a slot.
@@ -118,6 +140,12 @@ impl Idempotency {
         Claim::Mine(slot)
     }
 
+    /// Whether somebody has the slot for `key`.
+    pub fn has(&self, key: &str) -> bool {
+        let slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+        slots.get(key).is_some_and(|slot| slot.claimed_at.elapsed() < TTL)
+    }
+
     /// Forget every recorded answer, at lock.
     ///
     /// What is kept is a command's result -- the vault's own words, in the
@@ -134,6 +162,15 @@ impl Idempotency {
         slot.ready.notify_waiters();
     }
 
+    /// Leave the next call with `key` to run afresh. Whoever waits on `slot`
+    /// still hears how it ends.
+    fn forget(&self, key: &str, slot: &Arc<Slot>) {
+        let mut slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+        if slots.get(key).is_some_and(|held| Arc::ptr_eq(held, slot)) {
+            slots.remove(key);
+        }
+    }
+
     /// Give up a slot whose command never finished, so a retry is not answered
     /// with a wait that never ends.
     ///
@@ -142,12 +179,7 @@ impl Idempotency {
     /// point of this layer is that a caller is never left guessing whether its
     /// write landed.
     pub fn abandon(&self, key: &str, slot: &Arc<Slot>) {
-        {
-            let mut slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
-            if slots.get(key).is_some_and(|held| Arc::ptr_eq(held, slot)) {
-                slots.remove(key);
-            }
-        }
+        self.forget(key, slot);
         self.fulfil(
             slot,
             Err(CommandError::new(
@@ -168,10 +200,14 @@ pub struct Guard<'a> {
 }
 
 impl Guard<'_> {
-    /// Record what the command answered. Consumes the guard's obligation, so
+    /// Record what the command answered, for whoever is waiting and, if it is
+    /// to be kept, for whoever asks later. Consumes the guard's obligation, so
     /// the `Drop` below does nothing.
-    pub fn fulfil(mut self, answer: Result<Value, CommandError>) {
+    pub fn fulfil(mut self, answer: Result<Value, CommandError>, keep: bool) {
         self.answered = true;
+        if !keep {
+            self.cache.forget(&self.key, &self.slot);
+        }
         self.cache.fulfil(&self.slot, answer);
     }
 }

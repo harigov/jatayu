@@ -1,12 +1,17 @@
-//! How a step of a session is done: what the exercise library says, and a
-//! short video that shows it.
+//! How a step of a session is done: what the exercise library says, or a few
+//! lines from the Fast model where it says nothing, and a short video that
+//! shows it.
 //!
-//! Reading asks nobody ([`how_it_is_done`]). A video is looked for on YouTube
-//! only when somebody presses for one ([`find_video`]); the one found is kept
-//! in the vault's video book, and is there from then on on every device. What
-//! YouTube is told is the name of the exercise, or the step's words.
+//! Reading asks nobody ([`how_it_is_done`]). The lines are written and a video
+//! is found when a session is saved or started ([`ahead`]), or the video when
+//! somebody presses for one ([`find_video`]). Both are kept in the vault's video
+//! book, and are there from then on on every device. What YouTube is told is
+//! the name of the exercise; for any other step what the Fast model put in its
+//! place, or the step's own words where somebody pressed.
 //!
-//! See `docs/plans/workouts-warm-ups-units.md`.
+//! See `docs/plans/step-help.md`.
+
+pub mod ahead;
 
 use std::sync::Arc;
 
@@ -21,7 +26,7 @@ use serde::Serialize;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::links;
 use crate::service::blocking;
-use crate::websearch::search_videos;
+use crate::websearch::{search_videos, videos_on_youtube};
 
 /// How many of what was found are asked about before giving up on one that
 /// plays here.
@@ -33,8 +38,14 @@ const MAX_ASKED: usize = 4;
 pub struct HowTo {
     /// The exercise it is, with its cues and instructions.
     pub exercise: Option<ExerciseInfo>,
+    /// How it is done in a few lines, where the library has nothing.
+    pub lines: Vec<String>,
     /// The video found for it before.
     pub video: Option<LinkCard>,
+    /// What a video of it is looked for by.
+    pub search: String,
+    /// Its lines are being written or its video looked for now.
+    pub looking: bool,
 }
 
 /// How `what` is done. `exercise` is its id where it is an exercise, empty for
@@ -52,9 +63,28 @@ pub fn how_it_is_done(
         None => None,
     };
     let book = vault.video_book()?;
-    let shows = book.shows(&how_key(exercise.unwrap_or_default(), what));
-    let video = shows.and_then(|s| book.find(&s.video)).cloned().map(links::kept_card);
-    Ok(HowTo { exercise: known, video })
+    let key = how_key(exercise.unwrap_or_default(), what);
+    let video = book.video_of(&key).cloned().map(links::kept_card);
+    // An id that is not the library's is somebody's own exercise, and what was
+    // written of it is Health's as it is.
+    let theirs = exercise.is_some_and(|id| !id.is_empty() && training::exercise(id).is_none());
+    let help = book.help(&key).filter(|_| health || !theirs).cloned().unwrap_or_default();
+    let search = match &known {
+        Some(known) if !known.own => known.name.clone(),
+        _ if help.search.is_empty() => what.trim().to_string(),
+        _ => help.search,
+    };
+    Ok(HowTo { exercise: known, lines: help.lines, video, search, looking: false })
+}
+
+/// Who is asked for a video.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Ask {
+    /// YouTube, and the person's own web search if it will not answer: somebody
+    /// pressed, and is waiting.
+    Anybody,
+    /// YouTube alone.
+    YouTube,
 }
 
 /// A video that shows how `what` is done: the one kept for it, or, with none or
@@ -65,6 +95,16 @@ pub async fn find_video(
     exercise: Option<&str>,
     what: &str,
     another: bool,
+) -> CommandResult<LinkCard> {
+    find(vault, exercise, what, another, Ask::Anybody).await
+}
+
+async fn find(
+    vault: &Arc<Vault>,
+    exercise: Option<&str>,
+    what: &str,
+    another: bool,
+    ask: Ask,
 ) -> CommandResult<LinkCard> {
     let what = cut(what, MAX_WHAT_CHARS);
     if what.is_empty() {
@@ -80,12 +120,16 @@ pub async fn find_video(
         return Ok(links::kept_card(known.clone()));
     }
     let info = exercise.and_then(training::exercise);
-    let name = info.as_ref().map_or(what.as_str(), |i| i.name.as_str());
+    let written = book.help(&key).map(|h| h.search.as_str()).filter(|s| !s.is_empty());
+    let name = info.as_ref().map(|i| i.name.as_str()).or(written).unwrap_or(&what);
     let query = match exercise {
         Some(_) => videos::how_to_query(name, info.as_ref().is_some_and(|i| i.is_stretch())),
-        None => videos::step_query(&what),
+        None => videos::step_query(name),
     };
-    let (found, _) = search_videos(vault, &query, videos::MAX_VIDEOS as u32).await?;
+    let found = match ask {
+        Ask::Anybody => search_videos(vault, &query, videos::MAX_VIDEOS as u32).await?.0,
+        Ask::YouTube => videos_on_youtube(&query).await?,
+    };
     let any = !found.is_empty();
     // The one kept may be gone from the book, and is as good as it was.
     let fresh = videos::best_to_show(name, found)
@@ -127,6 +171,7 @@ async fn keep(vault: &Arc<Vault>, what: String, video: String) -> CommandResult<
 mod tests {
     use super::*;
     use jatayu_core::health::{RoutineItem, TrainingRoutine};
+    use jatayu_core::websearch::video_book::StepHelp;
 
     #[test]
     fn reading_how_a_thing_is_done_asks_nobody_and_keeps_healths_records_to_health() {
@@ -156,6 +201,22 @@ mod tests {
         assert!(ask(false).is_none(), "somebody’s own exercises are Health’s");
 
         // A step that is no exercise is looked for by its words alone.
-        assert!(how_it_is_done(&vault, true, None, "Squat").unwrap().exercise.is_none());
+        let step = how_it_is_done(&vault, true, None, " Squat ").unwrap();
+        assert!(step.exercise.is_none());
+        assert_eq!(step.search, "Squat");
+
+        // What was written of each goes where the thing itself may.
+        let help = |what: &str| StepHelp {
+            what: what.into(),
+            lines: vec!["Hold the bar in the crook of the elbows".into()],
+            search: "zercher hold".into(),
+            none_found: None,
+        };
+        vault.write_step_help(vec![help(&own), help("squat")]).unwrap();
+        let step = how_it_is_done(&vault, false, None, "Squat").unwrap();
+        assert_eq!((step.lines.len(), step.search.as_str()), (1, "zercher hold"));
+        assert_eq!(how_it_is_done(&vault, true, Some(&own), "").unwrap().lines.len(), 1);
+        let hidden = how_it_is_done(&vault, false, Some(&own), "").unwrap();
+        assert!(hidden.lines.is_empty() && hidden.search.is_empty());
     }
 }

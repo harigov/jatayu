@@ -156,8 +156,8 @@ impl RemoteClient {
                 .await
                 .map_err(transport)?;
         let connection = reached.connection(invite, &paired, &request.user);
-        let token = paired.token.clone();
-        Ok((Self::new(reached.http, reached.base, paired.token, connection), token))
+        let (token, finishes) = (paired.token.clone(), reached.hello.finishes);
+        Ok((Self::new(reached.http, reached.base, paired.token, connection, finishes), token))
     }
 
     /// Join the server `invite` names with its invitation `code`, choosing
@@ -191,8 +191,9 @@ impl RemoteClient {
                 .await
                 .map_err(transport)?;
         let connection = reached.connection(invite, &enrolled.paired, "");
-        let token = enrolled.paired.token.clone();
-        let client = Self::new(reached.http, reached.base, enrolled.paired.token, connection);
+        let (token, finishes) = (enrolled.paired.token.clone(), reached.hello.finishes);
+        let client =
+            Self::new(reached.http, reached.base, enrolled.paired.token, connection, finishes);
         Ok((client, token, enrolled.recovery_code))
     }
 
@@ -233,14 +234,15 @@ impl RemoteClient {
                 .map_err(transport)?;
         let user = request.user.as_deref().unwrap_or_default();
         let connection = reached.connection(invite, &enrolled.paired, user);
-        let token = enrolled.paired.token.clone();
-        let client = Self::new(reached.http, reached.base, enrolled.paired.token, connection);
+        let (token, finishes) = (enrolled.paired.token.clone(), reached.hello.finishes);
+        let client =
+            Self::new(reached.http, reached.base, enrolled.paired.token, connection, finishes);
         Ok((client, token, enrolled.recovery_code))
     }
 
     /// What the server says of itself, whole.
     pub async fn hello(&self) -> CommandResult<Hello> {
-        hello_with(&self.http, &self.base).await
+        hello_with(&self.line.http(), &self.base).await
     }
 
     /// Let this device unlock the vault after a restart: send `device_key`
@@ -329,6 +331,7 @@ mod tests {
                 pairing: false,
                 multi_user: true,
                 recovery: true,
+                finishes: true,
             },
         }
     }

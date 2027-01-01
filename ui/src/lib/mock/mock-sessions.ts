@@ -723,6 +723,7 @@ function start(wanted: SittingFrom, change: TodayChange | null): Sitting {
     sitting.rev = 0
   }
   db().sittings.push(sitting)
+  lookUp(sitting)
   announce('sitting', 'updated', sitting.id)
   return sitting
 }
@@ -945,12 +946,45 @@ function suggest(text: string, sitting: Sitting): SuggestedChange {
 /** The video kept for each, and which of those there are it is. */
 const videos = new Map<string, { card: LinkCard; n: number }>()
 
+/** What the Fast model wrote of the steps that are no exercise, and what a
+ *  video of each is looked for by. */
+const HELP: Record<string, { lines: string[]; search: string }> = {
+  'let it soak': {
+    lines: ['Leave the machine off, with the spout over a bowl', 'Keep the lid shut'],
+    search: '',
+  },
+  'run half of it through, then switch off': {
+    lines: [
+      'Put a large bowl under the spout and the steam wand',
+      'Run hot water until half the tank is gone',
+      'Switch off at the button, not at the wall',
+    ],
+    search: 'descale an espresso machine',
+  },
+}
+/** When each step looked up by itself is known, by its key. */
+const known = new Map<string, number>()
+
+/** The vault looks up a session's steps as it is started. */
+function lookUp(sitting: Sitting) {
+  const keys = [
+    ...(sitting.exercises ?? []).map((e) => howKey(e.name, e.exercise ?? '')),
+    ...sitting.steps.map((s) => howKey(s.what, null)).filter((key) => HELP[key]),
+  ]
+  for (const key of keys) if (!known.has(key)) known.set(key, Date.now() + 1500)
+}
+
 const howKey = (what: string, exercise: string | null) =>
   exercise || what.trim().split(/\s+/).join(' ').toLowerCase()
 
 function howTo(what: string, exercise: string | null): HowTo {
   const info = exercise === null ? undefined : exerciseFor(exercise, what)
   const said = info && SAID[info.id]
+  const key = howKey(what, exercise)
+  const at = known.get(key)
+  const help = at !== undefined && at <= Date.now() ? HELP[key] : undefined
+  const shown = at !== undefined && at <= Date.now() && (!!info || !!help?.search)
+  if (shown && !videos.has(key)) videos.set(key, { card: videoOf(what, 0), n: 0 })
   return {
     exercise: info
       ? {
@@ -959,9 +993,17 @@ function howTo(what: string, exercise: string | null): HowTo {
           instructions: said?.instructions ?? info.instructions,
         }
       : null,
-    video: videos.get(howKey(what, exercise))?.card ?? null,
+    lines: help?.lines ?? [],
+    video: videos.get(key)?.card ?? null,
+    search: info?.name ?? (help?.search || what.trim()),
+    looking: at !== undefined && at > Date.now(),
   }
 }
+
+const videoOf = (what: string, n: number): LinkCard => ({
+  ...mockVideos[n]!,
+  title: `How to do it: ${what.trim()}`,
+})
 
 async function howToVideo(
   what: string,
@@ -977,9 +1019,8 @@ async function howToVideo(
     throw new VaultError('network', 'YouTube could not be reached. Try again.')
   }
   const n = kept ? kept.n + 1 : 0
-  const found = mockVideos[n]
-  if (!found) throw new VaultError('not_found', 'YouTube has no other video of this.')
-  const card = { ...found, title: `How to do it: ${what.trim()}` }
+  if (!mockVideos[n]) throw new VaultError('not_found', 'YouTube has no other video of this.')
+  const card = videoOf(what, n)
   videos.set(key, { card, n })
   return card
 }

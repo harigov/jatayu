@@ -2246,10 +2246,18 @@ in a list of stretches somebody wrote is given the same five seconds. One done a
 side at a time is held once for each, and no rest is put between them.
 
 **How it's done.** An exercise step shows its cues, the full instructions on a
-press, and a video. YouTube is searched for the exercise's name (for a step that
-is none, for its words) only when **Find a video** or **Another video** is
-pressed (the web search, if YouTube won't answer), and the video found is kept in
-the vault's video book.
+press, and a video. A step the exercise library doesn't know shows a few lines
+on how it is done, if it needs any, and a video. On a phone those lines have the
+middle of the screen, above the clock when there is one. Both are looked up when a
+session is started, or has been saved and left alone for twenty seconds: the Fast model is given
+the steps in one question, and says for each how it is done and what a video of
+it would be looked for by, or that it needs neither. YouTube is then searched for
+those words, or for the exercise's name. A step that is about somebody's own
+life is given no such words, so nothing of it is searched for. What was
+found, and that nothing was wanted, is kept in the vault's video book and never
+asked again. **Find a video** and **Another video** look on a press, with the
+web search to fall back on. **Show how each step is done** in Settings → AI features
+turns off all but the press. See `docs/plans/step-help.md`.
 
 **Where one starts.** **Sessions** is a page in Tasks, like Goals: what is
 under way, today's, the saved ones and the ready-made ones, with *Walk me through…* at the top, **Start a clock** and +.
@@ -2303,13 +2311,19 @@ no longer on is recorded and moves nothing.
 The interface has the same rules in TypeScript, so a press shows at once with
 no signal. One with words in it, or a change for today, is not kept to be sent
 later: it is refused there and then, what was typed stays where it was typed,
-and a lock screen is not told of it until the vault has taken it.
+and a lock screen is not told of it until the vault has taken it. Finish with
+words is the exception: its screen stays up, saying **Saving…**, and it is sent
+again until the vault has it, after a lock in between too. The words are only
+ever in memory, so closing the app before that loses them, and the session is
+then still under way.
 
 **On the lock screen**, a Live Activity on an iPhone and an ongoing
 notification on Android show the exercise, weight and reps, and count the rest
 down. The page may be asleep, so the cards from the current step on are written
 out beforehand and the phone moves through them itself, queuing each press
-until the vault has answered. A question has no Done there, only a way into the
+until the vault has answered. The phone is kept awake for up to 25 seconds to
+send it. Opened before that, the app asks the phone what was pressed and shows
+it as done. A question has no Done there, only a way into the
 app, where the answer is written. A phone set to hide what notifications say
 shows only "Step 3 of 15", and one picture for every sort of session. See [mobile.md](mobile.md) and
 `docs/plans/step-by-step-sessions.md`.
@@ -4532,7 +4546,16 @@ secret is sent, and costs nobody their code.
   the conditional save would refuse the retry as a conflict against its own
   earlier write, offering "keep mine" for something already saved. Writes
   carry a request id, and a repeat is answered from the record, including one
-  that is still running.
+  that is still running. A command with an id runs to its end though the
+  connection it came on has gone, so a repeat never finds one half done. A read
+  may carry an id too, and is kept for a repeat if it took two seconds.
+- **A dead connection is found out, not waited for.** A phone puts the app to
+  sleep with its connection open, and wakes with one that carries nothing and
+  says nothing. So the client opens a new one when the app comes to the front,
+  when nothing has been heard for 45 seconds, when a request breaks under way,
+  and when one has waited and the computer answers on a new connection and not
+  on the old. What is safe to send twice is then sent once more. See
+  `client/line.rs` and `docs/plans/step-help.md`.
 
 ### A lost device, and a forgotten password
 

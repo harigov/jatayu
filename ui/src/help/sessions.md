@@ -45,7 +45,11 @@ A stretch counts five seconds for you to get into place, then times the hold, an
 
 ## How it’s done
 
-An exercise shows a few short points to remember, which you can hide, and **All the steps** has the full instructions. **Find a video** searches YouTube for the exercise’s name. For any other step, **Find a video of this** in the ⋯ searches for the step’s words. The video stays for next time, and plays on through the rest; **Another video** looks for a different one.
+An exercise shows a few short points to remember, which you can hide, and **All the steps** has the full instructions. Any other step that needs it gets a short description. Both get a video from YouTube. Press a step in the list to see how it’s done before you get there.
+
+Jatayu looks these up when you save or start a session, so they can take a minute to appear the first time. They’re kept for next time. **Another video** looks for a different one, and **Find a video** looks when there is none. For a step with neither, use **Find a video of this** in the ⋯.
+
+Your Fast model writes the descriptions and decides what to search for. Personal steps, such as calling somebody, are never searched unless you press **Find a video**. To stop it, turn off **Show how each step is done** in [Settings → AI features](settings:ai).
 
 ## Changing today
 
@@ -68,7 +72,7 @@ The ready-made **5×5 strength** starts with an empty bar: 20 kg, or 45 lb. A li
 
 ## On your phone’s lock screen
 
-With the phone app, the lock screen shows the exercise, weight and reps, with **Done** and the rest counting down. It works with no signal, and what you press is sent later. A step that asks something has **Answer** instead, which opens Jatayu.
+With the phone app, the lock screen shows the exercise, weight and reps, with **Done** and the rest counting down. It works with no signal: what you press is sent as soon as there is one, and is already done when you open Jatayu. A step that asks something has **Answer** instead, which opens Jatayu.
 
 - **iPhone**: a Live Activity. Buttons need iOS 17.
 - **Android**: a notification that stays. Notifications have to be allowed.

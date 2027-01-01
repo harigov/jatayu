@@ -356,6 +356,7 @@
           "yours": "desktop"
         },
         "seeScreen": false,
+        "stepHelp": true,
         "useComputer": false,
         "web": false
       }

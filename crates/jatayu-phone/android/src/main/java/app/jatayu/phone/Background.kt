@@ -34,6 +34,7 @@ object Background {
   private const val NEXT = "jatayu.next"
   private const val PERIODIC = "jatayu.periodic"
   private const val OVERNIGHT = "jatayu.overnight"
+  private const val SOON = "jatayu.soon"
 
   /** Whether the app's activity is in front (set by [moved]). */
   @Volatile var foreground: Boolean = false
@@ -145,6 +146,19 @@ object Background {
           .build(),
       )
     }
+  }
+
+  /** A short pass as soon as there is a network, for something small that waits to be sent. */
+  fun soon(context: Context) {
+    val online = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+    WorkManager.getInstance(context).enqueueUniqueWork(
+      SOON,
+      ExistingWorkPolicy.KEEP,
+      OneTimeWorkRequestBuilder<BackgroundWorker>()
+        .setConstraints(online)
+        .setInputData(workDataOf("seconds" to 10))
+        .build(),
+    )
   }
 
   /** Milliseconds until the next 02:00 by the phone's clock. */

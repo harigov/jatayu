@@ -74,7 +74,7 @@
   {/key}
 {:else if sessions.place === 'now' && front}
   {#key front.id}
-    {#if front.look !== 'clock' && (front.current === undefined || sessions.finishing === front.id)}
+    {#if front.look !== 'clock' && (front.current === undefined || sessions.finishing === front.id || sessions.closing)}
       <SessionDone
         sitting={front}
         oncarryon={() => (sessions.finishing = null)}

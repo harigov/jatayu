@@ -128,21 +128,6 @@ assert.ok(sessions.waiting >= 2, 'kept as well')
 const waited = sessions.waiting
 api.actOnSitting = unreachable
 
-// Words are never written down: they are sent or refused at once.
-sessions.say({ effort: 7 })
-sessions.say({ felt: 'Heavy going' })
-await sessions.finish()
-await sessions.refresh()
-await tick()
-assert.ok(sessions.front, 'still under way')
-assert.equal(sessions.waiting, waited)
-assert.ok(!stored.get(UNSENT).includes('Heavy'))
-assert.deepEqual(
-  [sessions.ending.effort, sessions.ending.felt],
-  [7, 'Heavy going'],
-  'what was typed is still there to be sent',
-)
-
 // A lock screen is not told what may yet be refused.
 const shown = sessions.standing.rev
 let refuse
@@ -168,6 +153,54 @@ sessions.done()
 await until('all sent', () => sessions.waiting === 0)
 assert.deepEqual(batches, [waited + 1], 'all that waited, in one call')
 assert.equal(stored.has(UNSENT), false)
+
+// ── a Finish with words waits on its screen until the vault has it ───
+
+api.actOnSitting = unreachable
+sessions.say({ effort: 7 })
+sessions.say({ felt: 'Heavy going' })
+await sessions.finish()
+await sessions.refresh()
+await tick()
+assert.ok(sessions.front, 'still under way')
+assert.equal(sessions.waiting, 1)
+assert.ok(sessions.closing && sessions.away, 'and said to be waiting')
+assert.ok(sessions.standing, 'the lock screen is told nothing of it')
+await sessions.finish()
+assert.equal(sessions.waiting, 1, 'pressed again, it is the same one')
+assert.equal(stored.has(UNSENT), false, 'words are never written down')
+assert.deepEqual(
+  [sessions.ending.effort, sessions.ending.felt],
+  [7, 'Heavy going'],
+  'what was typed is still on the screen',
+)
+// Sent by itself, with nobody pressing anything, and the next session begins.
+const ended = sessions.front.id
+api.actOnSitting = act
+await until('finished', () => !sessions.open.some((s) => s.id === ended))
+assert.ok(!sessions.closing && !sessions.away)
+assert.deepEqual(sessions.ending, { effort: null, felt: '' })
+assert.equal(sessions.expanded, false, 'its screen is put away')
+assert.equal(stored.has(UNSENT), false)
+const felt = (await api.sitting(ended)).felt
+assert.equal(felt, 'Heavy going')
+await sessions.start(row.from)
+
+// ── what was pressed on a phone's lock screen is done here too ──────
+
+const pressed = { op: 'lock-1', at: new Date().toISOString(), sitting: sessions.front.id }
+const outside = [{ ...pressed, act: { type: 'done', step: sessions.front.current } }]
+api.actOnSitting = unreachable
+sessions.pressedOutside(outside)
+sessions.pressedOutside(outside)
+assert.equal(set(sessions.front, 0).state, 'done', 'before the vault has answered')
+assert.equal(sessions.waiting, 1)
+// The phone's shell gets through first, and this copy counts for nothing more.
+const told = await act(pressed.sitting, outside)
+sessions.heard(told)
+api.actOnSitting = act
+await until('sent', () => sessions.waiting === 0)
+assert.equal(sessions.front.rev, told.rev)
 
 // ── the higher rev wins ─────────────────────────────────────────────
 
@@ -551,6 +584,39 @@ api.actOnSitting = async () => {
 await sessions.refresh()
 await until('dropped', () => unsent().length === 0)
 assert.equal(sessions.waiting, 0)
+
+// ── a Finish that waits outlives a lock, for the same vault only ─────
+
+const path = app.status.path
+for (const same of [false, true]) {
+  api.actOnSitting = act
+  await sessions.start(row.from)
+  const { id } = sessions.front
+  api.actOnSitting = unreachable
+  sessions.say({ effort: 6, felt: 'Came out clean' })
+  await sessions.finish()
+  await app.lock()
+  assert.deepEqual([sessions.waiting, sessions.ending.felt], [0, ''], 'nothing of it is shown')
+  assert.ok(![...stored.values()].some((kept) => kept.includes('Came out')), 'nor written down')
+  const sent = []
+  api.actOnSitting = async (...args) => {
+    sent.push(args)
+    return act(...args)
+  }
+  await app.unlock('jatayu')
+  app.status = { ...app.status, path: same ? path : '/somebody/else' }
+  await sessions.refresh()
+  if (same) {
+    await until('finished', () => !sessions.open.some((s) => s.id === id))
+    assert.equal((await api.sitting(id)).felt, 'Came out clean')
+  } else {
+    await tick()
+    assert.deepEqual(sent, [], 'another vault is told nothing')
+    app.status = { ...app.status, path }
+    api.actOnSitting = act
+    await sessions.drop()
+  }
+}
 
 // The lock stops the clock and the retry, so that nothing is left running.
 await app.lock()

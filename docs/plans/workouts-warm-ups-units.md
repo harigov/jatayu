@@ -75,6 +75,8 @@ a video.
   table. The table is somebody else's, written by `scripts/exercises.py`; a file of our own
   is not written over when the table is made again. The same file says which are done a side
   at a time, and which are counted in reps.
+- *Since 1 January 2027 a video is also looked for when a session is saved or started, and
+  other steps have a description: see [step-help.md](step-help.md).*
 - **A video is looked for on YouTube only on a press** ("Find a video", "Another video"),
   and what YouTube is told is the exercise's name, or the words of a step that is no
   exercise. The one found is kept in the video book in the vault, so it is there the next

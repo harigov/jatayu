@@ -270,6 +270,26 @@ async fn a_retried_save_is_answered_from_the_first_attempt() {
     assert_eq!(back["title"], "second");
 }
 
+/// A read may carry an id too, and is not answered with an old list for it.
+#[tokio::test]
+async fn a_quick_read_asked_for_again_is_done_afresh() {
+    let (svc, _dir) = service();
+    let ctx = Ctx { request_id: Some("read-1".into()), ..Ctx::local() };
+    let titled = |title| json!({ "name": "create_task", "arguments": { "title": title } });
+    call(&svc, "run_tool", titled("Buy milk")).await;
+    let query = json!({ "query": {} });
+    let tasks = svc.call(ctx.clone(), "list_tasks", query.clone()).await.unwrap();
+    assert_eq!(tasks.as_array().unwrap().len(), 1, "{tasks}");
+    assert!(!svc.is_repeat(&ctx, "list_tasks", &query));
+    let made = titled("Buy eggs");
+    svc.call(ctx.clone(), "run_tool", made.clone()).await.unwrap();
+    assert!(svc.is_repeat(&ctx, "run_tool", &made), "a write is answered from the first");
+    assert!(!svc.is_repeat(&Ctx::local(), "run_tool", &made), "with no id it is another one");
+    call(&svc, "run_tool", titled("Buy bread")).await;
+    let tasks = svc.call(ctx, "list_tasks", query).await.unwrap();
+    assert_eq!(tasks.as_array().unwrap().len(), 3, "{tasks}");
+}
+
 /// ...and the same save without a request id still conflicts, because that is
 /// the check doing its job.
 #[tokio::test]

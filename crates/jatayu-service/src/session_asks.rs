@@ -165,7 +165,12 @@ fn no_answer() -> CommandError {
 }
 
 /// One structured ask of the Fast model.
-async fn ask(vault: Arc<Vault>, system: &str, user: &str, schema: Value) -> CommandResult<Value> {
+pub(crate) async fn ask(
+    vault: Arc<Vault>,
+    system: &str,
+    user: &str,
+    schema: Value,
+) -> CommandResult<Value> {
     let small = blocking(move || {
         vault.model_access(ModelTier::Small).map_err(|e| match e {
             e @ jatayu_core::Error::QuotaReached(_) => e.into(),

@@ -1,8 +1,8 @@
 <script lang="ts">
-  // How it is done: a few short cues, the whole of the steps for who asks, and
-  // a video. For a step that is no exercise there is only the video.
+  // How it is done: a few short lines, the whole of the steps for who asks, and
+  // a video. The lines of an exercise are the library's, and of any other step
+  // what was written of it as its session was started.
 
-  import { untrack } from 'svelte'
   import { muscleName } from '../../lib/health/health'
   import { howto } from '../../lib/sessions/howto.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -16,8 +16,9 @@
     what: string
     /** Its id, '' for an exercise with none, null for any other step. */
     exercise: string | null
-    /** The cues are said above already, where the window is tall enough. */
-    glanced?: boolean
+    /** The cues are said above already: where the window is tall enough, or
+     *  at any height. */
+    glanced?: boolean | 'always'
   } = $props()
 
   /** Longer than this is not read between two sets. */
@@ -30,7 +31,7 @@
   const cues = $derived.by(() => {
     if (info?.cues?.length) return info.cues
     const first = steps.slice(0, 3)
-    return first.every((s) => s.length <= SHORT) ? first : []
+    return first.length && first.every((s) => s.length <= SHORT) ? first : known.lines
   })
   const muscles = $derived(
     [...(info?.primary ?? []), ...(info?.secondary ?? [])].map(muscleName).join(' · '),
@@ -40,10 +41,7 @@
 
   let all = $state(false)
 
-  $effect(() => {
-    const [w, e] = [what, exercise]
-    untrack(() => void howto.read(w, e))
-  })
+  $effect(() => howto.watch(what, exercise))
 </script>
 
 <section class="how" aria-label="How it’s done">
@@ -62,7 +60,7 @@
   </div>
 
   {#if howto.shown && cues.length}
-    <ol class={['cues', { glanced }]}>
+    <ol class={['cues', { glanced, always: glanced === 'always' }]}>
       {#each cues as cue, at (at)}<li>{cue}</li>{/each}
     </ol>
   {/if}
@@ -83,7 +81,7 @@
     {#if known.video}
       {#key known.video.url}<VideoCard link={known.video} alone />{/key}
     {/if}
-    {#if known.busy}
+    {#if known.busy || (known.looking && !known.video)}
       <Loading label="Looking on YouTube…" />
     {:else if known.error}
       <p class="quiet" role="alert">{known.error}</p>
@@ -103,7 +101,7 @@
         >
           {known.video ? 'Another video' : 'Find a video'}
         </button>
-        <span class="quiet">Searches YouTube for “{name}”.</span>
+        <span class="quiet">Searches YouTube for “{known.search || name}”.</span>
       </div>
     {/if}
   {/if}
@@ -163,6 +161,9 @@
   :global([data-phone]) .how .btn,
   :global([data-phone]) .link {
     min-height: 44px;
+  }
+  .cues.always {
+    display: none;
   }
   /* The same height as `.glance` in `SessionStep`. */
   @media (min-height: 760px) {

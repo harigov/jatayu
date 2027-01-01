@@ -1401,7 +1401,7 @@ mod personal_stays_personal_tests {
             answer,
             json!({"name":"Test","protocol":PROTOCOL,"minProtocol":MIN_PROTOCOL,
                    "version":env!("CARGO_PKG_VERSION"),"fingerprint":"","locked":true,
-                   "pairing":false}),
+                   "pairing":false,"finishes":true}),
             "a personal server says nothing of there being any other kind"
         );
     }

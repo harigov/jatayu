@@ -1032,6 +1032,7 @@ impl Service {
     pub fn start_refreshers(self: &Arc<Self>) {
         let Some(vault) = self.get() else { return };
         if vault.is_unlocked() && vault.is_writable() {
+            self.state.how_to.switch_on();
             crate::backup::bring_back::settle_files(&vault);
             crate::news::ensure_task(self, &vault);
             crate::news::downloads::ensure_task(self, &vault);
@@ -1862,22 +1863,7 @@ impl Service {
             ));
         }
 
-        // Only writes are worth recording. A repeated read is cheap and
-        // answering it from a cache would mean serving a stale list to whoever
-        // retried, which is the opposite of what they asked for.
-        let key = match (&ctx.request_id, command.effect.is_write()) {
-            // The command and its arguments are part of the key: the id is
-            // the client's to mint, and a reused or colliding one must not
-            // answer a different request with the first one's result.
-            (Some(id), true) => Some(format!(
-                "{}:{id}:{name}:{:016x}",
-                ctx.caller.origin().unwrap_or("anonymous"),
-                crate::idempotency::args_hash(&args)
-            )),
-            _ => None,
-        };
-
-        let Some(key) = key else {
+        let Some(key) = crate::idempotency::key_of(&ctx, name, &args) else {
             return command.invoke(self.clone(), ctx, args).await;
         };
 
@@ -1887,16 +1873,28 @@ impl Service {
         };
         // The guard is what makes a *cancelled* request safe.
         //
-        // A future that is dropped mid-await -- which is what a client hanging
-        // up looks like, and axum drops the handler -- would otherwise leave
-        // the slot claimed and unanswered for ever, and the retry that
-        // followed would park in `wait` and never come back. The guard
-        // abandons it on the way out unless it was fulfilled, so the retry is
-        // told to ask again rather than left waiting.
+        // The server runs a command on to its end when a client hangs up (see
+        // its `routes::command`), but one that is dropped all the same, as at
+        // shutdown, would otherwise leave the slot claimed and unanswered for
+        // ever, and the retry that followed would park in `wait` and never
+        // come back. The guard abandons it on the way out unless it was
+        // fulfilled, so the retry is told to ask again rather than left
+        // waiting.
         let guard = self.idempotency.guard(&key, slot);
+        let began = Instant::now();
         let answer = command.invoke(self.clone(), ctx, args).await;
-        guard.fulfil(answer.clone());
+        // A quick read is cheaper to do again than to keep, and a list kept is
+        // a stale one. A slow one may have been a model's answer, which is paid
+        // for.
+        let keep = command.effect.is_write() || began.elapsed() >= crate::idempotency::SLOW;
+        guard.fulfil(answer.clone(), keep);
         answer
+    }
+
+    /// Whether this request is under way, or was answered, already: asked for
+    /// again it waits for that one, and does no work of its own.
+    pub fn is_repeat(&self, ctx: &Ctx, name: &str, args: &Value) -> bool {
+        crate::idempotency::key_of(ctx, name, args).is_some_and(|key| self.idempotency.has(&key))
     }
 
     /// Say something to the assistant, streaming what it says back.

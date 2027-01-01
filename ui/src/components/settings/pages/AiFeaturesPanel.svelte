@@ -321,6 +321,16 @@
           />
         {/if}
       </SettingsSection>
+
+      <SettingsSection title="Sessions">
+        <SwitchRow
+          label="Show how each step is done"
+          hint="Adds a short description and a video to the steps that need one."
+          info="When you save or start a session, its steps go to your Fast model, and YouTube is searched for the exercise or a general description of the step. Personal steps are never searched."
+          checked={agent.settings.stepHelp ?? true}
+          onchange={(stepHelp: boolean) => agent.change({ stepHelp })}
+        />
+      </SettingsSection>
     {/if}
 
     <SettingsSection

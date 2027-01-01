@@ -304,6 +304,8 @@ pub(crate) enum FollowUp {
     PracticeQuestions,
     /// Raise a change for the stocks.
     AnnounceStocks,
+    /// Look up how the steps of a session are done.
+    StepHelp,
 }
 
 /// The follow-ups a turn leaves for its end, in the order they are done, each
@@ -311,8 +313,8 @@ pub(crate) enum FollowUp {
 /// inside the call, as soon as the call has answered. A row of
 /// [`follow_ups`] for a turn with anything else in it has to be here too, or
 /// it is never done; a test below holds them together.
-pub(crate) const AT_TURN_END: [FollowUp; 3] =
-    [FollowUp::UpNextDownloads, FollowUp::StockPrices, FollowUp::WakeScheduler];
+pub(crate) const AT_TURN_END: [FollowUp; 4] =
+    [FollowUp::UpNextDownloads, FollowUp::StockPrices, FollowUp::WakeScheduler, FollowUp::StepHelp];
 
 // Where the two doors differ. Each is how things are, not how they should be:
 //
@@ -366,6 +368,9 @@ pub(crate) fn follow_ups(tool: &str, door: Door) -> &'static [FollowUp] {
         ("run_routine", Door::Direct) => &[],
         // Unfollowing company results turns them off on every stock.
         ("unfollow_source", Door::Direct) => &[FollowUp::AnnounceStocks],
+        // A session with steps nobody has looked up yet, as the commands that
+        // start, change and save one do themselves.
+        ("start_session" | "change_session" | "save_session", _) => &[FollowUp::StepHelp],
         // Likewise the questions of a card a tool has added. Asked of the
         // tool's domain and effect, so a tool added to Practice is covered.
         (_, Door::Direct)
@@ -396,6 +401,7 @@ pub(crate) fn carry_out(service: &Arc<Service>, follow_up: FollowUp) -> Option<N
         FollowUp::WakeJobs => service.wake_jobs(),
         FollowUp::WakeScheduler => service.wake_scheduler(),
         FollowUp::PracticeQuestions => crate::practice::task::wake(service),
+        FollowUp::StepHelp => crate::how_to::ahead::look_up_recent(service),
         FollowUp::AnnounceStocks => {
             service.events().changed(Change::new(Kind::Stock, Op::Updated));
         }
@@ -451,13 +457,16 @@ mod tests {
     #[test]
     fn what_a_turn_leaves_to_be_done() {
         use FollowUp::*;
-        let wanted: [(&str, &[FollowUp]); 8] = [
+        let wanted: [(&str, &[FollowUp]); 11] = [
             ("add_to_up_next", &[UpNextDownloads]),
+            ("change_session", &[StepHelp]),
             ("remove_stock", &[StockPrices]),
             ("run_routine", &[WakeScheduler]),
+            ("save_session", &[StepHelp]),
             ("save_stock", &[StockPrices]),
             ("start_project", &[WakeJobs]),
             ("start_research", &[WakeJobs]),
+            ("start_session", &[StepHelp]),
             ("start_watch", &[WakeJobs]),
             ("update_job", &[WakeJobs]),
         ];
@@ -479,14 +488,17 @@ mod tests {
     #[test]
     fn what_a_direct_call_leaves_to_be_done() {
         use FollowUp::*;
-        let wanted: [(&str, &[FollowUp]); 8] = [
+        let wanted: [(&str, &[FollowUp]); 11] = [
             ("add_practice_cards", &[PracticeQuestions]),
             ("add_practice_case", &[PracticeQuestions]),
+            ("change_session", &[StepHelp]),
             ("make_practice_set", &[PracticeQuestions]),
             ("record_practice_answer", &[PracticeQuestions]),
             ("remove_stock", &[StockPrices]),
+            ("save_session", &[StepHelp]),
             ("save_stock", &[StockPrices]),
             ("start_research", &[WakeJobs]),
+            ("start_session", &[StepHelp]),
             ("unfollow_source", &[AnnounceStocks]),
         ];
         assert_eq!(table(Door::Direct), wanted);
