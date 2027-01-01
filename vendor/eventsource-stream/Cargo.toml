@@ -1,0 +1,20 @@
+[package]
+edition = "2018"
+name = "eventsource-stream"
+version = "0.2.3"
+authors = ["Julian Popescu <jpopesculian@gmail.com>"]
+description = "A basic building block for building an Eventsource from a Stream of bytes"
+homepage = "https://github.com/jpopesculian/eventsource-stream"
+documentation = "https://docs.rs/eventsource-stream/"
+readme = "README.md"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/jpopesculian/eventsource-stream"
+
+[dependencies]
+futures-core = { version = "0.3", default-features = false }
+nom = { version = "7.1", default-features = false }
+pin-project-lite = "0.2.8"
+
+[features]
+default = ["std"]
+std = ["futures-core/std", "nom/std"]

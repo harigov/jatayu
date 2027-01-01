@@ -655,7 +655,7 @@ mod tests {
 
     /// A collection in the old layout with one basic note, and `more` run on it.
     fn collection(more: &str) -> Vec<u8> {
-        let db = Connection::open_in_memory().unwrap();
+        let mut db = Connection::open_in_memory().unwrap();
         db.execute_batch(
             r#"CREATE TABLE col (crt integer, models text, decks text);
                CREATE TABLE notes (id integer primary key, guid text, mid integer, tags text,
@@ -720,7 +720,7 @@ mod tests {
     #[test]
     fn something_else_is_not_a_collection() {
         assert!(read(b"SQLite format 3\0 and no more").is_err());
-        let db = Connection::open_in_memory().unwrap();
+        let mut db = Connection::open_in_memory().unwrap();
         db.execute_batch("CREATE TABLE other (a)").unwrap();
         let bytes = db.serialize(MAIN_DB).unwrap().to_vec();
         assert_eq!(read(&bytes).unwrap_err().0, NOT_ANKI);

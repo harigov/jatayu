@@ -45,8 +45,9 @@ dependencies {
     implementation(project(":tauri-android"))
     // Tauri's Plugin and Invoke name Jackson's types in their signatures
     // (the plugin itself never uses them); tauri-android brings Jackson at
-    // run time, so it is needed here only to compile against them.
-    compileOnly("com.fasterxml.jackson.core:jackson-databind:2.15.3")
+    // run time, so it is needed here only to compile against them. The same
+    // version the app module uses.
+    compileOnly("com.fasterxml.jackson.core:jackson-databind:2.18.13")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.1")
     // The proxy, the profile and the document-start script of the WebView
@@ -85,7 +86,7 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     // Android's org.json is a stub under JVM tests; the limits arrive as
     // JSON, so the tests need the real thing.
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20260719")
     // `SpeechDeviceTest`, on a phone or an emulator.
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:rules:1.6.1")
