@@ -105,6 +105,10 @@ sonora = "0.3"
 # docs/plans/mail-sorting.md.
 jatayu-service = { workspace = true, features = ["speech", "decisions"] }
 jatayu-server = { path = "../jatayu-server", features = ["speech"] }
+# The models this computer runs, for its other programs, and where they run
+# when that is somewhere else. See `src/modelserver.rs`.
+jatayu-model-server = { workspace = true, features = ["speech", "decisions"] }
+jatayu-models.workspace = true
 # This machine's screen time: which app has focus, idle, locked. See
 # `src/screentime.rs`.
 jatayu-focus.workspace = true

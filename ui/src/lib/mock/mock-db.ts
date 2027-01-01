@@ -43,6 +43,7 @@ import { periodStart } from '../goals/plans'
 import { sitesCover } from '../assistant/agent'
 import { imageEndpointOf, speechEndpointOf, voiceEndpointOf } from '../accounts/accounts'
 import { mockFreshVault } from './mock-setup'
+import { mockModelPlace } from './mock-model-place'
 import { MOCK_SECTIONS, mockBrief, mockBriefRoutine, mockBriefRun } from './mock-brief'
 
 export function str(v: unknown, fallback = ''): string {
@@ -2729,6 +2730,7 @@ export function modelSettingsView(): ModelSettingsView {
     localDecisions: true,
     localSpeech: true,
     localVoice: true,
+    onModelServer: mockModelPlace.server !== null,
   }
 }
 export const conversations: Conversation[] = []

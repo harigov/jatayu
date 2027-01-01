@@ -10,36 +10,21 @@
 //! [`crate::illustrate`], put in Files under the name and caption it was
 //! given. [`tools`] is all of them, as the assistant's tools.
 
-mod gemini;
 mod infographic;
-mod local;
-mod openai;
 pub mod tools;
 
 /// For a page made outside a conversation: see [`crate::practice::draw`].
 pub(crate) use infographic::page_document;
 
 use crate::error::{CommandError, CommandResult, codes};
-use crate::local::files;
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::files::{FileEntry, FileOrigin, FileUpdate, ImportOptions};
 use jatayu_core::imagegen::ImageGeneratorConfig;
+use jatayu_models::downloads;
+use jatayu_service_engines::images::{gemini, openai};
 use serde::{Deserialize, Serialize};
-use std::sync::{Arc, Mutex, TryLockError};
-
-const FIX: &str = "Download it in Settings → Models.";
-
-/// Held while a picture is made on this computer. Each run loads gigabytes
-/// of weights -- a 4B text encoder, the diffusion model, the VAE -- and two
-/// at once, on the eight-gigabyte machines these quantized models are for,
-/// would swap or wake the OOM killer. A second asks again rather than
-/// queueing behind minutes of the first.
-///
-/// Taken on the blocking thread that runs the engine, not in the request: a
-/// request that is dropped -- a client gone away -- leaves the engine running
-/// to the end, and the lock with it.
-static PAINTING: Mutex<()> = Mutex::new(());
+use std::sync::Arc;
 
 /// The shape of a picture to make. Each model is asked for the size it makes
 /// that shape at; see [`Shape::openai_size`] and [`Shape::local_size`].
@@ -108,7 +93,7 @@ pub fn painter(vault: &Vault) -> Option<bool> {
             Some(false)
         }
         ImageGeneratorConfig::Local { model } => {
-            (files::image_paths(model).is_some() && local::engine_present()).then_some(true)
+            downloads::painter_installed(model).then_some(true)
         }
     }
 }
@@ -186,65 +171,10 @@ impl Service {
                 // on a command line every local user can read); the
                 // temporary directory everywhere else.
                 let scratch = self.layout().map(|layout| layout.scratch);
-                let Some(weights) = files::image_paths(model) else {
-                    return Err(CommandError::new(
-                        codes::INVALID,
-                        format!(
-                            "The image model, {}, has not been downloaded yet. {FIX}",
-                            model.name()
-                        ),
-                    ));
-                };
-                blocking(move || {
-                    let _painting = match PAINTING.try_lock() {
-                        Ok(turn) => turn,
-                        // A run that panicked has still finished.
-                        Err(TryLockError::Poisoned(turn)) => turn.into_inner(),
-                        Err(TryLockError::WouldBlock) => {
-                            return Err(CommandError::new(
-                                codes::BUSY,
-                                "A picture is already being made on this computer. Try again \
-                                 once it is done.",
-                            ));
-                        }
-                    };
-                    let bin = local::engine()?;
-                    local::paint_in(
-                        &bin,
-                        model,
-                        &weights,
-                        &prompt,
-                        shape.local_size(),
-                        scratch.as_deref(),
-                    )
-                })
-                .await
+                jatayu_models::images::paint(model, prompt, shape.local_size(), scratch).await
             }
         }
     }
-}
-
-/// A picture a hosted model sent as base64, as PNG bytes. Gemini and
-/// OpenRouter's models answer in JPEG or WebP as they please, and everything
-/// downstream expects PNG, so anything else readable is decoded and written
-/// again. `host` names the sender in an error.
-fn picture_from_base64(host: &str, b64: Option<&str>) -> CommandResult<Vec<u8>> {
-    use base64::Engine;
-    let unreadable =
-        || CommandError::new(codes::UNREADABLE, format!("{host} did not send back a picture"));
-    let raw = base64::engine::general_purpose::STANDARD
-        .decode(b64.ok_or_else(unreadable)?.trim())
-        .map_err(|_| unreadable())?;
-    if raw.is_empty() {
-        return Err(unreadable());
-    }
-    if raw.starts_with(b"\x89PNG") {
-        return Ok(raw);
-    }
-    let decoded = image::load_from_memory(&raw).map_err(|_| unreadable())?;
-    let mut png = std::io::Cursor::new(Vec::new());
-    decoded.write_to(&mut png, image::ImageFormat::Png).map_err(|_| unreadable())?;
-    Ok(png.into_inner())
 }
 
 /// How [`keep`] stores what it is given.
@@ -368,7 +298,6 @@ fn file_stem(title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use base64::Engine;
 
     #[test]
     fn shapes_are_named_as_a_model_would_name_them() {
@@ -389,16 +318,9 @@ mod tests {
     }
 
     #[test]
-    fn gemini_is_asked_for_a_ratio_and_other_formats_become_png() {
+    fn gemini_is_asked_for_a_ratio() {
         assert_eq!(Shape::Wide.aspect_ratio(), "3:2");
         assert_eq!(Shape::Tall.aspect_ratio(), "2:3");
-        let mut jpeg = std::io::Cursor::new(Vec::new());
-        image::DynamicImage::new_rgb8(2, 2).write_to(&mut jpeg, image::ImageFormat::Jpeg).unwrap();
-        let b64 = base64::engine::general_purpose::STANDARD.encode(jpeg.into_inner());
-        let png = picture_from_base64("h", Some(&b64)).unwrap();
-        assert!(png.starts_with(b"\x89PNG"));
-        assert!(picture_from_base64("h", Some("AAAA")).is_err());
-        assert!(picture_from_base64("h", None).is_err());
     }
 
     #[test]

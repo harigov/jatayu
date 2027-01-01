@@ -8,13 +8,14 @@
 
 use crate::command;
 use crate::ctx::Ctx;
-use crate::domains::speech::{LocalModelInfo, MODEL_REF_SIG, ModelRef, info};
+use crate::domains::speech::{LocalModelInfo, MODEL_REF_SIG, ModelRef};
 use crate::error::{CommandError, CommandResult, codes};
 use crate::illustrate::{self, Markup};
 use crate::images::Shape;
 use crate::local::files::{self as models, ModelKind};
 use crate::service::Service;
 use base64::Engine;
+use jatayu_models::downloads;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -57,12 +58,12 @@ async fn image_models(
     _ctx: Ctx,
     _args: super::Nothing,
 ) -> CommandResult<Vec<LocalModelInfo>> {
-    Ok(models::catalogue_of(ModelKind::Image).map(info).collect())
+    Ok(super::speech::listed(ModelKind::Image).await)
 }
 
 async fn download_image_model(_svc: Arc<Service>, ctx: Ctx, args: ModelRef) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
-    models::start_download(image_id(&args.id)?).map_err(|e| CommandError::new(codes::INVALID, e))
+    downloads::start(image_id(&args.id)?).await
 }
 
 async fn cancel_image_model_download(
@@ -72,14 +73,14 @@ async fn cancel_image_model_download(
 ) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
     if image_id(&args.id).is_ok() {
-        models::cancel_download(&args.id);
+        downloads::cancel(&args.id).await?;
     }
     Ok(())
 }
 
 async fn delete_image_model(_svc: Arc<Service>, ctx: Ctx, args: ModelRef) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
-    models::delete(image_id(&args.id)?).map_err(|e| CommandError::new(codes::INVALID, e))
+    downloads::delete(image_id(&args.id)?).await
 }
 
 async fn generate_image(

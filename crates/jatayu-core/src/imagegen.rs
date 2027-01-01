@@ -36,7 +36,7 @@ pub const OPENAI_IMAGE_SUNBURST: &str = "gpt-image-2.6-sunburst";
 pub const OPENAI_IMAGE_MODELS: &[&str] = &[OPENAI_IMAGE_FLARE, OPENAI_IMAGE_SUNBURST];
 
 /// A picture model that runs on this computer. The files are the quantized
-/// ones: see `jatayu_service::local::files`.
+/// ones: see `jatayu_models::local::files`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]

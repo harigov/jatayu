@@ -26,6 +26,7 @@ jatayu-core.workspace = true
 jatayu-assistant.workspace = true
 jatayu-vault.workspace = true
 jatayu-service.workspace = true
+jatayu-models.workspace = true
 jatayu-transfer.workspace = true
 jatayu-server.workspace = true
 # The restart notice's mail channel: `jatayu_mail::smtp` connects to the

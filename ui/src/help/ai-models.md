@@ -65,7 +65,21 @@ For speech, voice, pictures and sorting, turn on the model on its tab, choose th
 
 Mail sorting, the Qwen3-ASR and Cohere speech models and the Chatterbox Turbo, Zonos3-mini, Caramel-2 and Maya2 voices use the graphics card on Windows, Linux and a Mac with an Apple chip, when the card has room. Otherwise they use the processor. The other speech models and voices always use the processor, and so do pictures on Windows.
 
-### On another computer at home
+### For your other programs
+
+The speech, voice, sorting and image models you download can also answer other programs on your computer, so they are not loaded twice.
+
+1. In [Settings → Models](settings:models), on any tab but **Language**, find **Where models run**.
+2. Turn on **Let other programs use them**.
+3. Copy the **Address** and the **Key** into the other program, where it asks for an OpenAI address and key.
+
+Only programs on your computer with the key can use them, while Jatayu is running. They never see your vault. A program that asks for a model you don’t have gets the one Jatayu uses. To stop one program, choose **Make a new key** and give the new one to the others.
+
+### On a model server
+
+A model server is another computer, or a container on this one, that runs those models for Jatayu: a computer with a better graphics card, for example. Under **Where models run**, choose **On a model server**, enter its address and key, and choose **Use this server**. Downloads on the Models page then happen there, and Jatayu runs none of them itself. If the server is off, Jatayu says so and waits for you. To go back, choose **In Jatayu**. How to start one is in the README, under “The model server”.
+
+### A language model on another computer at home
 
 Put its address under **Server address**, such as `http://192.168.1.20:11434/v1` or `http://nas.local:11434/v1`. No API key is needed unless that server asks for one. Over `http://`, what you send is not encrypted on the way, so this works only for addresses on your home network; anywhere else needs `https://`. On a household server, ask the administrator to allow the address.
 

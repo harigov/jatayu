@@ -7,26 +7,28 @@
 //! talk.
 //!
 //! ```text
-//!   listening                                talking
-//!
-//!   detect      where speech starts and ends   text      writing made fit to hear
-//!                                              script    how it is said, and what is shown
-//!                                              numbers   figures as they are said
-//!   utterance   one stretch of speech -> words synth     words -> audio
-//!   live        a stream -> words as they come narrate   sentences -> audio, in order
-//!   transcribe  chunks of a recording -> words
-//!   local       the models on this computer    tempo     audio faster or slower, same pitch
-//!   on_llama    the recognisers local runs through llama.cpp
-//!   qwen        what Qwen3-ASR is asked, and how it answers
-//!   cohere      what Cohere is asked, and how it answers
-//!   tiny        TinyASR, a pack for each group of languages
-//!   builtin     the recogniser and voices the device came with
+//!   listening
+//!   utterance   one stretch of speech -> words
+//!   live        a stream -> words as they come
+//!   listen, dictate, recording   a microphone's stream, held and kept
 //!   expect      the words to expect, from the vault
-//!   hotwords    how Parakeet is told them
+//!   owner       whether it is the person's own voice
+//!   transcribe  chunks of a recording -> words
 //!
-//!   pcm, wav    sample and file conversions everything shares
-//!   resample    one rate to another, for devices and calls
+//!   talking
+//!   synth       words -> audio, by the voice chosen
+//!   narrate     sentences -> audio, in order
+//!   render      an article or the daily podcast, as a file
+//!
+//!   builtin     the recogniser and voices the device came with
+//!   ready       loading the chosen ones before they are needed
 //! ```
+//!
+//! What is not here is what does not know of a vault: samples and files of
+//! them, text made fit to say, and the two traits every recogniser and voice
+//! is behind (`jatayu_service_base::speech`); the recognisers and voices that
+//! run on this computer, and where speech starts and ends
+//! (`jatayu_models::speech`); and the providers' (`jatayu_service_engines::speech`).
 //!
 //! [`access`] is how the rest of the application gets them: built from what is
 //! chosen in Settings → Models, and refused in a sentence when something is
@@ -34,50 +36,27 @@
 
 pub mod access;
 pub mod builtin;
-#[cfg(feature = "speech")]
-pub mod cleanup;
-mod cohere;
-pub mod decode;
-pub mod detect;
 pub mod dictate;
 pub mod expect;
-pub mod hotwords;
 pub mod listen;
 pub mod live;
-#[cfg(feature = "speech")]
-pub mod local;
 pub mod narrate;
-pub mod numbers;
-pub mod on_llama;
-#[cfg(feature = "speech")]
-pub mod opus;
 pub mod owner;
-pub mod pcm;
-mod qwen;
 pub mod ready;
 pub mod recording;
 pub mod render;
-pub mod resample;
-#[cfg_attr(feature = "speech", allow(dead_code))]
-mod rnnvad;
-pub mod script;
-#[cfg(feature = "speech")]
-pub mod spotter;
 pub mod synth;
-pub mod tempo;
-pub mod text;
-mod tiny;
 pub mod transcribe;
-#[cfg(feature = "speech")]
-pub mod turn;
 pub mod utterance;
-pub mod voicing;
 pub mod wake;
-pub mod wav;
 
-/// The rate of everything that is listened to: 16 kHz mono, as every speech
-/// model here wants it.
-pub const SAMPLE_RATE: u32 = jatayu_core::meeting::SAMPLE_RATE;
+// The samples, the text a voice is handed and the two traits are beneath
+// both halves (`jatayu-service-base`); what runs on this computer is
+// `jatayu-models`. Both under the paths they have always had here.
+#[cfg(feature = "speech")]
+pub use jatayu_models::speech::{cleanup, local, opus, spotter, turn};
+pub use jatayu_models::speech::{decode, detect, hotwords, on_llama, resample, tempo, voicing};
+pub use jatayu_service_base::speech::{SAMPLE_RATE, numbers, pcm, script, text, wav};
 
 /// What a desktop connected from another computer says about how it listens,
 /// when it opens a dictation there (`/v1/dictation`): its own Settings'

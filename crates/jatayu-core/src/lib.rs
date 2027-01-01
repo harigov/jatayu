@@ -96,6 +96,7 @@ pub mod completable;
 pub mod connection;
 pub mod crypto;
 pub mod deadline;
+pub mod dirs;
 pub mod documents;
 pub mod domain;
 pub mod editor_names;

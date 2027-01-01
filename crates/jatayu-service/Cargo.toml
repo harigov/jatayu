@@ -14,23 +14,14 @@ repository.workspace = true
 # computer through Phonon's own pure-Rust runtime. On in the desktop app and
 # the server; off for the CLI and a plain `cargo test`. See
 # docs/plans/meeting-notes.md and docs/plans/voice.md.
-speech = [
-    "dep:sherpa-onnx",
-    "dep:ptts",
-    "dep:xn",
-    "dep:loqui-g2p",
-    "dep:opus",
-    "dep:ogg",
-    "dep:matrixmultiply",
-    "dep:tinyasr",
-]
+speech = ["jatayu-models/speech", "dep:opus", "dep:ogg"]
 # Local decision models: a downloaded GGUF run through llama.cpp, for sorting
 # mail on this computer instead of at a provider. With `speech` as well, also
 # the Qwen3-ASR recognisers, which llama.cpp runs too. Links a native library
 # built from source with CMake. On in the desktop app only -- not in the
 # server, a default workspace member, so a plain `cargo test` never builds
 # llama.cpp. See docs/plans/mail-sorting.md.
-decisions = ["dep:llama-cpp-sys-2", "dep:cc"]
+decisions = ["jatayu-models/decisions"]
 # The sources this build carries: each a `jatayu-source-*` crate written to
 # `jatayu-sources`, registered in `health::connectors::Registry::built_in`.
 # On by default; a build leaves one out by turning its feature off.
@@ -42,11 +33,12 @@ jatayu-os.workspace = true
 # Errors, the caller, events, the supervisor and the HTTP client, re-exported
 # from this crate's root.
 jatayu-service-base.workspace = true
-# The engine workers' protocol and pool, re-exported as `infer`.
-jatayu-service-infer.workspace = true
 # How a model is talked to (`llm`, `quick`, `textstream`, `sights`),
 # re-exported under the same names.
 jatayu-service-engines.workspace = true
+# The models that run on this computer: the catalogue, the downloads and the
+# engines, re-exported as `local`, `speech`, `images` and `infer`.
+jatayu-models.workspace = true
 # The documents' readers, writers, cache and parse worker, re-exported as
 # `documents::{formats, making, cache}` and `infer::parse`.
 jatayu-service-docs.workspace = true
@@ -56,15 +48,6 @@ jatayu-assistant.workspace = true
 # (see the `source-*` features).
 jatayu-sources.workspace = true
 jatayu-source-libre = { workspace = true, optional = true }
-# The wake word's network (`speech::spotter`, with `speech`): its matrix
-# products, in pure Rust with the processor's vector instructions (AVX/FMA,
-# NEON) picked at run time, so the name is heard as cheaply on a Mac as here.
-matrixmultiply = { version = "0.3", optional = true }
-# The voice detector of a build without `speech` (`speech::rnnvad`): WebRTC's
-# recurrent one, in pure Rust with its weights compiled in. Already in the
-# tree through the desktop app's `sonora`.
-sonora-agc2 = "0.3"
-sonora-simd = "0.3"
 jatayu-vault.workspace = true
 jatayu-transfer.workspace = true
 # The OAuth protocol and the loopback redirect -- `signin.rs` wires them to
@@ -122,10 +105,8 @@ futures = "0.3.34"
 # A routine's or notice's emailed result: the Markdown as the message's HTML
 # -- see `delivery::html_of`. Already in the tree.
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
-# A podcast episode, a recording or a film's sound read as samples, to be
-# transcribed -- see `speech::decode`. Pure Rust; MP3, AAC and ALAC in MP4/M4A,
-# Matroska/WebM, AIFF, CAF, ADPCM WAV, Ogg
-# Vorbis, FLAC and WAV, which is what podcasts are published as.
+# What a film or a recording says about itself -- see `extract::media::probe`
+# -- and, through `jatayu-models`, its sound read as samples.
 symphonia = { version = "0.5", default-features = false, features = ["mp3", "aac", "isomp4", "ogg", "vorbis", "flac", "wav", "pcm", "mkv", "alac", "adpcm", "aiff", "caf"] }
 # What `speech::render` writes an article or the daily podcast out as: Opus
 # in an Ogg file, a few megabytes for a quarter of an hour of speech. libopus
@@ -252,110 +233,13 @@ chrono = "0.4"
 # that seal a notification for a phone, and the ES256 token that signs it.
 ring = "0.17"
 
-# ── Local speech (`local::files`, `meeting::speech`, phase 4 of
-# docs/plans/meeting-notes.md) ──────────────────────────────────────────────
-#
-# `local::files` is deliberately not behind the `speech` feature -- a
-# build without local recognition still has to answer "what would this need"
-# -- so `sha2`, `tar` and `bzip2` are plain dependencies, not optional ones.
-# Where models go is `jatayu_vault::data_dir`'s answer.
-# The catalogue in `local::files` pins every downloadable model by
-# SHA-256, checked once after each download and recorded in a marker file --
-# see that module's doc. `blake3`, already in the tree, is *this*
-# application's own hash for its own records; a model's checksum is decided
-# by whoever publishes the model, and every sherpa-onnx release, and every
-# ASR model page anywhere, publishes SHA-256.
+# What a job watches, a push relay's token and S3's signature are all
+# SHA-256, which is what the other end of each speaks.
 sha2 = "0.10"
 # Backups: a manifest is compressed before it is sealed, and names the
 # computer that made it. Both already in the workspace's lock.
 flate2 = "1"
 gethostname = "1"
-# The pyannote segmentation model, and both local recognisers, are published
-# as a `.tar.bz2` alongside files this application does not want (Python
-# export scripts, licence text, test wavs) -- see `local::files`'
-# `Source::Archive`. `tar` is pure Rust already; `bzip2`'s default feature as
-# of 0.6 is `libbz2-rs-sys`, a pure-Rust reimplementation, so decompressing
-# an archive needs no C toolchain and no system `libbz2` either.
-tar = "0.4"
-bzip2 = "0.6"
-# The picture engine is published as a zip. Only deflate is needed; the
-# archive is opened to pull out `sd-cli` and nothing else.
-zip = { version = "9", default-features = false, features = ["deflate"] }
-# VAD, local recognition, diarisation and speaker embeddings, all through one
-# native library -- see docs/plans/meeting-notes.md's "The libraries". Off by
-# default; the `speech` feature above turns it on. Pinned to the same minor
-# version documented in the plan; `default-features` stay on, which is the
-# crate's own "static" -- it links sherpa-onnx's static libraries rather than
-# looking for a shared one on the machine, and downloads a prebuilt archive
-# at build time unless `SHERPA_ONNX_LIB_DIR` or `SHERPA_ONNX_ARCHIVE_DIR` is
-# set. See `.github/workflows/check.yml` for how CI caches that archive
-# rather than re-downloading it every run. 2.0 is the first release with no
-# espeak-ng or piper-phonemize (both GPL-3) inside its static libraries.
-sherpa-onnx = { version = "2.0.1", optional = true }
-# The small recogniser, TinyASR (`speech::tiny`): pure Rust, no native
-# library and no dependencies of its own, about 120 MB of memory a language
-# group. Vendored (`vendor/tinyasr`, whose CHANGELOG says why). Only with
-# `speech`.
-tinyasr = { path = "../../vendor/tinyasr", optional = true }
-# The voice on this computer: Gradium's Phonon 31M, run by its own runtime
-# (`ptts`, on the `xn` tensor library), pure Rust with no native library and
-# no phonemiser. `hf` is only the Hugging Face tokenizer, built without its
-# C parts (`ptts` turns `tokenizers`' default features off); `hub` stays off,
-# so it never downloads anything -- `local::files` does that. Pinned exactly:
-# the checkpoint in `local::files` is the revision this release was tested
-# against. `xn` directly, and pinned with it, for `threadpool::start_pool_with`
-# -- the one way to size its worker pool without setting an environment
-# variable, and one whose behaviour `speech::synth::local` relies on.
-ptts = { version = "=0.7.1", optional = true, default-features = false, features = ["hf"] }
-xn = { version = "=0.2.14", optional = true }
-# The other voice on this computer, Kokoro, runs in sherpa-onnx, which since
-# 2.0 skips any word its lexicon lacks; `speech::synth::kokoro` turns words
-# into Kokoro's phonemes itself with this. A Rust port of misaki's English
-# pipeline -- the one Kokoro was trained on -- with misaki's lexicons
-# (Apache-2.0) and a small character-level model for unknown words embedded,
-# where misaki would call espeak-ng (GPL-3). Pure Rust, MIT, about 20 MB of
-# embedded data. Pinned exactly: what it says for a word is what the voice
-# says.
-loqui-g2p = { version = "=0.4.0", optional = true }
-# A local decision model is a GGUF file run through llama.cpp -- see
-# `local::decide` and docs/plans/mail-sorting.md. Off by default; the
-# `decisions` feature above turns it on. llama.cpp is compiled from the
-# source this crate ships, so a build needs CMake and a C++ compiler.
-# The raw bindings, with their default features off, behind a small safe
-# layer of our own (`local::llama`) -- not the `llama-cpp-2` safe bindings,
-# which switch on the sys crate's `common` library whatever their own
-# features say. `common` builds a `std::regex` at load time that clashes
-# with the one inside sherpa-onnx's prebuilt library, and a binary with both
-# aborted before `main`. See `local::llama`'s doc. No OpenMP either, which
-# Apple's toolchain does not ship; ggml falls back to its own thread pool.
-# On x86-64, ggml is built for the baseline processor (the bindings copy
-# Rust's target features, and no target-cpu is set): building it for AVX2
-# instead (`GGML_AVX2=ON` and friends) measured no faster for these models,
-# and would stop the app on a processor without AVX2. Runtime dispatch
-# (`dynamic-backends`) needs ggml as shared libraries beside the binary.
-# The crate is our copy (`vendor/llama-cpp-sys-2`, by the workspace's
-# `[patch.crates-io]`), at a llama.cpp newer than the published bindings.
-# `mtmd` is llama.cpp's library for models that hear, see or speak, for the
-# recognisers in `speech::on_llama` and the voices in
-# `speech::synth::on_llama`. It is built on its own, without
-# `common`, and llama.cpp refuses to build it linked to `common`.
-llama-cpp-sys-2 = { version = "0.1.161", optional = true, default-features = false, features = ["mtmd"] }
-# A decision model's GGUF carries its prompt as a Jinja template (its
-# `systemone` chat template). Rendering that template, rather than a copy of
-# it written out in Rust, keeps the prompt exactly what the model was
-# converted with. Pure Rust, and not behind `decisions`: the prompt is
-# checked by plain `cargo test`.
-minijinja = { version = "2", default-features = false, features = ["builtins", "json", "serde"] }
-# Maya2 was taught composed letters, and Indian scripts can be written without
-# them (`speech::synth::on_llama`).
-unicode-normalization = "0.1"
-# Sample-rate conversion (`speech::resample`): a device's rate to the 16 kHz
-# speech models want, and a voice's rate to a call's 48 kHz. Pure Rust. Moved
-# here from the desktop app so a call answered by a server without devices
-# converts the same way. rubato 4 reads and writes through the buffer
-# adapters its author publishes alongside it.
-rubato = "4"
-audioadapter-buffers = "4"
 
 # `browser::launch` hands Chrome its end of the DevTools pipe on file
 # descriptors 3 and 4 between fork and exec (`dup2`), and the engine worker
@@ -363,29 +247,6 @@ audioadapter-buffers = "4"
 # workspace.
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
-
-# On Apple Silicon, llama.cpp runs a decision model on the GPU through Metal.
-[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
-llama-cpp-sys-2 = { version = "0.1.161", optional = true, default-features = false, features = ["metal", "mtmd"] }
-
-# On Linux and Windows, through Vulkan, on any graphics card with a Vulkan
-# driver -- NVIDIA, AMD or Intel, separate or built in -- and on the processor
-# where there is none or it has no room (`local::llama::place`). On an RTX 3070
-# a message took a hundredth of the processor's time; see
-# docs/plans/mail-sorting.md. Its build downloads what it needs, the Vulkan
-# headers and a shader compiler, each pinned by SHA-256. The compiler is part
-# of the app: a model's shaders are compiled the first time it runs on a card,
-# and the card's driver keeps them. The driver's library is opened then too,
-# rather than linked, so the app starts where there is none.
-[target.'cfg(any(target_os = "linux", target_os = "windows"))'.dependencies]
-llama-cpp-sys-2 = { version = "0.1.161", optional = true, default-features = false, features = ["vulkan", "mtmd"] }
-
-# With `decisions`, `build.rs` compiles `src/local/guard.cpp`: the llama.cpp
-# calls that can throw a C++ exception -- the Vulkan backend's, when the card
-# is full -- caught before it reaches Rust, which can only abort on one. The
-# C++ compiler llama.cpp's own build needs already.
-[build-dependencies]
-cc = { version = "1", optional = true }
 
 [dev-dependencies]
 base64 = "0.22"
@@ -399,6 +260,8 @@ jatayu-service-docs = { workspace = true, features = ["test-support"] }
 # pass (`health::connectors`'s tests, `tests/sources.rs`).
 jatayu-sources = { workspace = true, features = ["testing"] }
 tempfile = "3"
+# `tests/catalogue.rs` zips a Goodreads export.
+zip = { version = "9", default-features = false, features = ["deflate"] }
 # `tests/evals.rs` prints the app's own warnings: a background pass says there,
 # and nowhere else, that it gave up.
 tracing-subscriber = "0.3"

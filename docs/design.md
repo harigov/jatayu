@@ -3304,6 +3304,44 @@ tab picks a recogniser and a voice that have the chosen language, in one press,
 and downloads what is missing.
 The reasons are in [speech-sizes](plans/speech-sizes.md).
 
+They are a library of their own, `jatayu-models`, which knows nothing of a vault
+or a feature: the engines, the downloads, and what is in memory and on the
+card. Where a model runs is decided there, in `place.rs`: in this process, in a
+household server's worker, or on a model server. The small parts beside the
+microphone (speech and turn detection, telling speakers apart, the wake word, the
+noise filters) always run where Jatayu is.
+
+### Other programs, and a model server
+
+`jatayu-model-server` answers OpenAI's API with those models: recognition, speech,
+decisions and pictures, no chat. It is a library first. The app mounts it in its own
+process when **Let other programs use them** is on, on this computer's loopback
+address only, so that another program uses the copy already in memory; it goes on
+while the vault is locked, since it reads nothing of it. The same listener with a
+small program round it is a container, for a computer with a graphics card or one
+without Jatayu.
+
+- A name it does not have gets the default of its kind, without an error, and
+  the `x-jatayu-model` header says which answered. In the app the default is the
+  model Jatayu itself uses, asked for at each request and written down for while
+  the vault is locked. A Jatayu that asks is exact: it is told a model is missing.
+- Every route but `/health` needs the key, a request with a web page's `Origin` is
+  refused, and no CORS header is sent. The log has models and times, never words.
+- What a person waits for goes before what nobody does: a clip of under 30
+  seconds, or a decision marked so, before a long recording, which gives way
+  between pieces.
+
+**Settings → Models → Where models run** is this computer's own, in
+`model-server.json` with the server's key, not in the vault. On a model server,
+Jatayu loads none of the large models itself and says so when the server does not
+answer; it never falls back to a copy of its own, which would take gigabytes that
+somebody chose not to spend here. The sound of calls, what Jatayu says and mail being
+sorted then go to that server, and the lines on the Models page that said they stay
+on this computer say where they go instead. Plain `http` is taken for this computer and
+the home network, as for a chat model there. `jatayu serve` reads
+`JATAYU_MODEL_SERVER` and `JATAYU_MODEL_SERVER_KEY`. The design and what was left out
+are in [model-server](plans/model-server.md).
+
 ### A build without the local speech models
 
 A phone that keeps its own vault has no Silero, which needs a native library.

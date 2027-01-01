@@ -2,7 +2,7 @@
 
 The front end is openWakeWord's: a mel spectrogram and Google's speech
 embedding (Apache-2.0), frozen. What the app computes, chunk by chunk, is
-defined here and nowhere else (`crates/jatayu-service/src/speech/spotter.rs`
+defined here and nowhere else (`crates/jatayu-models/src/speech/spotter.rs`
 copies it):
 
 - Audio is 16 kHz, as int16 values held in float32 (not scaled to -1..1).

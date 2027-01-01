@@ -93,6 +93,7 @@ line below. When a later note replaces one, say so on both lines.
 | [connections.md](connections.md)               | Jatayu using other services, as an MCP client                     |
 | [mcp.md](mcp.md)                               | Other agents using Jatayu, through its MCP server                 |
 | [mcp-protocol-notes.md](mcp-protocol-notes.md) | Reference for the MCP revision of 2026-07-28                      |
+| [model-server.md](model-server.md)            | The models in a library, run by the app or by a server other programs can use |
 
 ## Voice and speech
 

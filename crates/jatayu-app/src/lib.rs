@@ -115,8 +115,12 @@ pub mod meeting;
 mod micwatch;
 #[cfg(desktop)]
 mod mirror;
+// Where this computer's models run, and its other programs using them. See
+// `modelserver`.
 #[cfg(mobile)]
 mod mobile;
+#[cfg(desktop)]
+mod modelserver;
 mod navigation;
 mod notice;
 // The device's half of an OAuth sign-in: a loopback to catch the code, and the

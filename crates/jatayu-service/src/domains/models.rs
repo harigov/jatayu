@@ -17,7 +17,7 @@ use crate::ctx::Ctx;
 use crate::error::{CommandError, CommandResult, codes};
 use crate::events::{Kind, Op};
 use crate::local::decide;
-use crate::local::files::{self, ModelKind};
+use crate::local::files::ModelKind;
 use crate::service::{Service, blocking};
 use jatayu_core::Vault;
 use jatayu_core::activity::SecurityEvent;
@@ -25,11 +25,12 @@ use jatayu_core::imagegen::ImageGeneratorConfig;
 use jatayu_core::llm::openrouter;
 use jatayu_core::llm::{LocalDecisionModel, ModelSettings, ModelSlot};
 use jatayu_core::speech::{SynthesiserConfig, TranscriberConfig};
+use jatayu_models::{downloads, place};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
 use super::Nothing;
-use super::speech::{LocalModelInfo, MODEL_REF_SIG, ModelRef, info};
+use super::speech::{LocalModelInfo, MODEL_REF_SIG, ModelRef};
 
 /// What every command here answers: the settings, and what the pane needs to
 /// know about them that the record itself does not say. Mirrors the TS
@@ -60,6 +61,10 @@ pub struct ModelSettingsView {
     /// Whether this copy can speak with a voice on this computer: the same
     /// `speech` feature.
     pub local_voice: bool,
+    /// Whether those run on a model server and not on the computer with the vault
+    /// ([`place`]): what is heard, said and sorted is then sent there.
+    #[serde(default)]
+    pub on_model_server: bool,
 }
 
 /// The settings of the models in `vault`, with what the pane needs beside
@@ -73,9 +78,9 @@ pub struct ModelSettingsView {
 pub fn model_settings_view(vault: &Vault) -> jatayu_core::Result<ModelSettingsView> {
     let (settings, keyed) = vault.model_settings_and_keyed()?;
     let acknowledgement = vault.acknowledgement_to_ask(&settings);
-    let local_decisions = cfg!(feature = "decisions");
-    let local_speech = cfg!(feature = "speech");
-    let local_voice = cfg!(feature = "speech");
+    let local_decisions = place::can_run(ModelKind::Decision);
+    let local_speech = place::can_run(ModelKind::Speech);
+    let local_voice = place::can_run(ModelKind::Voice);
     Ok(ModelSettingsView {
         settings,
         keyed,
@@ -83,6 +88,7 @@ pub fn model_settings_view(vault: &Vault) -> jatayu_core::Result<ModelSettingsVi
         local_decisions,
         local_speech,
         local_voice,
+        on_model_server: place::server().is_some(),
     })
 }
 
@@ -308,7 +314,7 @@ async fn decision_models(
     _ctx: Ctx,
     _args: Nothing,
 ) -> CommandResult<Vec<LocalModelInfo>> {
-    Ok(files::catalogue_of(ModelKind::Decision).map(info).collect())
+    Ok(super::speech::listed(ModelKind::Decision).await)
 }
 
 async fn download_decision_model(
@@ -317,14 +323,7 @@ async fn download_decision_model(
     args: ModelRef,
 ) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
-    let model = decision_model(&args.id)?;
-    files::start_download(model.id()).map_err(|e| CommandError::new(codes::INVALID, e))?;
-    // A copy that failed to load is not held against the new one.
-    blocking(move || {
-        decide::unload(model);
-        Ok(())
-    })
-    .await
+    downloads::start(decision_model(&args.id)?.id()).await
 }
 
 async fn cancel_decision_model_download(
@@ -333,8 +332,7 @@ async fn cancel_decision_model_download(
     args: ModelRef,
 ) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
-    files::cancel_download(decision_model(&args.id)?.id());
-    Ok(())
+    downloads::cancel(decision_model(&args.id)?.id()).await
 }
 
 /// Delete a decision model's file, letting go of it in memory first. Mail
@@ -343,17 +341,7 @@ async fn cancel_decision_model_download(
 /// answer is in, and an open file cannot be deleted on Windows.
 async fn delete_decision_model(_svc: Arc<Service>, ctx: Ctx, args: ModelRef) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
-    let model = decision_model(&args.id)?;
-    blocking(move || {
-        if !decide::unload(model) {
-            return Err(CommandError::new(
-                codes::BUSY,
-                format!("{} is sorting mail right now; try again in a moment", model.name()),
-            ));
-        }
-        files::delete(model.id()).map_err(|e| CommandError::new(codes::INVALID, e))
-    })
-    .await
+    downloads::delete(decision_model(&args.id)?.id()).await
 }
 
 /// How long a decision model takes over one message on this computer.
@@ -363,7 +351,7 @@ async fn benchmark_decision_model(
     args: ModelRef,
 ) -> CommandResult<decide::DecisionBenchmark> {
     crate::error::require_models_admin(&ctx)?;
-    decide::benchmark(decision_model(&args.id)?).await
+    decide::benchmark(decision_model(&args.id)?, decide::samples::timing()).await
 }
 
 // `Agent` rather than a scope of their own: configuring where a model is and

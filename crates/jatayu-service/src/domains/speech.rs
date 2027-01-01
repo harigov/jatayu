@@ -33,6 +33,7 @@ use crate::error::{CommandError, CommandResult, codes};
 use crate::local::files::{self as models, ModelKind};
 use crate::service::Service;
 use jatayu_core::meeting::LocalModel;
+use jatayu_models::downloads;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -69,9 +70,9 @@ pub struct LocalModelInfo {
     pub error: Option<String>,
 }
 
-/// A model on this computer's disk, as a settings row draws it.
+/// A model of the catalogue, as a settings row draws it.
 pub fn info(spec: &models::ModelSpec) -> LocalModelInfo {
-    let status = models::status(spec.id);
+    let status = downloads::status(spec.id);
     LocalModelInfo {
         id: spec.id.to_string(),
         name: spec.name.to_string(),
@@ -87,6 +88,13 @@ pub fn info(spec: &models::ModelSpec) -> LocalModelInfo {
             .map(|(done, total)| DownloadProgress { done, total }),
         error: status.and_then(|s| s.error),
     }
+}
+
+/// The models of one kind that can run where models run. A model server that does
+/// not answer is said once, beside where it is chosen, not by every list.
+pub(super) async fn listed(kind: ModelKind) -> Vec<LocalModelInfo> {
+    let _ = downloads::refresh().await;
+    models::catalogue_of(kind).filter(|spec| downloads::runs(spec.id)).map(info).collect()
 }
 
 /// Mirrors `ModelBenchmark` in `ui/src/lib/types.ts`.
@@ -124,22 +132,13 @@ async fn speech_models(
     _ctx: Ctx,
     _args: super::Nothing,
 ) -> CommandResult<Vec<LocalModelInfo>> {
-    Ok(models::catalogue_of(ModelKind::Speech)
-        .filter(|s| models::runs_here(s.id))
-        .map(info)
-        .collect())
+    Ok(listed(ModelKind::Speech).await)
 }
 
 async fn download_speech_model(_svc: Arc<Service>, ctx: Ctx, args: ModelRef) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
     let id = speech_id(&args.id)?;
-    if !models::runs_here(id) {
-        return Err(CommandError::new(
-            codes::UNSUPPORTED,
-            format!("this copy of Jatayu cannot run {id}"),
-        ));
-    }
-    models::start_download(id).map_err(|e| CommandError::new(codes::INVALID, e))
+    downloads::start(id).await
 }
 
 async fn cancel_speech_model_download(
@@ -151,26 +150,14 @@ async fn cancel_speech_model_download(
     // Nothing to stop is not a failure -- and a decision model's download is
     // not this pane's to stop.
     if speech_id(&args.id).is_ok() {
-        models::cancel_download(&args.id);
+        downloads::cancel(&args.id).await?;
     }
     Ok(())
 }
 
 async fn delete_speech_model(_svc: Arc<Service>, ctx: Ctx, args: ModelRef) -> CommandResult<()> {
     crate::error::require_models_admin(&ctx)?;
-    let id = speech_id(&args.id)?;
-    delete_model(id.to_string()).await
-}
-
-/// Delete the speech model or voice `id`, let go of first: one still loaded
-/// has its files mapped, which on Windows keeps them from being deleted.
-pub(super) async fn delete_model(id: String) -> CommandResult<()> {
-    crate::service::blocking(move || {
-        #[cfg(feature = "speech")]
-        crate::speech::local::release(&id);
-        models::delete(&id).map_err(|e| CommandError::new(codes::INVALID, e))
-    })
-    .await
+    downloads::delete(speech_id(&args.id)?).await
 }
 
 #[cfg(feature = "speech")]

@@ -16,7 +16,11 @@ use other as platform;
 pub(crate) fn init() {
     let log = tracing_subscriber::fmt()
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_env("JATAYU_LOG").unwrap_or_else(
-            |_| "jatayu_app=info,jatayu_core=info,jatayu_assistant=info,jatayu_service=warn".into(),
+            |_| {
+                "jatayu_app=info,jatayu_core=info,jatayu_assistant=info,jatayu_service=warn,\
+                 jatayu_models=warn,jatayu_model_server=warn"
+                    .into()
+            },
         ))
         .with_target(false);
     platform::init(log);

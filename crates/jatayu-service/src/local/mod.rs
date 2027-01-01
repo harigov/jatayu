@@ -1,25 +1,12 @@
-//! Models that run on this computer.
-//!
-//! ```text
-//!   files      what can be downloaded, where it goes, whether it is there
-//!   resident   a loaded model kept in memory while it is used, let go after
-//!   decide     a decision model: its prompt, and running it (feature `decisions`)
-//!   llama      the parts of llama.cpp they and `speech` call (feature `decisions`)
-//! ```
-//!
-//! Each kind of model brings its own runtime -- sherpa-onnx for speech
-//! (`crate::speech::local`, feature `speech`, which meeting notes and the
-//! assistant's voice mode both load from), llama.cpp for decisions
-//! ([`decide`], feature `decisions`) and for some recognisers
-//! (`crate::speech::on_llama`, both features) -- and shares the rest: one
-//! catalogue of pinned downloads beside the vaults, and one rule for memory. A model is
-//! loaded the first time it is asked for and let go once nobody has used it
-//! for [`resident::IDLE_AFTER`], so a speech recogniser, a decision model and
-//! whatever comes next do not all sit in memory at once because each was
-//! used once since the app started.
+//! Models that run on this computer: [`jatayu_models::local`], and the
+//! questions mail sorting times one with.
 
-pub mod decide;
-pub mod files;
-#[cfg(feature = "decisions")]
-pub mod llama;
-pub mod resident;
+pub use jatayu_models::local::*;
+
+pub mod samples;
+
+/// The decision models, with [`samples`](super::samples) beside them.
+pub mod decide {
+    pub use super::samples;
+    pub use jatayu_models::local::decide::*;
+}

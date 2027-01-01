@@ -49,7 +49,7 @@ use serde::{Deserialize, Serialize};
 /// its key is filed under.
 pub const GOOGLE_ENDPOINT: &str = "https://generativelanguage.googleapis.com/v1beta";
 
-/// The local recognisers on offer. See `jatayu_service::local::files`.
+/// The local recognisers on offer. See `jatayu_models::local::files`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -323,7 +323,7 @@ impl std::fmt::Debug for SpeechAccess {
 }
 
 /// A voice that runs on this computer. See
-/// `jatayu_service::local::files` for its download.
+/// `jatayu_models::local::files` for its download.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "camelCase")]
@@ -440,6 +440,53 @@ impl LocalVoice {
             | LocalVoice::Caramel2
             | LocalVoice::Maya2 => 0,
         }
+    }
+}
+
+/// A recogniser and a voice that go together, by how much computer they want: what
+/// the top of the Speech tab offers, and what a model server downloads by name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SpeechSize {
+    pub name: &'static str,
+    /// What hears and what speaks, the first of each being what it picks. The rest
+    /// are for somebody whose language the first does not have.
+    pub hears: &'static [LocalModel],
+    pub speaks: &'static [LocalVoice],
+}
+
+/// The one that runs on any processor.
+pub const SMALLEST: SpeechSize = SpeechSize {
+    name: "small",
+    hears: &[LocalModel::TinyAsr],
+    speaks: &[LocalVoice::Phonon, LocalVoice::Kokoro],
+};
+
+/// Kept the same as `PLANS` in `ui/src/lib/models/speech-size.ts`, by a test.
+pub const SPEECH_SIZES: [SpeechSize; 3] = [
+    SMALLEST,
+    SpeechSize {
+        name: "medium",
+        hears: &[LocalModel::CohereNano, LocalModel::TinyAsr],
+        speaks: &[LocalVoice::ChatterboxTurbo, LocalVoice::Zonos3Mini, LocalVoice::Caramel2],
+    },
+    SpeechSize {
+        name: "large",
+        hears: &[LocalModel::CohereLarge, LocalModel::TinyAsr],
+        speaks: &[LocalVoice::Maya2, LocalVoice::ChatterboxTurbo, LocalVoice::Zonos3Mini],
+    },
+];
+
+impl SpeechSize {
+    pub fn named(name: &str) -> Option<Self> {
+        SPEECH_SIZES.into_iter().find(|size| size.name.eq_ignore_ascii_case(name))
+    }
+
+    pub fn recogniser(&self) -> LocalModel {
+        self.hears[0]
+    }
+
+    pub fn voice(&self) -> LocalVoice {
+        self.speaks[0]
     }
 }
 
@@ -959,6 +1006,30 @@ pub fn primary_language(code: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The interface has the same sizes, in words of its own beside them.
+    #[test]
+    fn the_sizes_are_those_the_interface_offers() {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ui/src/lib/models/speech-size.ts");
+        let offered = std::fs::read_to_string(path).unwrap();
+        for size in SPEECH_SIZES {
+            let (_, plan) = offered
+                .split_once(&format!("id: '{}',", size.name))
+                .unwrap_or_else(|| panic!("no {} there", size.name));
+            let plan = plan.split("needs:").next().unwrap();
+            let list = |ids: Vec<&str>| {
+                format!(
+                    "[{}]",
+                    ids.iter().map(|id| format!("'{id}'")).collect::<Vec<_>>().join(", ")
+                )
+            };
+            let hears = list(size.hears.iter().map(|m| m.id()).collect());
+            let speaks = list(size.speaks.iter().map(|v| v.id()).collect());
+            assert!(plan.contains(&format!("hears: {hears},")), "{}: {plan}", size.name);
+            assert!(plan.contains(&format!("speaks: {speaks},")), "{}: {plan}", size.name);
+        }
+        assert_eq!(offered.matches("\n    hears: [").count(), SPEECH_SIZES.len());
+    }
     use crate::llm::LLMProviderConfig;
 
     #[test]
