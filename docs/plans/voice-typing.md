@@ -40,7 +40,9 @@ dictation", and its record is `WritingAction::Dictate`.
    only), before anything else is checked, and what it hears is kept. The
    dictation session opens alongside; loading a local recogniser can take
    seconds the first time, and what was said meanwhile is fed to it once it
-   is ready.
+   is ready. The card says it is listening at the microphone's first sound,
+   not before (December 2026: [voice-latency.md](voice-latency.md), "The first
+   second of a dictation").
 2. **Listening.** About 30 ms blocks go to the session; the card gets a
    level about twenty times a second.
 3. **Key again** (toggle), **key up** (hold), the card's Stop button, a

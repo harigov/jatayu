@@ -17,6 +17,10 @@ const FIRST_SENTENCE: f64 = 60.0;
 /// has been timed: the narrator's own assumption.
 const ASSUMED_VOICE_RATE: f64 = 60.0;
 
+/// How long a voice heard as it makes a clip is taken to need for the first of
+/// it, until it has been timed.
+const ASSUMED_FIRST_SOUND: Duration = Duration::from_millis(500);
+
 /// How soon a wait that has become slow is looked at again when it was no
 /// moment for words -- something playing, somebody talking.
 const SLOW_RECHECK: Duration = Duration::from_secs(1);
@@ -51,7 +55,10 @@ impl Session {
         {
             t.due = Some((at, errand));
         }
-        if self.pacing.filler != Filler::Never {
+        // Made now alongside the turn by a voice that has others to make it.
+        // One on this computer has only itself, and the answer is not to wait
+        // behind it: it has had its phrases made while it was listening.
+        if self.pacing.filler != Filler::Never && !self.voice.made_here() {
             let next = self.phrasebook.peek(errand);
             self.voice.rehearse(next.to_string());
         }
@@ -63,7 +70,10 @@ impl Session {
     /// said in front of the answer, long after it was meant.
     pub(super) fn text_before_a_tool(&mut self) {
         let Some(t) = self.turn.as_mut() else { return };
-        if let Some(tail) = t.splitter.finish() {
+        let tail = t.splitter.finish();
+        // What comes after the tool has been waited for as long as anything.
+        t.splitter.open_early();
+        if let Some(tail) = tail {
             self.enqueue_reply(tail);
         }
         // Nor does it wait for more to be said with it: nothing comes until
@@ -121,11 +131,16 @@ impl Session {
         }
     }
 
-    /// How long the voice takes to make a reply's first sentence, at the rate
-    /// it has been making speech. Nothing when nothing is timed.
+    /// How long the voice takes over a reply's first sentence before any of it
+    /// can be heard: to its first sound, for one heard as it is made, and all of
+    /// it, at the rate it has been making speech, for any other. Nothing when
+    /// nothing is timed.
     pub(super) fn making_first_sentence(&self) -> Duration {
         if !self.pacing.timed() {
             return Duration::ZERO;
+        }
+        if self.voice.in_pieces() {
+            return self.voice.first_sound().unwrap_or(ASSUMED_FIRST_SOUND);
         }
         let rate = self
             .voice
@@ -280,13 +295,13 @@ impl Session {
     }
 
     /// (6) Say a few words for what the assistant is busy with, if this is a
-    /// moment for them, and have the next for the same errand rehearsed.
-    /// Whether they were said.
+    /// moment for them and there are some that can be said at once, and have the
+    /// next for the same errand rehearsed. Whether they were said.
     fn fill(&mut self, errand: Errand) -> bool {
         if !self.may_fill() {
             return false;
         }
-        let phrase = self.phrasebook.deal(errand);
+        let Some(phrase) = self.phrase_for(errand) else { return false };
         if let Some(t) = self.turn.as_mut() {
             t.phrases += 1;
         }
@@ -296,6 +311,21 @@ impl Session {
             self.to_rehearse.push(next);
         }
         true
+    }
+
+    /// (6) A phrase for `errand` that is ready to be said: one that had to be
+    /// made first would come late, and the answer, if it came meanwhile, would
+    /// wait behind it. Words that do for any work stand in for ones that are
+    /// not ready, and with neither nothing is said.
+    fn phrase_for(&mut self, errand: Errand) -> Option<&'static str> {
+        if self.pacing.filler != Filler::Expected {
+            return Some(self.phrasebook.deal(errand));
+        }
+        let voice = &self.voice;
+        [Some(errand), errand.failing_that()]
+            .into_iter()
+            .flatten()
+            .find_map(|errand| self.phrasebook.deal_ready(errand, |phrase| voice.is_ready(phrase)))
     }
 
     /// (6) Whether a phrase may be said now. Only for a turn still working,

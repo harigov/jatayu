@@ -172,3 +172,51 @@ async fn a_voice_that_fails_leaves_the_reply_alone() {
     }
     assert!(rig.record.cuts.lock().unwrap().is_empty());
 }
+
+/// The first of a sentence is on its way to the speaker before the last of it
+/// has been made, and the reply is over when the last has been played.
+#[tokio::test]
+async fn a_voice_that_can_is_heard_as_it_speaks() {
+    let asked = Arc::default();
+    let voice = FakeStreamer::new(Arc::clone(&asked), true, false);
+    let script = short_reply("m1", FIRST);
+    let mut rig =
+        Rig::start_saying(vec![script], heard(&["what is new"]), QUIET, voice.clone(), asked).await;
+    rig.talk();
+    let utterance = rig.next_play().await;
+    assert!(matches!(rig.seen.last(), Some(VoiceOutput::Play { more: true, .. })));
+    assert_eq!(rig.states().last(), Some(&VoiceState::Speaking), "{:?}", rig.states());
+
+    voice.ends.store(true, Ordering::SeqCst);
+    assert_eq!(rig.next_play().await, utterance, "the rest of the same");
+    assert!(matches!(rig.seen.last(), Some(VoiceOutput::Play { more: false, .. })));
+    rig.send(VoiceInput::Played { utterance });
+    rig.until("listening", |o| is_state(o, VoiceState::Listening)).await;
+    assert!(rig.record.cuts.lock().unwrap().is_empty(), "all of it was heard");
+}
+
+/// Talked over in the middle of a sentence still being made: it is cleared,
+/// and no more of it comes.
+#[tokio::test]
+async fn a_sentence_interrupted_while_it_is_being_made_is_not_gone_on_with() {
+    let asked = Arc::default();
+    let voice = FakeStreamer::new(Arc::clone(&asked), true, false);
+    let mut rig = Rig::start_saying(
+        vec![long_reply()],
+        heard(&["what is new", "stop"]),
+        QUIET,
+        voice.clone(),
+        asked,
+    )
+    .await;
+    rig.talk();
+    rig.next_play().await;
+    rig.talk();
+    rig.until("the clear", |o| matches!(o, VoiceOutput::Clear)).await;
+    let before = plays(&rig);
+    voice.ends.store(true, Ordering::SeqCst);
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    rig.drain();
+    assert_eq!(plays(&rig), before);
+    stop_and_drain(&mut rig).await;
+}

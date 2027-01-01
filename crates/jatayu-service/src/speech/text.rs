@@ -24,6 +24,13 @@
 //! joined to the sentence after it. One too long to say in a breath is cut
 //! at a comma, or failing that a space.
 //!
+//! Somebody waiting in silence for the first words hears them sooner if they
+//! are not kept until the first sentence is whole: asked to
+//! ([`SentenceSplitter::open_early`]), the splitter hands out the beginning of
+//! it, up to a comma, a semicolon or a colon, once that is long enough to
+//! stand on its own ([`OPENING`]) -- and only while the end of the sentence
+//! has not come, since one that is here is better said whole.
+//!
 //! A sentence that ended a line -- an item of a list, the end of a paragraph
 //! -- is handed out with [`LINE_END`] after it, so that the voice pauses
 //! longer there; and a `{word|respelling}` or a cue such as `[laugh]` is kept
@@ -46,6 +53,11 @@ const MIN_FRAGMENT: usize = 12;
 /// voice says comfortably in one go.
 const MAX_SENTENCE: usize = 240;
 
+/// How much of an unfinished first sentence is said before the rest of it, at
+/// least. About a second and a half of speech: enough for a voice to sound as
+/// if it means to go on, and to be saying while the rest is written and made.
+const OPENING: usize = 24;
+
 /// Cuts streamed prose into sentences as they complete.
 #[derive(Debug, Default)]
 pub struct SentenceSplitter {
@@ -61,11 +73,20 @@ pub struct SentenceSplitter {
     /// Sentences already said that a restarted step is expected to say again,
     /// in order. Matching ones are not handed out twice.
     repeats: VecDeque<String>,
+    /// The next words are waited for in silence.
+    opening: bool,
 }
 
 impl SentenceSplitter {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Somebody is waiting for the next words with nothing to listen to, so
+    /// the first of them may be the beginning of a sentence: see the module
+    /// doc. Until something has been handed out.
+    pub fn open_early(&mut self) {
+        self.opening = true;
     }
 
     /// Add streamed text; answers the sentences it completed, ready to speak.
@@ -107,7 +128,7 @@ impl SentenceSplitter {
         let mut pos = start;
         let mut out = Vec::new();
         loop {
-            match step(&self.reply[pos..], last) {
+            match step(&self.reply[pos..], last, self.opening) {
                 Step::Wait => break,
                 Step::Skip(n) if n > 0 => pos += n,
                 Step::Emit { end, text } if end > 0 => {
@@ -125,6 +146,7 @@ impl SentenceSplitter {
                             self.repeats.clear();
                             let at = self.handed + self.reply[start..pos].chars().count();
                             self.said.push((at, text.clone()));
+                            self.opening = false;
                             out.push(text);
                         }
                     }
@@ -187,7 +209,53 @@ enum Step {
     Emit { end: usize, text: String },
 }
 
-fn step(rest: &str, last: bool) -> Step {
+/// The next step, cut at a comma where a whole sentence has not come and the
+/// person is waiting for the `opening` of a reply.
+fn step(rest: &str, last: bool, opening: bool) -> Step {
+    match sentence_step(rest, last) {
+        Step::Wait if opening && !last => {
+            let lead = rest.len() - rest.trim_start().len();
+            let body = &rest[lead..];
+            match opening_end(body) {
+                Some(end) => Step::Emit { end: lead + end, text: speakable(&body[..end]) },
+                None => Step::Wait,
+            }
+        }
+        step => step,
+    }
+}
+
+/// Where the beginning of an unfinished sentence may be cut from the rest:
+/// after the first comma, semicolon or colon past [`OPENING`] with words after
+/// it, and never where it would cut a mark, a link, an emphasis, a bracket or
+/// a date ("December 31, 2026") in two.
+fn opening_end(body: &str) -> Option<usize> {
+    if starts_fence(body) {
+        return None;
+    }
+    let (from, _) = body.char_indices().nth(OPENING)?;
+    let marks = script::marks(body);
+    let pending = script::unfinished_mark(body);
+    let even = |piece: &str, mark: &str| piece.matches(mark).count().is_multiple_of(2);
+    let paired = |piece: &str, open: char, close: char| {
+        piece.matches(open).count() == piece.matches(close).count()
+    };
+    body[from..].match_indices([',', ';', ':']).find_map(|(at, mark)| {
+        let end = from + at + mark.len();
+        let after = &body[end..];
+        let next = after.trim_start().chars().next()?;
+        let piece = &body[..end];
+        let free = after.starts_with(char::is_whitespace)
+            && !next.is_ascii_digit()
+            && !marks.iter().any(|m| m.start < end && end < m.end)
+            && pending.is_none_or(|open| open >= end)
+            && ["**", "*", "__", "_", "`", "\""].into_iter().all(|mark| even(piece, mark))
+            && [('[', ']'), ('(', ')'), ('“', '”')].into_iter().all(|(o, c)| paired(piece, o, c));
+        free.then_some(end)
+    })
+}
+
+fn sentence_step(rest: &str, last: bool) -> Step {
     let lead = rest.len() - rest.trim_start().len();
     let body = &rest[lead..];
     if body.is_empty() {
@@ -1005,6 +1073,80 @@ mod tests {
         assert!(out[0].ends_with("alpha,"), "{}", out[0]);
         let rest = splitter.finish().unwrap();
         assert!(rest.starts_with("alpha"));
+    }
+
+    /// What is handed out as `text` comes a character at a time, for somebody
+    /// waiting for it.
+    fn opened(text: &str) -> Vec<String> {
+        let mut splitter = SentenceSplitter::new();
+        splitter.open_early();
+        let mut out: Vec<String> =
+            text.chars().flat_map(|c| splitter.push(&c.to_string())).collect();
+        out.extend(splitter.finish());
+        out
+    }
+
+    #[test]
+    fn the_beginning_of_a_reply_does_not_wait_for_its_first_full_stop() {
+        assert_eq!(
+            opened(
+                "You have three meetings tomorrow morning, starting with the design review, \
+                 which is at nine. After that, and before lunch with everybody, you are free."
+            ),
+            [
+                "You have three meetings tomorrow morning,",
+                "starting with the design review, which is at nine.",
+                "After that, and before lunch with everybody, you are free.",
+            ],
+            "only the first words are cut"
+        );
+        assert_eq!(
+            opened("It looks like a fairly open day, with two things worth knowing about.")[0],
+            "It looks like a fairly open day,"
+        );
+        // Too little to be worth saying alone.
+        assert_eq!(opened("That one is easy, since there is only one of them.").len(), 1);
+        // A short start is still said with what comes after it.
+        assert_eq!(
+            opened("Sure! The one with the design team is at nine, and it is in the big room."),
+            ["Sure! The one with the design team is at nine,", "and it is in the big room.",]
+        );
+    }
+
+    #[test]
+    fn a_first_sentence_that_is_here_is_said_whole() {
+        let mut splitter = SentenceSplitter::new();
+        splitter.open_early();
+        let whole = "You have three meetings tomorrow morning, starting at nine.";
+        assert_eq!(splitter.push(&format!("{whole} And")), [whole]);
+        // And one nobody is waiting for in silence.
+        assert!(SentenceSplitter::new().push(&whole[..50]).is_empty());
+    }
+
+    #[test]
+    fn the_beginning_is_never_cut_where_it_would_not_be_one() {
+        for whole in [
+            "Yes, you do.",
+            "The next one of these that you have is on December 31, 2026.",
+            "The one that you were asking me about is **the first, and best**.",
+            "The page that you were asking me about is [Bread, and more](https://a.com/b).",
+            "The one that you were asking me about (the first, not the last) is here.",
+            "The price that you were asking me about was 1,000 dollars.",
+        ] {
+            assert_eq!(opened(whole).len(), 1, "{whole}");
+        }
+    }
+
+    #[test]
+    fn a_retried_step_that_begins_the_same_goes_on_from_the_comma() {
+        let start = "You have three meetings tomorrow morning, starting";
+        let mut splitter = SentenceSplitter::new();
+        splitter.open_early();
+        assert_eq!(splitter.push(start), ["You have three meetings tomorrow morning,"]);
+        assert_eq!(
+            splitter.replace("You have three meetings tomorrow morning, the first at nine. So"),
+            ["the first at nine."]
+        );
     }
 
     #[test]

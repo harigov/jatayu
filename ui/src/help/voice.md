@@ -48,7 +48,7 @@ If you set a **Language**, a size picks what works in it. For French, Medium and
 
 ## Talking to Jatayu
 
-In the assistant, press **Talk to Jatayu**, the microphone beside the message box. Talk over an answer to interrupt it. Say you’re done, press **Esc** or choose **End voice chat** to stop. Some questions can be answered aloud with yes or no; others wait for your click or tap.
+In the assistant, press **Talk to Jatayu**, the microphone beside the message box. Stop talking for a moment and it answers; if you go on, it waits for the rest. Talk over an answer to interrupt it. Say you’re done, press **Esc** or choose **End voice chat** to stop. Some questions can be answered aloud with yes or no; others wait for your click or tap.
 
 While your computer is locked, you can’t start talking to Jatayu, and locking it ends a conversation. In the phone app, a conversation goes on with the screen off. In a browser it stops when the screen locks.
 

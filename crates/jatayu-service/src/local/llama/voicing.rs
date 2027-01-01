@@ -2,7 +2,8 @@
 //! sound, and an audio half that makes it (`mtmd`'s audio generation).
 
 use super::{Context, Model, Projector, guarded, sys};
-use std::ffi::{CString, c_char};
+use std::ffi::{CString, c_char, c_void};
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::ptr::NonNull;
 
@@ -15,6 +16,8 @@ unsafe extern "C" {
         sampler: *mut sys::llama_sampler,
         inp: *const sys::mtmd_helper_gen_audio_inp,
         most: i32,
+        piece: Option<unsafe extern "C" fn(*mut c_void, i32, *const c_char, usize) -> bool>,
+        to: *mut c_void,
         rate: *mut i32,
         samples: *mut *const c_char,
         bytes: *mut usize,
@@ -61,6 +64,8 @@ pub enum Unsaid {
     Text(String),
     /// It could not be done here: no room, or the card failed.
     Here(String),
+    /// Whoever it was being said for wants no more of it.
+    Stopped,
 }
 
 impl From<String> for Unsaid {
@@ -71,9 +76,48 @@ impl From<String> for Unsaid {
 
 impl std::fmt::Display for Unsaid {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let (Unsaid::Text(why) | Unsaid::Here(why)) = self;
-        f.write_str(why)
+        match self {
+            Unsaid::Text(why) | Unsaid::Here(why) => f.write_str(why),
+            Unsaid::Stopped => f.write_str("it was not wanted any more"),
+        }
     }
+}
+
+/// Where a voice's sound goes as it is made: the samples, and how many a
+/// second. `false` stops the making.
+pub type Taking<'a> = &'a mut dyn FnMut(Vec<f32>, u32) -> bool;
+
+/// Hands a piece of sound from C++ to a [`Taking`], which is what `to` points
+/// at.
+unsafe extern "C" fn take(
+    to: *mut c_void,
+    rate: i32,
+    samples: *const c_char,
+    bytes: usize,
+) -> bool {
+    // SAFETY: `say` passes a pointer to its own `Taking`, which outlives the
+    // call, and nothing else reads it meanwhile.
+    let take = unsafe { &mut *to.cast::<Taking<'_>>() };
+    // SAFETY: `bytes` of samples, good until this returns.
+    let samples = unsafe { floats(samples, bytes) };
+    // A panic must not cross C++: it stops the making, as `false` does.
+    catch_unwind(AssertUnwindSafe(|| take(samples, u32::try_from(rate).unwrap_or(0))))
+        .unwrap_or(false)
+}
+
+/// The samples at `at`.
+///
+/// # Safety
+///
+/// `at` is null or points at `bytes` bytes that may be read.
+unsafe fn floats(at: *const c_char, bytes: usize) -> Vec<f32> {
+    if at.is_null() || bytes == 0 {
+        return Vec::new();
+    }
+    // SAFETY: the caller's promise. Read as bytes: nothing promises they are
+    // aligned for a float.
+    let bytes = unsafe { std::slice::from_raw_parts(at.cast::<u8>(), bytes) };
+    bytes.as_chunks().0.iter().map(|b| f32::from_ne_bytes(*b)).collect()
 }
 
 /// How many tokens back [`Sampling::repeat_penalty`] looks: past the longest
@@ -174,7 +218,15 @@ impl Voicing {
     }
 
     /// Say it: the samples, mono, in -1..1, and how many a second. Blocking.
-    pub fn say(&mut self, what: &Saying<'_>) -> Result<(Vec<f32>, u32), Unsaid> {
+    ///
+    /// With `taking`, the sound goes there as it is made and what comes back is
+    /// only the end of it, which may be nothing; for a model that makes its
+    /// sound in order.
+    pub fn say(
+        &mut self,
+        what: &Saying<'_>,
+        mut taking: Option<Taking<'_>>,
+    ) -> Result<(Vec<f32>, u32), Unsaid> {
         let language = what.language.map(CString::new).transpose().map_err(|e| e.to_string())?;
         let voice = what.voice.map(|name| self.voice(name)).transpose()?;
         let sampler =
@@ -189,8 +241,14 @@ impl Voicing {
         inp.out_type = sys::MTMD_HELPER_GEN_AUDIO_OUTTYPE_PCM;
 
         let (mut rate, mut samples, mut bytes) = (0i32, std::ptr::null(), 0usize);
+        let in_pieces = taking.is_some();
+        let (piece, to) = match taking.as_mut() {
+            Some(taking) => (Some(take as _), std::ptr::from_mut(taking).cast::<c_void>()),
+            None => (None, std::ptr::null_mut()),
+        };
         // SAFETY: the generator and the context it was made with; `inp` and
-        // all it points at outlive the call.
+        // all it points at outlive the call, as does `taking`, which is what
+        // `take` is handed.
         let result = guarded(|why, len| unsafe {
             jatayu_mtmd_say(
                 self.generator.0.as_ptr(),
@@ -198,6 +256,8 @@ impl Voicing {
                 sampler.as_ref().map_or(std::ptr::null_mut(), |s| s.0.as_ptr()),
                 &inp,
                 what.most,
+                piece,
+                to,
                 &mut rate,
                 &mut samples,
                 &mut bytes,
@@ -209,17 +269,16 @@ impl Voicing {
             0 => {}
             1 => return Err(Unsaid::Text("the text is not one it takes".into())),
             2 => return Err(Unsaid::Here("it could not read the text".into())),
+            4 => return Err(Unsaid::Stopped),
             _ => return Err(Unsaid::Here("it could not make the sound".into())),
         }
         let rate = u32::try_from(rate).unwrap_or(0);
-        if samples.is_null() || bytes == 0 || rate == 0 {
+        // SAFETY: `bytes` of samples the generator owns until it is next used,
+        // which needs `&mut self`.
+        let samples = unsafe { floats(samples, bytes) };
+        if rate == 0 || (samples.is_empty() && !in_pieces) {
             return Err(Unsaid::Text("it made no sound".into()));
         }
-        // SAFETY: `bytes` of samples the generator owns until it is next used,
-        // which needs `&mut self`. Read as bytes: nothing promises they are
-        // aligned for a float.
-        let samples = unsafe { std::slice::from_raw_parts(samples.cast::<u8>(), bytes) };
-        let samples = samples.as_chunks().0.iter().map(|b| f32::from_ne_bytes(*b)).collect();
         Ok((samples, rate))
     }
 

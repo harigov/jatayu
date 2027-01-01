@@ -90,14 +90,14 @@ const TEXT_CHARS: usize = 400;
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(crate) const SPECS: &[ServiceTool] = &[
-    ServiceTool::new(NOTICES, Effect::Read, Gate::Runs, summarise),
+    ServiceTool::new(NOTICES, Effect::Read, Gate::Runs, summarise).alongside(),
     ServiceTool::new(ANSWER_NOTICE, Effect::Outward, Gate::Relay, summarise),
     ServiceTool::new(KEEP_INFORMED, Effect::Write, Gate::Keep, summarise),
-    ServiceTool::new(STANDING_REQUESTS, Effect::Read, Gate::Runs, summarise),
+    ServiceTool::new(STANDING_REQUESTS, Effect::Read, Gate::Runs, summarise).alongside(),
     ServiceTool::new(STOP_STANDING_REQUEST, Effect::Write, Gate::Keep, summarise),
     ServiceTool::new(SET_AWAY, Effect::Write, Gate::Keep, summarise),
     ServiceTool::new(END_AWAY, Effect::Write, Gate::Runs, summarise),
-    ServiceTool::new(HELPERS, Effect::Read, Gate::Runs, summarise),
+    ServiceTool::new(HELPERS, Effect::Read, Gate::Runs, summarise).alongside(),
     ServiceTool::new(TELL_HELPER, Effect::Outward, Gate::Relay, summarise),
     ServiceTool::new(FOLLOW_HELPERS, Effect::Write, Gate::Keep, summarise),
 ];

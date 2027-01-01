@@ -2,7 +2,7 @@
 //! it makes to the transport, and what follows once that has played.
 
 use super::{Kind, Part, Session};
-use crate::speech::narrate::{Narrated, Sentence, Synthesised};
+use crate::speech::narrate::{Narrated, Sentence, Synthesised, length_of};
 use crate::speech::script;
 use crate::voice::VoiceOutput;
 use std::time::Duration;
@@ -42,6 +42,7 @@ impl Session {
         }
         if let Some(t) = self.turn.as_mut() {
             t.reply_total += 1;
+            t.stages.asked_for_the_reply();
         }
         self.something_to_say();
         self.enqueue(text, Kind::Reply);
@@ -75,12 +76,26 @@ impl Session {
 
     pub(super) fn on_synthesised(&mut self, done: Synthesised) {
         match self.narrator.finished(done) {
-            Narrated::Ready { sentence, speech } => {
-                self.said.push_back((Instant::now(), script::shown(&sentence.text)));
+            Narrated::Ready { sentence, speech, first, more } => {
+                // Said from when its first piece is, and until its last.
+                match self.said.back_mut().filter(|_| !first) {
+                    Some((at, _)) => *at = Instant::now(),
+                    None => {
+                        self.said.push_back((Instant::now(), script::shown(&sentence.text)));
+                    }
+                }
+                if let Some(t) = self.turn.as_mut() {
+                    match sentence.tag {
+                        Kind::Reply => t.stages.reply_ready(sentence.id, length_of(&speech)),
+                        Kind::Own => t.stages.phrase_ready(),
+                        Kind::Question | Kind::Reading => {}
+                    }
+                }
                 self.send(VoiceOutput::Play {
                     utterance: sentence.id,
                     samples: speech.samples,
                     sample_rate: speech.sample_rate,
+                    more,
                 });
                 // Somebody began talking after what was playing had ended:
                 // this must not start over them.
@@ -135,7 +150,7 @@ impl Session {
             .collect();
         let utterance = TONE_IDS - self.tones;
         self.tones += 1;
-        self.send(VoiceOutput::Play { utterance, samples, sample_rate: TONE_RATE });
+        self.send(VoiceOutput::Play { utterance, samples, sample_rate: TONE_RATE, more: false });
     }
 
     fn skipped(&mut self, sentence: &Sentence<Kind>) {
@@ -153,6 +168,11 @@ impl Session {
         // Cleared since, or never sent -- or a trouble tone: it names
         // nothing, and nothing comes back.
         let played = self.narrator.played(utterance);
+        if !played.is_empty()
+            && let Some(t) = self.turn.as_mut()
+        {
+            t.stages.played(utterance);
+        }
         self.heard_played(played);
     }
 

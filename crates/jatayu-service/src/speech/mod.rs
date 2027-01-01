@@ -63,6 +63,7 @@ mod rnnvad;
 pub mod script;
 #[cfg(feature = "speech")]
 pub mod spotter;
+pub mod squeeze;
 pub mod synth;
 pub mod tempo;
 pub mod text;

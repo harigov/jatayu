@@ -93,21 +93,33 @@ int32_t jatayu_llama_decode(llama_context * ctx, const jatayu_entry * entries, s
 // at a time until the model ends it or there are `most`. `sampler` picks each
 // frame's token for a model that wants one picked, and is null for one that
 // picks its own. The
-// samples are the generator's, good until it is next used. 0, or which part
-// could not be done: 1, the text is not one the model takes; 2, reading it;
-// 3, making the sound.
+// samples are the generator's, good until it is next used.
+//
+// With a `piece`, the sound is handed to it as it is made, `to` with it, and
+// what comes back at the end is only what is left; the samples it is given are
+// good until it returns, and `false` from it stops the making. Only for a model
+// that makes its sound in order.
+//
+// 0, or which part could not be done: 1, the text is not one the model takes;
+// 2, reading it; 3, making the sound; 4, `piece` said to stop.
+typedef bool (*jatayu_piece)(void * to, int32_t rate, const char * samples, size_t bytes);
+
 int32_t jatayu_mtmd_say(mtmd_helper_gen_audio * generator,
                         llama_context * ctx,
                         llama_sampler * sampler,
                         const mtmd_helper_gen_audio_inp * inp,
                         int32_t most,
+                        jatayu_piece piece,
+                        void * to,
                         int32_t * rate,
                         const char ** samples,
                         size_t * bytes,
                         char * why,
                         size_t len) noexcept {
     return guarded(why, len, [&]() -> int32_t {
-        const int32_t taken = mtmd_helper_gen_audio_set_input(generator, inp);
+        mtmd_helper_gen_audio_inp asked = *inp;
+        asked.stream = piece != nullptr;
+        const int32_t taken = mtmd_helper_gen_audio_set_input(generator, &asked);
         if (taken != 0) {
             // 2 is what it answers for a text it does not take.
             return taken == 2 ? 1 : 2;
@@ -127,10 +139,21 @@ int32_t jatayu_mtmd_say(mtmd_helper_gen_audio * generator,
             if (mtmd_helper_gen_audio_step_gen(generator, token, state, &next, &over) != 0) {
                 return 3;
             }
+            if (piece != nullptr) {
+                if (mtmd_helper_gen_audio_get_output(generator, rate, samples, bytes, nullptr) != 0) {
+                    return 3;
+                }
+                if (*bytes > 0 && !piece(to, *rate, *samples, *bytes)) {
+                    return 4;
+                }
+            }
             if (next == nullptr) {
                 break;
             }
             state = next;
+        }
+        if (piece != nullptr && mtmd_helper_gen_audio_flush(generator) != 0) {
+            return 3;
         }
         return mtmd_helper_gen_audio_get_output(generator, rate, samples, bytes, nullptr) == 0 ? 0 : 3;
     });

@@ -152,6 +152,7 @@ impl RemoteClient {
                 voice_check,
                 focused_app,
                 device: said(device),
+                audio: crate::pieces::Takes::ours(),
             };
             let _ = out.send(crate::frames::text(&message));
             let mut frames = crate::engine::answering(frames, out.clone());

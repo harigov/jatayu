@@ -7,6 +7,13 @@
 //! else -- pausing, clearing, collecting what finished -- is done by the audio
 //! engine thread between callbacks.
 //!
+//! An utterance may come in pieces, while the voice is still saying it. Such a
+//! one starts once a little of it is here ([`LEAD`]) rather than at its first
+//! sample, or the first late piece would be a hole in a word; and one that
+//! runs dry all the same is silent until as much is ready again, with twice
+//! as much wanted from then on: a connection or a graphics card that was late
+//! once is late again. It is finished when its last piece is.
+//!
 //! The callback must not allocate or free, so a segment that has been played
 //! out is not dropped there. It moves to a graveyard the engine thread empties
 //! ([`PlaybackQueue::take_finished`]), and the lists it moves into are kept at
@@ -29,16 +36,34 @@ use jatayu_service::voice::cue::Bed;
 /// thread; this is generous for that.
 const SPARE: usize = 32;
 
+/// How much of an utterance in pieces is here before it starts, in seconds:
+/// the voices that are heard as they are made begin with small pieces, the
+/// second about this long after the first.
+const LEAD: f32 = 0.2;
+/// The most that is ever waited for. Past this the person hears a pause
+/// before each sentence instead of a hole in it, which is no better.
+const LONGEST_LEAD: f32 = 1.0;
+
 struct Segment {
     utterance: u64,
     samples: Vec<f32>,
     /// How much of `samples` has gone to the device.
     position: usize,
+    /// There is more of the utterance to come after this.
+    more: bool,
 }
 
 pub struct PlaybackQueue {
     segments: VecDeque<Segment>,
     paused: bool,
+    /// The utterance at the front has started, and has not run dry.
+    flowing: bool,
+    /// What went to the device last was not the end of its utterance.
+    midway: bool,
+    /// [`LEAD`] at the speaker's rate, and more once it was not enough; and
+    /// where that stops. Nothing for a queue that was not told its rate.
+    lead: usize,
+    longest_lead: usize,
     /// Utterances whose last sample has gone to the device, oldest first.
     finished: Vec<u64>,
     /// Their buffers, waiting for a thread that may free them.
@@ -64,6 +89,10 @@ impl PlaybackQueue {
         Self {
             segments: VecDeque::with_capacity(SPARE),
             paused: false,
+            flowing: false,
+            midway: false,
+            lead: 0,
+            longest_lead: 0,
             finished: Vec::with_capacity(SPARE),
             spent: Vec::with_capacity(SPARE),
             bed: None,
@@ -87,6 +116,13 @@ impl PlaybackQueue {
         self
     }
 
+    /// The same, for a speaker at `rate` that is given utterances in pieces.
+    pub fn with_lead(mut self, rate: u32) -> Self {
+        self.lead = (rate as f32 * LEAD) as usize;
+        self.longest_lead = (rate as f32 * LONGEST_LEAD) as usize;
+        self
+    }
+
     /// Play the sound of working while nothing else plays, or stop it.
     pub fn set_working(&mut self, on: bool) {
         if let Some(bed) = self.bed.as_mut() {
@@ -103,18 +139,48 @@ impl PlaybackQueue {
         }
     }
 
-    /// Queue an utterance after whatever is queued.
+    /// Queue an utterance, or the next piece of one with `more` to come,
+    /// after whatever is queued.
     ///
     /// An utterance with nothing in it has nothing to wait for: it is finished
     /// at once if nothing is ahead of it, and when the audio ahead of it has
     /// gone if something is, so reports still come in the order the utterances
     /// were sent.
-    pub fn push(&mut self, utterance: u64, samples: Vec<f32>) {
-        if samples.is_empty() && self.segments.is_empty() {
-            self.finished.push(utterance);
-            return;
+    pub fn push(&mut self, utterance: u64, samples: Vec<f32>, more: bool) {
+        if samples.is_empty() {
+            if more {
+                return;
+            }
+            if self.segments.is_empty() {
+                self.ended(utterance);
+                return;
+            }
         }
-        self.segments.push_back(Segment { utterance, samples, position: 0 });
+        self.segments.push_back(Segment { utterance, samples, position: 0, more });
+    }
+
+    /// The last of `utterance` has gone. The next has a start of its own.
+    fn ended(&mut self, utterance: u64) {
+        self.finished.push(utterance);
+        self.flowing = false;
+        self.midway = false;
+    }
+
+    /// Whether there is enough of the utterance at the front to start it, or
+    /// to go on with it: all of it, or [`lead`](Self::lead).
+    fn is_ready(&self) -> bool {
+        let Some(front) = self.segments.front() else { return false };
+        let mut here = 0;
+        for piece in &self.segments {
+            if piece.utterance != front.utterance {
+                return true;
+            }
+            here += piece.samples.len() - piece.position;
+            if !piece.more || here >= self.lead {
+                return true;
+            }
+        }
+        false
     }
 
     /// The speaker was opened again at another rate: what is left of each
@@ -131,6 +197,10 @@ impl PlaybackQueue {
             segment.samples = again;
             segment.position = 0;
         }
+        let retimed =
+            |samples: usize| (samples as u64 * u64::from(to) / u64::from(from.max(1))) as usize;
+        self.lead = retimed(self.lead);
+        self.longest_lead = retimed(self.longest_lead);
         if let Some(old) = &self.bed {
             bed.set(old.is_on());
             self.bed = Some(bed);
@@ -158,6 +228,8 @@ impl PlaybackQueue {
     /// longer wanted.
     pub fn clear(&mut self) {
         self.paused = false;
+        self.flowing = false;
+        self.midway = false;
         self.chime_at = self.chime.len();
         while let Some(segment) = self.segments.pop_front() {
             self.spent.push(segment.samples);
@@ -166,7 +238,7 @@ impl PlaybackQueue {
 
     /// Write the next `out.len()` mono samples, silence for whatever there is
     /// not (or all of it, when paused) -- or the sound of working, if it is
-    /// on and nothing is queued or held -- and the listening sound over any
+    /// on and nothing is queued, half said or held -- and the listening sound over any
     /// of it, if it is sounding: not speech, and not held by a pause, which is
     /// about speech. Returns how many were speech.
     ///
@@ -175,7 +247,20 @@ impl PlaybackQueue {
     pub fn fill(&mut self, out: &mut [f32]) -> usize {
         let mut written = 0;
         while !self.paused {
-            let Some(segment) = self.segments.front_mut() else { break };
+            if !self.flowing {
+                if !self.is_ready() {
+                    break;
+                }
+                self.flowing = true;
+            }
+            let Some(segment) = self.segments.front_mut() else {
+                // Out of it in the middle of what is being said.
+                if self.midway && written < out.len() {
+                    self.flowing = false;
+                    self.lead = (self.lead * 2).min(self.longest_lead);
+                }
+                break;
+            };
             let left = segment.samples.len() - segment.position;
             if left > 0 {
                 if written == out.len() {
@@ -192,14 +277,21 @@ impl PlaybackQueue {
             }
             // Either the last of it just went, or it was empty to begin with.
             if let Some(done) = self.segments.pop_front() {
-                self.finished.push(done.utterance);
+                if done.more {
+                    self.midway = true;
+                } else {
+                    self.ended(done.utterance);
+                }
                 self.spent.push(done.samples);
             }
         }
         let rest = &mut out[written..];
         match self.bed.as_mut() {
             // Speech comes first, and a hold is a hold on everything.
-            Some(bed) => bed.fill_idle(rest, !self.paused && self.segments.is_empty()),
+            Some(bed) => {
+                let idle = !self.paused && !self.midway && self.segments.is_empty();
+                bed.fill_idle(rest, idle);
+            }
             None => rest.fill(0.0),
         }
         self.mix_chime(out);
@@ -257,8 +349,8 @@ mod tests {
     fn a_speaker_opened_again_at_another_rate_plays_on_from_where_it_was() {
         let mut queue = PlaybackQueue::with_working_sound(Bed::new(48_000));
         queue.set_working(true);
-        queue.push(1, vec![0.1; 4_800]);
-        queue.push(2, vec![0.1; 4_800]);
+        queue.push(1, vec![0.1; 4_800], false);
+        queue.push(2, vec![0.1; 4_800], false);
         let mut out = vec![0.0; 2_400];
         queue.fill(&mut out);
         queue.retime(48_000, 24_000, Bed::new(24_000), Vec::new());
@@ -273,8 +365,8 @@ mod tests {
     #[test]
     fn utterances_play_in_the_order_they_were_queued() {
         let mut queue = PlaybackQueue::new();
-        queue.push(1, vec![1.0, 2.0, 3.0]);
-        queue.push(2, vec![4.0, 5.0]);
+        queue.push(1, vec![1.0, 2.0, 3.0], false);
+        queue.push(2, vec![4.0, 5.0], false);
 
         let mut out = [0.0; 4];
         assert_eq!(queue.fill(&mut out), 4);
@@ -291,7 +383,7 @@ mod tests {
     #[test]
     fn an_utterance_is_reported_only_when_its_last_sample_has_gone() {
         let mut queue = PlaybackQueue::new();
-        queue.push(7, vec![0.5; 6]);
+        queue.push(7, vec![0.5; 6], false);
 
         let mut out = [0.0; 4];
         queue.fill(&mut out);
@@ -304,8 +396,8 @@ mod tests {
     #[test]
     fn an_utterance_ending_exactly_at_the_end_of_a_buffer_is_reported_there() {
         let mut queue = PlaybackQueue::new();
-        queue.push(1, vec![0.5; 4]);
-        queue.push(2, vec![0.25; 4]);
+        queue.push(1, vec![0.5; 4], false);
+        queue.push(2, vec![0.25; 4], false);
 
         let mut out = [0.0; 4];
         queue.fill(&mut out);
@@ -319,9 +411,9 @@ mod tests {
     #[test]
     fn many_utterances_can_end_in_one_buffer() {
         let mut queue = PlaybackQueue::new();
-        queue.push(1, vec![1.0]);
-        queue.push(2, vec![2.0]);
-        queue.push(3, vec![3.0]);
+        queue.push(1, vec![1.0], false);
+        queue.push(2, vec![2.0], false);
+        queue.push(3, vec![3.0], false);
 
         let mut out = [0.0; 8];
         assert_eq!(queue.fill(&mut out), 3);
@@ -331,7 +423,7 @@ mod tests {
     #[test]
     fn pausing_gives_silence_and_resuming_carries_on_where_it_left_off() {
         let mut queue = PlaybackQueue::new();
-        queue.push(1, vec![1.0, 2.0, 3.0, 4.0]);
+        queue.push(1, vec![1.0, 2.0, 3.0, 4.0], false);
 
         let mut out = [0.0; 2];
         queue.fill(&mut out);
@@ -354,7 +446,7 @@ mod tests {
     #[test]
     fn nothing_finishes_while_paused() {
         let mut queue = PlaybackQueue::new();
-        queue.push(1, vec![1.0]);
+        queue.push(1, vec![1.0], false);
         queue.pause();
         queue.fill(&mut [0.0; 4]);
         assert!(finished(&mut queue).is_empty());
@@ -366,8 +458,8 @@ mod tests {
     #[test]
     fn clearing_throws_the_rest_away_without_reporting_it() {
         let mut queue = PlaybackQueue::new();
-        queue.push(1, vec![1.0; 4]);
-        queue.push(2, vec![2.0; 4]);
+        queue.push(1, vec![1.0; 4], false);
+        queue.push(2, vec![2.0; 4], false);
 
         let mut out = [0.0; 2];
         queue.fill(&mut out);
@@ -383,10 +475,10 @@ mod tests {
     #[test]
     fn clearing_also_ends_a_pause_so_what_comes_next_is_heard() {
         let mut queue = PlaybackQueue::new();
-        queue.push(1, vec![1.0; 4]);
+        queue.push(1, vec![1.0; 4], false);
         queue.pause();
         queue.clear();
-        queue.push(2, vec![2.0; 2]);
+        queue.push(2, vec![2.0; 2], false);
 
         let mut out = [0.0; 4];
         assert_eq!(queue.fill(&mut out), 2);
@@ -397,8 +489,8 @@ mod tests {
     #[test]
     fn what_finished_before_a_clear_is_still_reported() {
         let mut queue = PlaybackQueue::new();
-        queue.push(1, vec![1.0; 2]);
-        queue.push(2, vec![2.0; 2]);
+        queue.push(1, vec![1.0; 2], false);
+        queue.push(2, vec![2.0; 2], false);
         queue.fill(&mut [0.0; 2]);
         queue.clear();
         assert_eq!(finished(&mut queue), vec![1]);
@@ -407,7 +499,7 @@ mod tests {
     #[test]
     fn an_empty_utterance_is_reported_at_once_when_nothing_is_ahead_of_it() {
         let mut queue = PlaybackQueue::new();
-        queue.push(1, Vec::new());
+        queue.push(1, Vec::new(), false);
         assert!(queue.has_finished());
         assert_eq!(finished(&mut queue), vec![1]);
         assert!(!queue.has_finished());
@@ -416,9 +508,9 @@ mod tests {
     #[test]
     fn an_empty_utterance_waits_its_turn_behind_audio() {
         let mut queue = PlaybackQueue::new();
-        queue.push(1, vec![1.0; 4]);
-        queue.push(2, Vec::new());
-        queue.push(3, vec![3.0; 2]);
+        queue.push(1, vec![1.0; 4], false);
+        queue.push(2, Vec::new(), false);
+        queue.push(3, vec![3.0; 2], false);
 
         let mut out = [0.0; 4];
         queue.fill(&mut out);
@@ -437,12 +529,12 @@ mod tests {
         assert_eq!(queue.fill(&mut out), 0, "none of it is speech");
         assert!(out.iter().any(|&s| s != 0.0), "the pulse is heard");
 
-        queue.push(1, vec![0.5; 4]);
+        queue.push(1, vec![0.5; 4], false);
         let mut out = [0.0; 4];
         queue.fill(&mut out);
         assert_eq!(out, [0.5; 4], "speech is never mixed with it");
 
-        queue.push(2, vec![0.25; 4]);
+        queue.push(2, vec![0.25; 4], false);
         queue.pause();
         let mut out = [9.0; 4];
         queue.fill(&mut out);
@@ -483,7 +575,7 @@ mod tests {
     #[test]
     fn the_listening_sound_is_mixed_over_speech_and_never_cuts_it_off() {
         let mut queue = PlaybackQueue::new().with_chime(vec![0.25; 2]);
-        queue.push(1, vec![0.5; 4]);
+        queue.push(1, vec![0.5; 4], false);
         queue.fill(&mut [0.0; 1]);
         queue.play_chime();
 
@@ -496,7 +588,7 @@ mod tests {
     #[test]
     fn the_listening_sound_is_not_held_by_a_pause_and_is_never_past_full_scale() {
         let mut queue = PlaybackQueue::new().with_chime(vec![0.5; 2]);
-        queue.push(1, vec![0.9; 4]);
+        queue.push(1, vec![0.9; 4], false);
         queue.pause();
         queue.play_chime();
         let mut out = [9.0; 3];
@@ -571,10 +663,115 @@ mod tests {
         assert_eq!(out, [0.0; 4]);
     }
 
+    /// A speaker of 100 samples a second, so [`LEAD`] is 20 of them.
+    fn in_pieces() -> PlaybackQueue {
+        PlaybackQueue::new().with_lead(100)
+    }
+
+    #[test]
+    fn an_utterance_in_pieces_starts_once_a_little_of_it_is_here() {
+        let mut queue = in_pieces();
+        let mut out = [9.0; 10];
+        queue.push(1, vec![0.5; 15], true);
+        assert_eq!(queue.fill(&mut out), 0, "not yet enough to go on with");
+        assert_eq!(out, [0.0; 10]);
+        queue.push(1, vec![0.5; 5], true);
+        assert_eq!(queue.fill(&mut out), 10);
+        // It has started: from here every sample goes as soon as it can.
+        assert_eq!(queue.fill(&mut out), 10);
+        assert!(finished(&mut queue).is_empty(), "there is more to come");
+        queue.push(1, vec![0.5; 4], false);
+        assert_eq!(queue.fill(&mut out), 4);
+        assert_eq!(finished(&mut queue), vec![1]);
+    }
+
+    #[test]
+    fn a_short_utterance_does_not_wait_for_what_will_not_come() {
+        let mut queue = in_pieces();
+        queue.push(1, vec![0.5; 4], true);
+        queue.push(1, vec![0.5; 4], false);
+        queue.push(2, vec![0.25; 4], false);
+        let mut out = [0.0; 12];
+        assert_eq!(queue.fill(&mut out), 12);
+        assert_eq!(finished(&mut queue), vec![1, 2]);
+    }
+
+    #[test]
+    fn one_that_runs_dry_waits_for_more_than_it_did_and_is_never_over_early() {
+        let mut queue = in_pieces();
+        let mut out = [9.0; 30];
+        queue.push(1, vec![0.5; 20], true);
+        assert_eq!(queue.fill(&mut out), 20);
+        assert_eq!(out[20..], [0.0; 10], "silence where the next piece is late");
+        queue.push(1, vec![0.5; 25], true);
+        assert_eq!(queue.fill(&mut out), 0, "what was enough before was not");
+        assert!(finished(&mut queue).is_empty());
+        queue.push(1, vec![0.5; 15], true);
+        assert_eq!(queue.fill(&mut out), 30);
+        assert_eq!(queue.fill(&mut out), 10);
+        // An end with nothing in it is still what everybody waited for.
+        queue.push(1, Vec::new(), false);
+        assert_eq!(finished(&mut queue), vec![1]);
+        for _ in 0..5 {
+            queue.push(2, vec![0.5; 200], true);
+            queue.fill(&mut [0.0; 201]);
+        }
+        assert_eq!(queue.lead, 100, "never more than a second");
+    }
+
+    #[test]
+    fn a_buffer_that_ends_with_a_piece_has_not_run_dry() {
+        let mut queue = in_pieces();
+        queue.push(1, vec![0.5; 20], true);
+        queue.fill(&mut [0.0; 20]);
+        queue.push(1, vec![0.5; 2], true);
+        assert_eq!(queue.fill(&mut [0.0; 2]), 2, "it goes straight on");
+        assert_eq!(queue.lead, 20);
+    }
+
+    #[test]
+    fn each_utterance_has_a_start_of_its_own() {
+        let mut queue = in_pieces();
+        queue.push(1, vec![0.5; 20], false);
+        queue.push(2, vec![0.25; 5], true);
+        let mut out = [0.0; 30];
+        assert_eq!(queue.fill(&mut out), 20, "five samples of the next are not a start");
+        assert_eq!(finished(&mut queue), vec![1]);
+        queue.push(2, vec![0.25; 15], true);
+        assert_eq!(queue.fill(&mut out), 20);
+    }
+
+    #[test]
+    fn the_working_sound_does_not_fill_a_gap_in_a_sentence() {
+        let mut queue = PlaybackQueue::with_working_sound(Bed::new(1_000)).with_lead(1_000);
+        queue.set_working(true);
+        queue.push(1, vec![0.5; 200], true);
+        queue.fill(&mut [0.0; 200]);
+        let mut out = [9.0; 1_000];
+        queue.fill(&mut out);
+        assert!(out.iter().all(|&s| s == 0.0), "a gap in a sentence is a gap");
+        queue.push(1, Vec::new(), false);
+        queue.fill(&mut out);
+        assert!(out.iter().any(|&s| s != 0.0), "and it is heard again after it");
+    }
+
+    #[test]
+    fn what_comes_after_a_clear_starts_as_if_nothing_had_been_said() {
+        let mut queue = in_pieces();
+        queue.push(1, vec![0.5; 30], true);
+        queue.fill(&mut [0.0; 10]);
+        queue.clear();
+        queue.push(2, vec![0.25; 10], true);
+        assert_eq!(queue.fill(&mut [0.0; 10]), 0);
+        queue.push(2, vec![0.25; 10], false);
+        assert_eq!(queue.fill(&mut [0.0; 20]), 20);
+        assert_eq!(finished(&mut queue), vec![2]);
+    }
+
     #[test]
     fn spent_buffers_are_handed_over_for_freeing_elsewhere() {
         let mut queue = PlaybackQueue::new();
-        queue.push(1, vec![1.0; 2]);
+        queue.push(1, vec![1.0; 2], false);
         queue.fill(&mut [0.0; 2]);
         let (mut done, mut spent) = (Vec::new(), Vec::new());
         queue.take_finished(&mut done, &mut spent);

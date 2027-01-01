@@ -24,10 +24,14 @@ use std::time::Duration;
 const FIRST_WAIT: Duration = Duration::from_millis(500);
 
 /// The soonest a few words are said for a turn that has said nothing ("Hmm,
-/// let me think."), when its wait is expected to be long: a beat after the
-/// person's words were understood, which is itself after the second or so of
-/// silence that told the detector they had finished.
-pub(super) const FILLER_EARLY: Duration = Duration::from_millis(500);
+/// let me think."), when its wait is expected to be long: about when somebody
+/// across a table would have made a sound. The turn begins once they have been
+/// quiet for more than half a second ([`SETTLED_SECONDS`], in
+/// [`crate::speech::detect`]), so this is most of a second after their last word. It
+/// is also what the decision model has to say what kind of work it is.
+///
+/// [`SETTLED_SECONDS`]: crate::speech::detect::SETTLED_SECONDS
+pub(super) const FILLER_EARLY: Duration = Duration::from_millis(250);
 
 /// How much of a wait must still be ahead for a few words to be worth saying
 /// for it: about as long as the words take to say. Less, and the answer

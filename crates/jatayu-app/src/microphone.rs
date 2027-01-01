@@ -25,16 +25,17 @@
 //! dictation. A meeting is recorded as it was, everybody in the room
 //! included. See `docs/plans/mic-filtering.md`.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
+use std::sync::mpsc::Receiver;
 
 use jatayu_service::domains::speech::{LocalModelInfo, info};
 use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::local::files;
-use jatayu_service::speech::cleanup::Cleanup;
 use jatayu_service::speech::owner::Strictness;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
+use crate::audio::engine::Cleanup;
 use crate::remote::Session;
 use crate::state::AppState;
 
@@ -95,27 +96,35 @@ fn tell_service(app: &AppHandle, config: &Config) {
 
 /// What the audio engine runs over a microphone that listens for the person,
 /// or `None` for the ordinary filter alone: what is switched on here, as far
-/// as its model is downloaded and, for taking out other voices, a sample of
-/// the person's voice has been recorded. Asked each time a microphone opens,
-/// so a change here is heard by the next one.
-pub async fn cleanup(session: &Session) -> Option<Arc<Cleanup>> {
-    let config = load_config();
-    let strong_noise = config.strong_noise_filter && files::noise_filter_installed();
-    let voice_sample = if config.isolate_voice && files::voice_isolation_installed() {
+/// as its model is downloaded. Asked each time a microphone opens, so a
+/// change here is heard by the next one.
+///
+/// It waits for nothing. Taking out other voices needs the sample of the
+/// person's voice, which is wherever their vault is, and a microphone that
+/// waited for that to come from another computer would miss what was said
+/// meanwhile: it follows, and the engine keeps what it hears until it has it.
+pub fn cleanup(session: &Session) -> Option<Cleanup> {
+    let (isolate, strong_noise) = filters();
+    (isolate || strong_noise)
+        .then(|| Cleanup { strong_noise, voice: isolate.then(|| voice_sample(session.clone())) })
+}
+
+/// The sample of the person's voice, on its way from `session`'s vault.
+/// Nothing comes when none was ever recorded.
+fn voice_sample(session: Session) -> Receiver<Vec<i16>> {
+    let (found, voice) = std::sync::mpsc::channel();
+    tauri::async_runtime::spawn(async move {
         match session.owner_voice().await {
-            Ok(owner) => owner.and_then(|o| o.sample),
-            Err(e) => {
-                tracing::debug!(error = %e, "microphone: no voice sample to isolate");
-                None
+            Ok(owner) => {
+                if let Some(sample) = owner.and_then(|o| o.sample) {
+                    // A microphone that has closed since has no use for it.
+                    let _ = found.send(sample);
+                }
             }
+            Err(e) => tracing::info!(error = %e, "microphone: no voice sample to isolate"),
         }
-    } else {
-        None
-    };
-    if !strong_noise && voice_sample.is_none() {
-        return None;
-    }
-    Some(Arc::new(Cleanup { strong_noise, voice_sample }))
+    });
+    voice
 }
 
 /// Which filters a microphone opened now would run, as far as this machine's

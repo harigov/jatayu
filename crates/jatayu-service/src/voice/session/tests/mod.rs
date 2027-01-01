@@ -26,7 +26,9 @@ use tokio::sync::Notify;
 
 // ---- the fakes ---------------------------------------------------------
 
-/// Sentinel audio: `[1]` is somebody starting to talk, `[2]` their stopping.
+/// Sentinel audio: `[1]` is somebody starting to talk, `[2]` their stopping,
+/// `[3]` a pause they may go on from. Let go of there, what they said is over
+/// with nothing in it.
 struct FakeDetector {
     modes: Arc<Mutex<Vec<DetectorMode>>>,
 }
@@ -35,9 +37,14 @@ impl SpeechDetector for FakeDetector {
     fn push(&mut self, samples: &[i16]) -> Vec<Detected> {
         match samples {
             [1] => vec![Detected::Started],
-            [2] => vec![Detected::Ended { samples: vec![2], start_ms: 0 }],
+            // More of it than at a pause: they went on.
+            [2] => vec![Detected::Ended { samples: vec![2; 2], start_ms: 0 }],
+            [3] => vec![Detected::Paused { samples: vec![3], finished: false }],
             _ => Vec::new(),
         }
+    }
+    fn let_go(&mut self, _heard: usize) -> Vec<Detected> {
+        vec![Detected::Ended { samples: Vec::new(), start_ms: 0 }]
     }
     fn set_mode(&mut self, mode: DetectorMode) {
         self.modes.lock().unwrap().push(mode);
@@ -66,6 +73,10 @@ impl UtteranceTranscriber for FakeHearing {
             Ok(next)
         })
     }
+
+    fn hears_early(&self) -> bool {
+        true
+    }
 }
 
 /// Says everything, at once, as long as a person would take to say it,
@@ -88,6 +99,59 @@ impl Synthesiser for FakeSynthesiser {
             let samples = vec![5; text.chars().count() * 1000 / 15 + 1];
             Ok(Speech { samples, sample_rate: 1000 })
         })
+    }
+}
+
+/// A voice on this computer that is heard as it is made: half of what it is
+/// asked for, then the rest, once it has been let go on. Until then it makes
+/// nothing whole, a phrase to be kept for later included.
+struct FakeStreamer {
+    whole: FakeSynthesiser,
+    /// The first half of everything may be made.
+    begins: AtomicBool,
+    /// And the rest of it.
+    ends: AtomicBool,
+}
+
+impl FakeStreamer {
+    fn new(asked: Arc<Mutex<Vec<String>>>, begins: bool, ends: bool) -> Arc<Self> {
+        let whole = FakeSynthesiser { asked, fails: Arc::default() };
+        Arc::new(Self { whole, begins: AtomicBool::new(begins), ends: AtomicBool::new(ends) })
+    }
+
+    async fn wait_for(may: &AtomicBool) {
+        while !may.load(Ordering::SeqCst) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+}
+
+impl Synthesiser for FakeStreamer {
+    fn synthesise<'a>(&'a self, text: &'a str) -> BoxFuture<'a, CommandResult<Speech>> {
+        self.whole.synthesise(text)
+    }
+
+    fn synthesise_in_pieces<'a>(
+        &'a self,
+        text: &'a str,
+        hand_over: crate::speech::synth::HandOver<'a>,
+    ) -> BoxFuture<'a, CommandResult<Speech>> {
+        Box::pin(async move {
+            let mut speech = self.whole.synthesise(text).await?;
+            Self::wait_for(&self.begins).await;
+            let rest = speech.samples.split_off(speech.samples.len() / 2);
+            hand_over(speech);
+            Self::wait_for(&self.ends).await;
+            Ok(Speech { samples: rest, sample_rate: 1000 })
+        })
+    }
+
+    fn in_pieces(&self) -> bool {
+        true
+    }
+
+    fn made_here(&self) -> bool {
+        true
     }
 }
 
@@ -279,6 +343,10 @@ impl VoiceAssistant for FakeAssistant {
 
 // ---- the rig -----------------------------------------------------------
 
+fn heard(words: &[&str]) -> Vec<HeardWords> {
+    words.iter().map(|text| HeardWords { text: text.to_string(), confidence: None }).collect()
+}
+
 const FIRST: &str = "The weather today is sunny and quite warm in town.";
 
 const SECOND: &str = "Tomorrow it will rain heavily for most of the afternoon.";
@@ -399,19 +467,31 @@ impl Rig {
 
     /// [`Rig::start`], saying things of its own on `pacing`.
     async fn start_paced(scripts: Vec<Script>, heard: &[&str], pacing: Pacing) -> Rig {
-        let heard =
-            heard.iter().map(|h| HeardWords { text: h.to_string(), confidence: None }).collect();
-        Self::start_hearing(scripts, heard, pacing).await
+        Self::start_hearing(scripts, self::heard(heard), pacing).await
     }
 
     /// [`Rig::start_paced`], with a microphone that hears `heard` in turn,
     /// as sure of each as it says.
     async fn start_hearing(scripts: Vec<Script>, heard: Vec<HeardWords>, pacing: Pacing) -> Rig {
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let voice_fails = Arc::new(AtomicBool::new(false));
+        let voice = FakeSynthesiser { asked: asked.clone(), fails: voice_fails.clone() };
+        let rig = Self::start_saying(scripts, heard, pacing, Arc::new(voice), asked).await;
+        Rig { voice_fails, ..rig }
+    }
+
+    /// [`Rig::start_hearing`], speaking with `voice`, which writes down in
+    /// `asked` what it is asked to say.
+    async fn start_saying(
+        scripts: Vec<Script>,
+        heard: Vec<HeardWords>,
+        pacing: Pacing,
+        voice: Arc<dyn Synthesiser>,
+        asked: Arc<Mutex<Vec<String>>>,
+    ) -> Rig {
         let record = Arc::new(Record::default());
         record.scripts.lock().unwrap().extend(scripts);
-        let asked = Arc::new(Mutex::new(Vec::new()));
         let modes = Arc::new(Mutex::new(Vec::new()));
-        let voice_fails = Arc::new(AtomicBool::new(false));
         let live = LiveTranscription::start(
             Box::new(FakeDetector { modes: modes.clone() }),
             Arc::new(FakeHearing(Mutex::new(heard.into()))),
@@ -419,15 +499,13 @@ impl Rig {
         let link = spawn_with(
             VoiceParts {
                 live,
-                synthesiser: Arc::new(FakeSynthesiser {
-                    asked: asked.clone(),
-                    fails: voice_fails.clone(),
-                }),
+                synthesiser: voice,
                 assistant: Arc::new(FakeAssistant(record.clone())),
                 needs_a_click: confirm::NEEDS_A_CLICK,
             },
             pacing,
         );
+        let voice_fails = Arc::default();
         let mut rig = Rig { link, record, asked, modes, voice_fails, seen: Vec::new() };
         rig.until("the first state", |o| is_state(o, VoiceState::Listening)).await;
         rig
@@ -445,6 +523,11 @@ impl Rig {
     /// ... and stops.
     fn end(&self) {
         self.send(VoiceInput::Audio(vec![2]));
+    }
+
+    /// ... or stops for a moment, and may go on.
+    fn pause(&self) {
+        self.send(VoiceInput::Audio(vec![3]));
     }
 
     fn talk(&self) {
@@ -485,7 +568,7 @@ impl Rig {
         loop {
             let output = self.next().await.expect("the session ended");
             let (play, done) = match &output {
-                VoiceOutput::Play { utterance, .. } => (Some(*utterance), false),
+                VoiceOutput::Play { utterance, more: false, .. } => (Some(*utterance), false),
                 other => (None, is_state(other, VoiceState::Listening)),
             };
             self.seen.push(output);

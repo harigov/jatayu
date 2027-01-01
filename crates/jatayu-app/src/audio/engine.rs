@@ -35,17 +35,18 @@
 //!  cleaner ─▶ batch ─▶ (bounded) ─▶ mic-cleanup: models ─▶ EngineEvent::Microphone
 //! ```
 //!
-//! Loading them takes a second or two; what the microphone hears meanwhile
-//! waits in the channel and is cleaned when they are ready, so the first
-//! words are late, not lost. A computer that cannot keep up with them gets
-//! them turned off for the rest of that microphone, audio passed on as the
-//! ordinary filter left it, and Settings says so ([`cleanup_trouble`]).
+//! Loading them takes a second or two, and the sample of the person's voice
+//! may have to come from another computer first ([`VOICE_WITHIN`]). All of
+//! that is that thread's too: what the microphone hears meanwhile waits for it
+//! and is cleaned when they are ready, so the first words are late, not lost.
+//! A computer that cannot keep up with them gets them turned off for the rest
+//! of that microphone, audio passed on as the ordinary filter left it, and
+//! Settings says so ([`cleanup_trouble`]).
 //!
-//! The noise filter takes the canceller's own noise suppression's place, so
-//! it is loaded first, on this thread, a tenth of a second: the suppression
-//! stands aside only for a filter that is there, and comes back if the models
-//! are turned off. Each model is loaded on its own, so one that fails leaves
-//! the other.
+//! The noise filter takes the canceller's own noise suppression's place,
+//! which stands aside from the start and comes back if the filter would not
+//! load or the models are turned off. Each model is loaded on its own, so one
+//! that fails leaves the other.
 //!
 //! [`AudioEngine::finish`] waits for the models to hand over everything they
 //! hold, for something that wants the last words; [`AudioEngine::stop`] and
@@ -90,6 +91,7 @@
 //! something, and the sink is told it is back. Nothing ends the engine but
 //! being told to.
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, TryRecvError, TrySendError};
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -101,12 +103,12 @@ use jatayu_service::speech::SAMPLE_RATE;
 use jatayu_service::voice::cue::{Bed, listening_chime};
 
 use super::AudioError;
-use super::cleanup::{Cleanup, MicCleanup, NoiseFilter, VoiceIsolation};
+use super::cleanup::{MicCleanup, NoiseFilter, VoiceIsolation};
 use super::echo::{Canceller, Cleaning};
 use super::input;
 use super::platform;
 use super::playback::PlaybackQueue;
-use super::resample::{self, StreamResampler};
+use super::resample::{PieceResampler, ResampleError, StreamResampler};
 #[cfg(mobile)]
 use crate::phone::player::Quiet;
 
@@ -161,6 +163,15 @@ pub const FINISH_WITHIN: Duration = Duration::from_secs(6);
 /// them to load and prime, about two seconds, and some.
 const CLEANUP_BACKLOG: usize = 256;
 
+/// How long the models' thread waits for the sample of the person's voice,
+/// with a microphone already listening. A connection that takes longer than
+/// this leaves other voices in for that microphone; what was said is kept
+/// either way.
+const VOICE_WITHIN: Duration = Duration::from_secs(5);
+
+/// How often, meanwhile, it takes in what the microphone has heard.
+const VOICE_POLL: Duration = Duration::from_millis(20);
+
 /// How much audio the models' pace is judged over, and the share of real
 /// time past which they are falling behind: see [`Pace`].
 const PACE_WINDOW: Duration = Duration::from_secs(10);
@@ -213,9 +224,28 @@ impl EngineOptions {
     }
 }
 
+/// What to run over a microphone besides what always is: see the module doc,
+/// "Other voices and stronger noise". A phone never asks for any.
+#[derive(Default)]
+#[cfg_attr(mobile, allow(dead_code))]
+pub struct Cleanup {
+    /// The stronger noise filter, in place of the ordinary noise suppression.
+    pub strong_noise: bool,
+    /// Take out every voice but the one whose sample comes here. It may still
+    /// be on its way when the microphone opens: nothing waits for it but the
+    /// models. A sender dropped without sending means there is none.
+    pub voice: Option<Receiver<Vec<i16>>>,
+}
+
 /// What an engine reports, from its own thread.
 #[derive(Debug)]
 pub enum EngineEvent {
+    /// The microphone has given its first sound. Sent once, ahead of any
+    /// [`Microphone`](EngineEvent::Microphone): an open device can hand over
+    /// nothing, or exact zeros, for a second or two first -- a Bluetooth
+    /// headset changing over to its microphone does -- and what is said then
+    /// is not heard. One that is muted never sends it.
+    Hearing,
     /// About 30 ms of the microphone, mono 16-bit at [`SAMPLE_RATE`], cleaned
     /// of rumble and steady noise, and with the speaker's echo taken out if it
     /// was asked to.
@@ -243,6 +273,7 @@ enum Control {
         utterance: u64,
         samples: Vec<i16>,
         sample_rate: u32,
+        more: bool,
     },
     Pause,
     Resume,
@@ -280,7 +311,7 @@ impl AudioEngine {
     /// always taken out: see the module doc.
     pub async fn start(
         options: EngineOptions,
-        cleanup: Option<Arc<Cleanup>>,
+        cleanup: Option<Cleanup>,
         sink: EngineSink,
     ) -> Result<AudioEngine, AudioError> {
         if !options.microphone && !options.speaker {
@@ -316,10 +347,11 @@ impl AudioEngine {
         }
     }
 
-    /// Queue speech to be played after whatever is queued. Nothing is played,
-    /// or reported, by an engine without a speaker.
-    pub fn play(&self, utterance: u64, samples: Vec<i16>, sample_rate: u32) {
-        let _ = self.control.send(Control::Play { utterance, samples, sample_rate });
+    /// Queue speech to be played after whatever is queued: the whole of an
+    /// utterance, or the next piece of one with `more` to come. Nothing is
+    /// played, or reported, by an engine without a speaker.
+    pub fn play(&self, utterance: u64, samples: Vec<i16>, sample_rate: u32, more: bool) {
+        let _ = self.control.send(Control::Play { utterance, samples, sample_rate, more });
     }
 
     pub fn pause(&self) {
@@ -570,7 +602,9 @@ fn open(host: &cpal::Host, options: EngineOptions) -> Result<Opened, AudioError>
     let queue = Arc::new(Mutex::new(match &speaker {
         Some((_, config)) => {
             let rate = config.sample_rate();
-            PlaybackQueue::with_working_sound(Bed::new(rate)).with_chime(listening_chime(rate))
+            PlaybackQueue::with_working_sound(Bed::new(rate))
+                .with_chime(listening_chime(rate))
+                .with_lead(rate)
         }
         None => PlaybackQueue::new(),
     }));
@@ -802,12 +836,13 @@ fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
 
 fn run(
     options: EngineOptions,
-    cleanup: Option<Arc<Cleanup>>,
+    cleanup: Option<Cleanup>,
     sink: EngineSink,
     ready: tokio::sync::oneshot::Sender<Result<(), AudioError>>,
     control: Receiver<Control>,
     session: Session,
 ) {
+    let asked = Instant::now();
     let host = cpal::default_host();
     tracing::info!(host = %host.id().name(), ?options, "audio: starting");
     let mut opened = match open(&host, options) {
@@ -818,6 +853,7 @@ fn run(
             return;
         }
     };
+    let opened_in = asked.elapsed();
     let mut pipeline = match Pipeline::new(
         opened.microphone.as_ref().map(|side| side.rate),
         opened.speaker.as_ref().map(|side| side.rate),
@@ -829,6 +865,7 @@ fn run(
             return;
         }
     };
+    pipeline.unheard = opened.microphone.is_some().then_some(Unheard { asked, opened_in });
     if let Some(cleanup) = cleanup.filter(|_| opened.microphone.is_some()) {
         pipeline.clean_with(cleanup, sink.clone());
     }
@@ -904,6 +941,22 @@ struct Echo {
     last_delay: Option<i32>,
 }
 
+/// An utterance on its way to the speaker, a piece at a time.
+struct Saying {
+    utterance: u64,
+    /// The rates it is converted from and to.
+    rates: (u32, u32),
+    resampler: PieceResampler,
+}
+
+/// A microphone that has given no sound yet, and when it was asked for: how
+/// long it took is in the log, for somebody whose first words were lost.
+struct Unheard {
+    asked: Instant,
+    /// How long the devices took to open.
+    opened_in: Duration,
+}
+
 /// The engine thread's working state: everything that is not a device.
 struct Pipeline {
     /// Present when there is a microphone.
@@ -920,10 +973,14 @@ struct Pipeline {
     worker: Option<Worker>,
     /// The canceller's own noise suppression is off, for the noise filter.
     noise_handed_over: bool,
+    /// Present until the microphone's first sound.
+    unheard: Option<Unheard>,
     /// Letting go of the phone while paused, where that is done.
     rest: Option<Rest>,
     /// Getting the devices back when the microphone is taken, where asked.
     recovery: Option<Recovery>,
+    /// What is being said, while there is more of it to come.
+    saying: Option<Saying>,
     /// The rates the resamplers were made for: the microphone's, the
     /// speaker's.
     rates: (Option<u32>, Option<u32>),
@@ -964,8 +1021,10 @@ impl Pipeline {
             batch: Vec::with_capacity(BATCH_SAMPLES * 2),
             worker: None,
             noise_handed_over: false,
+            unheard: None,
             rest: None,
             recovery: None,
+            saying: None,
             rates: (microphone_rate, speaker_rate),
             finishing: None,
             dropped: 0,
@@ -976,35 +1035,23 @@ impl Pipeline {
     }
 
     /// Hand every batch to `cleanup`'s models, on a thread of their own,
-    /// which give `sink` what they make of it. The noise filter is loaded
-    /// here and replaces the canceller's own noise suppression; voice
-    /// isolation, slow to load, is loaded on that thread. See the module doc.
-    fn clean_with(&mut self, cleanup: Arc<Cleanup>, sink: EngineSink) {
+    /// which give `sink` what they make of it. They are loaded there, while
+    /// this thread goes on emptying the microphone. The noise filter replaces
+    /// the canceller's own noise suppression. See the module doc.
+    fn clean_with(&mut self, cleanup: Cleanup, sink: EngineSink) {
         clear_cleanup_trouble();
-        let noise = if cleanup.strong_noise {
-            match NoiseFilter::load() {
-                Ok(noise) => Some(noise),
-                Err(e) => {
-                    cleanup_failed(e.to_string());
-                    None
-                }
-            }
-        } else {
-            None
-        };
-        if noise.is_some() {
-            self.suppress_noise(false);
-        }
-        let sample = cleanup.voice_sample.clone();
-        if noise.is_none() && sample.is_none() {
+        if !cleanup.strong_noise && cleanup.voice.is_none() {
             return;
+        }
+        if cleanup.strong_noise {
+            self.suppress_noise(false);
         }
         let (tx, rx) = std::sync::mpsc::sync_channel::<Vec<i16>>(CLEANUP_BACKLOG);
         let flags = Flags::default();
         let theirs = flags.clone();
         let spawned = std::thread::Builder::new()
             .name("mic-cleanup".into())
-            .spawn(move || clean(noise, sample, &rx, &sink, &theirs));
+            .spawn(move || clean(cleanup, &rx, &sink, &theirs));
         match spawned {
             Ok(join) => self.worker = Some(Worker { batches: Some(tx), join: Some(join), flags }),
             Err(e) => {
@@ -1029,8 +1076,7 @@ impl Pipeline {
 
     /// A finished batch, to the models if they are running, else the sink.
     fn deliver(&mut self, audio: Vec<i16>, sink: &EngineSink) {
-        if self.worker.as_ref().is_some_and(|w| w.flags.gave_up.load(Ordering::Acquire)) {
-            // The models are off: the canceller suppresses noise again.
+        if self.worker.as_ref().is_some_and(|w| w.flags.noise_back.load(Ordering::Acquire)) {
             self.suppress_noise(true);
         }
         let Some(batches) = self.worker.as_ref().and_then(|w| w.batches.as_ref()) else {
@@ -1184,23 +1230,20 @@ impl Pipeline {
 
     fn apply(&mut self, message: Control, opened: &Opened) {
         match message {
-            Control::Play { utterance, samples, sample_rate } => {
+            Control::Play { utterance, samples, sample_rate, more } => {
                 let Some(speaker) = &opened.speaker else {
                     tracing::debug!(utterance, "audio: speech for an engine with no speaker");
                     return;
                 };
-                let mono = to_f32(&samples);
-                let ready = match resample::clip(&mono, sample_rate, speaker.rate) {
-                    Ok(ready) => ready,
-                    Err(e) => {
-                        // Whoever is waiting must not wait for audio that will
-                        // never play, so it is queued as an empty utterance,
-                        // which finishes in its turn.
-                        tracing::warn!(error = %e, "audio: could not convert speech for the speaker");
-                        Vec::new()
-                    }
-                };
-                lock(&opened.queue).push(utterance, ready);
+                let rates = (sample_rate, speaker.rate);
+                let ready = self.convert(utterance, &samples, rates, more).unwrap_or_else(|e| {
+                    // Whoever is waiting must not wait for audio that will
+                    // never play, so it is queued as an empty utterance,
+                    // which finishes in its turn.
+                    tracing::warn!(error = %e, "audio: could not convert speech for the speaker");
+                    Vec::new()
+                });
+                lock(&opened.queue).push(utterance, ready, more);
                 // An empty one may have finished at once.
                 opened.finished.store(true, Ordering::Release);
             }
@@ -1221,6 +1264,7 @@ impl Pipeline {
                 if let Some(rest) = &mut self.rest {
                     rest.wake(opened);
                 }
+                self.saying = None;
                 lock(&opened.queue).clear();
                 opened.finished.store(true, Ordering::Release);
             }
@@ -1228,6 +1272,26 @@ impl Pipeline {
             Control::Chime => lock(&opened.queue).play_chime(),
             Control::Stop | Control::Finish(_) => {}
         }
+    }
+
+    /// The next of `utterance` at the speaker's rate. Its pieces go through
+    /// one converter, so that where one ends and the next begins is not heard.
+    fn convert(
+        &mut self,
+        utterance: u64,
+        samples: &[i16],
+        rates: (u32, u32),
+        more: bool,
+    ) -> Result<Vec<f32>, ResampleError> {
+        let mut saying = match self.saying.take() {
+            Some(saying) if saying.utterance == utterance && saying.rates == rates => saying,
+            _ => Saying { utterance, rates, resampler: PieceResampler::new(rates.0, rates.1)? },
+        };
+        let ready = saying.resampler.push(&to_f32(samples), !more)?;
+        if more {
+            self.saying = Some(saying);
+        }
+        Ok(ready)
     }
 
     /// Collect what the speaker has finished and tell the sink.
@@ -1253,6 +1317,16 @@ impl Pipeline {
 
     /// Clean a block of microphone and give the sink what is ready.
     fn hear_microphone(&mut self, samples: &[f32], sink: &EngineSink) {
+        if let Some(Unheard { asked, opened_in }) =
+            self.unheard.take_if(|_| samples.iter().any(|s| *s != 0.0))
+        {
+            tracing::info!(
+                opened_ms = opened_in.as_millis() as u64,
+                heard_ms = asked.elapsed().as_millis() as u64,
+                "audio: the microphone's first sound"
+            );
+            sink(EngineEvent::Hearing);
+        }
         let (Some(microphone), Some(cleaner)) = (self.microphone.as_mut(), self.cleaner.as_mut())
         else {
             return;
@@ -1444,8 +1518,9 @@ impl MicWatch {
 struct Flags {
     /// The engine has stopped: stop now, whatever is left.
     cancel: Arc<AtomicBool>,
-    /// The models have been turned off: what comes is as it went in.
-    gave_up: Arc<AtomicBool>,
+    /// Nothing there takes the noise out -- the filter would not load, or the
+    /// models were turned off -- so the canceller is to suppress it again.
+    noise_back: Arc<AtomicBool>,
 }
 
 /// The models' thread, as the engine thread holds it.
@@ -1466,28 +1541,27 @@ impl Drop for Worker {
     }
 }
 
-/// The "mic-cleanup" thread: load voice isolation, then clean every batch
+/// The "mic-cleanup" thread: load what was asked for, then clean every batch
 /// until the engine lets go of the channel, and then what the models still
 /// hold. Without models -- they would not load, or could not keep up --
 /// batches go on as they came. Stops as soon as the engine says so.
-fn clean(
-    noise: Option<NoiseFilter>,
-    sample: Option<Vec<i16>>,
-    batches: &Receiver<Vec<i16>>,
-    sink: &EngineSink,
-    flags: &Flags,
-) {
-    let voices = sample.and_then(|sample| match VoiceIsolation::load(&sample) {
-        Ok(voices) => Some(voices),
-        Err(e) => {
-            cleanup_failed(e.to_string());
-            None
-        }
+fn clean(cleanup: Cleanup, batches: &Receiver<Vec<i16>>, sink: &EngineSink, flags: &Flags) {
+    let trouble = |e: jatayu_service::error::CommandError| cleanup_failed(e.to_string());
+    let noise = cleanup.strong_noise.then(NoiseFilter::load).and_then(|filter| {
+        filter
+            .inspect_err(|_| flags.noise_back.store(true, Ordering::Release))
+            .map_err(trouble)
+            .ok()
     });
+    let mut kept = VecDeque::new();
+    let voices = cleanup
+        .voice
+        .and_then(|voice| voice_sample(&voice, VOICE_WITHIN, batches, &mut kept, flags))
+        .and_then(|sample| VoiceIsolation::load(&sample).map_err(trouble).ok());
     let mut models = MicCleanup::new(noise, voices);
     let mut pace = Pace::default();
     let mut out = Vec::new();
-    while let Ok(batch) = batches.recv() {
+    while let Some(batch) = kept.pop_front().or_else(|| batches.recv().ok()) {
         if flags.cancel.load(Ordering::Acquire) {
             return;
         }
@@ -1504,7 +1578,7 @@ fn clean(
                     .into(),
             );
             models = None;
-            flags.gave_up.store(true, Ordering::Release);
+            flags.noise_back.store(true, Ordering::Release);
         }
         if !out.is_empty() {
             sink(EngineEvent::Microphone(std::mem::take(&mut out)));
@@ -1520,6 +1594,41 @@ fn clean(
     }
 }
 
+/// Wait for the sample of the person's voice, putting what the microphone
+/// hears meanwhile in `kept`. `None` when there is none, when it takes longer
+/// than `within`, or when the microphone closes first: whoever closed it is
+/// waiting for the last words, not for the sample.
+fn voice_sample(
+    voice: &Receiver<Vec<i16>>,
+    within: Duration,
+    batches: &Receiver<Vec<i16>>,
+    kept: &mut VecDeque<Vec<i16>>,
+    flags: &Flags,
+) -> Option<Vec<i16>> {
+    let asked = Instant::now();
+    loop {
+        match voice.recv_timeout(VOICE_POLL) {
+            Ok(sample) => return Some(sample),
+            Err(RecvTimeoutError::Disconnected) => return None,
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        loop {
+            match batches.try_recv() {
+                Ok(batch) => kept.push_back(batch),
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => return None,
+            }
+        }
+        if flags.cancel.load(Ordering::Acquire) {
+            return None;
+        }
+        if asked.elapsed() >= within {
+            tracing::warn!("audio: no sample of the person's voice in time; other voices stay in");
+            return None;
+        }
+    }
+}
+
 /// Whether the models are keeping up: the time they took over the last
 /// [`PACE_WINDOW`] of audio, as a share of that audio's length, past
 /// [`PACE_LIMIT`]. Judged only once a whole window has been heard, so the
@@ -1528,7 +1637,7 @@ fn clean(
 #[derive(Default)]
 struct Pace {
     /// `(samples, time taken)` for the batches of the window.
-    recent: std::collections::VecDeque<(usize, Duration)>,
+    recent: VecDeque<(usize, Duration)>,
     samples: usize,
     spent: Duration,
 }
@@ -1655,7 +1764,7 @@ mod tests {
     fn a_block_is_written_to_every_channel_and_the_reference_is_what_was_written() {
         let queue = Mutex::new(PlaybackQueue::new());
         let finished = AtomicBool::new(false);
-        queue.lock().unwrap().push(1, vec![0.5, -0.5, 0.25]);
+        queue.lock().unwrap().push(1, vec![0.5, -0.5, 0.25], false);
 
         let mut data = [0.0f32; 8]; // four stereo frames
         let mut mono = Vec::new();
@@ -1692,7 +1801,7 @@ mod tests {
     fn a_block_converts_to_the_devices_own_sample_format() {
         let queue = Mutex::new(PlaybackQueue::new());
         let finished = AtomicBool::new(false);
-        queue.lock().unwrap().push(1, vec![0.0, 1.0]);
+        queue.lock().unwrap().push(1, vec![0.0, 1.0], false);
 
         let mut data = [7i16; 2];
         let mut mono = Vec::new();
@@ -1705,7 +1814,7 @@ mod tests {
     fn a_contended_queue_plays_silence_rather_than_waiting() {
         let queue = Mutex::new(PlaybackQueue::new());
         let finished = AtomicBool::new(false);
-        queue.lock().unwrap().push(1, vec![0.5; 4]);
+        queue.lock().unwrap().push(1, vec![0.5; 4], false);
 
         let _held = queue.lock().unwrap();
         let mut data = [1.0f32; 4];
@@ -1833,6 +1942,68 @@ mod tests {
     }
 
     #[test]
+    fn the_microphones_first_sound_is_told_once_and_zeros_are_not_one() {
+        let (sink, heard) = collecting();
+        let mut pipeline = Pipeline::new(Some(SAMPLE_RATE), None, false).unwrap();
+        let now = Instant::now();
+        pipeline.unheard = Some(Unheard { asked: now, opened_in: Duration::ZERO });
+        let hearings = || {
+            let heard = heard.lock().unwrap();
+            heard.iter().filter(|event| matches!(event, EngineEvent::Hearing)).count()
+        };
+        pipeline.hear_microphone(&[0.0; BATCH_SAMPLES], &sink);
+        assert_eq!(hearings(), 0, "the device is open and hears nothing yet");
+        pipeline.hear_microphone(&[0.01; BATCH_SAMPLES], &sink);
+        pipeline.hear_microphone(&[0.01; BATCH_SAMPLES], &sink);
+        assert_eq!(hearings(), 1);
+    }
+
+    #[test]
+    fn what_is_heard_while_the_voice_sample_is_on_its_way_is_kept_in_order() {
+        let flags = Flags::default();
+        let mut kept = VecDeque::new();
+        let (batches, rx) = std::sync::mpsc::sync_channel(8);
+        let (voice, sample) = std::sync::mpsc::channel();
+        batches.send(vec![1]).unwrap();
+        batches.send(vec![2]).unwrap();
+        let sending = std::thread::spawn(move || {
+            std::thread::sleep(VOICE_POLL * 4);
+            voice.send(vec![9, 9]).unwrap();
+        });
+        let within = Duration::from_secs(30);
+        assert_eq!(voice_sample(&sample, within, &rx, &mut kept, &flags), Some(vec![9, 9]));
+        sending.join().unwrap();
+        assert_eq!(kept, [vec![1], vec![2]]);
+    }
+
+    #[test]
+    fn a_voice_sample_is_not_waited_for_once_it_cannot_matter() {
+        let within = Duration::from_secs(30);
+        let wait = |sample: &Receiver<Vec<i16>>, within, rx: &Receiver<Vec<i16>>, flags: &Flags| {
+            let mut kept = VecDeque::new();
+            let found = voice_sample(sample, within, rx, &mut kept, flags);
+            (found, kept.len())
+        };
+        let (batches, rx) = std::sync::mpsc::sync_channel(8);
+        let (voice, sample) = std::sync::mpsc::channel();
+
+        // It is late.
+        assert_eq!(wait(&sample, Duration::ZERO, &rx, &Flags::default()), (None, 0));
+        // The engine was dropped.
+        let cancelled = Flags::default();
+        cancelled.cancel.store(true, Ordering::Release);
+        assert_eq!(wait(&sample, within, &rx, &cancelled), (None, 0));
+        // The microphone closed: what it heard is still there to hand on.
+        batches.send(vec![1]).unwrap();
+        drop(batches);
+        assert_eq!(wait(&sample, within, &rx, &Flags::default()), (None, 1));
+        // None was ever recorded.
+        drop(voice);
+        let (_batches, rx) = std::sync::mpsc::sync_channel(8);
+        assert_eq!(wait(&sample, within, &rx, &Flags::default()), (None, 0));
+    }
+
+    #[test]
     fn a_microphone_at_another_rate_comes_out_at_the_speech_rate() {
         let (sink, heard) = collecting();
         let mut pipeline = Pipeline::new(Some(48_000), None, false).unwrap();
@@ -1893,8 +2064,8 @@ mod tests {
                 })
                 .collect()
         };
-        engine.play(1, tone(0.5), 24_000);
-        engine.play(2, tone(5.0), 24_000);
+        engine.play(1, tone(0.5), 24_000, false);
+        engine.play(2, tone(5.0), 24_000, false);
         let began = std::time::Instant::now();
         let (mut samples, mut energy, mut played) = (0usize, 0f64, Vec::new());
         let mut cleared = false;
@@ -1906,7 +2077,7 @@ mod tests {
                 }
                 Ok(Some(EngineEvent::Played(utterance))) => played.push(utterance),
                 Ok(Some(EngineEvent::Failed(message))) => panic!("trouble: {message}"),
-                Ok(Some(EngineEvent::Interrupted(_))) => {}
+                Ok(Some(EngineEvent::Hearing | EngineEvent::Interrupted(_))) => {}
                 Err(_) => {}
                 Ok(None) => break,
             }

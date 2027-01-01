@@ -632,7 +632,7 @@ impl Session {
             return;
         }
         match self.narrator.finished(done) {
-            Narrated::Ready { sentence, speech } => {
+            Narrated::Ready { sentence, speech, .. } => {
                 self.failures = 0;
                 let utterance = self.id_base + sentence.id;
                 self.playing.push_back((utterance, sentence.tag));

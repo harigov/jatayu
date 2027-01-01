@@ -297,8 +297,8 @@ fn route_line(_: &str, result: &Value) -> String {
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(crate) const SPECS: &[ServiceTool] = &[
-    ServiceTool::new(SEARCH_PLACES, Effect::Read, Gate::Runs, places_line),
-    ServiceTool::new(GET_DIRECTIONS, Effect::Read, Gate::Runs, route_line),
+    ServiceTool::new(SEARCH_PLACES, Effect::Read, Gate::Runs, places_line).alongside(),
+    ServiceTool::new(GET_DIRECTIONS, Effect::Read, Gate::Runs, route_line).alongside(),
 ];
 
 /// Both tools here, for a turn that is offered them.

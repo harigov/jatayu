@@ -50,6 +50,10 @@ impl AgentHook for ConfirmGate {
             did: None,
         });
 
+        // In line with the rest of the step, in the order they were written:
+        // nothing is waited for before this. See `lanes`.
+        self.lanes.enter(&call_id, self.shares_a_lane(&name, &arguments)).await;
+
         // The dream's one note. Checked before anything else -- a call over
         // budget is refused whatever `must_confirm` would otherwise say,
         // because there is no "ask first" for a dream: nobody is watching.
@@ -180,7 +184,13 @@ impl AgentHook for ConfirmGate {
         if let Some(address) = self.address_to_vet(&name, &arguments) {
             self.vet(&name, address).await;
         }
-        let kind = self.confirmation(&name, &arguments);
+        let mut kind = self.confirmation(&name, &arguments);
+        // What finished while this one waited gave it something to ask. One
+        // question at a time, and nothing else running while it is put.
+        if kind.is_some() && self.lanes.is_sharing(&call_id) {
+            self.lanes.have_alone(&call_id).await;
+            kind = self.confirmation(&name, &arguments);
+        }
         let Some(kind) = kind else {
             self.count_page_links(&name, &arguments);
             (self.channel)(AgentEvent::ToolStarted { call_id, name, arguments });
@@ -222,6 +232,7 @@ impl AgentHook for ConfirmGate {
         _ctx: &HookContext,
         event: ModelTurnFinished<'_>,
     ) -> ModelTurnAction {
+        self.lanes.clear();
         self.ask_together(event.content).await;
         ModelTurnAction::continue_run()
     }
@@ -237,11 +248,35 @@ impl AgentHook for ConfirmGate {
         _ctx: &HookContext,
         event: ToolResultEvent<'_>,
     ) -> ToolResultAction {
-        self.tool_result(event).await
+        let call = event.internal_call_id;
+        let action = self.tool_result(event).await;
+        // Only now: what the result says about the turn is what the call
+        // waiting behind it is judged on.
+        self.lanes.leave(call);
+        action
     }
 }
 
 impl ConfirmGate {
+    /// This gate for one more attempt at the turn: everything it has seen,
+    /// and lanes with nobody in them.
+    pub(super) fn for_attempt(&self) -> Self {
+        Self { lanes: lanes::Lanes::default(), ..self.clone() }
+    }
+
+    /// Whether a call may run beside the step's other lookups: it only reads,
+    /// and as things stand there is nothing to ask about it.
+    pub(super) fn shares_a_lane(&self, name: &str, arguments: &Value) -> bool {
+        let only_reads = match service_tools::spec(name) {
+            Some(tool) => tool.alongside && !in_their_browser(name, arguments),
+            None => {
+                tools::find(name).is_some_and(|tool| tool.effect == Effect::Read)
+                    && self.effect_of(name, arguments) == Some(Effect::Read)
+            }
+        };
+        only_reads && self.confirmation(name, arguments).is_none()
+    }
+
     /// Whether the asker this turn puts its questions to keeps the notice
     /// for each itself, so none is raised beside it ([`Asker::records`]).
     fn asker_records(&self) -> bool {

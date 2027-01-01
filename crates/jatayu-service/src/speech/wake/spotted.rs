@@ -135,6 +135,7 @@ async fn run_spotted(
             heard = heard_rx.recv() => match heard {
                 Some(Heard::Reset) => before_reset = false,
                 Some(Heard::Found(Detected::Started)) => talking = true,
+                Some(Heard::Found(Detected::Paused { .. })) => {}
                 Some(Heard::Found(Detected::Ended { samples, start_ms })) => {
                     talking = false;
                     // From before the reset: on a clock `detector_from` no

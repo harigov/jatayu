@@ -26,6 +26,51 @@ const FRAGMENT_WINDOW: Duration = Duration::from_secs(8);
 impl Session {
     // ---- words -------------------------------------------------------------
 
+    /// (4, 16) What `utterance` had said at a pause it may go on from. Nothing
+    /// is made of it yet -- except that when the assistant is being held up for
+    /// it, and there is nothing in it for the assistant, it ends there: a cough,
+    /// an "um" or the room's own echo must not keep a reply waiting while it is
+    /// seen whether more follows. The same is made of it as if it had ended by
+    /// itself. While only listening an "um" is kept, being the start of what
+    /// comes after it.
+    pub(super) fn on_words_so_far(&mut self, utterance: u64, text: &str) {
+        let Some(facts) = self.utterances.get(&utterance).copied() else { return };
+        let holding_up = self.paused || self.audio_outstanding() || self.working_turn().is_some();
+        if !holding_up || self.dictating() {
+            return;
+        }
+        if text::is_filler(text) || self.is_only_the_room(text, facts) {
+            self.control.let_go(utterance, text);
+        }
+    }
+
+    /// (4, 16) Whether `text` is our own voice coming back, or a murmur over
+    /// it: whatever was being said goes on.
+    fn is_only_the_room(&mut self, text: &str, utterance: Utterance) -> bool {
+        // 4. Their own voice or ours coming back: carry on as if nothing
+        // happened.
+        let in_the_air = utterance.over_audio || self.audio_outstanding();
+        if in_the_air && self.is_echo(text) {
+            return true;
+        }
+        // 16. A word or two of what was being said, coming back, is the room
+        // and not the person -- but only when they began while it was playing:
+        // after it, a word or two is as likely to be their answer to it
+        // ("Friday", to "Thursday or Friday?"). Never a stop word, which a
+        // reply is as likely to contain as anything and which must always stop
+        // it; and never a word that answers (`is_echo_fragment`).
+        if utterance.over_playing
+            && !text::is_stop_word(text)
+            && self.is_fragment_of_what_was_said(text)
+        {
+            return true;
+        }
+        // 16. Somebody listening says "mm-hmm" over a reply: they are
+        // following, and it goes on. Said after it, or over something that is
+        // only the end of it, it is as much an answer as anything.
+        utterance.over_playing && text::is_backchannel(text)
+    }
+
     /// What to do with what somebody said, heard as surely as `confidence`
     /// says -- which only goes with the words to a turn they begin, and
     /// decides nothing here.
@@ -79,30 +124,8 @@ impl Session {
                 SpokenAnswer::Unclear => {}
             }
         }
-        // 4. Their own voice or ours coming back: carry on as if nothing
-        // happened.
-        let in_the_air = utterance.over_audio || self.audio_outstanding();
-        if in_the_air && self.is_echo(&text) {
-            self.resume_if_paused();
-            return;
-        }
-        // 16. A word or two of what was being said, coming back, is the room
-        // and not the person -- but only when they began while it was playing:
-        // after it, a word or two is as likely to be their answer to it
-        // ("Friday", to "Thursday or Friday?"). Never a stop word, which a
-        // reply is as likely to contain as anything and which must always stop
-        // it; and never a word that answers (`is_echo_fragment`).
-        if utterance.over_playing
-            && !text::is_stop_word(&text)
-            && self.is_fragment_of_what_was_said(&text)
-        {
-            self.resume_if_paused();
-            return;
-        }
-        // 16. Somebody listening says "mm-hmm" over a reply: they are
-        // following, and it goes on. Said after it, or over something that is
-        // only the end of it, it is as much an answer as anything.
-        if utterance.over_playing && text::is_backchannel(&text) {
+        // 4, 16. The room, or somebody following: it goes on.
+        if self.is_only_the_room(&text, utterance) {
             self.resume_if_paused();
             return;
         }
@@ -125,7 +148,9 @@ impl Session {
         if text::is_stop_word(&text) {
             self.interrupt(None).await;
         } else {
-            self.interrupt(Some(Said { text, clear: !utterance.over_audio, confidence })).await;
+            let heard = utterance.heard;
+            self.interrupt(Some(Said { text, clear: !utterance.over_audio, confidence, heard }))
+                .await;
         }
     }
 
