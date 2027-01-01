@@ -31,11 +31,14 @@ use crate::webpage::{self, Page};
 /// pages must not start dozens.
 const AT_ONCE: usize = 2;
 
-/// How long a page waits for its turn.
-const TURN: Duration = Duration::from_secs(30);
-
 /// How long one page may take from starting the browser to reading it.
 const PAGE: Duration = Duration::from_secs(60);
+
+/// How long a page waits for its turn: for the pages ahead of it, when the
+/// assistant reads as many in one step as it may (six, in `agent::lanes`) and
+/// every one of them takes as long as it can. One that gave up sooner would be
+/// told the site had refused it, when nobody had asked the site.
+const TURN: Duration = PAGE.saturating_mul(2);
 
 /// The same on a phone, whose web view is already running.
 const PHONE_PAGE: Duration = Duration::from_secs(25);

@@ -33,7 +33,7 @@
 mod steady;
 
 pub use jatayu_models::speech::synth::local;
-pub use jatayu_service_base::speech::synth::{Speech, Synthesiser};
+pub use jatayu_service_base::speech::synth::{HandOver, Speech, Synthesiser};
 pub use jatayu_service_engines::speech::synth::{
     GeminiSynthesiser, OpenAiSynthesiser, instructions_for,
 };
@@ -83,6 +83,7 @@ pub async fn build_synthesiser_with(
     let speed = config.speed;
     let rate = rate_of(engine_of(&config.synthesiser));
     let cues = config.synthesiser.cues();
+    let sounds_like = Some(format!("{:?} at {speed}", config.synthesiser));
     let voice: Arc<dyn Synthesiser> = match config.synthesiser {
         SynthesiserConfig::Local { voice, speaker } => local::build(voice, speaker, speed).await?,
         SynthesiserConfig::OpenAi { model, voice } => Arc::new(
@@ -110,7 +111,7 @@ pub async fn build_synthesiser_with(
         Some(meter) => Arc::new(MeteredSynth { inner: voice, meter }),
         None => voice,
     };
-    Ok(Arc::new(Delivery { voice, book, speed, rate, cues }))
+    Ok(Arc::new(Delivery { voice, book, speed, rate, cues, sounds_like }))
 }
 
 /// [`build_synthesiser_with`], for a voice of a connected device's own,
@@ -130,7 +131,7 @@ pub(crate) fn build_client_synthesiser(
         _ => None,
     };
     let voice = crate::speech::builtin::synthesiser_of(engines, voice, speed)?;
-    Ok(Arc::new(Delivery { voice, book, speed, rate, cues }))
+    Ok(Arc::new(Delivery { voice, book, speed, rate, cues, sounds_like: None }))
 }
 
 /// A voice that asks the meter before each request and counts the characters
@@ -140,21 +141,46 @@ struct MeteredSynth {
     meter: Meter,
 }
 
+impl MeteredSynth {
+    /// Have `asked` made of the voice, on the meter.
+    async fn metered(
+        &self,
+        text: &str,
+        asked: BoxFuture<'_, CommandResult<Speech>>,
+    ) -> CommandResult<Speech> {
+        self.meter.admit(false).map_err(crate::error::quota_reached)?;
+        let spoken = asked.await;
+        // What was asked for is counted even when the request failed:
+        // the request was made. The characters only when it worked.
+        let chars = if spoken.is_ok() { text.chars().count() as u64 } else { 0 };
+        self.meter.record(&Counts { requests: 1, chars, ..Counts::default() });
+        spoken
+    }
+}
+
 impl Synthesiser for MeteredSynth {
     fn synthesise<'a>(&'a self, text: &'a str) -> BoxFuture<'a, CommandResult<Speech>> {
-        Box::pin(async move {
-            self.meter.admit(false).map_err(crate::error::quota_reached)?;
-            let spoken = self.inner.synthesise(text).await;
-            // What was asked for is counted even when the request failed:
-            // the request was made. The characters only when it worked.
-            let chars = if spoken.is_ok() { text.chars().count() as u64 } else { 0 };
-            self.meter.record(&Counts { requests: 1, chars, ..Counts::default() });
-            spoken
-        })
+        Box::pin(self.metered(text, self.inner.synthesise(text)))
+    }
+
+    fn synthesise_in_pieces<'a>(
+        &'a self,
+        text: &'a str,
+        hand_over: HandOver<'a>,
+    ) -> BoxFuture<'a, CommandResult<Speech>> {
+        Box::pin(self.metered(text, self.inner.synthesise_in_pieces(text, hand_over)))
     }
 
     fn rate(&self) -> Option<f64> {
         self.inner.rate()
+    }
+
+    fn in_pieces(&self) -> bool {
+        self.inner.in_pieces()
+    }
+
+    fn made_here(&self) -> bool {
+        self.inner.made_here()
     }
 
     fn cues(&self) -> &'static [Cue] {

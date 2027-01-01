@@ -55,22 +55,32 @@ pub(crate) fn text(message: &impl Serialize) -> Frame {
 /// client: utterance (u64 LE), sample rate (u32 LE), then the samples (i16
 /// LE). The same layout whether a voice session or a Listen one sent it.
 pub(crate) fn play_frame(utterance: u64, sample_rate: u32, samples: &[i16]) -> Frame {
-    let mut bytes = Vec::with_capacity(PLAY_HEADER + samples.len() * 2);
+    let mut bytes = Vec::with_capacity(samples.len() * 2);
+    samples_to_bytes(samples, &mut bytes);
+    play_bytes(utterance, sample_rate, &bytes)
+}
+
+/// [`play_frame`] of what is bytes already.
+pub(crate) fn play_bytes(utterance: u64, sample_rate: u32, body: &[u8]) -> Frame {
+    let mut bytes = Vec::with_capacity(PLAY_HEADER + body.len());
     bytes.extend_from_slice(&utterance.to_le_bytes());
     bytes.extend_from_slice(&sample_rate.to_le_bytes());
-    samples_to_bytes(samples, &mut bytes);
+    bytes.extend_from_slice(body);
     Frame::Binary(bytes)
 }
 
 /// [`play_frame`]'s bytes back into (utterance, sample rate, samples); `None`
 /// for something too short to be one.
 pub(crate) fn parse_play(bytes: &[u8]) -> Option<(u64, u32, Vec<i16>)> {
-    if bytes.len() < PLAY_HEADER {
-        return None;
-    }
-    let utterance = u64::from_le_bytes(bytes[0..8].try_into().ok()?);
-    let sample_rate = u32::from_le_bytes(bytes[8..12].try_into().ok()?);
-    Some((utterance, sample_rate, bytes_to_samples(&bytes[PLAY_HEADER..])))
+    let (utterance, sample_rate, body) = parse_play_bytes(bytes)?;
+    Some((utterance, sample_rate, bytes_to_samples(body)))
+}
+
+/// The three parts of a play frame, the last of them as it came.
+pub(crate) fn parse_play_bytes(bytes: &[u8]) -> Option<(u64, u32, &[u8])> {
+    let (utterance, rest) = bytes.split_first_chunk::<8>()?;
+    let (sample_rate, body) = rest.split_first_chunk::<4>()?;
+    Some((u64::from_le_bytes(*utterance), u32::from_le_bytes(*sample_rate), body))
 }
 
 /// This end's socket as two channels of frames, for the serving half.

@@ -146,6 +146,7 @@ mod work {
             speed,
             rate: Arc::default(),
             cues: voice.cues(),
+            sounds_like: None,
         };
         let sentences = line_sentences(text);
         let mut all: Option<Speech> = None;

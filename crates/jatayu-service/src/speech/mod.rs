@@ -19,6 +19,7 @@
 //!   synth       words -> audio, by the voice chosen
 //!   narrate     sentences -> audio, in order
 //!   render      an article or the daily podcast, as a file
+//!   squeeze     speech made small for a slow connection
 //!
 //!   builtin     the recogniser and voices the device came with
 //!   ready       loading the chosen ones before they are needed
@@ -45,6 +46,7 @@ pub mod owner;
 pub mod ready;
 pub mod recording;
 pub mod render;
+pub mod squeeze;
 pub mod synth;
 pub mod transcribe;
 pub mod utterance;

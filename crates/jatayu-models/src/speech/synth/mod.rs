@@ -8,4 +8,4 @@ mod kokoro;
 pub mod local;
 mod on_llama;
 
-pub use jatayu_service_base::speech::synth::{Speech, Synthesiser, nothing_to_say};
+pub use jatayu_service_base::speech::synth::{HandOver, Speech, Synthesiser, nothing_to_say};

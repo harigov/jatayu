@@ -183,6 +183,47 @@ async fn a_model_expected_to_be_slow_thinks_aloud_at_once() {
     stop_and_drain(&mut rig).await;
 }
 
+/// A phrase that would have to be made first is a phrase in front of the
+/// answer: it is left out.
+#[tokio::test]
+async fn a_phrase_that_is_not_ready_is_not_said() {
+    let pacing = Pacing { filler: Filler::Expected, ..QUIET };
+    let slow = || Script { events: vec![started("m1")], hang: true, finish: None, error: None };
+    for ready in [false, true] {
+        let asked = Arc::default();
+        let voice = FakeStreamer::new(Arc::clone(&asked), ready, ready);
+        let mut rig =
+            Rig::start_saying(vec![slow()], heard(&["what is new"]), pacing, voice, asked).await;
+        // Long enough for some of them to be made, by a voice that can.
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        rig.talk();
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        rig.drain();
+        assert_eq!(plays(&rig), usize::from(ready), "{:?}", rig.said());
+        stop_and_drain(&mut rig).await;
+    }
+}
+
+#[tokio::test]
+async fn phrases_are_made_only_while_nothing_else_is_going_on() {
+    let pacing = Pacing { filler: Filler::Expected, ..QUIET };
+    let asked = Arc::default();
+    let voice = FakeStreamer::new(Arc::clone(&asked), false, false);
+    let script = short_reply("m1", FIRST);
+    let mut rig =
+        Rig::start_saying(vec![script], heard(&["what is new"]), pacing, voice.clone(), asked)
+            .await;
+    eventually("a phrase begun", || !rig.said().is_empty()).await;
+    assert_eq!(rig.said().len(), 1, "one at a time");
+    // The answer does not wait behind the phrase, which would never be done.
+    rig.talk();
+    eventually("the answer asked for", || rig.said().iter().any(|s| s == FIRST)).await;
+    voice.begins.store(true, Ordering::SeqCst);
+    voice.ends.store(true, Ordering::SeqCst);
+    rig.play_out().await;
+    assert_eq!(plays(&rig), 2, "the two halves of the answer, and nothing else");
+}
+
 #[tokio::test]
 async fn a_decision_model_picks_the_kind_of_work_the_filler_fits() {
     let pacing = Pacing { filler: Filler::After(Duration::from_millis(100)), ..QUIET };

@@ -4644,6 +4644,7 @@ pub(super) fn test_gate(vault: Arc<Vault>, conversation: ConversationId) -> Conf
         private_read: Arc::default(),
         page_links: Arc::default(),
         together: Arc::default(),
+        lanes: lanes::Lanes::default(),
         provenance: Arc::default(),
         safe_sites: Arc::default(),
         vouched_sites: Arc::default(),
@@ -5606,7 +5607,7 @@ fn the_guidance_is_one_section_of_bullets_each_keeping_its_reminder() {
     assert_eq!(everything.matches("## Your tools here").count(), 1, "{everything}");
     // Every line after the heading is a bullet or the continuation of one.
     let bullets = everything.matches("\n- ").count();
-    assert_eq!(bullets, 17, "{everything}");
+    assert_eq!(bullets, 18, "{everything}");
     for source in [
         "- The web: ",
         "- Mail: search_mail",

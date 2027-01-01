@@ -81,11 +81,13 @@ pub(in crate::agent) fn finding_tools(vault: &Arc<Vault>, shows: bool) -> Vec<Po
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(in crate::agent) const WEB_SPECS: &[ServiceTool] = &[
-    ServiceTool::new(WEB_SEARCH, Effect::Read, Gate::Runs, found_line),
-    ServiceTool::new(READ_WEB_PAGE, Effect::Read, Gate::Fetch, page_line),
-    ServiceTool::new(GET_WEATHER, Effect::Read, Gate::Runs, weather_line),
+    ServiceTool::new(WEB_SEARCH, Effect::Read, Gate::Runs, found_line).alongside(),
+    ServiceTool::new(READ_WEB_PAGE, Effect::Read, Gate::Fetch, page_line).alongside(),
+    ServiceTool::new(GET_WEATHER, Effect::Read, Gate::Runs, weather_line).alongside(),
+    // Not beside others: MusicBrainz and OpenStreetMap take one question a
+    // second, and a shelf of records is looked up in one step.
     ServiceTool::new(LOOK_UP_ITEM, Effect::Read, Gate::Fetch, plain),
-    ServiceTool::new(SEARCH_IMAGES, Effect::Read, Gate::Runs, pictures_line),
+    ServiceTool::new(SEARCH_IMAGES, Effect::Read, Gate::Runs, pictures_line).alongside(),
 ];
 
 /// The web's tools for a turn that has the web, after [`finding_tools`].

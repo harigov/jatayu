@@ -248,6 +248,39 @@ const near = (a, b, within) => Math.abs(a - b) <= within
   check('22.05 kHz to 48 kHz: a second is a second', odd.length, 48000)
 }
 
+// An utterance that is still being said
+{
+  const { Clip, Kernel } = w
+  const kernel = new Kernel(24000, 48000)
+  const speech = new Int16Array(24000)
+  for (let i = 0; i < speech.length; i++) {
+    speech[i] = Math.round(16384 * Math.sin((2 * Math.PI * 440 * i) / 24000))
+  }
+  const read = (clip, out, from) => {
+    for (let at = from; at < clip.length; at += 128) {
+      clip.render(out, at, at, Math.min(128, clip.length - at))
+    }
+    return clip.length
+  }
+  const whole = new Clip(speech, 24000, 48000, kernel)
+  const expected = new Float32Array(whole.length)
+  read(whole, expected, 0)
+
+  const growing = new Clip(speech.slice(0, 1600), 24000, 48000, kernel, true)
+  const out = new Float32Array(whole.length)
+  ok('less can be played than has come, while more is to come', growing.length < 3200)
+  let at = read(growing, out, 0)
+  for (let i = 1600; i < speech.length; i += 1600) {
+    growing.add(speech.slice(i, i + 1600), i + 1600 < speech.length)
+    at = read(growing, out, at)
+  }
+  check('in pieces it is as long as it would be whole', at, expected.length)
+  ok(
+    'and the same, sample for sample: nobody hears where the pieces met',
+    out.every((s, i) => s === expected[i]),
+  )
+}
+
 // The playback queue: `playback.rs`'s own cases
 {
   const { SpeakerQueue, Bed } = w
@@ -347,6 +380,64 @@ const near = (a, b, within) => Math.abs(a - b) <= within
   check('an empty one waits its turn behind audio', q.takeFinished(), [1, 2])
   fill(q, 4)
   check('and what follows it comes after', q.takeFinished(), [3])
+
+  // In pieces: a speaker of 100 samples a second, so a start is 20 of them.
+  const piece = (count) => ({
+    length: count,
+    render(out, at, _from, n) {
+      out.fill(0.5, at, at + n)
+    },
+    add(samples) {
+      this.length += samples
+    },
+  })
+  const inPieces = (bed = null) => new SpeakerQueue(bed, new Float32Array(0), 100)
+
+  q = inPieces()
+  q.push(1, piece(15), true)
+  check('an utterance in pieces does not start on its first', fill(q, 10).written, 0)
+  ok('the next piece is known for one of it', q.grow(1, 5, true))
+  check('it starts once a little of it is here', fill(q, 10).written, 10)
+  check('and then goes on to what there is', fill(q, 10).written, 10)
+  check('it is not over while more is to come', q.takeFinished(), [])
+  q.grow(1, 4, false)
+  check('the last of it', [fill(q, 10).written, q.takeFinished()], [4, [1]])
+  ok('a piece of something else is something new', !q.grow(2, 5, true))
+
+  q = inPieces()
+  q.push(1, piece(4), true)
+  q.grow(1, 4, false)
+  q.push(2, piece(4))
+  check('a short one waits for nothing', [fill(q, 12).written, q.takeFinished()], [12, [1, 2]])
+
+  q = inPieces()
+  q.push(1, piece(20), true)
+  check('running dry is silence', fill(q, 30, 9).out.slice(20), new Array(10).fill(0))
+  q.grow(1, 25, true)
+  check('what was enough before was not', [fill(q, 30).written, q.takeFinished()], [0, []])
+  q.grow(1, 15, true)
+  check('twice as much is', [fill(q, 30).written, fill(q, 30).written], [30, 10])
+  q.grow(1, 0, false)
+  fill(q, 1)
+  check('an end with nothing in it is an end', q.takeFinished(), [1])
+
+  q = inPieces()
+  q.push(1, piece(20), true)
+  fill(q, 20)
+  q.grow(1, 2, true)
+  check('a block that ends with a piece has not run dry', fill(q, 2).written, 2)
+  q.clear()
+  q.push(2, piece(10), true)
+  check('after a clear, a start again', fill(q, 10).written, 0)
+
+  q = inPieces(new Bed(1000))
+  q.setWorking(true)
+  q.push(1, piece(20), true)
+  fill(q, 20)
+  ok(
+    'the working sound does not fill a gap in a sentence',
+    fill(q, 1000, 9).out.every((s) => s === 0),
+  )
 
   // The working sound.
   q = new SpeakerQueue(new Bed(1000), new Float32Array(0))
@@ -962,7 +1053,7 @@ const frame = () => new ArrayBuffer(960)
 
   await settle()
   check('then it opens the conversation', socket.texts(), [
-    { type: 'open', conversationId: 'conversation-1', onScreen: SCREEN },
+    { type: 'open', conversationId: 'conversation-1', onScreen: SCREEN, audio: ['pieces'] },
   ])
   const mic = world.nodes.find((n) => n.name === 'jatayu-mic')
   const speaker = world.nodes.find((n) => n.name === 'jatayu-speaker')
@@ -1020,6 +1111,10 @@ const frame = () => new ArrayBuffer(960)
     ],
     ['play', 3, 24000, [10, -10, 300]],
   )
+  check('all of it, as a computer from before pieces sends it', play.message.more, false)
+  socket.onmessage({ data: playFrame(4, 24000 + 0x80000000, [7]) })
+  const piece = speaker.port.sent.at(-1).message
+  check('a piece says there is more', [piece.utterance, piece.rate, piece.more], [4, 24000, true])
   ok('its samples handed over, not copied', play.transfer[0] === play.message.samples.buffer)
 
   for (const type of ['pause', 'resume', 'clear', 'chime']) {
@@ -1240,7 +1335,12 @@ const frame = () => new ArrayBuffer(960)
   setBrowserVoiceScreen({ app: 'notes' })
   await settle()
   check('muted and on screen before it opened go with the open', socket.texts(), [
-    { type: 'open', conversationId: 'conversation-1', onScreen: { app: 'notes' } },
+    {
+      type: 'open',
+      conversationId: 'conversation-1',
+      onScreen: { app: 'notes' },
+      audio: ['pieces'],
+    },
     { type: 'muted', muted: true },
   ])
   await stopBrowserVoice()

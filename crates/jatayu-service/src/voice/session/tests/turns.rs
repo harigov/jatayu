@@ -330,7 +330,7 @@ async fn a_microphone_taken_by_a_call_holds_the_conversation_until_it_is_back() 
 
 #[test]
 fn a_reply_with_a_tail_still_held_has_unheard_words() {
-    let mut turn = TurnState::new(1);
+    let mut turn = TurnState::new(1, Heard::default());
     assert!(!turn.unheard(), "nothing said, nothing missed");
     turn.reply_total = 2;
     turn.reply_played = 2;

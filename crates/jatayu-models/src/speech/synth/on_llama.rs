@@ -20,12 +20,23 @@
 //! driver builds the programs it needs, once, and keeps them -- so that is
 //! done as it is loaded, along with the trial that finds its room.
 //!
+//! # Heard as it is made
+//!
+//! A voice that makes its sound in order ([`Style::in_pieces`]) hands it over as
+//! it goes ([`Synthesiser::synthesise_in_pieces`]), so that a sentence is heard
+//! a fraction of a second after it is asked for rather than once all of it is
+//! made. Nobody left to hand it to stops the making, so a reply talked over does
+//! not hold the voice up for the next one. A card that fails half way through a
+//! clip has the processor say it again from its start, less what has been
+//! handed over.
+//!
 //! # One voice from clip to clip
 //!
 //! Each clip is drawn from noise, and a speaker has one seed for all of them,
 //! for the reason Phonon's do (see [`super::local`]).
 //!
 //! [`place`]: crate::local::llama::place
+//! [`Synthesiser::synthesise_in_pieces`]: super::Synthesiser::synthesise_in_pieces
 
 // Without llama.cpp nothing runs them, but the plain parts are still built
 // and tested.
@@ -49,6 +60,8 @@ struct Style {
     /// Whether the speakers are recordings in the model's own file, picked by
     /// name, rather than named in what it is handed.
     recorded: bool,
+    /// Whether llama.cpp can hand its sound over as it is made.
+    in_pieces: bool,
 }
 
 /// How `voice` is written to; `None` when llama.cpp does not run it
@@ -81,6 +94,7 @@ const CHATTERBOX_TURBO: Style = Style {
     whole_tone: false,
     language: |_| None,
     recorded: true,
+    in_pieces: false,
 };
 
 /// `said` with its punctuation as Chatterbox was trained on it: what its own
@@ -128,6 +142,7 @@ const ZONOS_3_MINI: Style = Style {
     whole_tone: false,
     language: |_| None,
     recorded: true,
+    in_pieces: true,
 };
 
 /// Naklecha's Caramel-2: a tone for a whole line and timed pauses. It laughs
@@ -158,6 +173,7 @@ const CARAMEL_2: Style = Style {
     whole_tone: true,
     language: |_| None,
     recorded: true,
+    in_pieces: false,
 };
 
 /// Maya Research's Maya2: English and ten Indian languages, told which, by
@@ -180,6 +196,7 @@ const MAYA_2: Style = Style {
     whole_tone: false,
     language: |said| Some(language_of(said)),
     recorded: false,
+    in_pieces: false,
 };
 
 /// The language `text` is in, as far as its script says: Hindi for
@@ -267,14 +284,15 @@ mod run {
     use super::*;
     use crate::error::{CommandError, CommandResult, codes};
     use crate::local::files as models;
-    use crate::local::llama::{self, Placed, Sampling, Saying, Unsaid, Voicing};
+    use crate::local::llama::{self, Placed, Sampling, Saying, Taking, Unsaid, Voicing};
     use crate::local::resident::Resident;
     use crate::speech::pcm::sample_to_i16;
     use crate::speech::synth::local::seed_for;
-    use crate::speech::synth::{Speech, Synthesiser, nothing_to_say};
-    use crate::speech::tempo::stretch;
+    use crate::speech::synth::{HandOver, Speech, Synthesiser, nothing_to_say};
+    use crate::speech::tempo::Stretcher;
     use crate::speech::transcribe::BoxFuture;
     use std::sync::{Mutex, MutexGuard};
+    use tokio::sync::mpsc::unbounded_channel;
 
     /// Room for the longest clip and the sound of it, in tokens. The most any
     /// of them needs is Chatterbox's 25 a second of sound, beside 375 for the
@@ -340,7 +358,8 @@ mod run {
             let copy = llama::place(voice.name(), &[&paths.model, &paths.mmproj], |on_gpu| {
                 let mut model = voicing(&paths, on_gpu)?;
                 if on_gpu {
-                    say(&mut model, voice, style, speaker, TRIAL).map_err(|e| e.to_string())?;
+                    say(&mut model, voice, style, speaker, TRIAL, None)
+                        .map_err(|e| e.to_string())?;
                 }
                 Ok(model)
             })
@@ -353,11 +372,30 @@ mod run {
         }
 
         /// Have `speaker` say `clip`, on the processor from then on if the
-        /// card cannot.
-        fn say(&self, clip: &str, speaker: &str) -> CommandResult<(Vec<f32>, u32)> {
+        /// card cannot. With `taking`, as [`say`] has it.
+        fn say(
+            &self,
+            clip: &str,
+            speaker: &str,
+            mut taking: Option<Taking<'_>>,
+        ) -> CommandResult<(Vec<f32>, u32)> {
             let mut copy = self.copy();
             crate::infer::engine_entered();
-            let said = match say(&mut copy.model, self.voice, self.style, speaker, clip) {
+            // How much of the clip has been handed over, which a second making
+            // of it must not hand over again.
+            let mut handed = 0;
+            let said = {
+                let handed = &mut handed;
+                let mut counting = taking.as_mut().map(|take| {
+                    move |samples: Vec<f32>, rate: u32| {
+                        *handed += samples.len();
+                        take(samples, rate)
+                    }
+                });
+                let counting = counting.as_mut().map(|take| take as Taking<'_>);
+                say(&mut copy.model, self.voice, self.style, speaker, clip, counting)
+            };
+            let said = match said {
                 Err(Unsaid::Here(e)) if copy.gpu.is_some() => {
                     tracing::info!(
                         voice = self.voice.name(),
@@ -369,7 +407,17 @@ mod run {
                     let model = voicing(&paths, false)
                         .map_err(|e| failed(self.voice, "would not load", e))?;
                     *copy = Placed { model, gpu: None };
-                    say(&mut copy.model, self.voice, self.style, speaker, clip)
+                    let skip = &mut handed;
+                    let mut skipping = taking.as_mut().map(|take| {
+                        move |samples: Vec<f32>, rate: u32| {
+                            let samples = past(samples, skip);
+                            samples.is_empty() || take(samples, rate)
+                        }
+                    });
+                    let skipping = skipping.as_mut().map(|take| take as Taking<'_>);
+                    let said =
+                        say(&mut copy.model, self.voice, self.style, speaker, clip, skipping);
+                    said.map(|(samples, rate)| (past(samples, &mut handed), rate))
                 }
                 other => other,
             };
@@ -377,29 +425,49 @@ mod run {
         }
     }
 
+    /// `samples` without the first of them, as many as `skip` still says to
+    /// leave out.
+    fn past(mut samples: Vec<f32>, skip: &mut usize) -> Vec<f32> {
+        let skipped = samples.len().min(*skip);
+        *skip -= skipped;
+        samples.drain(..skipped);
+        samples
+    }
+
     fn voicing(paths: &models::LlamaVoicePaths, on_gpu: bool) -> Result<Voicing, String> {
         Voicing::load(&paths.model, &paths.mmproj, on_gpu, ROOM, llama::threads())
     }
 
     /// Have `speaker` say `clip`: each thing [`asked`] of the model, one after
-    /// another.
+    /// another. With `taking`, the sound goes there as it is made, for a voice
+    /// that can, and what comes back is only the end of it.
     fn say(
         model: &mut Voicing,
         voice: LocalVoice,
         style: &Style,
         speaker: &str,
         clip: &str,
+        mut taking: Option<Taking<'_>>,
     ) -> Result<(Vec<f32>, u32), Unsaid> {
+        taking = taking.filter(|_| style.in_pieces);
         let (mut samples, mut rate) = (Vec::new(), 0);
         for asked in asked(clip, style, speaker) {
-            let (said, at) = model.say(&Saying {
+            // What the one before it ended with.
+            if let Some(take) = taking.as_mut().filter(|_| !samples.is_empty())
+                && !take(std::mem::take(&mut samples), rate)
+            {
+                return Err(Unsaid::Stopped);
+            }
+            let saying = Saying {
                 text: &asked.text,
                 voice: style.recorded.then_some(speaker),
                 language: asked.language,
                 seed: seed_for(speaker) as u32,
                 sampling: sampling(voice),
                 most: MOST,
-            })?;
+            };
+            let taking = taking.as_mut().map(|take| &mut **take as Taking<'_>);
+            let (said, at) = model.say(&saying, taking)?;
             samples.extend(said);
             rate = at;
         }
@@ -425,25 +493,84 @@ mod run {
             crate::blocking(move || VOICES.get(voice, || Engine::load(voice))).await.map(drop)
         }
 
-        /// Blocking, as is everything that runs the model.
-        fn speak(&self, text: &str) -> CommandResult<Speech> {
+        /// Blocking, as is everything that runs the model. Every piece but the
+        /// last goes to `piece`, where there is one, until it says to stop.
+        ///
+        /// None of them has a pace to set that means the same in every
+        /// language, so the speed is the audio's, as it is Phonon's.
+        fn speak(
+            &self,
+            text: &str,
+            mut piece: Option<impl FnMut(Speech) -> bool>,
+        ) -> CommandResult<Speech> {
             let engine = VOICES.get(self.voice, || Engine::load(self.voice))?;
-            let (samples, sample_rate) = engine.say(text, self.speaker)?;
-            if samples.is_empty() || sample_rate == 0 {
+            // Made with the first of the sound, which says what rate it is at.
+            let mut stretcher = None;
+            let (speed, making) = (self.speed, &mut stretcher);
+            let mut stretched = piece.as_mut().map(|piece| {
+                move |samples: Vec<f32>, rate: u32| {
+                    let stretcher = making.get_or_insert_with(|| Stretcher::new(rate, speed));
+                    let samples = stretcher.push(&samples);
+                    samples.is_empty() || piece(speech(&samples, rate))
+                }
+            });
+            let taking = stretched.as_mut().map(|take| take as Taking<'_>);
+            let (samples, sample_rate) = engine.say(text, self.speaker, taking)?;
+            if sample_rate == 0 || (samples.is_empty() && stretcher.is_none()) {
                 return Err(nothing_to_say());
             }
-            // None of them has a pace to set that means the same in every
-            // language, so the speed is the audio's, as it is Phonon's.
-            let samples = stretch(&samples, sample_rate, self.speed);
-            Ok(Speech { samples: samples.iter().map(|&s| sample_to_i16(s)).collect(), sample_rate })
+            let mut stretcher =
+                stretcher.unwrap_or_else(|| Stretcher::new(sample_rate, self.speed));
+            let mut last = stretcher.push(&samples);
+            last.extend(stretcher.finish());
+            Ok(speech(&last, sample_rate))
         }
+    }
+
+    fn speech(samples: &[f32], sample_rate: u32) -> Speech {
+        Speech { samples: samples.iter().map(|&s| sample_to_i16(s)).collect(), sample_rate }
     }
 
     impl Synthesiser for LlamaSynthesiser {
         fn synthesise<'a>(&'a self, text: &'a str) -> BoxFuture<'a, CommandResult<Speech>> {
             let this = *self;
             let text = text.to_string();
-            Box::pin(async move { crate::blocking(move || this.speak(&text)).await })
+            Box::pin(async move {
+                let whole = None::<fn(Speech) -> bool>;
+                crate::blocking(move || this.speak(&text, whole)).await
+            })
+        }
+
+        fn synthesise_in_pieces<'a>(
+            &'a self,
+            text: &'a str,
+            hand_over: HandOver<'a>,
+        ) -> BoxFuture<'a, CommandResult<Speech>> {
+            let this = *self;
+            let text = text.to_string();
+            Box::pin(async move {
+                // Let go of with this future, which is how the model learns
+                // that nobody wants the rest.
+                let (made, mut pieces) = unbounded_channel();
+                let making = crate::blocking(move || {
+                    this.speak(&text, Some(|piece| made.send(piece).is_ok()))
+                });
+                let handing = async {
+                    while let Some(piece) = pieces.recv().await {
+                        hand_over(piece);
+                    }
+                };
+                let (last, ()) = tokio::join!(making, handing);
+                last
+            })
+        }
+
+        fn in_pieces(&self) -> bool {
+            style(self.voice).is_some_and(|style| style.in_pieces)
+        }
+
+        fn made_here(&self) -> bool {
+            true
         }
     }
 }

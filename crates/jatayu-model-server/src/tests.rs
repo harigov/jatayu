@@ -158,18 +158,26 @@ async fn in_the_app_no_other_program_downloads_or_deletes_a_model() {
 
 #[tokio::test]
 async fn the_port_is_free_again_once_it_has_stopped() {
-    let server = Running::new(true).await;
-    let listen = server.0.address;
-    let config = || Config {
-        listen,
-        key: KEY.into(),
-        defaults: Arc::new(Defaults::default),
-        looked_after_here: true,
-    };
-    let taken = Server::start(config()).await.err().unwrap();
-    assert!(taken.message.contains("another program"), "{}", taken.message);
-    server.0.stop().await;
-    Server::start(config()).await.unwrap().stop().await;
+    let mut again = None;
+    // Another test may be given the port in the moment nobody has it: not every time.
+    for _ in 0..3 {
+        let server = Running::new(true).await;
+        let listen = server.0.address;
+        let config = || Config {
+            listen,
+            key: KEY.into(),
+            defaults: Arc::new(Defaults::default),
+            looked_after_here: true,
+        };
+        let taken = Server::start(config()).await.err().unwrap();
+        assert!(taken.message.contains("another program"), "{}", taken.message);
+        server.0.stop().await;
+        again = Server::start(config()).await.ok();
+        if again.is_some() {
+            break;
+        }
+    }
+    again.expect("the port was not let go of").stop().await;
 }
 
 /// Or the sound that a program is still sending, or is being heard, would be heard on

@@ -13,7 +13,7 @@ pub(in crate::agent) const REACH_OWNER: &str = "reach_owner";
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(in crate::agent) const PROACTIVE_SPECS: &[ServiceTool] = &[
-    ServiceTool::new(READ_SITUATION, Effect::Read, Gate::Runs, plain),
+    ServiceTool::new(READ_SITUATION, Effect::Read, Gate::Runs, plain).alongside(),
     ServiceTool::new(REACH_OWNER, Effect::Write, Gate::Runs, plain),
 ];
 

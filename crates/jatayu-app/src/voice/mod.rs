@@ -423,6 +423,8 @@ async fn try_start(
                 outlet.heard(&audio);
                 let _ = input.send(VoiceInput::Audio(audio));
             }
+            // A conversation says it is listening with a sound of its own.
+            EngineEvent::Hearing => {}
             EngineEvent::Played(utterance) => {
                 let _ = input.send(VoiceInput::Played { utterance });
             }
@@ -526,9 +528,9 @@ async fn pump(
                     engine.stop();
                 }
             }
-            VoiceOutput::Play { utterance, samples, sample_rate } => {
+            VoiceOutput::Play { utterance, samples, sample_rate, more } => {
                 if !unheard {
-                    engine.play(utterance, samples, sample_rate);
+                    engine.play(utterance, samples, sample_rate, more);
                 }
             }
             VoiceOutput::Pause => engine.pause(),

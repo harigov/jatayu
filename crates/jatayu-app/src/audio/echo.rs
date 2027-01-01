@@ -15,10 +15,22 @@
 //! what it must never do is stall the microphone (an empty queue feeds
 //! silence, so capture goes on) or grow without limit (the oldest of it is
 //! dropped past [`MAX_REFERENCE`]).
+//!
+//! # The first second
+//!
+//! Noise suppression begins by taking whatever it hears for the room, and
+//! needs half a second to two to know better. Somebody who talks as soon as
+//! the microphone opens -- as one does on pressing a key to dictate -- was
+//! turned down with it: by 7 to 10 dB for most of their first second, and
+//! words went missing from what was written down. So every canceller that
+//! suppresses noise first hears a second of a quiet room ([`PRIMER`]), and
+//! has speech down by less than 1 dB from the first sample. In a noisy room
+//! the noise is let through for up to a second or two instead, which a
+//! recogniser minds far less.
 
 use std::collections::VecDeque;
 
-use jatayu_service::speech::SAMPLE_RATE;
+use jatayu_service::speech::{SAMPLE_RATE, pcm};
 use sonora::config::{
     AdaptiveDigital, EchoCanceller, GainController2, HighPassFilter, NoiseSuppression,
 };
@@ -33,6 +45,11 @@ pub const FRAME: usize = (SAMPLE_RATE / 100) as usize;
 /// Anything more is a backlog the canceller could not use, since it looks for
 /// an echo within a few hundred milliseconds of what was played.
 pub const MAX_REFERENCE: usize = (SAMPLE_RATE / 5) as usize;
+
+/// How much of a quiet room the noise suppression hears before the
+/// microphone: a second. Two kept no more of the speech, and let a room's
+/// noise through for longer.
+const PRIMER: usize = SAMPLE_RATE as usize;
 
 /// What a [`Canceller`] takes out of the microphone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,7 +115,7 @@ impl Canceller {
             .capture_config(StreamConfig::new(SAMPLE_RATE, 1))
             .render_config(StreamConfig::new(SAMPLE_RATE, 1))
             .build();
-        Self {
+        let mut canceller = Self {
             apm,
             cleaning,
             reference: VecDeque::with_capacity(MAX_REFERENCE + FRAME),
@@ -106,7 +123,13 @@ impl Canceller {
             render_in: [0.0; FRAME],
             render_out: [0.0; FRAME],
             capture_out: [0.0; FRAME],
+        };
+        if suppress_noise {
+            // Whole frames, so nothing of it is left waiting. See the module
+            // doc, "The first second".
+            canceller.process(&pcm::quiet_room(PRIMER), &mut Vec::with_capacity(PRIMER));
         }
+        canceller
     }
 
     /// Tell the canceller roughly how long a sound takes to get from being
@@ -378,6 +401,28 @@ mod tests {
         println!("voice {before:.4}, after {after:.4}");
         assert!(after > before * 0.7, "no more than 3 dB lost");
         assert!(after < before * 1.2, "and no gain added");
+    }
+
+    /// Somebody pressed a key and talked: the microphone opened on speech.
+    #[test]
+    fn a_voice_that_begins_with_the_microphone_keeps_its_first_second() {
+        // Syllables of a second and more, which is when it was lost.
+        let voice = voiced(2, 0.4);
+        for cleaning in [Cleaning::Noise, Cleaning::Echo] {
+            let mut out = Vec::new();
+            Canceller::new(cleaning).process(&voice, &mut out);
+            let out: Vec<f32> = out.iter().map(|s| f32::from(*s) / 32768.0).collect();
+            for tenth in 2..10 {
+                let at = tenth * SAMPLE_RATE as usize / 10;
+                let piece = at..at + SAMPLE_RATE as usize / 10;
+                let (before, after) = (rms(&voice[piece.clone()]), rms(&out[piece]));
+                assert!(
+                    after > before * 0.6,
+                    "{cleaning:?}, {}00 ms in: {before:.4} became {after:.4}",
+                    tenth
+                );
+            }
+        }
     }
 
     #[test]

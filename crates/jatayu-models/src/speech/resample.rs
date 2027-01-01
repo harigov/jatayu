@@ -1,12 +1,14 @@
 //! Sample-rate conversion for everything that handles audio at more than one
 //! rate: the desktop's devices, and a call's 48 kHz codec.
 //!
-//! Two shapes of it. [`StreamResampler`] is for audio that never ends -- a
+//! Three shapes of it. [`StreamResampler`] is for audio that never ends -- a
 //! microphone, a copy of what was sent to the speakers, a meeting's tracks --
 //! and keeps its state between pushes. [`clip`] is for one finished stretch of
 //! speech, which is converted whole with the converter's start-up delay
 //! trimmed off, so a sentence does not begin with a fraction of a second of
-//! nothing.
+//! nothing. [`PieceResampler`] is for a stretch of speech that is played while
+//! it is still being made: the same as [`clip`] of the whole, a piece at a
+//! time.
 //!
 //! None of it belongs in a device callback: building a resampler allocates,
 //! and so does running one.
@@ -132,6 +134,48 @@ impl StreamResampler {
     }
 }
 
+/// One stretch of speech, converted as it is made: see the module doc.
+pub struct PieceResampler {
+    stream: StreamResampler,
+    from: u32,
+    to: u32,
+    /// How much of what comes out next is the converter starting up.
+    skip: usize,
+    /// How many samples have gone in, and how many have come out.
+    taken: u64,
+    given: u64,
+}
+
+impl PieceResampler {
+    pub fn new(from: u32, to: u32) -> Result<Self, ResampleError> {
+        let stream = StreamResampler::new(from, to)?;
+        let skip = stream.inner.as_ref().map_or(0, |inner| inner.output_delay());
+        Ok(Self { stream, from, to, skip, taken: 0, given: 0 })
+    }
+
+    /// The next of it. Often a little less than went in, while a chunk fills;
+    /// the `last` gives everything still owed.
+    pub fn push(&mut self, samples: &[f32], last: bool) -> Result<Vec<f32>, ResampleError> {
+        let mut out = Vec::new();
+        self.taken += samples.len() as u64;
+        self.stream.push(samples, &mut out)?;
+        let owed = (self.taken * u64::from(self.to)).div_ceil(u64::from(self.from.max(1)));
+        let owed = (owed - self.given) as usize;
+        if last {
+            // Silence behind it brings the end of it out.
+            while out.len() < self.skip + owed {
+                self.stream.push(&[0.0; CHUNK_FRAMES], &mut out)?;
+            }
+        }
+        let starting = self.skip.min(out.len());
+        self.skip -= starting;
+        out.drain(..starting);
+        out.truncate(owed);
+        self.given += out.len() as u64;
+        Ok(out)
+    }
+}
+
 /// One whole clip, converted in one go. The same rate on both sides returns the
 /// clip as it is.
 pub fn clip(samples: &[f32], from: u32, to: u32) -> Result<Vec<f32>, ResampleError> {
@@ -192,6 +236,39 @@ mod tests {
         assert!(out.len() >= 16_000 - CHUNK_FRAMES, "{} frames", out.len());
         // And it is still the tone, not noise or silence.
         assert!(rms(&out[2_000..]) > 0.25, "rms {}", rms(&out[2_000..]));
+    }
+
+    #[test]
+    fn pieces_make_one_stretch_of_speech() {
+        for (from, to) in [(44_100, 48_000), (44_100, 24_000), (48_000, 44_100), (24_000, 24_000)] {
+            let input = sine(from, 440.0, 30_000);
+            let mut resampler = PieceResampler::new(from, to).unwrap();
+            let mut out = Vec::new();
+            let mut pieces = input.chunks(2_940).peekable();
+            while let Some(piece) = pieces.next() {
+                out.extend(resampler.push(piece, pieces.peek().is_none()).unwrap());
+            }
+            let expected = (30_000 * to as usize).div_ceil(from as usize);
+            assert_eq!(out.len(), expected, "{from} to {to}");
+            // The same tone, on time, with no seam where two pieces met. Its
+            // own two ends are where a filter reaches past what there is.
+            let tone = sine(to, 440.0, expected);
+            for i in 200..expected - 200 {
+                let (piece, tone) = (out[i], tone[i]);
+                assert!((piece - tone).abs() < 0.01, "{from} to {to} at {i}: {piece}, {tone}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_last_piece_with_nothing_in_it_gives_what_was_held() {
+        let mut resampler = PieceResampler::new(44_100, 48_000).unwrap();
+        let first = resampler.push(&sine(44_100, 440.0, 4_410), false).unwrap();
+        let rest = resampler.push(&[], true).unwrap();
+        assert!(!rest.is_empty());
+        assert_eq!(first.len() + rest.len(), 4_800);
+        let mut nothing = PieceResampler::new(44_100, 48_000).unwrap();
+        assert!(nothing.push(&[], true).unwrap().is_empty());
     }
 
     #[test]

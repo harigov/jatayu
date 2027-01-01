@@ -16,9 +16,11 @@
 //! [`SILENCE_LIMIT`], or when it has run for [`TIME_LIMIT`] -- and, when its
 //! transport asks for it ([`DictationInput::EndAfterPause`]), when somebody
 //! who has said something pauses for long enough: voice typing's "pause to
-//! finish". All are counted in audio fed, not wall-clock time, so the tests
-//! can run them in a moment. The words of an utterance still being transcribed when it stops are
-//! waited for, so nothing said is lost.
+//! finish". Asked for with no pause, it waits to be told to stop, however quiet
+//! it is, for as long as [`TIME_LIMIT`]. All are counted in audio fed, not
+//! wall-clock time, so the tests can run them in a moment. The words of an
+//! utterance still being transcribed when it stops are waited for, so nothing
+//! said is lost.
 //!
 //! Nothing is kept: the audio goes to the recogniser and is dropped.
 //!
@@ -33,7 +35,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
 
-/// Quiet this long, after the start or after the last thing said, ends it.
+/// Quiet this long, after the start or after the last thing said, ends it,
+/// unless it was asked to wait ([`DictationInput::EndAfterPause`]).
 pub const SILENCE_LIMIT: Duration = Duration::from_secs(15);
 /// The longest a session runs.
 pub const TIME_LIMIT: Duration = Duration::from_secs(180);
@@ -114,7 +117,8 @@ pub enum DictationInput {
     Stop,
     /// From now on, once something has been heard, end the session
     /// ([`DictationEnd::Paused`]) when the quiet after the last thing said has
-    /// lasted this long; `None` waits to be told to stop again. The quiet is
+    /// lasted this long. `None` waits to be told to stop: no quiet ends it, not
+    /// even [`SILENCE_LIMIT`]'s, and only [`TIME_LIMIT`] does. The quiet is
     /// counted from the end of an utterance, which the detector reports only
     /// after a quiet of its own (the end of turn in
     /// [`Tuning::DICTATION`](crate::speech::detect::Tuning::DICTATION)), so the
@@ -185,6 +189,8 @@ struct Session {
     /// How much quiet after something said ends the session, in samples:
     /// [`DictationInput::EndAfterPause`].
     pause: Option<u64>,
+    /// No quiet ends it: it was asked for no pause.
+    waits: bool,
 }
 
 impl Session {
@@ -280,6 +286,7 @@ async fn run(
         fed: 0,
         quiet: 0,
         pause: None,
+        waits: false,
     };
     let silence_limit = samples_in(SILENCE_LIMIT);
     let time_limit = samples_in(TIME_LIMIT);
@@ -299,6 +306,7 @@ async fn run(
                 Some(DictationInput::Stop) => break (DictationEnd::Stopped, None),
                 Some(DictationInput::EndAfterPause(pause)) => {
                     session.pause = pause.map(samples_in);
+                    session.waits = pause.is_none();
                 }
                 Some(DictationInput::Failed(message)) => {
                     break (DictationEnd::Failed, Some(message));
@@ -317,7 +325,7 @@ async fn run(
                     if session.fed >= time_limit {
                         break (DictationEnd::TimeLimit, None);
                     }
-                    if !session.hearing && session.quiet >= silence_limit {
+                    if !session.waits && !session.hearing && session.quiet >= silence_limit {
                         break (DictationEnd::Silence, None);
                     }
                     // Checked as the audio comes rather than when the words
@@ -349,7 +357,7 @@ async fn run(
                         return;
                     }
                 }
-                Some(LiveEvent::Hearing { utterance, text }) => {
+                Some(LiveEvent::Hearing { utterance, text, .. }) => {
                     if !session.hearing_so_far(utterance, &text) {
                         return;
                     }
@@ -667,6 +675,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn asked_for_no_pause_it_waits_through_any_quiet_to_be_told_to_stop() {
+        let (mut link, _) = open(scripted(vec![vec![Detected::Started, ended(2, 0)]]));
+        link.input.send(DictationInput::EndAfterPause(None)).unwrap();
+        blip(&link);
+        until_heard(&mut link, "said 2").await;
+        audio(&link, SILENCE_LIMIT * 3);
+        link.input.send(DictationInput::Stop).unwrap();
+        let (reason, text, _) = finish(&mut link).await;
+        assert_eq!((reason, text.as_str()), (DictationEnd::Stopped, "said 2"));
+    }
+
+    #[tokio::test]
+    async fn waiting_to_be_told_it_still_ends_at_the_time_limit() {
+        let (mut link, _) = open(scripted(vec![]));
+        link.input.send(DictationInput::EndAfterPause(None)).unwrap();
+        audio(&link, TIME_LIMIT);
+        let (reason, _, _) = finish(&mut link).await;
+        assert_eq!(reason, DictationEnd::TimeLimit);
+    }
+
+    #[tokio::test]
     async fn quiet_before_any_words_is_not_the_pause_that_ends_it() {
         // Nothing said, then a sound with no words in it.
         let steps =
@@ -876,6 +905,7 @@ mod tests {
             fed: 0,
             quiet: 0,
             pause: Some(0),
+            waits: false,
         };
         (session, sent)
     }

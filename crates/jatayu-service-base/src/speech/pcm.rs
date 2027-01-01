@@ -35,6 +35,25 @@ pub fn sample_to_i16(sample: f32) -> i16 {
     (sample.clamp(-1.0, 1.0) * 32767.0).round() as i16
 }
 
+/// `samples` of a very quiet room: even noise at most 16 of 32768 high, 66 dB
+/// below full scale, and the same every time.
+///
+/// For what has to have heard a moment of quiet before it can be trusted with
+/// speech -- the microphone's noise filter, the speech detector -- since
+/// somebody may be talking from its first sample. Not zeros: a filter that
+/// learns what the room sounds like learns nothing from those.
+pub fn quiet_room(samples: usize) -> Vec<f32> {
+    let mut state = 0x2545_f491_u32;
+    (0..samples)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            (state as f32 / u32::MAX as f32 * 2.0 - 1.0) * (16.0 / 32768.0)
+        })
+        .collect()
+}
+
 /// How long `sample_count` samples last at [`SAMPLE_RATE`], in milliseconds.
 pub fn duration_ms(sample_count: usize) -> u64 {
     sample_count as u64 * 1000 / u64::from(SAMPLE_RATE)
@@ -54,6 +73,17 @@ mod tests {
         assert_eq!(to_f32(&[0, 16384, -16384, i16::MIN]), vec![0.0, 0.5, -0.5, -1.0]);
         assert!(to_f32(&[i16::MAX])[0] < 1.0);
         assert!(to_f32(&[]).is_empty());
+    }
+
+    #[test]
+    fn a_quiet_room_is_faint_and_never_silent_for_long() {
+        let room = quiet_room(1600);
+        assert_eq!(room.len(), 1600);
+        assert!(room.iter().all(|s| s.abs() <= 16.0 / 32768.0));
+        let middle = room.iter().sum::<f32>() / 1600.0;
+        assert!(middle.abs() < 2.0 / 32768.0, "{middle}");
+        assert!(room.iter().filter(|s| s.abs() > 8.0 / 32768.0).count() > 600);
+        assert_eq!(room, quiet_room(1600));
     }
 
     #[test]

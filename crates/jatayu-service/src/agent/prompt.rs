@@ -1377,6 +1377,14 @@ impl std::fmt::Display for Guidance {
             );
         }
         if !bullets.is_empty() {
+            // Each step is another wait for the model, so three lookups in
+            // three steps is three waits that did not have to happen.
+            bullets.push(
+                "When you need several things and none depends on another's answer -- the \
+                 weather and the calendar, three searches, two notes -- call all of those tools \
+                 in the same step. They run at the same time, and the answer comes much sooner."
+                    .to_string(),
+            );
             f.write_str("\n\n## Your tools here")?;
             for bullet in &bullets {
                 f.write_str("\n- ")?;

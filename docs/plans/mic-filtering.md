@@ -127,10 +127,13 @@ not lost. If they cannot keep up (`Pace`: more than 0.9 of real time over
 10 s) they are turned off for the rest of that microphone and Settings says
 why (`cleanup_trouble`). The order is noise filter, then VoxLock.
 
-The noise filter loads on the engine thread (a tenth of a second) before
-`sonora`'s suppression stands aside for it, and the suppression comes back
-if the models give up; each model loads on its own, so one failing leaves
-the other. `AudioEngine::finish` waits for the backlog and what the models
+All of them load on that thread, so the microphone's own buffer is always
+being emptied, and the voice sample may still be on its way from another
+computer when the microphone opens: what is heard is kept for up to 5 s, and
+after that other voices stay in for that microphone. `sonora`'s suppression
+stands aside for the noise filter from the start, and comes back if it would
+not load or the models give up; each model loads on its own, so one failing
+leaves the other. `AudioEngine::finish` waits for the backlog and what the models
 hold back (flushed) before voice typing and dictation finish; a plain stop
 tells the models' thread to stop at once. The wake word's microphone opens
 again after a recording of the voice, and when a filter's model arrives or

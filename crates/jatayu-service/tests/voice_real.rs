@@ -324,12 +324,14 @@ async fn a_spoken_conversation_with_the_real_models() {
                 _ => {}
             },
             VoiceOutput::Event(VoiceEvent::Trouble { message }) => panic!("trouble: {message}"),
-            VoiceOutput::Play { utterance, samples, sample_rate } => {
+            VoiceOutput::Play { utterance, samples, sample_rate, more } => {
                 first_audio.get_or_insert_with(|| {
                     println!("first audio after {:?}", spoke_at.elapsed());
                 });
                 played.push(Speech { samples, sample_rate });
-                let _ = link.input.send(VoiceInput::Played { utterance });
+                if !more {
+                    let _ = link.input.send(VoiceInput::Played { utterance });
+                }
                 listening = false;
             }
             VoiceOutput::Event(VoiceEvent::State { state: VoiceState::Listening })
@@ -365,6 +367,7 @@ async fn a_spoken_conversation_with_the_real_models() {
             VoiceOutput::Event(VoiceEvent::Agent {
                 event: AgentEvent::Started { message_id: id },
             }) => new_reply = Some(id),
+            VoiceOutput::Play { more: true, .. } => {}
             VoiceOutput::Play { utterance, .. } if first_sentence.is_none() => {
                 first_sentence = Some(utterance);
                 let _ = link.input.send(VoiceInput::Played { utterance });
@@ -387,7 +390,7 @@ async fn a_spoken_conversation_with_the_real_models() {
                 cut = Some(text);
             }
             VoiceOutput::Event(VoiceEvent::Heard { .. }) if cut.is_some() => started_again = true,
-            VoiceOutput::Play { utterance, .. } => {
+            VoiceOutput::Play { utterance, more: false, .. } => {
                 let _ = link.input.send(VoiceInput::Played { utterance });
             }
             _ => {}

@@ -404,6 +404,10 @@ an `AudioEngine` with only the speaker. Voice messages: `speech_synthesiser` and
 
 ## The session (`voice/session.rs`)
 
+How its waits were made shorter in December 2026 -- the pause that ends a turn,
+phrases made ahead of time, speech played as it is made -- is in
+[voice-latency.md](voice-latency.md), which wins where the two disagree.
+
 A Tokio task. Everything slow runs elsewhere and reports back on a channel: the
 detector on its own thread, transcription, synthesis and the turn on their own
 tasks. Nothing the loop awaits may block it from hearing `Stop`.

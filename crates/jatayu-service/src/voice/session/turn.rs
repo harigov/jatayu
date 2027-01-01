@@ -1,6 +1,7 @@
 //! A turn: starting it, hearing what it says as it says it, finishing it, and
 //! cutting it off when it is talked over.
 
+use super::stages::{Heard, Stages};
 use super::{Internal, Part, Said, Session, Timed};
 use crate::agent::{AgentEvent, Sink};
 use crate::error::{CommandError, CommandResult, codes};
@@ -130,15 +131,19 @@ pub(super) struct TurnState {
     cut: bool,
     /// Every sentence of the reply has played, and the interface was told.
     heard_whole: bool,
+    /// When it got to each stage, for the log.
+    pub(super) stages: Stages,
 }
 
 impl TurnState {
-    pub(super) fn new(id: u64) -> Self {
+    pub(super) fn new(id: u64, heard: Heard) -> Self {
+        let mut splitter = SentenceSplitter::new();
+        splitter.open_early();
         Self {
             id,
             message_id: None,
             reply_text: String::new(),
-            splitter: SentenceSplitter::new(),
+            splitter,
             flushed: false,
             done: false,
             cancelling: false,
@@ -162,6 +167,7 @@ impl TurnState {
             heard: Vec::new(),
             cut: false,
             heard_whole: false,
+            stages: Stages::new(id, heard),
         }
     }
 
@@ -183,11 +189,13 @@ impl TurnState {
 
 impl Drop for TurnState {
     /// A turn that is dropped with the session, without `on_turn_done` having
-    /// run, still cancels the decision model request it started.
+    /// run, still cancels the decision model request it started; and one nobody
+    /// heard the reply of says in the log how far it got.
     fn drop(&mut self) {
         if let Some(task) = self.decision_task.take() {
             task.abort();
         }
+        self.stages.write();
     }
 }
 
@@ -246,7 +254,7 @@ impl Session {
         while self.recent_prompts.len() > RECENT_PROMPTS {
             self.recent_prompts.pop_front();
         }
-        let mut turn = TurnState::new(id);
+        let mut turn = TurnState::new(id, said.heard);
         // 6. When a few words are said for it, if it has nothing to say by
         // then; the working sound waits for them.
         if let Some(after) = self.first_filler_after() {
@@ -430,6 +438,7 @@ impl Session {
                 if !text.trim().is_empty() {
                     t.due = None;
                     t.progress = now;
+                    t.stages.wrote();
                 }
                 t.reply_text.push_str(&text);
                 for sentence in t.splitter.push(&text) {
@@ -479,6 +488,7 @@ impl Session {
             // starts.
             AgentEvent::ToolPreparing { call_id, name } => {
                 t.progress = now;
+                t.stages.called();
                 self.something_to_say();
                 self.text_before_a_tool();
                 if self.tool_phrase(&name)
@@ -490,6 +500,7 @@ impl Session {
             AgentEvent::ToolStarted { call_id, name, .. } => {
                 t.progress = now;
                 t.tools.insert(call_id.clone(), (name.clone(), now));
+                t.stages.tool_began();
                 let prepared = match t.preparing.iter().position(|id| *id == call_id) {
                     Some(at) => {
                         t.preparing.remove(at);
@@ -515,6 +526,7 @@ impl Session {
                 // found, and how long that takes is timed.
                 if t.tools.is_empty() {
                     t.timing = Some((now, Timed::Step));
+                    t.stages.tool_ended();
                 }
                 self.resolve_confirmation(&call_id);
             }

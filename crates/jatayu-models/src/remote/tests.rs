@@ -174,10 +174,10 @@ async fn what_is_there_is_answered_without_waiting() {
 
 #[tokio::test]
 async fn a_server_that_is_off_says_so_and_what_to_do() {
-    // A port nobody listens on any more.
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    drop(listener);
+    // A port nobody listens on, held on to so that no other test is given it.
+    let held = tokio::net::TcpSocket::new_v4().unwrap();
+    held.bind("127.0.0.1:0".parse().unwrap()).unwrap();
+    let address = format!("http://{}", held.local_addr().unwrap());
     let server = Server::new(Address::new(&address, KEY).unwrap()).unwrap();
     let err = server.refresh().await.unwrap_err();
     assert_eq!(err.code, codes::UNREACHABLE);

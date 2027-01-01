@@ -68,7 +68,7 @@ mod voicing;
 
 pub use place::{NOT_NEEDED_FOR, Placed, place};
 #[cfg(feature = "speech")]
-pub use voicing::{Sampling, Saying, Unsaid, Voicing};
+pub use voicing::{Sampling, Saying, Taking, Unsaid, Voicing};
 
 /// llama.cpp's process-wide state, started once, its log sent to `tracing`
 /// under the `llama.cpp` target.

@@ -101,6 +101,7 @@ line below. When a later note replaces one, say so on both lines.
 | -------------------------------------------- | ------------------------------------------------------------------- |
 | [voice.md](voice.md)                         | Talking to the assistant: hearing, speaking, being interrupted      |
 | [voice-reliability.md](voice-reliability.md) | Waking, ending, hearing and typing: four complaints and their fixes |
+| [voice-latency.md](voice-latency.md)         | Answering sooner: hearing the end of a turn, tools side by side, speech heard as it is made, and the first second of a dictation kept |
 | [wake-word.md](wake-word.md)                 | Calling it by name                                                  |
 | [mic-filtering.md](mic-filtering.md)         | Leaving out noise and other people's voices                         |
 | [voice-typing.md](voice-typing.md)           | Speaking into any text field                                        |

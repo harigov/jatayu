@@ -182,7 +182,7 @@
     wayland: 'On GNOME, words appear where you’re typing as you say them.',
     x11: 'Hands-free, words are typed as you say them.',
     windows: 'Hands-free, words are typed as you say them.',
-    macos: 'Hands-free, words are typed as you say them.',
+    macos: 'Words are typed as you say them.',
   }
 
   // A menu keeps showing what was picked, so after a refused change these are
@@ -574,7 +574,7 @@
         {#key refusals}
           <ChoiceRow
             label="Type it when you stop talking"
-            hint="Types after this much quiet. With Never, you press the key to finish."
+            hint="Types after this much quiet. With Never, it waits for the key, up to 3 minutes."
             value={voiceTyping.finishAfterPause}
             options={voiceTypingPauses}
             disabled={voiceTypingBusy}
@@ -587,7 +587,9 @@
           hint={LIVE_HINTS[voiceTyping.platform]}
           info={voiceTyping.platform === 'wayland'
             ? 'On GNOME, install the extension in Settings → Screen time, then log out and back in. Elsewhere, words show in a corner until you finish.'
-            : 'While you hold the key, words show in a corner and are typed when you let go. Words typed as you speak aren’t cleaned up.'}
+            : voiceTyping.platform === 'macos'
+              ? 'Words typed as you speak aren’t cleaned up. Turn this off to have them cleaned up.'
+              : 'While you hold the key, words show in a corner and are typed when you let go. Words typed as you speak aren’t cleaned up.'}
           checked={voiceTyping.live}
           disabled={voiceTypingBusy}
           child

@@ -172,6 +172,9 @@ card was in use.
 - **A chat model.** Jatayu runs none; tools can call Ollama directly.
 - **Settings reading names and speakers from the catalogue.** The interface keeps its
   tables, and tests hold them to the library's. Both reviewers would do it apart.
+- **A voice heard while it is still speaking.** Zonos3-mini hands its sound over in
+  pieces ([voice-latency](voice-latency.md)), which came after this was built. Through
+  a model server it is heard a clip at a time, like the rest.
 - **Household servers** keep their worker processes unless pointed at a model server.
 - A phone using a model server. https of the server's own. An mp3 encoder.
 
