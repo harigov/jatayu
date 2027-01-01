@@ -73,15 +73,18 @@
     const what = help && step.what
     if (what) untrack(() => void howto.read(what, null))
   })
-  /** A stretch is held, and a timed step done, looking at the phone across the
-   *  room: how goes above the clock. */
+  /** A stretch is held, and a step done, looking at the phone across the room:
+   *  how goes above the clock, or in the space a step with no clock leaves. */
   const glance = $derived.by(() => {
     if (!phone.on || !howto.shown) return undefined
     if (stretch && exercise) {
       return howto.of(exercise.name, exercise.exercise ?? '').exercise?.cues
     }
-    return sitting.clock && help?.lines.length ? help.lines : undefined
+    return help?.lines.length ? help.lines : undefined
   })
+  const helped = $derived(!!help?.lines.length || !!help?.video)
+  /** No clock under the lines: they have the middle of the screen. */
+  const roomy = $derived(!!glance && !stretch && !sitting.clock)
 
   const answer = $derived(sessions.entered.answer)
   const amount = $derived({ ...step.amount, ...sessions.entered.did })
@@ -105,7 +108,7 @@
     const place = stepPlace(sitting, step)
     const how = [step.of > 1 ? place : '', step.how].filter(Boolean).join(' · ') || place
     if (!sitting.clock || !sessions.soundOn) return how
-    return [how, 'A soft sound at the end.'].filter(Boolean).join(' ')
+    return [how, 'A soft sound at the end.'].filter(Boolean).join(how.endsWith('.') ? ' ' : ' · ')
   })
 
   const reveal = (node: HTMLElement) => node.scrollIntoView?.({ block: 'nearest' })
@@ -140,7 +143,7 @@
   {/if}
 {/snippet}
 
-<div class={['now', { peek: !!exercise || !!help?.lines.length, glancing: !!glance }]}>
+<div class={['now', { peek: !!exercise || helped, glancing: !!glance }]}>
   <div class="what">{stepTitle(sitting, step)}</div>
   {#if sub}<div class="sub">{sub}</div>{/if}
 
@@ -153,7 +156,7 @@
   {/if}
 
   {#if glance}
-    <ol class="glance">
+    <ol class={['glance', { roomy }]}>
       {#each glance as cue, at (at)}<li>{cue}</li>{/each}
     </ol>
   {/if}
@@ -267,19 +270,23 @@
 {#if exercise}
   {#key `${exercise.id} ${exercise.name}`}
     <div class="how-slot">
-      <HowTo what={exercise.name} exercise={exercise.exercise ?? ''} glanced={!!glance} />
+      <HowTo
+        what={exercise.name}
+        exercise={exercise.exercise ?? ''}
+        glanced={roomy ? 'always' : !!glance}
+      />
     </div>
   {/key}
 {:else if asked}
   {#key step.id}
     <div class="how-slot" use:reveal>
-      <HowTo what={step.what} exercise={null} glanced={!!glance} />
+      <HowTo what={step.what} exercise={null} glanced={roomy ? 'always' : !!glance} />
     </div>
   {/key}
-{:else if help?.lines.length || help?.video}
+{:else if helped}
   {#key step.what}
     <div class="how-slot">
-      <HowTo what={step.what} exercise={null} glanced={!!glance} />
+      <HowTo what={step.what} exercise={null} glanced={roomy ? 'always' : !!glance} />
     </div>
   {/key}
 {/if}
@@ -413,6 +420,15 @@
   }
   :global([data-phone]) .space {
     flex: 1;
+  }
+  .glance.roomy {
+    display: flex;
+    flex-direction: column;
+    gap: var(--sp-3);
+    margin-top: auto;
+    padding-block: var(--sp-6);
+    color: var(--fg);
+    font-size: var(--text-lg);
   }
   :global([data-phone]) .main {
     height: 64px;

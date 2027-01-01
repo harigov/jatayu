@@ -17,8 +17,9 @@
     what: string
     /** Its id, '' for an exercise with none, null for any other step. */
     exercise: string | null
-    /** The cues are said above already, where the window is tall enough. */
-    glanced?: boolean
+    /** The cues are said above already: where the window is tall enough, or
+     *  at any height. */
+    glanced?: boolean | 'always'
   } = $props()
 
   /** Longer than this is not read between two sets. */
@@ -63,7 +64,7 @@
   </div>
 
   {#if howto.shown && cues.length}
-    <ol class={['cues', { glanced }]}>
+    <ol class={['cues', { glanced, always: glanced === 'always' }]}>
       {#each cues as cue, at (at)}<li>{cue}</li>{/each}
     </ol>
   {/if}
@@ -164,6 +165,9 @@
   :global([data-phone]) .how .btn,
   :global([data-phone]) .link {
     min-height: 44px;
+  }
+  .cues.always {
+    display: none;
   }
   /* The same height as `.glance` in `SessionStep`. */
   @media (min-height: 760px) {

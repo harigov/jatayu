@@ -2247,7 +2247,8 @@ side at a time is held once for each, and no rest is put between them.
 
 **How it's done.** An exercise step shows its cues, the full instructions on a
 press, and a video. A step the exercise library doesn't know shows a few lines
-on how it is done, if it needs any, and a video. Both are looked up when a
+on how it is done, if it needs any, and a video. On a phone those lines have the
+middle of the screen, above the clock when there is one. Both are looked up when a
 session is started, or has been saved and left alone for twenty seconds: the Fast model is given
 the steps in one question, and says for each how it is done and what a video of
 it would be looked for by, or that it needs neither. YouTube is then searched for
