@@ -481,11 +481,13 @@ impl Default for AgentSettings {
     }
 }
 
-/// On, since each journal is opened on its own and starts shut.
+/// On, since YouTube is told an exercise's name or a few words to search for,
+/// and never what the step says.
 fn step_help_default() -> bool {
     true
 }
 
+/// On, since each journal is opened on its own and starts shut.
 fn learn_from_journals_default() -> bool {
     true
 }
