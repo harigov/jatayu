@@ -875,7 +875,8 @@ pub(super) enum Site {
     /// A model, for this turn ([`vetting`]).
     Vouched,
     /// The person: it is on their list, or a name under one that is
-    /// ([`AgentSettings::safe_sites`]).
+    /// ([`AgentSettings::safe_sites`]), and the address leads nowhere else
+    /// ([`ConfirmGate::leads_elsewhere`]).
     Listed,
 }
 
@@ -945,7 +946,10 @@ impl PageLinks {
 ///   has a date, a number or a headline in it, and a search puts a stranger's
 ///   words in every turn that looks something up. What this gives up is real
 ///   -- a listed site where anybody can collect what an address brings is a
-///   way out -- and is said where a site is listed.
+///   way out -- and is said where a site is listed. An address there that
+///   has one of another website's in it, put together by the model, may pass
+///   what it carries on to that one, and is held to the rule for a
+///   vouched-for site below ([`ConfirmGate::leads_elsewhere`]).
 /// - **One the person gave, a search handed back, or a page was read at,**
 ///   opens, whatever has been read this turn. The model did not write it, so
 ///   nothing of the vault can be in it.

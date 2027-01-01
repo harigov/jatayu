@@ -73,7 +73,8 @@ stranger's server, or put words under their hands:
   the wake word opened. The tool opens only what `webpage::parse` reads as
   an address, the parser the gate judged it by: `https://a@evil.example`
   and `https:evil.example` are refused, not opened unasked. An address on
-  one of the person's safe websites never asks, woken or not.
+  one of the person's safe websites does not ask, woken or not, unless it has
+  another website's address inside it.
 - `search_site` with a `query` the model wrote, once a stranger's words are
   in the turn, shows the address first ("fetch") -- built from the same
   sites the tool was, so the card shows what will open. A search of the

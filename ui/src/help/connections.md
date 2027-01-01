@@ -52,7 +52,7 @@ In [Settings → Web search](settings:web), turn on **Let Jatayu use the web**. 
 
 Leave **Ask before opening unfamiliar web addresses** on. Jatayu then asks before opening an address it put together that could carry your information, so a harmful page can’t quietly take it.
 
-If it keeps asking about a site you trust, choose **Always allow** when it asks, or add the site under **Safe websites**. Jatayu then opens every address on that site and its subdomains without asking, in routines too. Avoid sites where anyone can make a form or a script, such as google.com: a harmful page could send your information there.
+If it keeps asking about a site you trust, choose **Always allow** when it asks, or add the site under **Safe websites**. Jatayu then opens every address on that site and its subdomains without asking, in routines too. It still asks before a link there that could send your information on to another site, and before saving a routine with an address that could carry it. Avoid sites where anyone can make a form or a script, such as google.com: a harmful page could send your information there.
 
 ## Choosing a search engine
 
@@ -97,7 +97,7 @@ Some sites only show their pages to a browser they know. Yours can read those fo
 1. Connect the browser extension with **Ask Jatayu about pages** on.
 2. In the extension’s options, turn on **Let Jatayu read pages that refuse it**, and allow it when the browser asks.
 
-When a page won’t open any other way, Jatayu asks you the first time for each site. The page opens in a tab behind yours, signed in if you are. Jatayu reads it, closes it and clicks nothing. After that it asks again only for an address that might change something, like canceling an order. To be asked about a site again, remove the site under **Sites read in your browser** in [Settings → Web search](settings:web).
+When a page won’t open any other way, Jatayu asks you the first time for each site. The page opens in a tab behind yours, signed in if you are. Jatayu reads it, closes it and clicks nothing. After that it asks again only for an address that might change something, like canceling or paying for an order, or that could send you on to another site. To be asked about a site again, remove the site under **Sites read in your browser** in [Settings → Web search](settings:web).
 
 If your vault is on a server or another computer, the browser asks you too, with a notification or a small window, the first time for each site. It forgets those answers when you disconnect it.
 

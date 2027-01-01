@@ -64,8 +64,10 @@ Each layer assumes the one above it failed.
    page's links as known addresses. A website the person has put on their
    list of safe websites (`AgentSettings::safe_sites`), or answered "always
    allow" to on this question, opens without asking, whatever the address
-   carries and whoever is watching. The question offers "always allow" for
-   any site not yet on the list.
+   carries and whoever is watching -- unless it has another website's address
+   inside it (`/url?q=https://…`) that the model put together and it could
+   carry data, which the site may pass on. The question offers "always allow"
+   for any site not yet on the list.
 3. **Typing always asks** (`"type"`), showing the exact text, the field as
    the page names it, and the site as the browser knows it. A page can read
    keystrokes as they happen, so this is the moment something leaves the

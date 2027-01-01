@@ -221,8 +221,11 @@ pub fn website(address: &str) -> Result<reqwest::Url, String> {
 /// something: `/orders/cancel?id=5`, `?action=logout`. Sites should not act on
 /// an address alone, and some do -- as whoever is signed in. A yes to a site
 /// is a yes to reading it, so such an address is asked about every time. The
-/// extension asks about the same ones before it opens a link beside a page
+/// extension has a shorter list of its own, for a link it opens beside a page
 /// (`actsAddress` in `actlib.js`).
+///
+/// The plainest of these words count wherever they are. The others
+/// ([`names_a_deed`]) are in too many headlines for that.
 pub fn acts(url: &reqwest::Url) -> bool {
     const ONE: [&str; 13] = [
         "approve",
@@ -246,6 +249,73 @@ pub fn acts(url: &reqwest::Url) -> bool {
     let words = words_of(&format!("{} {query}", webpage::percent_decoded(url.path())));
     words.iter().any(|word| ONE.contains(&word.as_str()))
         || words.windows(2).any(|two| TWO.iter().any(|t| t[0] == two[0] && t[1] == two[1]))
+        || names_a_deed(url)
+}
+
+/// Whether `url` names something to do where a site would put it, and not
+/// merely somewhere in its words: as one whole part of the path
+/// (`/cart/add/5`, `/vote.php`), as what a query is called (`?add-to-cart=5`),
+/// or as what one that says what to do is set to (`?action=transfer`). So
+/// `/how-to-buy-a-house`, `/transfer-news` and `?q=vote` only show something.
+fn names_a_deed(url: &reqwest::Url) -> bool {
+    const DEEDS: [&str; 40] = [
+        "accept",
+        "activate",
+        "add",
+        "add to bag",
+        "add to basket",
+        "add to cart",
+        "authorise",
+        "authorize",
+        "buy",
+        "buy now",
+        "decline",
+        "deposit",
+        "destroy",
+        "disable",
+        "donate",
+        "downvote",
+        "enable",
+        "enroll",
+        "follow",
+        "invite",
+        "join",
+        "leave",
+        "like",
+        "pay",
+        "pay now",
+        "place order",
+        "publish",
+        "purchase",
+        "redeem",
+        "reject",
+        "reset",
+        "reset password",
+        "send",
+        "send money",
+        "subscribe",
+        "transfer",
+        "unfollow",
+        "upvote",
+        "vote",
+        "withdraw",
+    ];
+    /// What a query that says what to do is called.
+    const SAYS_WHAT: [&str; 9] =
+        ["act", "action", "cmd", "command", "do", "method", "op", "operation", "task"];
+    // With a number in it, it is the name of something: `/vote-2026`.
+    let deed = |text: &str| {
+        !text.contains(|c: char| c.is_ascii_digit())
+            && DEEDS.contains(&words_of(text).join(" ").as_str())
+    };
+    let in_path = webpage::percent_decoded(url.path()).split('/').any(|part| {
+        // `vote.php`: what comes after the dot is how the site is made.
+        deed(part.split_once('.').map_or(part, |(name, _)| name))
+    });
+    in_path
+        || url.query_pairs().any(|(name, value)| {
+            deed(&name) || (SAYS_WHAT.contains(&name.to_lowercase().as_str()) && deed(&value))
+        })
 }
 
 /// The words in part of an address, in lower case: split at anything that is
@@ -424,6 +494,16 @@ mod tests {
             "https://shop.example/LogOut",
             "https://shop.example/do%5Fdelete/5",
             "https://list.example/u/unsubscribe?u=1",
+            "https://bank.example/transfer?to=5512&amount=900",
+            "https://bank.example/pay/5512",
+            "https://shop.example/cart/add/5",
+            "https://shop.example/gp/cart/add.html?id=5",
+            "https://shop.example/?add-to-cart=5",
+            "https://shop.example/addToCart?id=5",
+            "https://news.example/vote?id=5&how=up",
+            "https://news.example/vote.php?id=5",
+            "https://news.example/index.php?action=subscribe&list=2",
+            "https://team.example/invites/5/accept",
         ] {
             assert!(acts(address), "{address}");
         }
@@ -432,6 +512,14 @@ mod tests {
             "https://news.example/story?id=5",
             "https://shop.example/orders",
             "https://shop.example/confirmation-bias",
+            "https://news.example/how-to-buy-a-house",
+            "https://news.example/sport/football/transfer-news",
+            "https://news.example/2026/who-to-vote-for",
+            "https://news.example/elections/vote-2026",
+            "https://news.example/search?q=vote",
+            "https://news.example/search?q=how+to+send+money&sort=new",
+            "https://shop.example/c/add-ons?order=price",
+            "https://forum.example/r/rust/comments/1abcde/follow_up_question/",
         ] {
             assert!(!acts(address), "{address}");
         }

@@ -3680,6 +3680,15 @@ collect what an address brings, as with a form or a script on google.com, is a
 way out for what Jatayu has read, which Settings says. A site only a model
 vouches for is still asked about when its address could carry something.
 
+Three things are held to that older rule on a listed site too, because the yes
+does not reach them. An address with another website's inside it
+(`google.com/url?q=https://…`) may pass what it carries on to that one, so it
+asks, unless the address inside is on your list as well or was given by you, a
+search or a page. One saved in a routine opens for as long as the routine is
+kept, on the list or off it, so it asks once as the routine is saved. And a card
+of links is not made for an address Jatayu wrote itself that could carry
+something: being on your site does not make it a page there.
+
 **A page's own links are counted once something of yours has been read.**
 Which of a page's links gets opened is the model's choice, and a page can write
 a link for each thing it wants to be told. So once anything you keep, anything
@@ -3710,7 +3719,8 @@ that keeps its own vault. If the site refuses that too, the browser you use can
 read it, through the browser extension: a tab behind yours, signed in if you
 are, read and closed, nothing clicked. That one asks the first time for each
 site, whatever the other switches say, and again for an address that reads as
-doing something, like a cancellation or a sign-out. The sites you said yes to
+doing something, like a cancellation, a payment or a sign-out, or that may pass
+you on to another site. The sites you said yes to
 are listed under Settings → Web search → Access. When the vault is on a server
 or on another computer, the browser asks too, the first time for each site,
 and keeps its own list. Nothing pretends to be a person: a site

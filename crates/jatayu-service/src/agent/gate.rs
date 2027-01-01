@@ -1362,12 +1362,21 @@ impl ConfirmGate {
     /// The first address a `show_links` call names that [`Self::fetch_question`]
     /// would stop on, if there is one: put together by the model, in a turn
     /// where that could be a stranger's doing. A video's is never that -- see
-    /// [`crate::links::is_video`].
+    /// [`crate::links::is_video`]. A website on the person's list counts as a
+    /// vouched-for one here: their yes is to opening its pages, and says
+    /// nothing of whether an address the model wrote is one of them.
     pub(super) fn made_up_link(&self, arguments: &Value) -> Option<String> {
+        let made_up = |address: &str| {
+            let site = match self.site(address) {
+                Site::Listed => Site::Vouched,
+                site => site,
+            };
+            self.fetch_question_as(address, site).is_some()
+        };
         crate::links::addresses(arguments)
             .into_iter()
             .filter(|address| !crate::links::is_video(address))
-            .find(|address| self.fetch_question(address).is_some())
+            .find(|address| made_up(address))
             .map(|address| address.trim().chars().take(200).collect())
     }
 
@@ -1554,10 +1563,15 @@ impl ConfirmGate {
     /// sites cover the names under them, or a model, this turn. A vouched
     /// host covers itself only, never a name under it: the model was shown
     /// that one host, and `sites.google.com` is not `google.com`.
+    ///
+    /// An address on a listed site that may pass whoever opens it on to
+    /// another website ([`Self::leads_elsewhere`]) is worth a vouched-for
+    /// one's: the person's yes does not reach where it goes.
     pub(super) fn site(&self, address: &str) -> Site {
         let address = address.trim();
-        if on_safe_site(&self.safe_sites(), address) {
-            Site::Listed
+        let listed = self.safe_sites();
+        if on_safe_site(&listed, address) {
+            if self.leads_elsewhere(&listed, address) { Site::Vouched } else { Site::Listed }
         } else if vetting::host_to_vet(address)
             .is_some_and(|host| self.vouched_sites.lock().unwrap().contains(&host))
         {
@@ -1565,6 +1579,24 @@ impl ConfirmGate {
         } else {
             Site::Unknown
         }
+    }
+
+    /// Whether `address` has in it the address of another website, one that
+    /// is not among `listed` and that the model put together:
+    /// `google.com/url?q=https://evil.example/...`. Many sites pass a visitor
+    /// on to whatever address they are handed, and the page is fetched from
+    /// wherever that ends, so a yes to the first site would be a way to send
+    /// anything to any other. One a page, a search or the person gave is no
+    /// message of the model's, and a page in an archive is read by exactly such
+    /// an address.
+    fn leads_elsewhere(&self, listed: &[String], address: &str) -> bool {
+        let host = |address: &str| sites::site_of(address);
+        let seen = self.provenance.lock().unwrap();
+        webpage::addresses_inside(address).iter().any(|inside| {
+            !on_safe_site(listed, inside)
+                && host(inside) != host(address)
+                && !matches!(seen.check(inside), Trust::Seen | Trust::OnPage)
+        })
     }
 
     /// Before a call that opens `address` is judged: ask whether a model
@@ -1625,13 +1657,19 @@ impl ConfirmGate {
     /// Two things still ask, because the page opens as them: a name under the
     /// site, which may be another thing altogether (`mail.example.com`), and
     /// an address that reads as doing something rather than showing it
-    /// ([`crate::browser::own::acts`]).
+    /// ([`crate::browser::own::acts`]). So does one that may pass them on to
+    /// another website ([`Self::leads_elsewhere`]), when it would be asked
+    /// about anywhere else.
     pub(super) fn own_browser_question(&self, address: &str) -> Option<&'static str> {
         // One the tool will refuse is not put to the person.
         let url = crate::browser::own::website(address).ok()?;
         let host = url.host_str().unwrap_or_default();
         let allowed = sites::names(&self.own_browser_sites(), host);
-        (!allowed || crate::browser::own::acts(&url)).then_some("own_browser")
+        let asks = !allowed
+            || crate::browser::own::acts(&url)
+            || (self.leads_elsewhere(&self.safe_sites(), address)
+                && self.fetch_question(address).is_some());
+        asks.then_some("own_browser")
     }
 
     /// The websites the person has said may be read in their own browser, as
@@ -1666,7 +1704,7 @@ impl ConfirmGate {
     /// `address`'s own, unless it is on the list already, when there is
     /// nothing to add.
     pub(super) fn site_to_offer(&self, address: &str) -> Option<String> {
-        (self.site(address) != Site::Listed).then(|| sites::site_of(address)).flatten()
+        (!on_safe_site(&self.safe_sites(), address)).then(|| sites::site_of(address)).flatten()
     }
 
     /// "Always allow" on a fetch question: put `site` on the person's list of safe

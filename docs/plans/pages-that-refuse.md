@@ -124,9 +124,13 @@ tab. It clicks nothing and types nothing.
 - A yes is to the site, not to one page of it, whatever the address holds: asking
   about each that could carry something out was asking about nearly every page.
 - An address that reads as doing something (`own::acts`) is asked about every
-  time: `/orders/cancel?id=5`, a sign-out, an unsubscribe. Some sites act on an
-  address alone, as whoever is signed in, and a yes to a site is a yes to reading
-  it.
+  time: `/orders/cancel?id=5`, a sign-out, an unsubscribe, `/transfer?to=…`,
+  `?add-to-cart=5`. Some sites act on an address alone, as whoever is signed in,
+  and a yes to a site is a yes to reading it. Words like *pay* and *vote* count
+  only as a whole part of the path or as what the query says to do, since
+  headlines are full of them. The words are English ones.
+- An address with another website's inside it, which may pass them on to that
+  one, is asked about when it would be anywhere else.
 - **Every card says what a yes is to** (`asking::OWN_BROWSER_TERMS`): the page
   opens signed in, and the site is not asked about again. On a phone's lock
   screen the address alone would have said neither.

@@ -80,9 +80,12 @@ pub(super) fn learn_addresses(provenance: &mut Provenance, tool: &str, result: &
 /// saved for later -- the bare host-like words included, which a run trusts
 /// the same way.
 ///
-/// An address on one of the person's `safe_sites` is vouched for too: a run
-/// would open it unasked anyway (see [`must_confirm_fetch`]), so saving it
-/// opens nothing that was not open already.
+/// An address on one of the person's `safe_sites` that carries nothing that
+/// could be data is vouched for too: it names a page on a site they trust. One
+/// that does carry something is asked about here, though a turn would open it
+/// unasked (see [`must_confirm_fetch`]): that holds while the site is on their
+/// list, and a routine's own addresses open for as long as the routine is
+/// kept. It is one question as the routine is saved, not one a run.
 pub(super) fn unvouched_addresses(
     provenance: &Provenance,
     safe_sites: &[String],
@@ -93,7 +96,7 @@ pub(super) fn unvouched_addresses(
     let mut out: Vec<String> = typed
         .chain(bare)
         .filter(|a| provenance.check(a) == Trust::Unseen)
-        .filter(|a| !on_safe_site(safe_sites, a))
+        .filter(|a| !(on_safe_site(safe_sites, a) && !carries_data(a)))
         .collect();
     out.dedup();
     out
