@@ -97,7 +97,14 @@ mod tests {
     /// this exact set.
     #[test]
     fn is_transient_verdicts_are_pinned() {
-        for code in [codes::NETWORK, codes::TIMED_OUT, codes::RATE_LIMITED, codes::PROVIDER] {
+        for code in [
+            codes::NETWORK,
+            codes::UNREACHABLE,
+            codes::TIMED_OUT,
+            codes::RATE_LIMITED,
+            codes::BUSY,
+            codes::PROVIDER,
+        ] {
             assert!(is_transient(code), "{code} must be transient");
         }
         for code in [

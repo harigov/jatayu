@@ -191,7 +191,8 @@ pub(crate) async fn transcribe(
         return Ok((answered_by(model), Json(heard)).into_response());
     }
     if asked.stream && matches!(asked.form, Form::Json | Form::Text) {
-        return Ok((answered_by(model), streamed(model, file, asked, place)).into_response());
+        let streamed = streamed(shared, model, file, asked, place);
+        return Ok((answered_by(model), streamed).into_response());
     }
     let (said, duration_ms) =
         work::recording(model, &file, &asked, &mut |_| ControlFlow::Continue(())).await?;
@@ -215,6 +216,7 @@ pub(crate) async fn transcribe(
 
 /// The words as they are heard, a piece at a time, as OpenAI streams them.
 fn streamed(
+    shared: Arc<Shared>,
     model: LocalModel,
     file: NamedTempFile,
     asked: Asked,
@@ -224,7 +226,7 @@ fn streamed(
     tokio::spawn(async move {
         let _place = place;
         let mut so_far = String::new();
-        let outcome = work::recording(model, &file, &asked, &mut |said| {
+        let mut each = |said: &[TimedText]| {
             let more = captions::text(said);
             if more.is_empty() {
                 return ControlFlow::Continue(());
@@ -236,8 +238,11 @@ fn streamed(
                 Ok(()) => ControlFlow::Continue(()),
                 Err(_) => ControlFlow::Break(()),
             }
-        })
-        .await;
+        };
+        let outcome = tokio::select! {
+            outcome = work::recording(model, &file, &asked, &mut each) => outcome,
+            () = shared.stopped() => return,
+        };
         let _ = send.send(match outcome {
             Ok(_) => json!({ "type": "transcript.text.done", "text": so_far }),
             Err(e) => json!({ "type": "error", "error": { "message": e.message, "code": e.code } }),

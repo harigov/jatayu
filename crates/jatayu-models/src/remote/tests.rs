@@ -185,3 +185,47 @@ async fn a_server_that_is_off_says_so_and_what_to_do() {
     assert!(err.message.contains("Settings → Models"), "{}", err.message);
     assert_eq!(server.unreachable(), Some(err.message));
 }
+
+/// A listener that takes each request and hangs up on it after `wait`, counting them.
+async fn hanging_up_after(wait: Duration) -> (Arc<Server>, Arc<Mutex<usize>>) {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let taken = Arc::new(Mutex::new(0));
+    let count = taken.clone();
+    tokio::spawn(async move {
+        while let Ok((mut socket, _)) = listener.accept().await {
+            *count.lock().unwrap() += 1;
+            let _ = tokio::io::AsyncReadExt::read(&mut socket, &mut [0; 4096]).await;
+            tokio::time::sleep(wait).await;
+        }
+    });
+    (Server::new(Address::new(&address, KEY).unwrap()).unwrap(), taken)
+}
+
+#[tokio::test]
+async fn what_was_being_answered_is_not_asked_for_twice() {
+    let (server, taken) = hanging_up_after(Duration::ZERO).await;
+    assert_eq!(server.paint("p", "a kite", (512, 512)).await.unwrap_err().code, codes::UNREACHABLE);
+    assert_eq!(*taken.lock().unwrap(), 2, "dead at once: asked again");
+    let (server, taken) = hanging_up_after(AT_ONCE + Duration::from_millis(200)).await;
+    assert_eq!(server.paint("p", "a kite", (512, 512)).await.unwrap_err().code, codes::UNREACHABLE);
+    assert_eq!(*taken.lock().unwrap(), 1, "it was being painted");
+}
+
+/// A server that was restarted has nothing in memory, whatever answered before.
+#[tokio::test]
+async fn a_model_is_not_taken_to_be_loaded_once_the_server_says_it_is_not() {
+    let (server, _) = serving(|app| {
+        app.route("/v1/jatayu/models/{id}/load", post(|At(_): At<String>| async { "{}" })).route(
+            "/v1/jatayu/status",
+            get(|| async { Json(json!({ "models": [{ "id": "d3Nano", "installed": true }] })) }),
+        )
+    })
+    .await;
+    server.load("d3Nano", 0).await.unwrap();
+    server.refresh().await.unwrap();
+    assert!(!server.loaded("d3Nano"));
+    server.load("d3Nano", 0).await.unwrap();
+    server.seen().gone("off".into());
+    assert!(!server.loaded("d3Nano"));
+}

@@ -357,7 +357,8 @@ const LIVE_LOCAL_CORES: usize = 8;
 /// transcribed early, and the pass at the end of the call says what is wrong.
 pub(crate) fn transcribes_live(vault: &Vault) -> bool {
     let speech = vault.speech_and_keyed().ok().and_then(|(speech, _)| speech);
-    live_for(speech.as_ref(), num_cpus::get_physical(), cfg!(feature = "speech"))
+    speech.as_ref().is_some_and(crate::speech::access::sent_elsewhere)
+        || live_for(speech.as_ref(), num_cpus::get_physical(), cfg!(feature = "speech"))
 }
 
 /// [`transcribes_live`], given the speech model, how many physical cores

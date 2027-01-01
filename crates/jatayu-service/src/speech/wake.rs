@@ -211,8 +211,9 @@ impl Service {
     /// sentence, when listening is not set up, or when the chosen speech
     /// model is not on this computer: the name is said among words that were
     /// not meant for the assistant, and none of them go to a server to find
-    /// the few that were. The recogniser is loaded as listening starts and
-    /// let go when it sits idle.
+    /// the few that were. On the person's own model server it does listen, and
+    /// is stricter about what it sends there (`spotted::worth_hearing`). The
+    /// recogniser is loaded as listening starts and let go when it sits idle.
     pub async fn wake_open(self: &Arc<Self>) -> CommandResult<WakeLink> {
         let vault = self.require_unlocked()?;
         let speech = blocking(move || Ok(vault.speech_access()?)).await?;

@@ -59,6 +59,8 @@
   count work, not loading.
 - If the server does not answer, Jatayu says so. It never quietly loads its own copy.
   Choosing the server lets go of what is loaded here.
+- Choosing it is the person's yes to sending it there, mail to be sorted included: the
+  card says so beside the choice, and no account is asked again.
 
 ## When a tool asks for a model we do not have
 
@@ -154,6 +156,16 @@ and fail for a model the API does not list or the client cannot name.
 | 4 | The API, the program, Docker |
 | 5 | The client, the two settings, and `jatayu serve`'s |
 | 6 | Measure: voice mode's first words within 50 ms of *In Jatayu*; live speech answered while an hour of audio is transcribed; the card frees for a second large model |
+
+Measured on 31 December with the container held to 6 cores, TinyASR and Phonon: it was
+ready 20 seconds after the first start, and used 430 MB. A five-second clip took 0.41 s
+by itself and 0.44 s while 291 seconds of audio were heard (0.60 s at worst). OpenAI's
+Python client worked unchanged, with `whisper-1`, `tts-1` and `alloy`.
+
+Side by side in one run on a busy desktop, best of six: asking a server on the same
+computer added 4 ms to a sentence said by Phonon and 28 ms to a clip heard by Cohere
+Transcribe Nano. A second large model making room on the card was not measured: the
+card was in use.
 
 ## Left out
 

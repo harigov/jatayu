@@ -142,21 +142,25 @@ pub async fn delete(id: &str) -> CommandResult<()> {
     .await
 }
 
-/// Let go of every large model in this process's memory. Blocking.
-pub(crate) fn let_go_of_large() {
+/// Let go of every large model in this process's memory, and answer whether that was
+/// all there were: one that somebody holds stays. Blocking.
+pub(crate) fn let_go_of_large() -> bool {
+    #[allow(unused_mut)]
+    let mut all = true;
     #[cfg(feature = "decisions")]
     for model in LocalDecisionModel::ALL {
-        decide::run::unload(model);
+        all &= decide::run::unload(model);
     }
     #[cfg(feature = "speech")]
     {
         for model in LocalModel::ALL {
-            crate::speech::local::unload(model.id());
+            all &= crate::speech::local::unload(model.id());
         }
         for voice in LocalVoice::ALL {
-            crate::speech::local::unload(voice.id());
+            all &= crate::speech::local::unload(voice.id());
         }
     }
+    all
 }
 
 /// Every model as it is in this process, for a model server to tell a Jatayu

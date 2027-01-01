@@ -21,16 +21,29 @@ impl Default for Lines {
     }
 }
 
-pub(crate) struct Line(Arc<Semaphore>);
+pub(crate) struct Line {
+    places: Arc<Semaphore>,
+    #[cfg(test)]
+    room: usize,
+}
 
 impl Line {
     fn of(room: usize) -> Self {
-        Self(Arc::new(Semaphore::new(room)))
+        Self {
+            places: Arc::new(Semaphore::new(room)),
+            #[cfg(test)]
+            room,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn is_empty(&self) -> bool {
+        self.places.available_permits() == self.room
     }
 
     /// A place in it, given up when dropped.
     pub(crate) fn join(&self) -> Answer<OwnedSemaphorePermit> {
-        self.0.clone().try_acquire_owned().map_err(|_| {
+        self.places.clone().try_acquire_owned().map_err(|_| {
             Refused::later(
                 StatusCode::TOO_MANY_REQUESTS,
                 codes::BUSY,

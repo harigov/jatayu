@@ -129,8 +129,9 @@ pub fn is_faint(samples: &[i16], floor: f32) -> bool {
 }
 
 /// Whether `code` names a failure worth retrying -- a network hiccup, a
-/// timeout, a rate limit, or a provider having a bad moment -- as opposed to
-/// one retrying can never fix: a refused key, a model or endpoint that does
+/// timeout, a rate limit, a provider having a bad moment, or a model server
+/// that is being restarted or has too much waiting -- as opposed to one
+/// retrying can never fix: a refused key, a model or endpoint that does
 /// not exist, a chunk too large to send, or an assistant that is not
 /// configured at all. See [`codes`], and each `Transcriber`'s
 /// own `status_error` (`transcribe/openai.rs`, `transcribe/gemini.rs`) for
@@ -144,7 +145,15 @@ pub fn is_faint(samples: &[i16], floor: f32) -> bool {
 /// `tests::pipeline_and_outbox_classifiers_disagree_by_design` for
 /// the decision, checked directly against both functions.
 pub fn is_transient(code: &str) -> bool {
-    matches!(code, codes::NETWORK | codes::TIMED_OUT | codes::RATE_LIMITED | codes::PROVIDER)
+    matches!(
+        code,
+        codes::NETWORK
+            | codes::UNREACHABLE
+            | codes::TIMED_OUT
+            | codes::RATE_LIMITED
+            | codes::BUSY
+            | codes::PROVIDER
+    )
 }
 
 pub type BoxFuture<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;

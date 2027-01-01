@@ -487,7 +487,7 @@ pub(crate) fn view(
             }
         }
     };
-    let remote = speech.as_ref().is_some_and(SpeechConfig::is_remote);
+    let remote = speech.as_ref().is_some_and(crate::speech::access::sent_elsewhere);
 
     Ok(MeetingSettingsView {
         settings,

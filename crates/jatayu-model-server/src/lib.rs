@@ -49,7 +49,8 @@ use jatayu_models::error::{CommandError, CommandResult, codes};
 use line::Lines;
 use std::net::SocketAddr;
 use std::sync::{Arc, RwLock};
-use tokio::sync::oneshot;
+use std::time::Duration;
+use tokio::sync::{oneshot, watch};
 
 /// The most of a request that is read, but for an upload to be heard: a long text,
 /// or a decision with everything it is about.
@@ -76,9 +77,16 @@ struct Shared {
     looked_after_here: bool,
     defaults: Arc<dyn Fn() -> Defaults + Send + Sync>,
     lines: Lines,
+    /// Whether it has stopped, for what is still being answered.
+    stopped: watch::Sender<bool>,
 }
 
 impl Shared {
+    /// Returns when the server has stopped and nothing more is to be answered.
+    async fn stopped(&self) {
+        let _ = self.stopped.subscribe().wait_for(|stopped| *stopped).await;
+    }
+
     async fn defaults(&self) -> Defaults {
         let ask = self.defaults.clone();
         jatayu_models::blocking(move || Ok(ask())).await.unwrap_or_default()
@@ -113,6 +121,7 @@ impl Server {
             looked_after_here: config.looked_after_here,
             defaults: config.defaults,
             lines: Lines::default(),
+            stopped: watch::Sender::new(false),
         });
         let (stop, stopped) = oneshot::channel::<()>();
         let app = router(shared.clone());
@@ -133,18 +142,27 @@ impl Server {
         *self.shared.key.write().unwrap_or_else(|e| e.into_inner()) = key;
     }
 
-    /// Stop answering, and wait a little for what is being answered now. The port is
-    /// free once this returns.
+    /// Stop answering. What is being answered now has a moment to finish, and is then
+    /// given up: nothing a program sent is worked on once this returns, which is what
+    /// lets Jatayu go over to a model server without sending it there. The port is free
+    /// as well.
     pub async fn stop(mut self) {
         if let Some(stop) = self.stop.take() {
             let _ = stop.send(());
         }
-        let wait = std::time::Duration::from_secs(3);
-        if tokio::time::timeout(wait, &mut self.serving).await.is_err() {
+        if tokio::time::timeout(GRACE, &mut self.serving).await.is_ok() {
+            return;
+        }
+        self.shared.stopped.send_replace(true);
+        if tokio::time::timeout(Duration::from_secs(1), &mut self.serving).await.is_err() {
             self.serving.abort();
         }
     }
 }
+
+/// How long what is being answered has to finish when the server stops.
+const GRACE: Duration =
+    if cfg!(test) { Duration::from_millis(200) } else { Duration::from_secs(3) };
 
 fn router(shared: Arc<Shared>) -> Router {
     Router::new()

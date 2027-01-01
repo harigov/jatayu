@@ -25,6 +25,7 @@ use crate::infer::Pool;
 use crate::local::files::ModelKind;
 use crate::remote::{Address, Server};
 use std::sync::{Arc, LazyLock, RwLock};
+use std::time::Duration;
 use tokio::sync::watch;
 
 /// See this module's doc.
@@ -59,6 +60,12 @@ pub fn server() -> Option<Arc<Server>> {
     SERVER.read().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+/// The model server in use, when it is another computer: what a model here is given
+/// to hear or read then leaves this one, and whatever says it stays asks this.
+pub fn elsewhere() -> Option<Arc<Server>> {
+    server().filter(|server| !server.address().is_here())
+}
+
 /// The model server that `id` is on: none for one of the small audio parts,
 /// wherever the rest are.
 pub fn server_of(id: &str) -> Option<Arc<Server>> {
@@ -67,7 +74,7 @@ pub fn server_of(id: &str) -> Option<Arc<Server>> {
 
 /// Run the large models on the server at `address` from now on, or here again with
 /// `None`. Models in memory here are let go of: somebody who chose a server wants
-/// their memory back. One that is in use goes when whoever has it lets go.
+/// their memory back.
 pub async fn use_server(address: Option<Address>) -> CommandResult<()> {
     let server = address.map(Server::new).transpose()?;
     *SERVER.write().unwrap_or_else(|e| e.into_inner()) = server.clone();
@@ -77,11 +84,27 @@ pub async fn use_server(address: Option<Address>) -> CommandResult<()> {
     tokio::spawn(async move {
         let _ = server.refresh().await;
     });
-    crate::blocking(|| {
-        crate::downloads::let_go_of_large();
-        Ok(())
-    })
-    .await
+    if !let_go().await {
+        tokio::spawn(async {
+            for _ in 0..HELD_FOR.as_secs() / 2 {
+                tokio::time::sleep(Duration::from_secs(2)).await;
+                if self::server().is_none() || let_go().await {
+                    return;
+                }
+            }
+        });
+    }
+    Ok(())
+}
+
+/// How long a model that is still held here is asked after. Who keeps one ready lets
+/// go on being told ([`moved`]), once what it has instead is loaded; one in the middle
+/// of a long recording goes when it has been idle, as any does.
+const HELD_FOR: Duration = Duration::from_secs(5 * 60);
+
+/// Whether every large model here is gone now.
+async fn let_go() -> bool {
+    crate::blocking(|| Ok(crate::downloads::let_go_of_large())).await.unwrap_or(true)
 }
 
 /// Where a server without a Settings page is told its model server is, and its key.

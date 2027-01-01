@@ -38,6 +38,10 @@ assert.equal(
   d.speechOptions(view({ remote: true }), installed('whisperTurbo'))[2].label,
   'Whisper large-v3 turbo (on your computer)',
 )
+assert.equal(
+  d.speechOptions(view(), installed('whisperTurbo'), () => 'your model server')[2].label,
+  'Whisper large-v3 turbo (on your model server)',
+)
 assert.equal(d.speechOptions(view(), [])[1].label, 'Built into this Mac')
 assert.equal(
   d.speechOptions(view({ hearing: { available: false, reason: 'needs macOS 26' } }), [])[1]

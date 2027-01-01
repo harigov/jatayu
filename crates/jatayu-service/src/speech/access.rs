@@ -35,6 +35,13 @@ use std::sync::Arc;
 
 const FIX: &str = "Download it in Settings → Models.";
 
+/// Whether what `speech` hears leaves this computer: for a provider, or for one of
+/// our own models on a model server that is another computer.
+pub(crate) fn sent_elsewhere(speech: &SpeechConfig) -> bool {
+    let ours = speech.transcriber.local_model().is_some();
+    speech.is_remote() || (ours && jatayu_models::place::elsewhere().is_some())
+}
+
 /// The sentence for a speech kit that is not on this computer.
 ///
 /// The kit is needed to listen whichever recogniser is chosen -- it holds the

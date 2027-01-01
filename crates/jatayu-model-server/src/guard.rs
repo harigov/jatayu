@@ -47,7 +47,15 @@ pub(crate) async fn guard(
     }
     let (method, path) = (request.method().clone(), request.uri().path().to_string());
     let started = Instant::now();
-    let response = next.run(request).await;
+    let response = tokio::select! {
+        response = next.run(request) => response,
+        () = shared.stopped() => Refused::new(
+            StatusCode::SERVICE_UNAVAILABLE,
+            codes::UNREACHABLE,
+            "The model server has stopped.",
+        )
+        .into_response(),
+    };
     let model = response.headers().get(wire::MODEL).and_then(|m| m.to_str().ok()).unwrap_or("");
     let (status, ms) = (response.status().as_u16(), started.elapsed().as_millis() as u64);
     if method == axum::http::Method::GET {

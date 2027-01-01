@@ -29,6 +29,7 @@
   import { meetings } from '../../../lib/meetings/meetings.svelte'
   import { app } from '../../../lib/state.svelte'
   import { describeSpeech } from '../../../lib/meetings/meetings-format'
+  import { models } from '../../../lib/models/models.svelte'
   import { eloquenceProblem, sameModel } from '../../../lib/meetings/speaking-format'
   import { purpose } from '../../../lib/goals/purpose.svelte'
   import { settingsParts } from '../../../lib/settings/settings-map'
@@ -56,6 +57,7 @@
   // Read afresh each time the tab opens: the speech model may have been
   // changed in Settings → Models since this view was last read.
   void meetings.reload()
+  void models.load()
   void meetings.loadVoiceprints()
   void calendar.start()
   void purpose.load()
@@ -137,7 +139,11 @@
   // ── Speech ──────────────────────────────────────────────────────────
 
   /** The speech model in a line: which it is, from the view's own read. */
-  const speechLine = $derived(describeSpeech(meetings.view?.speech))
+  const speechLine = $derived(describeSpeech(meetings.view?.speech, models.runsOn('this computer')))
+  /** Whether calls are heard by one of our own models on a model server. */
+  const onServer = $derived(
+    models.onModelServer && meetings.view?.speech?.transcriber.type === 'local',
+  )
 
   const OFFER_CHOICES: { value: Offer; label: string }[] = [
     { value: 'off', label: 'Off' },
@@ -283,6 +289,9 @@
         <p class="set-pad">
           {#if !meetings.view?.speech}
             Nothing is recorded until a speech model is chosen, so no audio goes anywhere yet.
+          {:else if onServer}
+            Audio is sent to your model server and deleted after the notes are written. The
+            transcript is kept.
           {:else if meetings.view?.remote}
             Audio is sent to your speech provider and deleted after the notes are written. The
             transcript is kept.

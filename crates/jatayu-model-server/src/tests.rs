@@ -169,3 +169,26 @@ async fn the_port_is_free_again_once_it_has_stopped() {
     server.0.stop().await;
     Server::start(config()).await.unwrap().stop().await;
 }
+
+/// Or the sound that a program is still sending, or is being heard, would be heard on
+/// the model server that Jatayu went over to.
+#[tokio::test]
+async fn what_is_being_answered_when_it_stops_is_given_up() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let server = Running::new(true).await;
+    let mut program = tokio::net::TcpStream::connect(server.0.address).await.unwrap();
+    let begun = format!(
+        "POST /v1/audio/transcriptions HTTP/1.1\r\nHost: localhost\r\nAuthorization: Bearer {KEY}\r\n\
+         Content-Type: multipart/form-data; boundary=x\r\nContent-Length: 9999\r\n\r\n--x\r\n"
+    );
+    program.write_all(begun.as_bytes()).await.unwrap();
+    while server.0.shared.lines.hear.is_empty() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let shared = server.0.shared.clone();
+    server.0.stop().await;
+    assert!(shared.lines.hear.is_empty(), "nobody is being answered any more");
+    let mut answer = [0; 12];
+    program.read_exact(&mut answer).await.unwrap();
+    assert!(answer.ends_with(b"503"), "{}", String::from_utf8_lossy(&answer));
+}

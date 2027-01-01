@@ -235,31 +235,66 @@ fn serve() -> CommandResult<()> {
     Ok(())
 }
 
+/// What is to be done about a model that is wanted.
+#[derive(Debug, PartialEq)]
+enum Next {
+    /// Nothing: it is here.
+    Here,
+    /// Nothing yet: so many percent of it are.
+    Coming(u64),
+    Start,
+    /// Start again, this having gone wrong.
+    Again(String),
+    /// Nothing: somebody has stopped the download, or deleted it, in a Jatayu that uses
+    /// this. It is fetched again when this is started again.
+    Stopped,
+}
+
+fn next(now: files::Status, started: bool) -> Next {
+    match (now.installed, now.progress, now.error) {
+        (true, ..) => Next::Here,
+        (_, Some((done, total)), _) => Next::Coming(100 * done / total.max(1)),
+        (_, _, Some(why)) => Next::Again(why),
+        _ if started => Next::Stopped,
+        _ => Next::Start,
+    }
+}
+
 /// Have the models called `ids` downloaded, saying how far along they are, and try
 /// again when one fails: a container is often started before the network is there.
 async fn have(ids: &[&'static str]) {
-    let mut said_it_is_here = Vec::new();
+    let (mut started, mut done) = (Vec::new(), Vec::new());
     loop {
-        for &id in ids.iter().filter(|id| !said_it_is_here.contains(*id)).collect::<Vec<_>>() {
+        for &id in ids {
+            if done.contains(&id) {
+                continue;
+            }
             let Ok(Some(now)) = blocking(move || Ok(files::status(id))).await else { continue };
             let name = files::spec(id).map_or(id, |s| s.name);
-            match (now.installed, now.progress) {
-                (true, _) => {
+            match next(now, started.contains(&id)) {
+                Next::Here => {
                     tracing::info!("{name} is downloaded");
-                    said_it_is_here.push(id);
+                    done.push(id);
+                    continue;
                 }
-                (_, Some((done, total))) => {
-                    tracing::info!("{name}: {}% downloaded", 100 * done / total.max(1));
+                Next::Coming(percent) => {
+                    tracing::info!("{name}: {percent}% downloaded");
+                    continue;
                 }
-                _ => {
-                    if let Some(why) = now.error {
-                        tracing::warn!("{name} could not be downloaded, trying again: {why}");
-                    }
-                    if let Err(e) = downloads::start(id).await {
-                        tracing::warn!("{name} cannot be downloaded: {}", e.message);
-                        said_it_is_here.push(id);
-                    }
+                Next::Stopped => {
+                    tracing::info!("{name}: its download was stopped");
+                    done.push(id);
+                    continue;
                 }
+                Next::Again(why) => {
+                    tracing::warn!("{name} could not be downloaded, trying again: {why}");
+                }
+                Next::Start => {}
+            }
+            started.push(id);
+            if let Err(e) = downloads::start(id).await {
+                tracing::warn!("{name} cannot be downloaded: {}", e.message);
+                done.push(id);
             }
         }
         tokio::time::sleep(Duration::from_secs(20)).await;
@@ -306,6 +341,21 @@ mod tests {
         assert_eq!(wanted.defaults.decider, Some(LocalDecisionModel::D3Nano));
         assert_eq!(wanted.defaults.painter, Some(LocalImageModel::ZImageTurboQ4));
         assert_eq!(wanted.defaults.recogniser, None);
+    }
+
+    #[test]
+    fn a_download_that_failed_is_tried_again_and_one_that_was_stopped_is_not() {
+        let now = |progress, error: Option<&str>| files::Status {
+            installed: false,
+            progress,
+            error: error.map(Into::into),
+        };
+        assert_eq!(next(now(None, None), false), Next::Start);
+        assert_eq!(next(now(Some((1, 4)), None), true), Next::Coming(25));
+        assert_eq!(next(now(None, Some("offline")), true), Next::Again("offline".into()));
+        assert_eq!(next(now(None, None), true), Next::Stopped);
+        let here = files::Status { installed: true, progress: None, error: None };
+        assert_eq!(next(here, true), Next::Here);
     }
 
     #[test]

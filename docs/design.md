@@ -3330,14 +3330,21 @@ without Jatayu.
 - What a person waits for goes before what nobody does: a clip of under 30
   seconds, or a decision marked so, before a long recording, which gives way
   between pieces.
+- Turning it off, or going over to a model server, gives up what is being answered
+  after a moment. Otherwise a recording sent to this computer alone would be finished
+  on the other one.
 
 **Settings → Models → Where models run** is this computer's own, in
 `model-server.json` with the server's key, not in the vault. On a model server,
 Jatayu loads none of the large models itself and says so when the server does not
 answer; it never falls back to a copy of its own, which would take gigabytes that
 somebody chose not to spend here. The sound of calls, what Jatayu says and mail being
-sorted then go to that server, and the lines on the Models page that said they stay
-on this computer say where they go instead. Plain `http` is taken for this computer and
+sorted then go to that server, and the lines in Settings that said they stay on this
+computer say where they go instead: whatever says so asks `place::elsewhere`, for which
+a container on this computer is this computer. Call by name still listens here, and
+sends an utterance there only when it is sure of the name, as it is for a vault on
+another computer. A server being restarted is waited for as a provider's bad minute is.
+Plain `http` is taken for this computer and
 the home network, as for a chat model there. `jatayu serve` reads
 `JATAYU_MODEL_SERVER` and `JATAYU_MODEL_SERVER_KEY`. The design and what was left out
 are in [model-server](plans/model-server.md).

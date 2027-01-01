@@ -58,6 +58,9 @@ const PROMPT: Duration = Duration::from_secs(15);
 const LOADING: Duration = Duration::from_secs(5 * 60);
 /// For one decision, one sentence said, or one clip heard, with others before it.
 const WORK: Duration = Duration::from_secs(2 * 60);
+/// A connection that fails this soon after a request was sent on it was dead
+/// already, and the request was not begun.
+const AT_ONCE: Duration = Duration::from_millis(500);
 /// A picture may take ten minutes on a processor (`images::local`).
 const PICTURE: Duration = Duration::from_secs(11 * 60);
 /// The most of an answer that is read: a picture, or a minute of speech.
@@ -92,6 +95,11 @@ impl Address {
         Ok(Self { url, key: key.trim().to_string() })
     }
 
+    /// Whether it is this computer: a container here, and nothing leaves it.
+    pub fn is_here(&self) -> bool {
+        is_loopback(&self.url)
+    }
+
     /// The computer and port, for a sentence.
     fn host(&self) -> &str {
         self.url.split_once("://").map_or(self.url.as_str(), |(_, rest)| rest)
@@ -115,6 +123,20 @@ struct Seen {
     unreachable: Option<String>,
     /// When each model last answered.
     answered: Vec<(String, Instant)>,
+}
+
+impl Seen {
+    /// The server is not there, which is why `why` is said. Whatever was in its
+    /// memory is not in it when it is back.
+    fn gone(&mut self, why: String) {
+        self.unreachable = Some(why);
+        self.answered.clear();
+        if let Some(status) = &mut self.status {
+            for model in &mut Arc::make_mut(status).models {
+                model.loaded = false;
+            }
+        }
+    }
 }
 
 fn runtime() -> &'static tokio::runtime::Runtime {
@@ -169,7 +191,7 @@ impl Server {
             // The key goes to the address that was typed and no other.
             .redirect(reqwest::redirect::Policy::none())
             .user_agent(crate::http::USER_AGENT);
-        if is_loopback(&address.url) || is_home_network_http(&address.url) {
+        if address.is_here() || is_home_network_http(&address.url) {
             http = http.no_proxy();
         }
         let http = http.build().map_err(|e| {
@@ -218,12 +240,10 @@ impl Server {
 
     /// Whether `id` is in the server's memory, as far as is known.
     pub fn loaded(self: &Arc<Self>, id: &str) -> bool {
-        let answered = self
-            .seen()
-            .answered
-            .iter()
-            .any(|(model, at)| model == id && at.elapsed() < STILL_LOADED);
-        answered || self.model(id).is_some_and(|m| m.loaded)
+        // First, because it has the status read again when that is old.
+        let said = self.model(id).is_some_and(|m| m.loaded);
+        let lately = |(model, at): &(String, Instant)| model == id && at.elapsed() < STILL_LOADED;
+        said || self.seen().answered.iter().any(lately)
     }
 
     /// Read the server's status now. What a page that lists its models does
@@ -234,6 +254,7 @@ impl Server {
     }
 
     async fn read_status(&self) -> CommandResult<Arc<Status>> {
+        let asked_at = Instant::now();
         let request = self.http.get(self.url("jatayu/status")).timeout(PROMPT);
         let status = self.json::<Status>(request).await.map(Arc::new);
         let mut seen = self.seen();
@@ -243,6 +264,9 @@ impl Server {
         seen.read_at = Some(Instant::now());
         if let Ok(status) = &status {
             seen.status = Some(status.clone());
+            // What it says now is truer than that something answered before.
+            let in_memory = |id: &str| status.model(id).is_some_and(|m| m.loaded);
+            seen.answered.retain(|(id, at)| *at > asked_at || in_memory(id));
         }
         status
     }
@@ -461,16 +485,17 @@ impl Server {
         seen.answered.push((id.to_string(), Instant::now()));
     }
 
-    /// Send `request`, and once more when the connection was the trouble: one
-    /// kept open from before the server was restarted fails so, and nothing was
-    /// asked on it.
+    /// Send `request`, and once more when the connection failed [`AT_ONCE`]: one
+    /// kept open from before the server was restarted fails so. One that fails
+    /// later was being answered, and minutes of work are not asked for twice.
     async fn again(
         &self,
         request: impl Fn() -> reqwest::RequestBuilder,
     ) -> CommandResult<reqwest::Response> {
         let send = || request().bearer_auth(&self.address.key).header(wire::EXACT, "1").send();
+        let asked_at = Instant::now();
         let answer = match send().await {
-            Err(e) if !e.is_timeout() && (e.is_connect() || e.is_request()) => send().await,
+            Err(e) if !e.is_timeout() && asked_at.elapsed() < AT_ONCE => send().await,
             answer => answer,
         };
         let mut seen = self.seen();
@@ -490,7 +515,7 @@ impl Server {
                      In Jatayu in Settings → Models.",
                     self.address.host()
                 );
-                seen.unreachable = Some(why.clone());
+                seen.gone(why.clone());
                 Err(CommandError::new(codes::UNREACHABLE, why))
             }
         }
