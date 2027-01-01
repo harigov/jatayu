@@ -73,9 +73,9 @@
 //! being made until its last piece is in, and as being played from its first,
 //! and nothing else is made meanwhile. It may be as long as a clip can be,
 //! since a longer one is heard no later and can be stopped as soon, and the
-//! first never waits for a second sentence. One that goes wrong half way ends where
-//! it is: what of it has been handed over cannot be taken back, and saying it
-//! again would repeat it.
+//! first never waits for a second sentence. One that goes wrong half way ends
+//! where it is: what of it has been handed over cannot be taken back, and
+//! saying it again would repeat it.
 //!
 //! # A clip's sentences
 //!

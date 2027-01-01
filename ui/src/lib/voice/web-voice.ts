@@ -90,10 +90,11 @@ export interface PlayFrame {
 
 /**
  * A binary frame from the computer: utterance (u64 LE), sample rate (u32
- * LE, with a bit of its own for whether more is to come), then little-endian 16-bit samples, a stray odd byte dropped. `null`
- * for something too short to be one. The samples are copied out byte by byte
- * so their order does not depend on the machine's, into a buffer of their own
- * that can be handed to the worklet.
+ * LE, with a bit of its own for whether more is to come), then little-endian
+ * 16-bit samples, a stray odd byte dropped. `null` for something too short to
+ * be one. The samples are copied out byte by byte so their order does not
+ * depend on the machine's, into a buffer of their own that can be handed to
+ * the worklet.
  *
  * Utterances are counted from one by the session, so the u64 is always a
  * safe integer in practice; it becomes a number because that is what JSON

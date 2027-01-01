@@ -18,8 +18,9 @@
 //! who has said something pauses for long enough: voice typing's "pause to
 //! finish". Asked for with no pause, it waits to be told to stop, however quiet
 //! it is, for as long as [`TIME_LIMIT`]. All are counted in audio fed, not
-//! wall-clock time, so the tests can run them in a moment. The words of an utterance still being transcribed when it stops are
-//! waited for, so nothing said is lost.
+//! wall-clock time, so the tests can run them in a moment. The words of an
+//! utterance still being transcribed when it stops are waited for, so nothing
+//! said is lost.
 //!
 //! Nothing is kept: the audio goes to the recogniser and is dropped.
 //!

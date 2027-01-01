@@ -238,9 +238,9 @@ impl PlaybackQueue {
 
     /// Write the next `out.len()` mono samples, silence for whatever there is
     /// not (or all of it, when paused) -- or the sound of working, if it is
-    /// on and nothing is queued, half said or held -- and the listening sound over any
-    /// of it, if it is sounding: not speech, and not held by a pause, which is
-    /// about speech. Returns how many were speech.
+    /// on and nothing is queued, half said or held -- and the listening sound
+    /// over any of it, if it is sounding: not speech, and not held by a pause,
+    /// which is about speech. Returns how many were speech.
     ///
     /// Every utterance whose last sample lands in `out`, even exactly at its
     /// end, is finished by the time this returns.
