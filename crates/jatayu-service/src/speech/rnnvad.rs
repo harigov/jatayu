@@ -399,6 +399,7 @@ mod tests {
                             Detected::Started => {
                                 starts.push((n + 1) as f64 * WINDOW as f64 / 16_000.0)
                             }
+                            Detected::Paused { .. } => {}
                             Detected::Ended { samples, start_ms } => {
                                 let from = start_ms as f64 / 1_000.0;
                                 ends.push((from, from + samples.len() as f64 / 16_000.0));

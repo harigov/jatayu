@@ -44,8 +44,8 @@ fn saved_line(_: &str, result: &Value) -> String {
 /// about: they asked for it, and it can only put back what was there before
 /// Jatayu changed it.
 pub(in crate::agent) const LEARNING_SPECS: &[ServiceTool] = &[
-    ServiceTool::new(LIST_CHANGES, Effect::Read, Gate::Runs, plain),
-    ServiceTool::new(LIST_ACTIVITY, Effect::Read, Gate::Runs, plain),
+    ServiceTool::new(LIST_CHANGES, Effect::Read, Gate::Runs, plain).alongside(),
+    ServiceTool::new(LIST_ACTIVITY, Effect::Read, Gate::Runs, plain).alongside(),
     ServiceTool::new(UNDO_CHANGE, Effect::Write, Gate::Runs, undone_line),
     ServiceTool::new(SAVE_MY_LINE, Effect::Write, Gate::Keep, saved_line),
 ];

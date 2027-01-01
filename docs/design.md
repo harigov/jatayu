@@ -3276,6 +3276,32 @@ done is kept, a question it was waiting on is withdrawn as though declined,
 and the box stays writable throughout, so the next question can be typed
 while this one is answered.
 
+### Answering aloud without keeping you waiting
+
+A turn is over after 0.6 s of quiet if what you said sounds finished, and 1.2 s
+if it does not. The words are recognised at the first pause, inside that wait,
+and if you go on they are heard again with the rest. A cough, an "um" or the
+room's own echo over a reply holds it up only until the first pause.
+
+Tools that only look something up run together when the model asks for several
+in one step, up to six; a change, or anything that asks you first, still runs
+alone and in its place. The few words said while it works ("Let me check your
+calendar.") are made while it is only listening, and left out if they are not
+ready. The first words of a reply are said from its first comma, and
+Zonos3-mini is heard while it is still speaking the rest.
+
+What you say as soon as you press the key is kept. The noise filter and the
+speech detector hear a moment of quiet before the microphone, so that neither
+takes your first words for the room; the microphone opens before the
+speech model or the server is ready, and the card says "Listening" only once
+there is sound.
+
+To another device, speech goes in pieces: as Opus to a computer, and as 24 kHz
+samples to a phone or a browser. A device says what it can take, and an older
+one is sent whole sentences as before. The log has one line for each spoken
+turn with the time each stage took, and nothing that was said. The reasons, and
+what was measured, are in [voice-latency](plans/voice-latency.md).
+
 ### What a voice can act
 
 A spoken reply may carry a few tags of Jatayu's own (`[laugh]`, `[sigh]`,

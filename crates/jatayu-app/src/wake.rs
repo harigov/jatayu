@@ -337,7 +337,7 @@ async fn listen_local(app: AppHandle, service: Arc<jatayu_service::service::Serv
         EngineEvent::Failed(message) => {
             tracing::info!(error = %message, "wake word: the microphone failed");
         }
-        EngineEvent::Played(_) | EngineEvent::Interrupted(_) => {}
+        EngineEvent::Hearing | EngineEvent::Played(_) | EngineEvent::Interrupted(_) => {}
     });
     let options = EngineOptions {
         microphone: true,
@@ -346,7 +346,7 @@ async fn listen_local(app: AppHandle, service: Arc<jatayu_service::service::Serv
         recovers: false,
     };
     let filters = crate::microphone::filters();
-    let cleanup = crate::microphone::cleanup(&crate::remote::Session::Local(service.clone())).await;
+    let cleanup = crate::microphone::cleanup(&crate::remote::Session::Local(service.clone()));
     let engine = match AudioEngine::start(options, cleanup, sink).await {
         Ok(engine) => engine,
         Err(e) => return refused(e.to_string()),
@@ -546,7 +546,7 @@ async fn listen_remote(app: AppHandle) {
         EngineEvent::Failed(message) => {
             tracing::info!(error = %message, "wake word: the microphone failed");
         }
-        EngineEvent::Played(_) | EngineEvent::Interrupted(_) => {}
+        EngineEvent::Hearing | EngineEvent::Played(_) | EngineEvent::Interrupted(_) => {}
     });
     let options = EngineOptions {
         microphone: true,
@@ -556,7 +556,7 @@ async fn listen_remote(app: AppHandle) {
     };
     let filters = crate::microphone::filters();
     let session = app.state::<AppState>().session().as_session();
-    let cleanup = crate::microphone::cleanup(&session).await;
+    let cleanup = crate::microphone::cleanup(&session);
     let engine = match AudioEngine::start(options, cleanup, sink).await {
         Ok(engine) => engine,
         Err(e) => return refused(e.to_string()),

@@ -39,6 +39,7 @@ mod live;
 pub mod paste;
 pub mod pill;
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -97,8 +98,9 @@ pub struct Config {
     pub clean: bool,
     /// Listening hands-free (toggle mode, or hold mode after a tap), stop
     /// and type once the person has been quiet this many seconds after
-    /// saying something. `0` waits for the key. Never while the key is held:
-    /// letting go is the end then.
+    /// saying something. `0` waits for the key, however long the quiet, up to
+    /// the session's own limit. Never while the key is held: letting go is the
+    /// end then.
     pub finish_after_pause: f32,
     /// Put the words in the field while they are being said, where the
     /// desktop allows it ([`live`]). Off, they are typed when it ends.
@@ -361,6 +363,13 @@ const FINISH_TIMEOUT: Duration = Duration::from_secs(60);
 /// that little.
 const TAIL: Duration = Duration::from_millis(150);
 
+/// How long a microphone that is open and has given no sound is waited for
+/// before the card says it is listening anyway: longer than a Bluetooth
+/// headset usually takes to change over to its microphone. Past this it is
+/// muted, more likely, and a meter that does not move says so better than
+/// "Getting ready…" does.
+const HEARING_WITHIN: Duration = Duration::from_millis(2500);
+
 /// How long the card stays after what it shows has no button to press.
 const DONE_LINGER: Duration = Duration::from_millis(700);
 const NOTHING_LINGER: Duration = Duration::from_millis(2500);
@@ -381,6 +390,8 @@ const LEVEL_EVERY: Duration = Duration::from_millis(50);
 /// What a running dictation is told, through one channel so that the task
 /// that runs it has a single thing to wait on.
 enum Msg {
+    /// The microphone has given its first sound.
+    Hearing,
     /// About 30 ms of the microphone.
     Audio(Vec<i16>),
     /// The microphone failed; the engine has stopped.
@@ -994,6 +1005,28 @@ impl Meter {
     }
 }
 
+/// How a dictation began, in time since the key: what to look at when
+/// somebody's first words were lost. Times and nothing else, in the log once.
+struct Beginning {
+    pressed: Instant,
+    microphone: Option<Duration>,
+    hearing: Option<Duration>,
+}
+
+impl Beginning {
+    /// The session is open, and was given `kept` samples heard without it.
+    fn session_open(&self, kept: usize) {
+        let ms = |since: Option<Duration>| since.map(|d| d.as_millis() as u64);
+        tracing::info!(
+            microphone_ms = ms(self.microphone),
+            hearing_ms = ms(self.hearing),
+            session_ms = ms(Some(self.pressed.elapsed())),
+            kept_ms = jatayu_service::speech::pcm::duration_ms(kept),
+            "voice typing: listening, counted from the key"
+        );
+    }
+}
+
 // ---- the work -------------------------------------------------------------------------
 
 /// One dictation from the microphone to the field, on a task of its own so
@@ -1169,7 +1202,8 @@ async fn typed_already(app: &AppHandle, seq: u64, text: String) {
 /// that what is said while the speech model loads is kept, and the meter --
 /// and, while `hands_free`, asks the session to end on a pause of `pause`
 /// after somebody's words ([`pause_after_speech`]): stopping talking is then
-/// the end, as the key would be.
+/// the end, as the key would be. With no `pause` it is asked to wait for the
+/// key, through any quiet, for the three minutes.
 ///
 /// `live` is told every word on the way, and handed back with them all.
 async fn hear(
@@ -1184,6 +1218,8 @@ async fn hear(
     if !emit(app, seq, Phase::Starting, None, None) {
         return Ok(None);
     }
+    let pressed = locked(app).session.as_ref().map_or_else(Instant::now, |s| s.began);
+    let mut beginning = Beginning { pressed, microphone: None, hearing: None };
     // Where the paste will need it, the window that sets the clipboard is made
     // now, while the microphone opens, and not when it is wanted.
     pill::ensure(app);
@@ -1224,6 +1260,9 @@ async fn hear(
         let _ = opening.send(Msg::Opened(opened));
     }));
     let sink: EngineSink = Arc::new(move |event| match event {
+        EngineEvent::Hearing => {
+            let _ = inbox.send(Msg::Hearing);
+        }
         EngineEvent::Microphone(block) => {
             let _ = inbox.send(Msg::Audio(block));
         }
@@ -1238,14 +1277,17 @@ async fn hear(
         echo_cancellation: false,
         recovers: false,
     };
-    let cleanup = crate::microphone::cleanup(&state.session().as_session()).await;
+    let cleanup = crate::microphone::cleanup(&state.session().as_session());
     let mut engine = match AudioEngine::start(options, cleanup, sink).await {
         Ok(engine) => Some(engine),
         Err(e) => return Err(e.to_string().into()),
     };
-    if !emit(app, seq, Phase::Listening, None, None) {
-        return Ok(None);
-    }
+    beginning.microphone = Some(beginning.pressed.elapsed());
+    // The card says it is listening when there is something to hear, and not
+    // as soon as the device is open: what is said to one still waking up is
+    // said to nobody.
+    let mut listening = false;
+    let hearing_by = tokio::time::Instant::now() + HEARING_WITHIN;
 
     let mut session: Option<UnboundedSender<DictationInput>> = None;
     let mut backlog: Vec<i16> = Vec::new();
@@ -1255,19 +1297,28 @@ async fn hear(
     // closes; once it has, and the session is open, the session is told.
     let mut close_at: Option<tokio::time::Instant> = None;
     let mut stop_sent = false;
+    // What was in the inbox with the last of the audio, still to be dealt with.
+    let mut later = VecDeque::new();
     let ended = loop {
         let wait = match close_at {
             // Waiting out the tail.
             Some(at) if engine.is_some() => at,
             // Told to stop and waiting for the words: not for ever.
             _ if stop_sent => tokio::time::Instant::now() + FINISH_TIMEOUT,
+            None if !listening => hearing_by,
             // Listening, or waiting for the model to load however long it
             // takes: the key or the session ends that.
             _ => tokio::time::Instant::now() + Duration::from_secs(24 * 60 * 60),
         };
-        let message = match tokio::time::timeout_at(wait, messages.recv()).await {
+        let next = match later.pop_front() {
+            Some(message) => Ok(Some(message)),
+            None => tokio::time::timeout_at(wait, messages.recv()).await,
+        };
+        let message = match next {
             Ok(Some(message)) => message,
             Ok(None) => return Ok(None),
+            // Nothing heard yet, and nobody has said stop.
+            Err(_) if !listening && close_at.is_none() && !stop_sent => Msg::Hearing,
             Err(_) if engine.is_some() => {
                 // The tail is in: close the microphone and hand on whatever
                 // it delivered before it closed -- with the microphone's
@@ -1275,9 +1326,9 @@ async fn hear(
                 if let Some(engine) = engine.take() {
                     engine.finish(crate::audio::engine::FINISH_WITHIN).await;
                 }
-                while let Ok(Msg::Audio(block)) = messages.try_recv() {
+                later = rest_of_the_audio(&mut messages, |block| {
                     send_audio(&session, &mut backlog, block);
-                }
+                });
                 if let Some(input) = &session {
                     let _ = input.send(DictationInput::Stop);
                     stop_sent = true;
@@ -1290,6 +1341,16 @@ async fn hear(
             }
         };
         match message {
+            Msg::Hearing => {
+                if !listening {
+                    listening = true;
+                    beginning.hearing = Some(beginning.pressed.elapsed());
+                    // Nothing changes on a card that has moved on.
+                    if !emit(app, seq, Phase::Listening, None, None) {
+                        return Ok(None);
+                    }
+                }
+            }
             Msg::Finish => {
                 if close_at.is_none() {
                     close_at = Some(tokio::time::Instant::now() + TAIL);
@@ -1299,7 +1360,8 @@ async fn hear(
                 }
             }
             Msg::Audio(block) => {
-                if engine.is_some()
+                if listening
+                    && engine.is_some()
                     && close_at.is_none()
                     && let Some(loudness) = meter.hear(&block, Instant::now())
                 {
@@ -1308,10 +1370,12 @@ async fn hear(
                 send_audio(&session, &mut backlog, block);
             }
             Msg::Opened(Ok(input)) => {
+                beginning.session_open(backlog.len());
                 if !backlog.is_empty() {
                     let _ = input.send(DictationInput::Backlog(std::mem::take(&mut backlog)));
                 }
-                if hands_free && pause.is_some() {
+                // With no pause to end it, it waits for the key.
+                if hands_free {
                     let _ = input.send(DictationInput::EndAfterPause(pause));
                 }
                 // The key said stop while the model loaded, and the
@@ -1327,7 +1391,7 @@ async fn hear(
                 if let Some(live) = &live {
                     live.hands_free();
                 }
-                if let (Some(input), Some(_)) = (&session, pause) {
+                if let Some(input) = &session {
                     let _ = input.send(DictationInput::EndAfterPause(pause));
                 }
             }
@@ -1391,6 +1455,23 @@ impl From<String> for Failure {
     fn from(why: String) -> Self {
         Self { why, heard: None }
     }
+}
+
+/// Hand on every block of audio waiting in `messages`, and answer the rest of
+/// what was waiting, in order: a session that opened while the microphone was
+/// closing is in among the last of the words.
+fn rest_of_the_audio(
+    messages: &mut UnboundedReceiver<Msg>,
+    mut hand_on: impl FnMut(Vec<i16>),
+) -> VecDeque<Msg> {
+    let mut rest = VecDeque::new();
+    while let Ok(message) = messages.try_recv() {
+        match message {
+            Msg::Audio(block) => hand_on(block),
+            other => rest.push_back(other),
+        }
+    }
+    rest
 }
 
 /// Microphone audio to the session, or kept for it until it is open.
@@ -1639,6 +1720,25 @@ pub async fn set_voice_typing_settings(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_session_that_opens_among_the_last_of_the_audio_is_not_lost() {
+        let (inbox, mut messages) = tokio::sync::mpsc::unbounded_channel();
+        let (input, _session) = tokio::sync::mpsc::unbounded_channel();
+        for message in [
+            Msg::Audio(vec![1]),
+            Msg::Hearing,
+            Msg::Audio(vec![2]),
+            Msg::Opened(Ok(input)),
+            Msg::Audio(vec![3]),
+        ] {
+            assert!(inbox.send(message).is_ok());
+        }
+        let mut heard = Vec::new();
+        let rest = rest_of_the_audio(&mut messages, |block| heard.extend(block));
+        assert_eq!(heard, [1, 2, 3]);
+        assert!(matches!(Vec::from(rest)[..], [Msg::Hearing, Msg::Opened(Ok(_))]));
+    }
 
     fn held(hands_free: bool, down_since: Option<Instant>) -> Stage {
         Stage::Listening { hands_free, down_since }

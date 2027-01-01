@@ -7,7 +7,9 @@
 //! overlapping frames, the frames are laid down again closer together or
 //! further apart, and each is nudged a little so that its waveform carries on
 //! from the one before it. That keeps the pitch, needs no FFT and no
-//! dependency, and runs in a few milliseconds for a spoken answer.
+//! dependency, and runs in a few milliseconds for a spoken answer. A frame
+//! needs only a few hundredths of a second of what follows it, so speech can be
+//! done as it comes ([`Stretcher`]), and comes out the same as all at once.
 
 use std::f64::consts::PI;
 
@@ -37,60 +39,118 @@ const COARSE_STEP: usize = 4;
 /// it is too short to be heard as faster or slower, and has too little in it
 /// for the overlap to have anything to join.
 pub fn stretch(samples: &[f32], sample_rate: u32, speed: f32) -> Vec<f32> {
-    if !speed.is_finite() || !(MIN_SPEED..=MAX_SPEED).contains(&speed) || speed == 1.0 {
-        return samples.to_vec();
+    let mut stretcher = Stretcher::new(sample_rate, speed);
+    stretcher.samples = samples.to_vec();
+    stretcher.finish()
+}
+
+/// [`stretch`], for speech that comes a piece at a time.
+pub struct Stretcher {
+    /// `None` when the speed is one that changes nothing.
+    speed: Option<f64>,
+    frame: usize,
+    window: Vec<f32>,
+    /// All that has come.
+    samples: Vec<f32>,
+    /// What has been laid down, and how much of a window fell on each sample
+    /// of it. A frame long past `at`, which later frames still add to.
+    out: Vec<f32>,
+    weight: Vec<f32>,
+    /// Where the next frame is laid down: everything before it is settled.
+    at: usize,
+    /// Where the last frame was taken from.
+    previous: Option<usize>,
+    /// How much has been handed back.
+    taken: usize,
+}
+
+impl Stretcher {
+    pub fn new(sample_rate: u32, speed: f32) -> Self {
+        let changes = speed.is_finite() && (MIN_SPEED..=MAX_SPEED).contains(&speed) && speed != 1.0;
+        let frame = frame_len(sample_rate);
+        Self {
+            speed: changes.then_some(f64::from(speed)),
+            frame,
+            window: hann(frame),
+            samples: Vec::new(),
+            out: Vec::new(),
+            weight: Vec::new(),
+            at: 0,
+            previous: None,
+            taken: 0,
+        }
     }
-    let frame = frame_len(sample_rate);
-    if samples.len() < 2 * frame {
-        return samples.to_vec();
+
+    /// The next piece: what is settled of the speech so far and has not been
+    /// handed back yet, which may be nothing.
+    pub fn push(&mut self, piece: &[f32]) -> Vec<f32> {
+        let Some(speed) = self.speed else { return piece.to_vec() };
+        self.samples.extend_from_slice(piece);
+        // As long as the search has as much to look through as it would with
+        // all of it there.
+        while (self.at as f64 * speed).round() as usize + self.frame / 2 + self.frame
+            <= self.samples.len()
+            && self.samples.len() >= 2 * self.frame
+        {
+            self.lay_down(speed);
+        }
+        self.settled(self.at)
     }
 
-    // Frames overlap by half, so the Hann window below sums to exactly one
-    // wherever two frames meet. The search reaches as far as one hop, which is
-    // 10 ms.
-    let hop = frame / 2;
-    let tolerance = hop;
-    let window = hann(frame);
+    /// The rest, once there is no more to come.
+    pub fn finish(mut self) -> Vec<f32> {
+        let Some(speed) = self.speed else { return self.samples };
+        if self.samples.len() < 2 * self.frame {
+            return self.samples;
+        }
+        let out_len = ((self.samples.len() as f64 / speed).round() as usize).max(1);
+        while self.at < out_len {
+            self.lay_down(speed);
+        }
+        self.settled(out_len)
+    }
 
-    let out_len = ((samples.len() as f64 / f64::from(speed)).round() as usize).max(1);
-    // A frame that starts before `out_len` may end after it, so there is room
-    // for a whole one past the end; it is cut off at the finish.
-    let mut out = vec![0.0f32; out_len + frame];
-    let mut weight = vec![0.0f32; out_len + frame];
-
-    let mut previous: Option<usize> = None;
-    let mut at = 0usize;
-    while at < out_len {
+    /// Lay the next frame down over the end of the one before.
+    fn lay_down(&mut self, speed: f64) {
+        // Frames overlap by half, so the Hann window sums to exactly one
+        // wherever two frames meet. The search reaches as far as one hop,
+        // which is 10 ms.
+        let hop = self.frame / 2;
         // Where this frame would be taken from if the audio were simply
         // sped up, and then where it is actually taken from, once moved to
         // where it best continues the frame before.
-        let nominal = (at as f64 * f64::from(speed)).round() as usize;
-        let start = match previous {
+        let nominal = (self.at as f64 * speed).round() as usize;
+        let start = match self.previous {
             None => 0,
-            Some(prev) => best_start(samples, prev, nominal, frame, tolerance),
+            Some(prev) => best_start(&self.samples, prev, nominal, self.frame, hop),
         };
-        previous = Some(start);
+        self.previous = Some(start);
 
-        let segment = &samples[start..start + frame];
-        for (i, (&sample, &w)) in segment.iter().zip(&window).enumerate() {
-            out[at + i] += sample * w;
-            weight[at + i] += w;
+        self.out.resize(self.at + self.frame, 0.0);
+        self.weight.resize(self.at + self.frame, 0.0);
+        let segment = &self.samples[start..start + self.frame];
+        for (i, (&sample, &w)) in segment.iter().zip(&self.window).enumerate() {
+            self.out[self.at + i] += sample * w;
+            self.weight[self.at + i] += w;
         }
-        at += hop;
+        self.at += hop;
     }
 
-    out.truncate(out_len);
-    // Dividing by what the windows added up to keeps the level the same at the
-    // two ends, where only one frame covers a sample. The very first sample
-    // has a window of nothing, so there is nothing to divide.
-    for (sample, &w) in out.iter_mut().zip(&weight) {
-        if w > 1e-6 {
-            *sample /= w;
-        } else {
-            *sample = 0.0;
-        }
+    /// What is laid down before `end` and has not been handed back.
+    ///
+    /// Dividing by what the windows added up to keeps the level the same at the
+    /// two ends, where only one frame covers a sample. The very first sample
+    /// has a window of nothing, so there is nothing to divide.
+    fn settled(&mut self, end: usize) -> Vec<f32> {
+        let from = self.taken;
+        self.taken = end.max(from);
+        (from..self.taken)
+            .map(|i| match self.weight[i] {
+                w if w > 1e-6 => self.out[i] / w,
+                _ => 0.0,
+            })
+            .collect()
     }
-    out
 }
 
 /// A frame's length in samples: [`FRAME_MS`] at `sample_rate`, never below
@@ -286,6 +346,36 @@ mod tests {
     fn the_same_audio_is_stretched_the_same_way_every_time() {
         let input = sine(220.0, 1.0);
         assert_eq!(stretch(&input, RATE, 1.3), stretch(&input, RATE, 1.3));
+    }
+
+    #[test]
+    fn speech_that_comes_in_pieces_is_stretched_as_all_of_it_would_be() {
+        // A tone that slides, so that no two frames match by chance.
+        let input: Vec<f32> = (0..RATE as usize * 2)
+            .map(|i| {
+                let t = i as f64 / f64::from(RATE);
+                (0.6 * (2.0 * PI * (120.0 + 60.0 * t) * t).sin()) as f32
+            })
+            .collect();
+        for speed in [0.5f32, 0.85, 1.0, 1.2, 2.0] {
+            let whole = stretch(&input, RATE, speed);
+            for piece in [100, 1601, 12_800, input.len()] {
+                let mut stretcher = Stretcher::new(RATE, speed);
+                let mut out = Vec::new();
+                for piece in input.chunks(piece) {
+                    out.extend(stretcher.push(piece));
+                }
+                let before_the_end = out.len();
+                out.extend(stretcher.finish());
+                assert_eq!(out, whole, "speed {speed}, {piece} at a time");
+                // Two frames of what was said, however slowly they are said.
+                let most = 2.0 * frame_len(RATE) as f32 / speed.min(1.0);
+                assert!(
+                    (whole.len() - before_the_end) as f32 <= most,
+                    "little of it waits for the end"
+                );
+            }
+        }
     }
 
     #[test]

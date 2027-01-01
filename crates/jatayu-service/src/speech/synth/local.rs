@@ -500,6 +500,10 @@ mod engine {
     }
 
     impl Synthesiser for LocalSynthesiser {
+        fn made_here(&self) -> bool {
+            true
+        }
+
         fn synthesise<'a>(&'a self, text: &'a str) -> BoxFuture<'a, CommandResult<Speech>> {
             let this = *self;
             let text = text.to_string();

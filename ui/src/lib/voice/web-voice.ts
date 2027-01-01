@@ -67,6 +67,16 @@ const SOCKET_OPEN = 1
 /** A play frame's fixed part: utterance (u64 LE), then sample rate (u32 LE). */
 const PLAY_HEADER = 12
 
+/** In a play frame's sample rate: there is more of the utterance to come. The
+ *  bit below it says what follows is Opus, which this end does not ask for
+ *  (`crates/jatayu-server/src/pieces.rs`). */
+const MORE_FLAG = 0x80000000
+const RATE_MASK = 0x3fffffff
+
+/** How this end can take what is said: each utterance in pieces, as the voice
+ *  says it. A computer from before this sends them whole. */
+const TAKES = ['pieces']
+
 // ── The pure parts ───────────────────────────────────────────────────────
 
 /** Audio to play, as the computer sends it (`crate::frames::play_frame`). */
@@ -74,14 +84,17 @@ export interface PlayFrame {
   utterance: number
   sampleRate: number
   samples: Int16Array
+  /** There is more of the utterance to come. */
+  more: boolean
 }
 
 /**
  * A binary frame from the computer: utterance (u64 LE), sample rate (u32
- * LE), then little-endian 16-bit samples, a stray odd byte dropped. `null`
- * for something too short to be one. The samples are copied out byte by byte
- * so their order does not depend on the machine's, into a buffer of their own
- * that can be handed to the worklet.
+ * LE, with a bit of its own for whether more is to come), then little-endian
+ * 16-bit samples, a stray odd byte dropped. `null` for something too short to
+ * be one. The samples are copied out byte by byte so their order does not
+ * depend on the machine's, into a buffer of their own that can be handed to
+ * the worklet.
  *
  * Utterances are counted from one by the session, so the u64 is always a
  * safe integer in practice; it becomes a number because that is what JSON
@@ -91,11 +104,11 @@ export function parsePlayFrame(data: ArrayBuffer): PlayFrame | null {
   if (data.byteLength < PLAY_HEADER) return null
   const view = new DataView(data)
   const utterance = Number(view.getBigUint64(0, true))
-  const sampleRate = view.getUint32(8, true)
+  const rate = view.getUint32(8, true)
   const count = Math.floor((data.byteLength - PLAY_HEADER) / 2)
   const samples = new Int16Array(count)
   for (let i = 0; i < count; i++) samples[i] = view.getInt16(PLAY_HEADER + i * 2, true)
-  return { utterance, sampleRate, samples }
+  return { utterance, sampleRate: rate & RATE_MASK, samples, more: rate >= MORE_FLAG }
 }
 
 /** What the computer says, as text (`ServerMessage` in `voice.rs`). */
@@ -494,6 +507,7 @@ class BrowserVoice {
       type: 'open',
       conversationId: this.#conversationId,
       onScreen: this.#onScreen ?? null,
+      audio: TAKES,
     })
     if (this.#openSent && this.#muted) this.#send({ type: 'muted', muted: true })
   }
@@ -550,10 +564,8 @@ class BrowserVoice {
   #audio(data: ArrayBuffer): void {
     const frame = parsePlayFrame(data)
     if (!frame) return
-    this.#toSpeaker(
-      { type: 'play', utterance: frame.utterance, rate: frame.sampleRate, samples: frame.samples },
-      [frame.samples.buffer],
-    )
+    const { utterance, sampleRate: rate, samples, more } = frame
+    this.#toSpeaker({ type: 'play', utterance, rate, samples, more }, [samples.buffer])
   }
 
   /** Tell the speaker worklet. Its context is nudged awake first if

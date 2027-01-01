@@ -578,6 +578,42 @@ const CHANGING: &[&str] = &[
 ];
 
 impl Errand {
+    /// Every errand, the ones likeliest to be wanted first.
+    pub const ALL: [Errand; 13] = [
+        Errand::Thinking,
+        Errand::Other,
+        Errand::Web,
+        Errand::Calendar,
+        Errand::Mail,
+        Errand::Tasks,
+        Errand::Finding,
+        Errand::Changing,
+        Errand::Weather,
+        Errand::Slow,
+        Errand::Goodbye,
+        Errand::Retrying,
+        Errand::Typed,
+    ];
+
+    /// What may stand in when none of its own phrases can be said at once:
+    /// "One moment." does for any work. Nothing does for words that say
+    /// something of their own.
+    pub fn failing_that(self) -> Option<Errand> {
+        match self {
+            Errand::Thinking
+            | Errand::Web
+            | Errand::Weather
+            | Errand::Mail
+            | Errand::Calendar
+            | Errand::Tasks
+            | Errand::Finding
+            | Errand::Changing => Some(Errand::Other),
+            Errand::Other | Errand::Goodbye | Errand::Typed | Errand::Slow | Errand::Retrying => {
+                None
+            }
+        }
+    }
+
     /// What running `tool` is. The assistant's tools are named verb then
     /// thing (`list_events`, `create_task`), so the first word says whether
     /// it changes something and the rest what it touches.
@@ -885,6 +921,51 @@ impl Phrasebook {
         let phrase = self.decks.get_mut(&errand).and_then(Vec::pop).unwrap_or("One moment.");
         self.last = Some(phrase);
         phrase
+    }
+
+    /// [`Phrasebook::deal`], but only one that `is_ready` to be said at once:
+    /// the first of those there is, or nothing. The ones passed over stay
+    /// where they are.
+    pub fn deal_ready(
+        &mut self,
+        errand: Errand,
+        is_ready: impl Fn(&str) -> bool,
+    ) -> Option<&'static str> {
+        self.top(errand);
+        let last = self.last;
+        let deck = self.decks.get_mut(&errand)?;
+        let at = deck.iter().rposition(|phrase| Some(*phrase) != last && is_ready(phrase))?;
+        let phrase = deck.remove(at);
+        self.last = Some(phrase);
+        Some(phrase)
+    }
+
+    /// Every phrase there is, in the order to have them ready: the next for
+    /// each errand first, the likeliest errands before the others, then the one
+    /// after it for each, and so on. With how many of them are that first
+    /// round.
+    pub fn in_rounds(&mut self) -> (Vec<&'static str>, usize) {
+        let decks: Vec<Vec<&'static str>> = Errand::ALL
+            .into_iter()
+            .map(|errand| {
+                self.top(errand);
+                self.decks[&errand].iter().rev().copied().collect()
+            })
+            .collect();
+        let longest = decks.iter().map(Vec::len).max().unwrap_or(0);
+        let mut all = Vec::new();
+        let mut first_round = 0;
+        for round in 0..longest {
+            for phrase in decks.iter().filter_map(|deck| deck.get(round)) {
+                if !all.contains(phrase) {
+                    all.push(*phrase);
+                }
+            }
+            if round == 0 {
+                first_round = all.len();
+            }
+        }
+        (all, first_round)
     }
 
     /// What [`Phrasebook::deal`] would give for `errand` now, left on the
@@ -1543,6 +1624,30 @@ mod tests {
             all.sort_unstable();
             assert_eq!(dealt, all, "{errand:?}");
         }
+    }
+
+    #[test]
+    fn only_a_phrase_that_is_ready_is_dealt_and_the_others_keep_their_turn() {
+        let mut book = Phrasebook::default();
+        assert_eq!(book.deal_ready(Errand::Web, |_| false), None);
+        let next = book.peek(Errand::Web);
+        let other = *Errand::Web.phrases().iter().find(|phrase| **phrase != next).unwrap();
+        assert_eq!(book.deal_ready(Errand::Web, |phrase| phrase == other), Some(other));
+        assert_eq!(book.peek(Errand::Web), next, "passed over, not used up");
+        assert_eq!(book.deal_ready(Errand::Web, |phrase| phrase == other), None, "not twice");
+    }
+
+    #[test]
+    fn every_phrase_is_wanted_once_the_next_of_each_kind_before_the_rest() {
+        let mut book = Phrasebook::default();
+        let (all, first_round) = book.in_rounds();
+        for errand in Errand::ALL {
+            assert!(all[..first_round].contains(&book.peek(errand)), "{errand:?}");
+            assert!(errand.phrases().iter().all(|phrase| all.contains(phrase)), "{errand:?}");
+        }
+        let distinct: std::collections::HashSet<_> = all.iter().collect();
+        assert_eq!(distinct.len(), all.len());
+        assert!(all.len() <= 200, "{}: more than are kept between conversations", all.len());
     }
 
     #[test]

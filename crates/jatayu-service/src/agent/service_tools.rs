@@ -27,6 +27,12 @@ pub(crate) struct ServiceTool {
     /// The one line its card shows for a finished call, given the tool's
     /// name and its result.
     pub summary: fn(&str, &Value) -> String,
+    /// Whether it may run beside other lookups of the same step: it fetches
+    /// or reads something and is done, and nothing it does is seen by them.
+    /// Not one that waits for the person, draws on the screen, or changes
+    /// what the turn may do next, though it changes nothing they keep. See
+    /// `agent::lanes`.
+    pub alongside: bool,
 }
 
 /// How the gate judges a call of the tool.
@@ -74,7 +80,12 @@ impl ServiceTool {
         gate: Gate,
         summary: fn(&str, &Value) -> String,
     ) -> Self {
-        Self { name, effect, gate, summary }
+        Self { name, effect, gate, summary, alongside: false }
+    }
+
+    /// The same tool, able to run beside other lookups.
+    pub(crate) const fn alongside(self) -> Self {
+        Self { alongside: true, ..self }
     }
 }
 

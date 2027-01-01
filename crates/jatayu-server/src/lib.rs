@@ -55,6 +55,7 @@ pub mod listen;
 pub mod listen_stream;
 pub mod mcp;
 pub mod pairing;
+pub mod pieces;
 pub mod routes;
 pub mod screentime;
 pub mod socket;
@@ -342,6 +343,9 @@ async fn listen(
 /// of a `Drop` type or constructing an intermediate value whose own `Drop`
 /// would fire the shutdown this function just spawned before its caller ever
 /// saw it.
+///
+/// Both ways set `TCP_NODELAY`: without it a small frame -- a piece of speech
+/// -- waits for the far end to acknowledge the one before.
 fn spawn_server<S>(
     listener: tokio::net::TcpListener,
     router: axum::Router,
@@ -366,6 +370,7 @@ fn spawn_server<S>(
                 .into_std()
                 .and_then(|listener| axum_server::from_tcp_rustls(listener, acceptor))
                 .map_err(|e| CommandError::new("io", e.to_string()))?;
+            let serve = serve.map(|tls| tls.acceptor(axum_server::accept::NoDelayAcceptor::new()));
             let done = stopped.clone();
             tokio::spawn(async move {
                 if let Err(e) = serve
@@ -387,6 +392,11 @@ fn spawn_server<S>(
         }
         None => {
             let done = stopped.clone();
+            let listener = axum::serve::ListenerExt::tap_io(listener, |socket| {
+                if let Err(e) = socket.set_nodelay(true) {
+                    tracing::debug!(error = %e, "a connection that gathers what is small");
+                }
+            });
             tokio::spawn(async move {
                 let shutdown = async move {
                     let _ = rx.wait_for(|stop| *stop).await;

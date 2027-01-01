@@ -48,7 +48,8 @@ use crate::error::{CommandError, CommandResult, codes};
 use jatayu_core::speech::{Cue, SynthesiserConfig, VoiceAccess};
 use jatayu_core::usage::{Counts, Meter};
 use std::collections::{HashMap, VecDeque};
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, LazyLock, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::time::Instant;
 
@@ -58,6 +59,11 @@ pub struct Speech {
     pub samples: Vec<i16>,
     pub sample_rate: u32,
 }
+
+/// Where the pieces of a clip go as they are made
+/// ([`Synthesiser::synthesise_in_pieces`]). Called from the task that is making
+/// it, which it must not hold up.
+pub type HandOver<'a> = &'a (dyn Fn(Speech) + Send + Sync);
 
 /// Turns words into speech.
 ///
@@ -73,11 +79,61 @@ pub struct Speech {
 pub trait Synthesiser: Send + Sync {
     fn synthesise<'a>(&'a self, text: &'a str) -> BoxFuture<'a, CommandResult<Speech>>;
 
+    /// [`Synthesiser::synthesise`], a piece at a time: every piece but the last
+    /// goes to `hand_over` as it is made, and the last, which may have nothing
+    /// in it, is the answer. One after another they are the clip, all at one
+    /// sample rate. A voice that makes a clip all at once answers with the whole
+    /// of it, which is what this does until it is said otherwise; one that wraps
+    /// another passes this on.
+    ///
+    /// Dropping the future stops the making, for a voice that can stop: the
+    /// words of a reply that has been talked over are not made for nobody, in
+    /// front of the next one's.
+    fn synthesise_in_pieces<'a>(
+        &'a self,
+        text: &'a str,
+        hand_over: HandOver<'a>,
+    ) -> BoxFuture<'a, CommandResult<Speech>> {
+        let _ = hand_over;
+        self.synthesise(text)
+    }
+
     /// How many characters a second this voice has been making into speech
     /// on this computer, once it has been timed: what the narrator sizes a
     /// clip by. A voice from [`build_synthesiser`] times itself; any other
     /// answers `None`, and one that wraps another answers for it.
     fn rate(&self) -> Option<f64> {
+        None
+    }
+
+    /// Whether it hands a clip over as it is made
+    /// ([`Synthesiser::synthesise_in_pieces`]), so that how long a clip is has
+    /// little to do with how soon it is heard. May change from clip to clip: a
+    /// voice that is not keeping ahead of being heard is better whole. One that
+    /// wraps another answers for it.
+    fn in_pieces(&self) -> bool {
+        false
+    }
+
+    /// How long this voice has been taking to have the first of a clip ready,
+    /// where it hands clips over in pieces and has been timed at it.
+    fn first_sound(&self) -> Option<Duration> {
+        None
+    }
+
+    /// Whether it is on this computer and nobody else's: speech nobody may
+    /// ever hear costs nothing to have ready. One that wraps another answers
+    /// for it.
+    fn made_here(&self) -> bool {
+        false
+    }
+
+    /// What a clip of `text` can be told apart by from every other clip there
+    /// is: two that say the same are the same sound, whoever asked for them,
+    /// and one may be kept in place of the other. `None` for a voice that
+    /// cannot say.
+    fn kept_as(&self, text: &str) -> Option<String> {
+        let _ = text;
         None
     }
 
@@ -110,6 +166,17 @@ const MAX_RATE: f64 = 1000.0;
 /// How many of the clips timed last a voice's rate is read from.
 const TIMED: usize = 5;
 
+/// The least sound a clip must have to say how far ahead of being heard a
+/// voice keeps. Shorter than [`MIN_TIMED`] asks for, so that the phrases made
+/// before anybody has asked anything count.
+const MIN_PACED: Duration = Duration::from_secs(1);
+
+/// How many seconds of sound a voice must make in one for its clips to be
+/// heard as they are made. A slower one -- a large voice on a processor, or a
+/// computer busy with something else -- would stop in the middle of sentences
+/// to wait for itself, where whole clips only put the wait between them.
+const KEEPS_AHEAD: f64 = 1.2;
+
 /// How fast a voice has been making speech: characters made a second.
 ///
 /// The middle of the last [`TIMED`] clips timed, the slower of the two middles
@@ -119,22 +186,63 @@ const TIMED: usize = 5;
 /// quicker; a computer that has become busy shows within three clips, which
 /// the [narrator](crate::speech::narrate)'s margin is there to cover.
 #[derive(Debug, Clone, Default, PartialEq)]
-struct Rate(VecDeque<f64>);
+struct Rate {
+    rates: VecDeque<f64>,
+    /// How long the first piece of a clip has taken to come, of a voice that
+    /// hands clips over in pieces.
+    first_sounds: VecDeque<Duration>,
+    /// Seconds of sound made in a second.
+    paces: VecDeque<f64>,
+}
 
 impl Rate {
     fn timed(&mut self, chars: usize, took: Duration) {
         let rate = (chars as f64 / took.as_secs_f64().max(f64::MIN_POSITIVE)).min(MAX_RATE);
-        if self.0.len() == TIMED {
-            self.0.pop_front();
+        keep_latest(&mut self.rates, rate);
+    }
+
+    fn heard_after(&mut self, took: Duration) {
+        keep_latest(&mut self.first_sounds, took);
+    }
+
+    fn lasts(&mut self, sound: Duration, took: Duration) {
+        if sound >= MIN_PACED {
+            let pace = sound.as_secs_f64() / took.as_secs_f64().max(f64::MIN_POSITIVE);
+            keep_latest(&mut self.paces, pace);
         }
-        self.0.push_back(rate);
     }
 
     fn rate(&self) -> Option<f64> {
-        let mut rates: Vec<f64> = self.0.iter().copied().collect();
-        rates.sort_by(f64::total_cmp);
-        rates.get(rates.len().saturating_sub(1) / 2).copied()
+        slower_middle(&self.rates)
     }
+
+    /// Whether a clip can be heard while it is being made. Believed of a
+    /// voice until it has shown otherwise.
+    fn keeps_ahead(&self) -> bool {
+        slower_middle(&self.paces).is_none_or(|pace| pace >= KEEPS_AHEAD)
+    }
+
+    /// The middle of the last few, the slower of the two middles.
+    fn first_sound(&self) -> Option<Duration> {
+        let mut times: Vec<Duration> = self.first_sounds.iter().copied().collect();
+        times.sort_unstable();
+        times.get(times.len() / 2).copied()
+    }
+}
+
+/// The middle of `kept`, or the lower of the two middles.
+fn slower_middle(kept: &VecDeque<f64>) -> Option<f64> {
+    let mut kept: Vec<f64> = kept.iter().copied().collect();
+    kept.sort_by(f64::total_cmp);
+    kept.get(kept.len().saturating_sub(1) / 2).copied()
+}
+
+/// Add `latest` to the last [`TIMED`] kept.
+fn keep_latest<T>(kept: &mut VecDeque<T>, latest: T) {
+    if kept.len() == TIMED {
+        kept.pop_front();
+    }
+    kept.push_back(latest);
 }
 
 /// How fast each voice has been. Every use of a voice in this process -- a
@@ -183,6 +291,7 @@ pub async fn build_synthesiser_with(
     let speed = config.speed;
     let rate = rate_of(engine_of(&config.synthesiser));
     let cues = config.synthesiser.cues();
+    let sounds_like = Some(format!("{:?} at {speed}", config.synthesiser));
     let voice: Arc<dyn Synthesiser> = match config.synthesiser {
         SynthesiserConfig::Local { voice, speaker } => local::build(voice, speaker, speed).await?,
         SynthesiserConfig::OpenAi { model, voice } => Arc::new(
@@ -210,7 +319,7 @@ pub async fn build_synthesiser_with(
         Some(meter) => Arc::new(MeteredSynth { inner: voice, meter }),
         None => voice,
     };
-    Ok(Arc::new(Delivery { voice, book, speed, rate, cues }))
+    Ok(Arc::new(Delivery { voice, book, speed, rate, cues, sounds_like }))
 }
 
 /// [`build_synthesiser_with`], for a voice of a connected device's own,
@@ -230,7 +339,7 @@ pub(crate) fn build_client_synthesiser(
         _ => None,
     };
     let voice = crate::speech::builtin::synthesiser_of(engines, voice, speed)?;
-    Ok(Arc::new(Delivery { voice, book, speed, rate, cues }))
+    Ok(Arc::new(Delivery { voice, book, speed, rate, cues, sounds_like: None }))
 }
 
 /// A voice that asks the meter before each request and counts the characters
@@ -240,21 +349,46 @@ struct MeteredSynth {
     meter: Meter,
 }
 
+impl MeteredSynth {
+    /// Have `asked` made of the voice, on the meter.
+    async fn metered(
+        &self,
+        text: &str,
+        asked: BoxFuture<'_, CommandResult<Speech>>,
+    ) -> CommandResult<Speech> {
+        self.meter.admit(false).map_err(crate::error::quota_reached)?;
+        let spoken = asked.await;
+        // What was asked for is counted even when the request failed:
+        // the request was made. The characters only when it worked.
+        let chars = if spoken.is_ok() { text.chars().count() as u64 } else { 0 };
+        self.meter.record(&Counts { requests: 1, chars, ..Counts::default() });
+        spoken
+    }
+}
+
 impl Synthesiser for MeteredSynth {
     fn synthesise<'a>(&'a self, text: &'a str) -> BoxFuture<'a, CommandResult<Speech>> {
-        Box::pin(async move {
-            self.meter.admit(false).map_err(crate::error::quota_reached)?;
-            let spoken = self.inner.synthesise(text).await;
-            // What was asked for is counted even when the request failed:
-            // the request was made. The characters only when it worked.
-            let chars = if spoken.is_ok() { text.chars().count() as u64 } else { 0 };
-            self.meter.record(&Counts { requests: 1, chars, ..Counts::default() });
-            spoken
-        })
+        Box::pin(self.metered(text, self.inner.synthesise(text)))
+    }
+
+    fn synthesise_in_pieces<'a>(
+        &'a self,
+        text: &'a str,
+        hand_over: HandOver<'a>,
+    ) -> BoxFuture<'a, CommandResult<Speech>> {
+        Box::pin(self.metered(text, self.inner.synthesise_in_pieces(text, hand_over)))
     }
 
     fn rate(&self) -> Option<f64> {
         self.inner.rate()
+    }
+
+    fn in_pieces(&self) -> bool {
+        self.inner.in_pieces()
+    }
+
+    fn made_here(&self) -> bool {
+        self.inner.made_here()
     }
 
     fn cues(&self) -> &'static [Cue] {
@@ -280,47 +414,110 @@ struct Delivery {
     speed: f32,
     rate: Arc<Mutex<Rate>>,
     cues: &'static [Cue],
+    /// The voice, its speaker and its speed, for [`Synthesiser::kept_as`]:
+    /// `None` for one on somebody's device, which may be another tomorrow.
+    /// No key is in it.
+    sounds_like: Option<String>,
+}
+
+impl Delivery {
+    /// Say `text`, whole, or in pieces to `hand_over` -- whole even so while
+    /// the voice is too slow to be listened to as it goes ([`KEEPS_AHEAD`]).
+    async fn deliver(&self, text: &str, hand_over: Option<HandOver<'_>>) -> CommandResult<Speech> {
+        let ended_line = text.trim_end().ends_with(LINE_END);
+        let words: String = text.chars().filter(|&c| c != LINE_END).collect();
+        let shown = script::shown(&words);
+        let speed = self.speed.clamp(0.5, 2.0);
+        if shown.trim().is_empty() {
+            let cues: Vec<Cue> = script::pieces(&words)
+                .into_iter()
+                .filter_map(|piece| match piece {
+                    script::Piece::Cue(cue) => Some(cue),
+                    _ => None,
+                })
+                .collect();
+            if cues.is_empty() {
+                return Err(nothing_to_say());
+            }
+            let heard = |cue: &Cue| matches!(cue, Cue::Laugh | Cue::Sigh);
+            if !cues.iter().any(|cue| heard(cue) && self.cues.contains(cue)) {
+                let beat = if cues.contains(&Cue::Pause) { "…" } else { "" };
+                let pause = script::pause_after_shown(beat, ended_line).div_f32(speed);
+                let nothing = Speech { samples: Vec::new(), sample_rate: SILENCE_RATE };
+                return Ok(pace::paced(nothing, pause));
+            }
+        }
+        let pause = script::pause_after_shown(&shown, ended_line).div_f32(speed);
+        let started = Instant::now();
+        let marked = self.book.mark(&words);
+        let pacer = Mutex::new(pace::Pacer::new(pause));
+        let handed = AtomicUsize::new(0);
+        let hand_over = hand_over.filter(|_| self.times().keeps_ahead());
+        let last = match hand_over {
+            None => self.voice.synthesise(&marked).await?,
+            Some(hand_over) => {
+                let first = AtomicBool::new(true);
+                let paced = |piece: Speech| {
+                    if first.swap(false, Ordering::Relaxed) {
+                        self.times().heard_after(started.elapsed());
+                    }
+                    handed.fetch_add(piece.samples.len(), Ordering::Relaxed);
+                    let ready = pacer.lock().unwrap_or_else(|e| e.into_inner()).push(piece);
+                    if let Some(ready) = ready {
+                        hand_over(ready);
+                    }
+                };
+                self.voice.synthesise_in_pieces(&marked, &paced).await?
+            }
+        };
+        let took = started.elapsed();
+        let chars = words.chars().count();
+        if chars >= MIN_TIMED {
+            self.times().timed(chars, took);
+        }
+        let samples = handed.into_inner() + last.samples.len();
+        let sound = samples as f64 / f64::from(last.sample_rate.max(1));
+        self.times().lasts(Duration::from_secs_f64(sound), took);
+        Ok(pacer.into_inner().unwrap_or_else(|e| e.into_inner()).finish(last))
+    }
+
+    fn times(&self) -> MutexGuard<'_, Rate> {
+        self.rate.lock().unwrap_or_else(|e| e.into_inner())
+    }
 }
 
 impl Synthesiser for Delivery {
     fn synthesise<'a>(&'a self, text: &'a str) -> BoxFuture<'a, CommandResult<Speech>> {
-        Box::pin(async move {
-            let ended_line = text.trim_end().ends_with(LINE_END);
-            let words: String = text.chars().filter(|&c| c != LINE_END).collect();
-            let shown = script::shown(&words);
-            let speed = self.speed.clamp(0.5, 2.0);
-            if shown.trim().is_empty() {
-                let cues: Vec<Cue> = script::pieces(&words)
-                    .into_iter()
-                    .filter_map(|piece| match piece {
-                        script::Piece::Cue(cue) => Some(cue),
-                        _ => None,
-                    })
-                    .collect();
-                if cues.is_empty() {
-                    return Err(nothing_to_say());
-                }
-                let heard = |cue: &Cue| matches!(cue, Cue::Laugh | Cue::Sigh);
-                if !cues.iter().any(|cue| heard(cue) && self.cues.contains(cue)) {
-                    let beat = if cues.contains(&Cue::Pause) { "…" } else { "" };
-                    let pause = script::pause_after_shown(beat, ended_line).div_f32(speed);
-                    let nothing = Speech { samples: Vec::new(), sample_rate: SILENCE_RATE };
-                    return Ok(pace::paced(nothing, pause));
-                }
-            }
-            let pause = script::pause_after_shown(&shown, ended_line).div_f32(speed);
-            let started = Instant::now();
-            let speech = self.voice.synthesise(&self.book.mark(&words)).await?;
-            let chars = words.chars().count();
-            if chars >= MIN_TIMED {
-                self.rate.lock().unwrap_or_else(|e| e.into_inner()).timed(chars, started.elapsed());
-            }
-            Ok(pace::paced(speech, pause))
-        })
+        Box::pin(self.deliver(text, None))
+    }
+
+    fn synthesise_in_pieces<'a>(
+        &'a self,
+        text: &'a str,
+        hand_over: HandOver<'a>,
+    ) -> BoxFuture<'a, CommandResult<Speech>> {
+        Box::pin(self.deliver(text, Some(hand_over)))
     }
 
     fn rate(&self) -> Option<f64> {
-        self.rate.lock().unwrap_or_else(|e| e.into_inner()).rate()
+        self.times().rate()
+    }
+
+    fn in_pieces(&self) -> bool {
+        self.voice.in_pieces() && self.times().keeps_ahead()
+    }
+
+    fn first_sound(&self) -> Option<Duration> {
+        self.times().first_sound()
+    }
+
+    fn made_here(&self) -> bool {
+        self.voice.made_here()
+    }
+
+    fn kept_as(&self, text: &str) -> Option<String> {
+        let voice = self.sounds_like.as_ref()?;
+        Some(format!("{voice}: {}", self.book.mark(text)))
     }
 
     fn cues(&self) -> &'static [Cue] {
@@ -367,6 +564,7 @@ mod tests {
             speed,
             rate: Arc::default(),
             cues: LocalVoice::Phonon.cues(),
+            sounds_like: Some("Phonon".into()),
         }
     }
 
@@ -390,12 +588,87 @@ mod tests {
             speed: 1.0,
             rate: Arc::default(),
             cues: &[],
+            sounds_like: None,
         };
         assert_eq!(voice.rate(), None);
         voice.synthesise("Okay, one sec.").await.unwrap();
         assert_eq!(voice.rate(), None, "a phrase is mostly the cost of asking");
         voice.synthesise("You have the dentist at nine in the morning.").await.unwrap();
         assert_eq!(voice.rate(), Some(100.0));
+    }
+
+    /// A voice that makes two seconds of sound, a second at a time, each of
+    /// which takes it this many milliseconds.
+    struct Streams(AtomicUsize);
+
+    impl Streams {
+        async fn second(&self) -> Speech {
+            tokio::time::sleep(Duration::from_millis(self.0.load(Ordering::Relaxed) as u64)).await;
+            Speech { samples: vec![1000; 24_000], sample_rate: 24_000 }
+        }
+    }
+
+    impl Synthesiser for Streams {
+        fn synthesise<'a>(&'a self, _text: &'a str) -> BoxFuture<'a, CommandResult<Speech>> {
+            Box::pin(async move {
+                let mut all = self.second().await;
+                all.samples.extend(self.second().await.samples);
+                Ok(all)
+            })
+        }
+
+        fn synthesise_in_pieces<'a>(
+            &'a self,
+            _text: &'a str,
+            hand_over: HandOver<'a>,
+        ) -> BoxFuture<'a, CommandResult<Speech>> {
+            Box::pin(async move {
+                hand_over(self.second().await);
+                Ok(self.second().await)
+            })
+        }
+
+        fn in_pieces(&self) -> bool {
+            true
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_voice_that_cannot_keep_ahead_of_itself_is_heard_whole_until_it_can() {
+        let streams = Arc::new(Streams(AtomicUsize::new(400)));
+        let voice = Delivery {
+            voice: streams.clone(),
+            book: Book::new(&[]),
+            speed: 1.0,
+            rate: Arc::default(),
+            cues: &[],
+            sounds_like: None,
+        };
+        let pieces = async || {
+            let handed = AtomicUsize::new(0);
+            let count = |_: Speech| {
+                handed.fetch_add(1, Ordering::Relaxed);
+            };
+            let last = voice.synthesise_in_pieces("Nothing is due today.", &count).await.unwrap();
+            assert!(!last.samples.is_empty());
+            handed.into_inner()
+        };
+        assert!(voice.in_pieces(), "believed until it shows otherwise");
+        assert_eq!(pieces().await, 1);
+
+        // A busy computer: a second of sound takes more than one to make.
+        streams.0.store(1300, Ordering::Relaxed);
+        assert_eq!(pieces().await, 1, "nobody knows yet");
+        assert!(!voice.in_pieces());
+        assert_eq!(pieces().await, 0);
+
+        // It has time again, and shows it on whole clips.
+        streams.0.store(400, Ordering::Relaxed);
+        for _ in 0..3 {
+            pieces().await;
+        }
+        assert!(voice.in_pieces());
+        assert_eq!(pieces().await, 1);
     }
 
     #[test]

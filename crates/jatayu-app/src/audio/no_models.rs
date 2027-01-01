@@ -2,17 +2,11 @@
 //!
 //! The noise filter and voice isolation run in sherpa-onnx, which only the
 //! desktop builds (`jatayu-service`'s `speech` feature). A phone hands the
-//! engine no `Cleanup` at all -- see `voice::try_start` -- so nothing here is
-//! ever asked to load; it stands in for `jatayu_service::speech::cleanup`
-//! so the engine reads the same on both.
+//! engine no [`Cleanup`](super::engine::Cleanup) at all -- see
+//! `voice::try_start` -- so nothing here is ever asked to load; it stands in
+//! for `jatayu_service::speech::cleanup` so the engine reads the same on both.
 
 use jatayu_service::error::{CommandError, CommandResult, codes};
-
-/// What the engine is asked to run over the microphone.
-pub struct Cleanup {
-    pub strong_noise: bool,
-    pub voice_sample: Option<Vec<i16>>,
-}
 
 fn none<T>() -> CommandResult<T> {
     Err(CommandError::new(codes::UNSUPPORTED, "this device has no models for the microphone"))

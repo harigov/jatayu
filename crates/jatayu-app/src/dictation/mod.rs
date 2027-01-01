@@ -7,6 +7,11 @@
 //! `dictation_stop` and `dictation_cancel` are the window's controls. See
 //! `docs/plans/listen.md`, "The commands".
 //!
+//! The microphone opens first and the session beside it. People talk as soon
+//! as they have pressed the button, and a session can take a moment to open --
+//! a model to load, a server to reach -- so what is heard meanwhile is kept
+//! ([`Ear`]) and is the first thing the session is given.
+//!
 //! There is one microphone, so dictation, voice mode and meeting recording
 //! refuse each other, and only one dictation runs at a time. Anything being
 //! listened to is stopped first: there is no echo cancellation here, and the
@@ -55,8 +60,9 @@ use mobile as shell;
 /// `dictation_start`, so two starts racing each other cannot both see an empty
 /// slot -- the same reason `voice` and `meeting.rs` reserve theirs.
 pub enum DictationHandle {
-    /// A start is in flight: the session is being opened. Anything the window
-    /// says meanwhile is held, and applied the moment there is a session.
+    /// A start is in flight: the microphone and the session are being opened.
+    /// Anything the window says meanwhile is held, and applied the moment
+    /// there is a session.
     Starting(Held),
     Running(Running),
 }
@@ -68,6 +74,9 @@ pub struct Held {
     window: String,
     stop: bool,
     cancel: bool,
+    /// The microphone, once it is open: closed at once by a stop or a cancel,
+    /// session or no session.
+    engine: Option<Arc<AudioEngine>>,
 }
 
 /// A session under way.
@@ -106,6 +115,59 @@ impl Held {
     }
 }
 
+/// Where the microphone's audio goes: kept until there is a session, then to
+/// it, in the order it was heard.
+#[derive(Default)]
+struct Ear(Mutex<Hearing>);
+
+enum Hearing {
+    /// What was heard, and why the microphone failed if it did.
+    Kept(Vec<i16>, Option<String>),
+    Session(UnboundedSender<DictationInput>),
+}
+
+impl Default for Hearing {
+    fn default() -> Self {
+        Self::Kept(Vec::new(), None)
+    }
+}
+
+impl Ear {
+    fn heard(&self, audio: Vec<i16>) {
+        match &mut *self.0.lock().unwrap() {
+            Hearing::Kept(kept, _) => kept.extend(audio),
+            Hearing::Session(input) => {
+                let _ = input.send(DictationInput::Audio(audio));
+            }
+        }
+    }
+
+    fn failed(&self, message: String) {
+        match &mut *self.0.lock().unwrap() {
+            Hearing::Kept(_, why) => *why = Some(message),
+            Hearing::Session(input) => {
+                let _ = input.send(DictationInput::Failed(message));
+            }
+        }
+    }
+
+    /// There is a session: it is given what was heard without it, and
+    /// everything from now on. The lock is what keeps the two in order.
+    fn open(&self, input: &UnboundedSender<DictationInput>) {
+        let mut hearing = self.0.lock().unwrap();
+        if let Hearing::Kept(kept, failed) =
+            std::mem::replace(&mut *hearing, Hearing::Session(input.clone()))
+        {
+            if !kept.is_empty() {
+                let _ = input.send(DictationInput::Backlog(kept));
+            }
+            if let Some(message) = failed {
+                let _ = input.send(DictationInput::Failed(message));
+            }
+        }
+    }
+}
+
 /// Take the one dictation slot for `window`, or say why it cannot be had: see
 /// `audio::floor`.
 fn reserve(floor: &Floor<'_>, window: &str) -> CommandResult<()> {
@@ -125,6 +187,25 @@ fn send_or_hold(dictation: &Mutex<Option<DictationHandle>>, message: DictationIn
         }
         Some(DictationHandle::Starting(held)) => held.hold(message),
         None => {}
+    }
+}
+
+/// The microphone that is open for the slot, if one is yet.
+fn engine_of(dictation: &Mutex<Option<DictationHandle>>) -> Option<Arc<AudioEngine>> {
+    match dictation.lock().unwrap().as_ref()? {
+        DictationHandle::Running(running) => Some(running.engine.clone()),
+        DictationHandle::Starting(held) => held.engine.clone(),
+    }
+}
+
+/// The start in flight has its microphone: whatever the window says from now
+/// on can close it. One it has already stopped or cancelled closes at once.
+fn microphone_open(dictation: &Mutex<Option<DictationHandle>>, engine: &Arc<AudioEngine>) {
+    if let Some(DictationHandle::Starting(held)) = dictation.lock().unwrap().as_mut() {
+        if held.stop || held.cancel {
+            engine.stop();
+        }
+        held.engine = Some(engine.clone());
     }
 }
 
@@ -186,20 +267,17 @@ async fn try_start(
 ) -> CommandResult<()> {
     let session = state.session().as_session();
     let opts = jatayu_service::speech::SpeechOpts { voice_check: shell::voice_check() };
-    let DictationLink { input, events } = session.dictation_open(opts).await?;
 
     // What the microphone hears goes to the session, and the microphone
-    // failing is told to it, which ends it with the reason.
+    // failing is told to it, which ends it with the reason -- both once there
+    // is a session.
+    let ear = Arc::new(Ear::default());
     let sink: EngineSink = {
-        let input = input.clone();
+        let ear = ear.clone();
         Arc::new(move |event| match event {
-            EngineEvent::Microphone(audio) => {
-                let _ = input.send(DictationInput::Audio(audio));
-            }
-            EngineEvent::Failed(message) => {
-                let _ = input.send(DictationInput::Failed(message));
-            }
-            EngineEvent::Played(_) | EngineEvent::Interrupted(_) => {}
+            EngineEvent::Microphone(audio) => ear.heard(audio),
+            EngineEvent::Failed(message) => ear.failed(message),
+            EngineEvent::Hearing | EngineEvent::Played(_) | EngineEvent::Interrupted(_) => {}
         })
     };
     let options = EngineOptions {
@@ -208,14 +286,17 @@ async fn try_start(
         echo_cancellation: false,
         recovers: false,
     };
-    let engine = match shell::start_engine(options, &session, sink).await {
-        Ok(engine) => Arc::new(engine),
-        Err(e) => {
-            // The session is already running; let it go.
-            let _ = input.send(DictationInput::Cancel);
-            return Err(e.into());
-        }
+    // The two side by side, so that neither waits for the other. If one
+    // fails the other is let go of here: an engine dropped closes the
+    // microphone, and a session whose link is dropped is cancelled.
+    let microphone = async {
+        let engine = Arc::new(shell::start_engine(options, &session, sink).await?);
+        microphone_open(state.dictation(), &engine);
+        CommandResult::Ok(engine)
     };
+    let (engine, DictationLink { input, events }) =
+        tokio::try_join!(microphone, session.dictation_open(opts))?;
+    ear.open(&input);
 
     let id = NEXT_SESSION.fetch_add(1, Ordering::Relaxed);
     // In the slot before the pump exists, so a session that ends at once finds
@@ -286,10 +367,7 @@ async fn pump(
 /// Tell the session, and let go of the microphone now: no more audio is
 /// needed, and the session waits for the words it has already heard.
 fn finish_now(dictation: &Mutex<Option<DictationHandle>>, message: DictationInput) {
-    let engine = match dictation.lock().unwrap().as_ref() {
-        Some(DictationHandle::Running(running)) => Some(running.engine.clone()),
-        _ => None,
-    };
+    let engine = engine_of(dictation);
     send_or_hold(dictation, message);
     if let Some(engine) = engine {
         engine.stop();
@@ -303,11 +381,7 @@ fn finish_now(dictation: &Mutex<Option<DictationHandle>>, message: DictationInpu
 pub async fn dictation_stop(state: State<'_, AppState>) -> CommandResult<()> {
     // What the microphone's models still hold reaches the session first, so
     // the last words are in what it finishes with.
-    let engine = match state.dictation().lock().unwrap().as_ref() {
-        Some(DictationHandle::Running(running)) => Some(running.engine.clone()),
-        _ => None,
-    };
-    if let Some(engine) = engine {
+    if let Some(engine) = engine_of(state.dictation()) {
         engine.finish(crate::audio::engine::FINISH_WITHIN).await;
     }
     finish_now(state.dictation(), DictationInput::Stop);
@@ -402,6 +476,46 @@ mod tests {
         held.deliver(&tx);
         assert!(matches!(rx.try_recv(), Ok(DictationInput::Stop)));
         assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn what_is_said_before_there_is_a_session_is_the_first_it_hears() {
+        let ear = Ear::default();
+        ear.heard(vec![1, 2]);
+        ear.heard(vec![3]);
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        ear.open(&tx);
+        ear.heard(vec![4]);
+        assert!(matches!(rx.try_recv(), Ok(DictationInput::Backlog(kept)) if kept == [1, 2, 3]));
+        assert!(matches!(rx.try_recv(), Ok(DictationInput::Audio(next)) if next == [4]));
+        assert!(rx.try_recv().is_err());
+    }
+
+    #[test]
+    fn a_microphone_that_fails_before_there_is_a_session_is_told_after_its_words() {
+        let ear = Ear::default();
+        ear.heard(vec![1]);
+        ear.failed("unplugged".into());
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        ear.open(&tx);
+        assert!(matches!(rx.try_recv(), Ok(DictationInput::Backlog(_))));
+        assert!(matches!(rx.try_recv(), Ok(DictationInput::Failed(why)) if why == "unplugged"));
+    }
+
+    #[test]
+    fn a_microphone_open_before_its_session_can_be_closed_by_the_window() {
+        let dictation = slot();
+        claim(&dictation, &no_voice(), "main").unwrap();
+        assert!(engine_of(&dictation).is_none(), "nothing is open yet");
+        let engine = Arc::new(AudioEngine::detached());
+        microphone_open(&dictation, &engine);
+        assert!(engine_of(&dictation).is_some_and(|open| Arc::ptr_eq(&open, &engine)));
+        // And a stop meanwhile still waits for the session.
+        finish_now(&dictation, DictationInput::Stop);
+        let Some(DictationHandle::Starting(held)) = dictation.lock().unwrap().take() else {
+            panic!("still starting");
+        };
+        assert!(held.stop);
     }
 
     #[test]

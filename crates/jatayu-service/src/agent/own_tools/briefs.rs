@@ -98,8 +98,8 @@ fn meeting_line(_: &str, result: &Value) -> String {
 
 /// What is so about each tool here: see [`ServiceTool`].
 pub(in crate::agent) const BRIEF_SPECS: &[ServiceTool] = &[
-    ServiceTool::new(SUMMARIZE_THREAD, Effect::Read, Gate::Runs, title_line),
-    ServiceTool::new(MEETING_BRIEF, Effect::Read, Gate::Runs, meeting_line),
+    ServiceTool::new(SUMMARIZE_THREAD, Effect::Read, Gate::Runs, title_line).alongside(),
+    ServiceTool::new(MEETING_BRIEF, Effect::Read, Gate::Runs, meeting_line).alongside(),
 ];
 
 /// Summarise a mail thread or a newsletter as the Mail app's Summarise does

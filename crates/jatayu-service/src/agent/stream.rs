@@ -221,7 +221,10 @@ pub(super) async fn stream(
                 .stream_chat(asked, before)
                 .max_turns(steps_left)
                 .max_invalid_tool_call_retries(INVALID_CALL_RETRIES)
-                .add_hook(gate.clone());
+                // Lookups of one step side by side; the gate keeps everything
+                // else in turn. See `lanes`.
+                .tool_concurrency(lanes::TOOLS_AT_ONCE)
+                .add_hook(gate.for_attempt());
         if last_word {
             request =
                 request.add_hook(LastWord { turns: steps_left, asked: asked_for_reply.clone() });

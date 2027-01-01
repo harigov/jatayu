@@ -70,6 +70,7 @@ use mobile as shell;
 pub(crate) use shell::forget_connection;
 
 /// What this window is looking at.
+#[derive(Clone)]
 pub enum Session {
     /// A vault in this process.
     Local(Arc<Service>),
