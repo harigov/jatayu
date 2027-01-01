@@ -641,10 +641,9 @@ fn is_one_line(rect: Rect, dpi: u32) -> bool {
 /// version resource lists (pairs of 16-bit language and code page), and then
 /// US English, which some programs have without listing it.
 fn description_blocks(translations: &[u8]) -> Vec<String> {
-    let listed = translations.chunks_exact(4).filter_map(|pair| match *pair {
-        [a, b, c, d] => Some((u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d]))),
-        _ => None,
-    });
+    let (pairs, _) = translations.as_chunks::<4>();
+    let listed =
+        pairs.iter().map(|&[a, b, c, d]| (u16::from_le_bytes([a, b]), u16::from_le_bytes([c, d])));
     listed
         .chain([(0x0409, 0x04b0), (0x0409, 0x04e4)])
         .map(|(language, page)| {
