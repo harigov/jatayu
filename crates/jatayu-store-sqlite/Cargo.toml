@@ -10,7 +10,7 @@ authors.workspace = true
 [dependencies]
 jatayu-core.workspace = true
 jatayu-store-sql.workspace = true
-rusqlite = { version = "0.40", features = ["bundled", "hooks", "backup"] }
+rusqlite = { version = "0.43", features = ["bundled", "hooks", "backup"] }
 jiff.workspace = true
 # Saying what happened when a vault's database is renamed (see `db_file`).
 tracing.workspace = true

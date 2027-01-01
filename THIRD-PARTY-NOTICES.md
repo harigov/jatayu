@@ -89,6 +89,7 @@ Reproduced below in full:
   80. Vulkan-Headers — © The Khronos Group Inc., https://github.com/KhronosGroup/Vulkan-Headers
   81. Zonos3-mini (model and voices) — © Zyphra, https://huggingface.co/Zyphra/ZONOS3-Mini
   82. ruzstd — © 2019 Moritz Borcherding, https://github.com/KillingSpark/zstd-rs
+  83. eventsource-stream — Julian Popescu, https://github.com/jpopesculian/eventsource-stream
 
 The interface icons in `ui/src/lib/icons.ts` are drawn for this project, but
 follow the geometry conventions of Lucide (https://lucide.dev), which is ISC
@@ -4603,3 +4604,13 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+## 83. eventsource-stream
+
+`rig-core` reads a model's streamed answer with `eventsource-stream`
+(https://github.com/jpopesculian/eventsource-stream), by Julian Popescu.
+`vendor/eventsource-stream` is a copy with one change, described in its
+CHANGELOG. MIT OR Apache-2.0, at your choice; taken here under Apache-2.0: see
+entry 32 above for the licence text.

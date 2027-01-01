@@ -1448,7 +1448,7 @@ service uses it.
 | `scripts/` | Setup, dev and test runners; pinned downloads (`sherpa-archives.sh`, `appimage-tools.sh`); `desktop-entry.sh`, `android-env.sh`, `phone-test-vault.sh`; the wake-word training pipeline in `wakeword/` |
 | `data/` | Made-up data the app is tried and tuned on: [`personas/`](data/README.md), twelve people with a life, their mail and the answers |
 | `docs/` | [`design.md`](docs/design.md) (the design rationale), [`mobile.md`](docs/mobile.md) (Android and iOS builds) and [`plans/`](docs/plans/README.md), one design note per feature, listed by area |
-| `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `llama-cpp-sys-2` (a newer llama.cpp, two more voices, no Vulkan SDK), `mail-parser` (a limit on mail inside mail), `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers), `tinyasr` (not yet published under its present licence) and `wry` (new windows on phones and a Mac, Android photo fields and full screen) |
+| `vendor/` | Patched crates, each with a CHANGELOG saying why and when it goes: `eventsource-stream` (streams that start with a byte order mark), `llama-cpp-sys-2` (a newer llama.cpp, two more voices, no Vulkan SDK), `mail-parser` (a limit on mail inside mail), `sherpa-onnx` (recogniser confidence), `tao` (iOS launch and push answers), `tinyasr` (not yet published under its present licence) and `wry` (new windows on phones and a Mac, Android photo fields and full screen) |
 | `site/` | The project website, published by `pages.yml` |
 | `launch/` | The launch film: a storyboard and a Remotion project made from real screens of the mock interface |
 
