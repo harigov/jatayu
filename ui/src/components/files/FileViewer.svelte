@@ -27,6 +27,11 @@
   //
   // The information panel is the inspector, the same one as in the rail.
   //
+  // A phone's finger does what the dock and the header do: a picture is pinched,
+  // swiped to the next and dragged down to close, and one tap puts the bars
+  // away; anything else is swiped between files where nothing in it scrolls
+  // sideways, and a recording or a failure is dragged down to close.
+  //
   // A PDF is looked at here, and any document the reader can open -- a PDF, an
   // EPUB, Markdown, text, a web page -- can be read instead, with its contents
   // beside it and the assistant's rail; **Read** goes there. An EPUB cannot be
@@ -43,6 +48,9 @@
   import { tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { renderMarkdown } from '../../lib/editor/markdown'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
+  import { dragToClose } from '../../lib/ui/drag-close'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
+  import { pictureGestures } from '../../lib/ui/zoom'
   import { player } from '../../lib/player/player.svelte'
   import { formatDuration, playRequestForFile } from '../../lib/player/podcast'
   import type { ContentRef, FileEntry } from '../../lib/types'
@@ -368,6 +376,23 @@
     }
   })
 
+  // ── A phone's finger ───────────────────────────────────────────────
+
+  let backdrop = $state<HTMLElement | null>(null)
+  let picture = $state<HTMLImageElement | null>(null)
+  /** One tap on a picture puts the header and the dock away, and another
+   *  brings them back. Only over a picture: nothing else has the tap. */
+  let tapped = $state(false)
+  const bare = $derived(tapped && phone.on && shown.state === 'image')
+  /** Where the slider is held by a finger, which the playing position would
+   *  otherwise pull from under it. */
+  let seeking = $state<number | null>(null)
+
+  /** After the `change` that a lift raises, if it raises one. */
+  function letGoOfSeek() {
+    setTimeout(() => (seeking = null))
+  }
+
   // ── Keys ───────────────────────────────────────────────────────────
 
   function onkeydown(e: KeyboardEvent) {
@@ -522,9 +547,10 @@
   {/if}
 {/snippet}
 
-<div class="backdrop"></div>
+<div class="backdrop" bind:this={backdrop}></div>
 <div
   class="viewer"
+  class:bare
   role="dialog"
   aria-modal="true"
   aria-label="Preview of {name}"
@@ -550,7 +576,20 @@
 
   <div class="body">
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="stage" onclick={(e) => e.target === e.currentTarget && onclose()}>
+    <div
+      class="stage"
+      onclick={(e) => !phone.on && e.target === e.currentTarget && onclose()}
+      use:swipeBetween={{
+        next: position < files.length - 1 ? () => go(1) : null,
+        prev: position > 0 ? () => go(-1) : null,
+        disabled: shown.state === 'image',
+      }}
+      use:dragToClose={{
+        close: onclose,
+        behind: () => backdrop,
+        disabled: shown.state !== 'media' && shown.state !== 'failed',
+      }}
+    >
       {#if shown.state === 'loading'}
         <Loading label="Opening it…" />
       {:else if shown.state === 'failed'}
@@ -587,8 +626,20 @@
           </div>
         </div>
       {:else if shown.state === 'image'}
-        <div class="figure">
+        <div
+          class="figure"
+          use:pictureGestures={{
+            picture: () => picture,
+            key: openId,
+            next: position < files.length - 1 ? () => go(1) : null,
+            prev: position > 0 ? () => go(-1) : null,
+            close: onclose,
+            tap: () => (tapped = !tapped),
+            behind: () => backdrop,
+          }}
+        >
           <img
+            bind:this={picture}
             class="picture"
             src={shown.url}
             alt={name}
@@ -603,7 +654,23 @@
             <!-- The picture a film has been given, if the catalog drew one;
                  the film itself is the player's. -->
             {#if current && thumbnailUrl(current)}
-              <img class="picture poster" src={thumbnailUrl(current)} alt="" draggable="false" />
+              {#if phone.on && request}
+                <button
+                  class="watch"
+                  aria-label={loaded ? 'Show the player' : 'Play'}
+                  onclick={watch}
+                >
+                  <img
+                    class="picture poster"
+                    src={thumbnailUrl(current)}
+                    alt=""
+                    draggable="false"
+                  />
+                  <span class="play-mark"><Icon name="play" size={24} filled /></span>
+                </button>
+              {:else}
+                <img class="picture poster" src={thumbnailUrl(current)} alt="" draggable="false" />
+              {/if}
             {:else}
               <span class="kind"><Icon name="film" size={30} weight={1.3} /></span>
             {/if}
@@ -656,10 +723,18 @@
                 min="0"
                 max={length}
                 step="1000"
-                value={Math.min(player.positionMs, length)}
+                value={seeking ?? Math.min(player.positionMs, length)}
                 aria-label="Position"
                 aria-valuetext={formatDuration(player.positionMs)}
-                onchange={(e) => player.seek(Number(e.currentTarget.value))}
+                oninput={(e) => {
+                  if (phone.on) seeking = Number(e.currentTarget.value)
+                }}
+                onchange={(e) => {
+                  seeking = null
+                  player.seek(Number(e.currentTarget.value))
+                }}
+                ontouchend={letGoOfSeek}
+                ontouchcancel={letGoOfSeek}
               />
             {/if}
             {#if loaded && player.error}
@@ -883,6 +958,25 @@
     max-width: min(560px, 80vw);
     max-height: 50vh;
   }
+  .watch {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    max-width: 100%;
+    padding: 0;
+  }
+  .play-mark {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    width: 56px;
+    height: 56px;
+    margin: auto;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.5);
+    color: #fff;
+  }
   .clock {
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
@@ -1012,8 +1106,18 @@
   :global([data-phone]) .stage {
     padding: 0;
   }
+  /* The whole stage is the picture's to be pinched and dragged in. */
   :global([data-phone]) .figure {
+    align-self: stretch;
+    justify-content: center;
     width: 100%;
+    /* A picture looked at closely stays under the header and the dock. */
+    overflow: hidden;
+  }
+  /* Out of sight and not out of the layout, so the picture stays put. */
+  .viewer.bare .bar,
+  .viewer.bare .dock {
+    visibility: hidden;
   }
   :global([data-phone]) .picture {
     border-radius: 0;

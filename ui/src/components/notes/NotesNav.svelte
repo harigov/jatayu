@@ -29,6 +29,7 @@
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { toTopBar, type ListBarActive, type ListBarSpec } from '../../lib/ui/list-bar'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
+  import type { SwipeAction } from '../../lib/ui/swipe'
   import { KINDS_BY_APP } from '../../lib/shell/trash.svelte'
   import { purposeItems } from '../../lib/shell/menus'
   import { pieces } from '../../lib/journal/entry-rows'
@@ -63,6 +64,7 @@
   import SealOffer from '../files/SealOffer.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import SideRow from '../ui/sidebar/SideRow.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
 
   // On a phone this is drawn twice, and each draws half of it. The list of
   // notes is the app's home, in the stage (`home`, from `NotesView`), with
@@ -199,14 +201,41 @@
     if (ghosts.length > 0) void proposals.markSeen(ghosts)
   })
 
+  /** By id: pinning from a row must not open the note as a side effect. */
+  function togglePin(note: NoteSummary) {
+    void notes.setPinnedById(note.id, !note.pinned)
+  }
+
+  function askDelete(note: { id: NoteId; title: string }) {
+    pendingDelete = { id: note.id, title: note.title || 'Untitled note' }
+  }
+
+  // A phone's swipes: two of the rows of the menus below.
+  function pinSwipe(note: NoteSummary | undefined): SwipeAction[] {
+    if (!note) return []
+    return [
+      {
+        label: note.pinned ? 'Unpin' : 'Pin to the top',
+        icon: 'pin',
+        color: 'var(--success)',
+        run: () => togglePin(note),
+      },
+    ]
+  }
+
+  function deleteSwipe(note: { id: NoteId; title: string }): SwipeAction[] {
+    return [
+      { label: 'Delete note…', icon: 'trash', color: 'var(--danger)', run: () => askDelete(note) },
+    ]
+  }
+
   function noteMenu(note: NoteSummary): MenuItem[] {
     return tidyMenu([
       { label: 'Open', icon: 'quote', run: () => void open(note.id) },
       {
         label: note.pinned ? 'Unpin' : 'Pin to the top',
         icon: 'pin',
-        // By id: pinning from a row must not open the note as a side effect.
-        run: () => void notes.setPinnedById(note.id, !note.pinned),
+        run: () => togglePin(note),
       },
       {
         label: 'Goal or area…',
@@ -223,7 +252,7 @@
         label: 'Delete note…',
         icon: 'trash',
         danger: true,
-        run: () => (pendingDelete = { id: note.id, title: note.title || 'Untitled note' }),
+        run: () => askDelete(note),
       },
     ])
   }
@@ -245,7 +274,7 @@
         label: 'Delete note…',
         icon: 'trash',
         danger: true,
-        run: () => (pendingDelete = { id: hit.id, title: hit.title || 'Untitled note' }),
+        run: () => askDelete(hit),
       },
     ])
   }
@@ -495,25 +524,30 @@
     {:else}
       {#each notes.results as hit (hit.id)}
         {@const origin = originOf.get(hit.id) ?? 'own'}
-        <button
-          class="side-row hit"
-          class:sel={!phoneHome && notes.selected === hit.id}
-          data-row={hit.id}
-          onclick={() => void open(hit.id)}
-          oncontextmenu={(e) => menu.show(e, hitMenu(hit))}
+        <SwipeRow
+          toRight={() => pinSwipe(notes.list.find((n) => n.id === hit.id))}
+          toLeft={() => deleteSwipe(hit)}
         >
-          <span class="text">
-            <span class="title">{hit.title || 'Untitled note'}</span>
-            <span class="sub snippet">
-              {#if origin !== 'own'}
-                <span class="mark {origin}"><Icon name={ORIGIN_ICONS[origin]} size={12} /></span>
-              {/if}
-              {#each pieces(hit.snippet, hit.highlights) as p, i (i)}
-                {#if p.hit}<mark>{p.text}</mark>{:else}{p.text}{/if}
-              {/each}
+          <button
+            class="side-row hit"
+            class:sel={!phoneHome && notes.selected === hit.id}
+            data-row={hit.id}
+            onclick={() => void open(hit.id)}
+            oncontextmenu={(e) => menu.show(e, hitMenu(hit))}
+          >
+            <span class="text">
+              <span class="title">{hit.title || 'Untitled note'}</span>
+              <span class="sub snippet">
+                {#if origin !== 'own'}
+                  <span class="mark {origin}"><Icon name={ORIGIN_ICONS[origin]} size={12} /></span>
+                {/if}
+                {#each pieces(hit.snippet, hit.highlights) as p, i (i)}
+                  {#if p.hit}<mark>{p.text}</mark>{:else}{p.text}{/if}
+                {/each}
+              </span>
             </span>
-          </span>
-        </button>
+          </button>
+        </SwipeRow>
       {/each}
     {/if}
   {:else if rows.length === 0 && ghosts.length === 0}
@@ -563,56 +597,58 @@
         <!-- A `div`, not a button: with a proposed deletion on it this row
              carries two controls (open, and the chip's own accept/decline),
              and a button cannot contain a button. -->
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-          class="side-row noterow"
-          class:sel={!phoneHome && notes.selected === note.id}
-          oncontextmenu={(e) => menu.show(e, noteMenu(note))}
-        >
-          <button class="rowbody" data-row={note.id} onclick={() => void open(note.id)}>
-            <!-- The second line opens with where the note came from and its
-                 date, then its first tag, or else a line of its text: more
-                 than that was cut off in a sidebar this narrow. -->
-            <span class="text">
-              <span class="title">{note.title || 'Untitled note'}</span>
-              <span class="sub">
-                {#if note.origin !== 'own'}
-                  <span
-                    class="mark {note.origin}"
-                    title={originLine(note.origin, agent.displayName) ?? undefined}
-                  >
-                    <Icon name={ORIGIN_ICONS[note.origin]} size={12} />
-                  </span>
-                {/if}
-                <span class="when">{rowWhen(note, notes.sort)}</span>
-                {#if note.tags[0]}
-                  <span class="rtag">#{note.tags[0]}</span>
-                {:else if rowExcerpt(note.title, note.excerpt)}
-                  <span class="excerpt">{rowExcerpt(note.title, note.excerpt)}</span>
-                {/if}
+        <SwipeRow toRight={() => pinSwipe(note)} toLeft={() => deleteSwipe(note)}>
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class="side-row noterow"
+            class:sel={!phoneHome && notes.selected === note.id}
+            oncontextmenu={(e) => menu.show(e, noteMenu(note))}
+          >
+            <button class="rowbody" data-row={note.id} onclick={() => void open(note.id)}>
+              <!-- The second line opens with where the note came from and its
+                   date, then its first tag, or else a line of its text: more
+                   than that was cut off in a sidebar this narrow. -->
+              <span class="text">
+                <span class="title">{note.title || 'Untitled note'}</span>
+                <span class="sub">
+                  {#if note.origin !== 'own'}
+                    <span
+                      class="mark {note.origin}"
+                      title={originLine(note.origin, agent.displayName) ?? undefined}
+                    >
+                      <Icon name={ORIGIN_ICONS[note.origin]} size={12} />
+                    </span>
+                  {/if}
+                  <span class="when">{rowWhen(note, notes.sort)}</span>
+                  {#if note.tags[0]}
+                    <span class="rtag">#{note.tags[0]}</span>
+                  {:else if rowExcerpt(note.title, note.excerpt)}
+                    <span class="excerpt">{rowExcerpt(note.title, note.excerpt)}</span>
+                  {/if}
+                </span>
               </span>
-            </span>
-            {#if note.cover}
-              <!-- The picture scaled for a slot this size, not the original. -->
-              <img
-                class="thumb"
-                src={mediaUrl(note.cover, thumbW)}
-                alt=""
-                loading="lazy"
-                decoding="async"
-              />
-            {:else if note.coverFile}
-              <img class="thumb" src={fileUrl(note.coverFile)} alt="" loading="lazy" />
+              {#if note.cover}
+                <!-- The picture scaled for a slot this size, not the original. -->
+                <img
+                  class="thumb"
+                  src={mediaUrl(note.cover, thumbW)}
+                  alt=""
+                  loading="lazy"
+                  decoding="async"
+                />
+              {:else if note.coverFile}
+                <img class="thumb" src={fileUrl(note.coverFile)} alt="" loading="lazy" />
+              {/if}
+            </button>
+            {#if deleteProposal}
+              <span class="delete-chip">
+                <ProposalGhost proposal={deleteProposal} compact color="var(--danger)">
+                  Suggested: delete
+                </ProposalGhost>
+              </span>
             {/if}
-          </button>
-          {#if deleteProposal}
-            <span class="delete-chip">
-              <ProposalGhost proposal={deleteProposal} compact color="var(--danger)">
-                Suggested: delete
-              </ProposalGhost>
-            </span>
-          {/if}
-        </div>
+          </div>
+        </SwipeRow>
         {#if replaceProposal}
           <ProposalGhost
             proposal={replaceProposal}

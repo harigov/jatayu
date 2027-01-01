@@ -30,6 +30,7 @@ const EXCEPT = {
     'components/shell/AppLockCover.svelte': 'a lock screen: nothing may close it',
     'components/mail/AttachmentViewer.svelte': 'a file over the whole window',
     'components/files/FileViewer.svelte': 'a file over the whole window',
+    'components/ui/PictureView.svelte': 'a picture over the whole window',
     'components/shell/IncomingCall.svelte': 'a ringing call: only an answer closes it',
     'components/feed/ReadingSettings.svelte': 'a popover beside its button',
     'components/meetings/RecordingPill.svelte': 'a popover beside its pill',
@@ -108,6 +109,8 @@ const EXCEPT = {
   },
   gradient: {
     'components/assistant/ChatPanel.svelte': 'the words fading out under its header',
+    'components/calendar/TimeGrid.svelte':
+      'flat but for its last pixels, left clear for the dot of the line at now',
     'components/brief/BriefFigure.svelte': 'cold to warm: the colour is the value',
     'components/feed/EpisodeActions.svelte': 'how much is downloaded, as a ring',
     'components/health/HealthBody.svelte': 'the dark console the body stands on',
@@ -115,6 +118,7 @@ const EXCEPT = {
     'components/health/HealthCheckinDialog.svelte': 'the picked stretch of a slider',
     'components/mail/MailQuickReplies.svelte': 'a shimmer while the replies are written',
     'components/player/Scrubber.svelte': 'an ad is hatched on the bar',
+    'components/ui/PictureView.svelte': 'the bar over a picture fading out',
   },
   dashed: {
     'components/ui/charts/LineChart.svelte': "the key of a chart's dashed line",
@@ -128,6 +132,7 @@ const EXCEPT = {
   },
   colour: {
     'components/files/FileViewer.svelte': 'pale on the dark a file is shown over, in every theme',
+    'components/ui/PictureView.svelte': 'pale on the dark a picture is shown over, in every theme',
     'components/reader/PdfView.svelte': 'pale on the dark of its zoom pill, in every theme',
     'components/health/HealthBody.svelte':
       'the glass body on its dark console, the same in every theme',

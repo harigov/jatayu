@@ -13,7 +13,8 @@
   // What a row can do besides: be shown in the Feed, where it lives among its
   // source's stories (a story only, and one the Feed no longer holds is said
   // under the page, not silently ignored), or be marked finished, which takes
-  // it off the list without the thing itself being touched.
+  // it off the list without the thing itself being touched. On a phone a swipe
+  // marks it finished too.
   //
   // The bar's search narrows the list by title and source. The list is the
   // store's and is kept current while this page is on screen.
@@ -29,6 +30,7 @@
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { phone } from '../../lib/phone/phone.svelte'
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
+  import type { SwipeAction } from '../../lib/ui/swipe'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import type { InProgress } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -36,6 +38,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
   import PaneHeader from '../ui/PaneHeader.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
   import MediaRow from './MediaRow.svelte'
 
   // While this page is on screen a change to what is read, heard or kept reads
@@ -114,6 +117,19 @@
     ])
   }
 
+  /** A phone's swipe to the right: the menu's own row. */
+  function finish(entry: InProgress): SwipeAction[] {
+    return [
+      {
+        label: 'Mark finished',
+        icon: 'tick',
+        color: 'var(--success)',
+        goes: true,
+        run: () => inProgress.markFinished(entry),
+      },
+    ]
+  }
+
   function raise(e: MouseEvent, entry: InProgress) {
     if (menu.at) return menu.close()
     menu.show(e, menuFor(entry))
@@ -132,15 +148,19 @@
   {#if inProgress.loading && !inProgress.loaded}
     <Loading label="Loading…" centred />
   {:else if inProgress.items.length === 0}
-    <EmptyState lead="Nothing in progress.">
-      {#snippet note()}
-        Anything you start reading, playing or watching waits here until you finish.
-      {/snippet}
-    </EmptyState>
+    <div class="empty-pull" use:pullToRefresh={{ refresh: () => inProgress.load() }}>
+      <EmptyState lead="Nothing in progress.">
+        {#snippet note()}
+          Anything you start reading, playing or watching waits here until you finish.
+        {/snippet}
+      </EmptyState>
+    </div>
   {:else if entries.length === 0}
-    <EmptyState lead={`Nothing matches “${feed.query.trim()}”.`}>
-      {#snippet note()}Try fewer words, or the name of the show or the site.{/snippet}
-    </EmptyState>
+    <div class="empty-pull" use:pullToRefresh={{ refresh: () => inProgress.load() }}>
+      <EmptyState lead={`Nothing matches “${feed.query.trim()}”.`}>
+        {#snippet note()}Try fewer words, or the name of the show or the site.{/snippet}
+      </EmptyState>
+    </div>
   {:else}
     <div class="scroll body" use:pullToRefresh={{ refresh: () => inProgress.load() }}>
       <div class="page-column">
@@ -148,49 +168,55 @@
           {#each entries as entry (key(entry))}
             {@const line = inProgressLine(entry)}
             {@const kind = inProgressKind(entry)}
-            <MediaRow
-              icon={IN_PROGRESS_ICONS[kind]}
-              {kind}
-              title={titleOf(entry)}
-              tip={titleOf(entry)}
-              onopen={() => resume(entry)}
-              oncontextmenu={(e: MouseEvent) => menu.show(e, menuFor(entry))}
-            >
-              {#snippet under()}
-                <div class="meta">{meta(entry)}</div>
-                <div class="meta">
-                  {#if line.fraction > 0 && line.fraction < 1}
-                    <div
-                      class="bar"
-                      role="progressbar"
-                      aria-label="How far along"
-                      aria-valuemin="0"
-                      aria-valuemax="100"
-                      aria-valuenow={Math.round(line.fraction * 100)}
-                    >
-                      <span style:width="{line.fraction * 100}%"></span>
-                    </div>
-                  {/if}
-                  {#if line.label}<span>{line.label}</span>{/if}
-                </div>
-              {/snippet}
-              {#snippet controls()}
-                <IconButton
-                  icon="more"
-                  label="More about “{titleOf(entry)}”"
-                  size="small"
-                  menu
-                  onclick={(e: MouseEvent) => raise(e, entry)}
-                />
-                <button
-                  class="round"
-                  aria-label="Resume “{titleOf(entry)}”"
-                  onclick={() => resume(entry)}
-                >
-                  <Icon name={resumeIcon(entry)} size={14} filled={resumeIcon(entry) === 'play'} />
-                </button>
-              {/snippet}
-            </MediaRow>
+            <SwipeRow toRight={() => finish(entry)}>
+              <MediaRow
+                icon={IN_PROGRESS_ICONS[kind]}
+                {kind}
+                title={titleOf(entry)}
+                tip={titleOf(entry)}
+                onopen={() => resume(entry)}
+                oncontextmenu={(e: MouseEvent) => menu.show(e, menuFor(entry))}
+              >
+                {#snippet under()}
+                  <div class="meta">{meta(entry)}</div>
+                  <div class="meta">
+                    {#if line.fraction > 0 && line.fraction < 1}
+                      <div
+                        class="bar"
+                        role="progressbar"
+                        aria-label="How far along"
+                        aria-valuemin="0"
+                        aria-valuemax="100"
+                        aria-valuenow={Math.round(line.fraction * 100)}
+                      >
+                        <span style:width="{line.fraction * 100}%"></span>
+                      </div>
+                    {/if}
+                    {#if line.label}<span>{line.label}</span>{/if}
+                  </div>
+                {/snippet}
+                {#snippet controls()}
+                  <IconButton
+                    icon="more"
+                    label="More about “{titleOf(entry)}”"
+                    size="small"
+                    menu
+                    onclick={(e: MouseEvent) => raise(e, entry)}
+                  />
+                  <button
+                    class="round"
+                    aria-label="Resume “{titleOf(entry)}”"
+                    onclick={() => resume(entry)}
+                  >
+                    <Icon
+                      name={resumeIcon(entry)}
+                      size={14}
+                      filled={resumeIcon(entry) === 'play'}
+                    />
+                  </button>
+                {/snippet}
+              </MediaRow>
+            </SwipeRow>
           {/each}
         </ul>
       </div>
@@ -269,6 +295,12 @@
   /* A phone: each control is a finger's size. */
   :global([data-phone]) .page {
     min-width: 0;
+  }
+  /* The swipe box stands between a row and `.hung-rows`, which sizes it. */
+  :global([data-phone]) .records :global(.entry) {
+    width: 100%;
+    margin-inline: 0;
+    padding-right: var(--hang);
   }
   :global([data-phone]) .records :global(.controls .icon-button) {
     width: 44px;

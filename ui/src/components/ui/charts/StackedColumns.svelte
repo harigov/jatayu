@@ -4,6 +4,8 @@
   // legend and the reading: it gives the figures of the column being looked
   // at, the latest until one is. With two or three parts it is one line.
 
+  import { scrub } from '../../../lib/ui/scrub'
+
   interface Column {
     id: string
     label: string
@@ -42,6 +44,22 @@
   )
   let picked = $state<string | null>(null)
   const shown = $derived(columns.find((c) => c.id === picked) ?? last)
+  /** The column being read as this press began, and whether a finger made it:
+   *  a finger's first press on a column says what is in it, and the next one
+   *  on a part of it goes there. A pointer has read it on the way. */
+  let press: { on: string | null; touch: boolean } = { on: null, touch: false }
+
+  function read(e: PointerEvent) {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const at = Math.floor(((e.clientX - box.left) / box.width) * columns.length)
+    picked = columns[Math.max(0, Math.min(columns.length - 1, at))]?.id ?? null
+  }
+
+  function pick(segment: string, column: string) {
+    if (press.touch && press.on !== column) return
+    onpick?.(segment, column)
+  }
+
   const key = (id: string) => keys.find((k) => k.id === id)
   const value = (id: string) => shown?.segments.find((s) => s.id === id)?.value ?? 0
 </script>
@@ -50,7 +68,14 @@
   <p class="none">{empty}</p>
 {:else}
   <div class="chart" style="--gap: {columns.length > 20 ? 3 : columns.length > 8 ? 5 : 8}px">
-    <div class="plot" style="height: {height}px" role="group" aria-label={label}>
+    <div
+      class="plot"
+      style="height: {height}px"
+      role="group"
+      aria-label={label}
+      onpointerdowncapture={(e) => (press = { on: picked, touch: e.pointerType === 'touch' })}
+      use:scrub={{ read: (_x, _y, e) => read(e), clear: () => (picked = null) }}
+    >
       {#each columns as c (c.id)}
         {@const sum = total(c)}
         <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -60,13 +85,13 @@
           role="group"
           tabindex="0"
           aria-label="{c.title}: {format(sum)}"
-          onpointerenter={() => (picked = c.id)}
-          onpointerleave={(e) => {
-            if (e.pointerType !== 'touch') picked = null
+          onfocus={(e) => {
+            if (e.currentTarget.matches(':focus-visible')) picked = c.id
           }}
-          onpointerdown={() => (picked = c.id)}
-          onfocus={() => (picked = c.id)}
-          onblur={() => (picked = null)}
+          onblur={() => {
+            // A tap has already read the next one as the focus leaves this.
+            if (picked === c.id) picked = null
+          }}
         >
           <span class="track viz-track" aria-hidden="true"></span>
           {#if sum > 0 && (c.id === peak?.id || c.id === last?.id)}
@@ -85,7 +110,7 @@
                 class:press={!!onpick}
                 style="flex: {s.value} 1 0; --c: {key(s.id)?.color}"
                 title="{c.title} — {key(s.id)?.name}: {format(s.value)}"
-                onclick={() => onpick?.(s.id, c.id)}
+                onclick={() => pick(s.id, c.id)}
               ></span>
             {/each}
           </div>

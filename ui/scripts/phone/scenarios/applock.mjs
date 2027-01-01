@@ -15,7 +15,7 @@ const desktop = () => globalThis.PHONE_CHECK_DESKTOP === true
 /** Settings → Security. */
 async function openSecurity({ page, settle }) {
   if (desktop()) return
-  await press(page.getByRole('button', { name: 'More', exact: true }))
+  await press(page.locator('.bottombar .tab.more'))
   await settle()
   await press(page.getByRole('button', { name: 'Settings' }))
   await settle()

@@ -84,7 +84,8 @@
   />
 {/snippet}
 
-<div class="stepper">
+<!-- A finger held on a button is not dragging the sheet it is on. -->
+<div class="stepper" data-drags>
   {@render round(-step, `Less ${name}`)}
   <span class="figure">
     <b>{shown ?? '–'}</b>

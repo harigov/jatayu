@@ -28,6 +28,8 @@
   } from '../../lib/feed/feed'
   import { files } from '../../lib/files/files.svelte'
   import { plural, timeOfDay } from '../../lib/format'
+  import { menu } from '../../lib/ui/menu.svelte'
+  import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { library } from '../../lib/library/library.svelte'
   import { openExternal } from '../../lib/shell/open-external'
   import { app } from '../../lib/state.svelte'
@@ -109,6 +111,17 @@
 
   let pending = $state<Consumption | null>(null)
 
+  /** A long press on a phone's row: what the row and its buttons do. */
+  function menuFor(record: Consumption): MenuItem[] {
+    const kept = record.textFile
+    return tidyMenu([
+      { label: 'Open', icon: historyMark(record), run: () => void open(record) },
+      !!kept && { label: 'Read the saved text', icon: 'file', run: () => void files.read(kept) },
+      SEP,
+      { label: 'Forget', icon: 'trash', danger: true, run: () => (pending = record) },
+    ])
+  }
+
   function confirmForget() {
     const doomed = pending
     pending = null
@@ -126,19 +139,25 @@
   {/if}
 
   {#if upnext.historyError}
-    <p class="hint wait" role="alert">{upnext.historyError}</p>
+    <div class="empty-pull" use:pullToRefresh={{ refresh: () => upnext.loadHistory(true) }}>
+      <p class="hint wait" role="alert">{upnext.historyError}</p>
+    </div>
   {:else if upnext.historyLoading && upnext.history.length === 0}
     <Loading label="Loading your history…" centred />
   {:else if upnext.history.length === 0}
-    <EmptyState lead="No history yet.">
-      {#snippet note()}
-        What you read, play and watch is listed here by day.
-      {/snippet}
-    </EmptyState>
+    <div class="empty-pull" use:pullToRefresh={{ refresh: () => upnext.loadHistory(true) }}>
+      <EmptyState lead="No history yet.">
+        {#snippet note()}
+          What you read, play and watch is listed here by day.
+        {/snippet}
+      </EmptyState>
+    </div>
   {:else if records.length === 0}
-    <EmptyState lead={`Nothing matches “${query}”.`}>
-      {#snippet note()}Try fewer words, or the name of the show or the site.{/snippet}
-    </EmptyState>
+    <div class="empty-pull" use:pullToRefresh={{ refresh: () => upnext.loadHistory(true) }}>
+      <EmptyState lead={`Nothing matches “${query}”.`}>
+        {#snippet note()}Try fewer words, or the name of the show or the site.{/snippet}
+      </EmptyState>
+    </div>
   {:else}
     <div class="scroll body" use:pullToRefresh={{ refresh: () => upnext.loadHistory(true) }}>
       <div class="page-column days">
@@ -156,6 +175,9 @@
                   title={titleOf(record)}
                   tip="Open it"
                   onopen={() => void open(record)}
+                  oncontextmenu={phone.on
+                    ? (e: MouseEvent) => menu.show(e, menuFor(record))
+                    : undefined}
                 >
                   {#snippet under()}
                     <div class="meta">

@@ -21,6 +21,7 @@
   import { logMeal } from '../../lib/health/log-meal'
   import { unfilled } from '../../lib/health/meals'
   import EmptyState from '../ui/EmptyState.svelte'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import {
     dailyValuesFor,
@@ -46,7 +47,7 @@
   } from '../../lib/types'
   import { phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
-  import { RANGE_LABELS, dayName } from '../../lib/health/healthbar'
+  import { RANGE_LABELS, dayName, pageTurn } from '../../lib/health/healthbar'
   import Figure from '../ui/Figure.svelte'
   import HealthBars from './HealthBars.svelte'
   import HealthLine from './HealthLine.svelte'
@@ -353,7 +354,7 @@
   bind:this={scroller}
   use:pullToRefresh={{ refresh: () => health.refreshNow() }}
 >
-  <div class="page page-column">
+  <div class="page page-column" use:swipeBetween={pageTurn()}>
     <!-- Totals against targets -->
     <section class="card page-card" aria-labelledby="nut-totals">
       <h2 class="eyebrow" id="nut-totals">The day so far</h2>

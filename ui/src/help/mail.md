@@ -27,7 +27,7 @@ On a phone, tap **Overview** above the list for your mail’s front page. On a c
 - **Snooze** (**H**) hides it until the time you pick. Only Jatayu knows, so other mail apps still show it.
 - **Trash** (**#**) moves it to your account’s Trash. **Delete forever** removes it from your account too and can’t be undone.
 
-After archiving, snoozing, trashing, blocking or marking spam you have ten seconds to press **Undo** (**Z**). On a phone, swipe a conversation right to mark it read or snooze it, and left to archive or trash it.
+After archiving, snoozing, trashing, blocking or marking spam you have ten seconds to press **Undo** (**Z**). On a phone, swipe a conversation right to mark it read or, further, to snooze it, and left to archive or trash it. In **Follow-ups**, a swipe right takes it off the list. With a conversation open, swipe its subject for the next one or the one before.
 
 ## Writing and sending
 

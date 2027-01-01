@@ -3,6 +3,9 @@
   // kept, down for overspent. Which side of the line says it, so the colour
   // is not the only thing that does.
 
+  import { phone } from '../../../lib/phone/phone.svelte'
+  import { scrub } from '../../../lib/ui/scrub'
+
   interface Column {
     id: string
     label: string
@@ -30,6 +33,13 @@
   let picked = $state<string | null>(null)
   const shown = $derived(columns.find((c) => c.id === picked) ?? last)
 
+  /** The month under a finger that is dragged along the plot. */
+  function read(x: number, e: PointerEvent) {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const at = Math.floor(((x - box.left) / box.width) * columns.length)
+    picked = columns[Math.max(0, Math.min(columns.length - 1, at))]?.id ?? null
+  }
+
   const say = (c: Column) => `${c.title}: ${c.value === null ? 'nothing came in' : format(c.value)}`
 </script>
 
@@ -37,14 +47,27 @@
   <p class="none">Nothing to show yet.</p>
 {:else}
   <div class="chart">
-    <div class="plot" style="height: {height}px" role="group" aria-label={label}>
+    <div
+      class="plot"
+      style="height: {height}px"
+      role="group"
+      aria-label={label}
+      use:scrub={{
+        read: (x, _y, e) => read(x, e),
+        clear: () => (picked = null),
+        disabled: !phone.on,
+      }}
+    >
       <span class="zero" style="top: {zero}%"></span>
       {#each columns as c (c.id)}
         <button
           class="slot"
           class:on={picked === c.id}
           aria-label={say(c)}
-          onpointerenter={() => (picked = c.id)}
+          onpointerenter={(e) => {
+            // A finger passing on its way up or down the page reads nothing.
+            if (e.pointerType !== 'touch') picked = c.id
+          }}
           onpointerleave={(e) => {
             if (e.pointerType !== 'touch') picked = null
           }}

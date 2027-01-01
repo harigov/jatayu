@@ -14,6 +14,7 @@
   import type { Widget } from '../../lib/boards/dashboard'
   import { screenPanelHasContent } from '../../lib/screentime/screentime'
   import { screentime } from '../../lib/screentime/screentime.svelte'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import BoardGrid from '../boards/BoardGrid.svelte'
   import Icon from '../ui/Icon.svelte'
   import Loading from '../ui/Loading.svelte'
@@ -27,7 +28,14 @@
 </script>
 
 <div class="summary scroll">
-  <div class="page page-column">
+  <div
+    class="page page-column"
+    use:swipeBetween={{
+      prev: () => screentime.step(-1),
+      next: screentime.atPresent ? null : () => screentime.step(1),
+      disabled: screentimeBoard.editing,
+    }}
+  >
     {#if !report}
       <Loading label="Loading the summary" centred />
     {:else}

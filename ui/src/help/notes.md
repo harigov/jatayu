@@ -13,7 +13,7 @@ Notes is for anything you want to find again: a recipe, a list, what was said on
 
 ## Writing a note
 
-Press **C** for a new note, and **Enter** to start writing in the open one. The bar above the text has headings, lists, checklists, links and **Copy as Markdown**. Press **Esc** to stop writing, so single keys work again. On a phone, the bar over the keyboard also has **Undo** and **Redo**. With the cursor in a table, press **Table** in the bar to add or delete a row or column, or the table.
+Press **C** for a new note, and **Enter** to start writing in the open one. The bar above the text has headings, lists, checklists, links and **Copy as Markdown**. Press **Esc** to stop writing, so single keys work again. On a phone, the bar over the keyboard also has **Undo** and **Redo**, and **Indent** and **Outdent** in a list. Tap a picture to fill the screen. With the cursor in a table, press **Table** in the bar to add or delete a row or column, or the table.
 
 A note that says **Update Jatayu to edit this** was written by a newer version, or holds something this one can’t show. You see its words and can’t type in them. Changing its title, tags or pin leaves the text as it is.
 
@@ -31,7 +31,7 @@ Paste a YouTube link on a line of its own and the video plays under it. The note
 
 Press **/** and type. You can also show only the notes **Written by me**, written by Jatayu, from **Meetings** or **From the web**, filter by tag or goal, and sort by **Last changed**, **Newest** or **By title**.
 
-Press **S** to pin a note to the top.
+Press **S** to pin a note to the top. On a phone, swipe it right to pin it and left to delete it.
 
 ## Getting suggestions
 

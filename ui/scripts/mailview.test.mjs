@@ -1454,6 +1454,35 @@ for (const [stored, want, why] of [
   assert.equal(snippetText(stored), want, why)
 }
 
+// ── The width a designed message needs, which a phone scales it down from ──
+
+{
+  const needs = (inner, at = 358) =>
+    measureBody({
+      html: `<html><body>${inner}</body></html>`,
+      paper: true,
+      imagesHidden: false,
+    }).widthNeeded(at)
+  const long =
+    'https://example.com/a/very/long/address/that/never/breaks/and/goes/on/and/on/for/ever'
+  for (const [inner, least, most, why] of [
+    ['<table width="600"><tr><td>News</td></tr></table>', 600, 640, 'a table 600 wide'],
+    ['<div style="width:640px">News</div>', 640, 680, 'a box 640 wide'],
+    [
+      '<table width="100%" style="max-width:600px"><tr><td>News</td></tr></table>',
+      0,
+      358,
+      'one that gives way',
+    ],
+    ['<img src="x" width="600" style="max-width:100%">', 0, 358, 'a picture that gives way'],
+    [`<p>${long}</p>`, 0, 358, 'a long address, which is not a layout'],
+    ['<p>Hello</p>', 0, 358, 'words'],
+  ]) {
+    const width = needs(inner)
+    assert.ok(width >= least && width <= most, `${why}: needs ${width}`)
+  }
+}
+
 // ── Web access: only the sanitiser's own addresses take the media origin ──
 
 {

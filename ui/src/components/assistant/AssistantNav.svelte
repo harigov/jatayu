@@ -20,6 +20,7 @@
   import { menu } from '../../lib/ui/menu.svelte'
   import { offer } from '../../lib/ui/offers'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
+  import type { SwipeAction } from '../../lib/ui/swipe'
   import type { TopBarAction } from '../../lib/ui/topbar'
   import { panels } from '../../lib/ui/panels.svelte'
   import { details } from '../../lib/phone/phone.svelte'
@@ -34,6 +35,7 @@
   import SidePick from '../ui/sidebar/SidePick.svelte'
   import SidePickRow from '../ui/sidebar/SidePickRow.svelte'
   import SideRow from '../ui/sidebar/SideRow.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
   import Symbol from '../ui/Symbol.svelte'
 
   let {
@@ -163,6 +165,39 @@
     ])
   }
 
+  // What a swipe across a chat does, as its menu does.
+  function pinSwipe(thread: ConversationSummary): SwipeAction[] {
+    return [
+      thread.pin
+        ? {
+            label: 'Unpin',
+            icon: 'close',
+            color: 'var(--accent)',
+            run: () => agent.unpinThread(thread.id),
+          }
+        : {
+            label: 'Pin chat…',
+            icon: 'pin',
+            color: 'var(--accent)',
+            run: () => (pinning = thread),
+          },
+    ]
+  }
+
+  function deleteSwipe(thread: ConversationSummary): SwipeAction[] {
+    if (!agent.canDelete(thread.id)) return []
+    return [
+      {
+        label: thread.pin ? 'Delete chat…' : 'Delete chat',
+        icon: 'trash',
+        color: 'var(--danger)',
+        // A pinned one is asked about first, so it stays where it is.
+        goes: !thread.pin,
+        run: () => deleting?.remove([thread]),
+      },
+    ]
+  }
+
   const selectItem = (): MenuItem => ({
     label: agent.selecting ? 'Done selecting' : 'Select chats',
     icon: 'check',
@@ -220,18 +255,21 @@
   {#if agent.selecting}
     {@render pickRow(thread, thread.title || 'Untitled', thread.pin ? emoji : undefined)}
   {:else}
-    <SideRow
-      label={thread.title || 'Untitled'}
-      selected={assistant.pane === null && thread.id === agent.conversationId}
-      data-row={thread.id}
-      onclick={() => open(thread)}
-      oncontextmenu={(e: MouseEvent) => {
-        e.stopPropagation()
-        menu.show(e, threadMenu(thread))
-      }}
-      title={thread.title || 'Untitled'}
-      leading={thread.pin ? emoji : undefined}
-    />
+    <!-- A phone's page only: in the drawer a swipe closes the drawer. -->
+    <SwipeRow toRight={() => pinSwipe(thread)} toLeft={() => deleteSwipe(thread)} disabled={!page}>
+      <SideRow
+        label={thread.title || 'Untitled'}
+        selected={assistant.pane === null && thread.id === agent.conversationId}
+        data-row={thread.id}
+        onclick={() => open(thread)}
+        oncontextmenu={(e: MouseEvent) => {
+          e.stopPropagation()
+          menu.show(e, threadMenu(thread))
+        }}
+        title={thread.title || 'Untitled'}
+        leading={thread.pin ? emoji : undefined}
+      />
+    </SwipeRow>
   {/if}
   {#snippet emoji()}
     <span class="side-icon" aria-hidden="true">{thread.pin?.emoji}</span>

@@ -19,7 +19,8 @@
   import * as mailApi from '../../lib/mail/mail-api'
   import { fetchWhole } from '../../lib/api'
   import { saveWord, sharesFiles } from '../../lib/files/handoff'
-  import { closesOnBack } from '../../lib/phone/phone.svelte'
+  import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
+  import { pictureGestures } from '../../lib/ui/zoom'
   import {
     applyBodyTheme,
     applyPlatformOrigin,
@@ -222,6 +223,8 @@
   }
 
   let viewer = $state<HTMLElement | null>(null)
+  let backdrop = $state<HTMLElement | null>(null)
+  let picture = $state<HTMLElement | null>(null)
 
   /** A click into a page hands the keyboard to the frame -- so its text can
    *  be selected and copied -- and a frame with no scripts can tell this
@@ -235,7 +238,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class="backdrop"></div>
+<div class="backdrop" bind:this={backdrop}></div>
 <div
   class="viewer"
   role="dialog"
@@ -294,8 +297,9 @@
     <IconButton icon="close" label="Close" size="large" onclick={onclose} />
   </header>
 
+  <!-- Not on a phone: two taps there look closer, and the first is not a close. -->
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="stage" onclick={(e) => e.target === e.currentTarget && onclose()}>
+  <div class="stage" onclick={(e) => !phone.on && e.target === e.currentTarget && onclose()}>
     {#if shown.state === 'loading'}
       <!-- On the viewer's dark stage, where `Loading`'s own quiet colour would vanish. -->
       <div class="quiet"><Loading label="Opening the file…" /></div>
@@ -312,12 +316,27 @@
         {/if}
       </div>
     {:else if shown.state === 'image'}
-      <img
-        class="picture"
-        src={shown.url}
-        alt={name}
-        onerror={() => failed(`Can’t show this picture. ${saveWord} it to open it.`)}
-      />
+      <!-- A box of its own: what it does to touches must not reach a PDF's
+           scrolling. -->
+      <div
+        class="look"
+        use:pictureGestures={{
+          picture: () => picture,
+          key: opened,
+          next: position < attachments.length - 1 ? () => go(1) : null,
+          prev: position > 0 ? () => go(-1) : null,
+          close: onclose,
+          behind: () => backdrop,
+        }}
+      >
+        <img
+          class="picture"
+          bind:this={picture}
+          src={shown.url}
+          alt={name}
+          onerror={() => failed(`Can’t show this picture. ${saveWord} it to open it.`)}
+        />
+      </div>
     {:else if shown.state === 'media'}
       {#if shown.video}
         <!-- A stranger's film comes with no captions to offer. -->
@@ -453,6 +472,10 @@
     max-width: 30em;
     text-align: center;
   }
+  /* Only a phone has a box round the picture, to be looked at in. */
+  .look {
+    display: contents;
+  }
   .picture,
   .film {
     max-width: 100%;
@@ -536,6 +559,16 @@
   }
   :global([data-phone]) .stage {
     padding: 0 var(--sp-3) var(--sp-3);
+  }
+  :global([data-phone]) .look {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    width: 100%;
+    min-width: 0;
+    /* Looked at closer, it stays under the bar. */
+    overflow: hidden;
   }
   :global([data-phone]) .recording audio {
     width: min(480px, 100%);

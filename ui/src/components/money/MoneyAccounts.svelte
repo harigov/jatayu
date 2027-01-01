@@ -14,6 +14,7 @@
   // the sidebar, the list and net worth. That is how a closed card or a
   // child's account stops being in the way without its history being lost.
 
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { money } from '../../lib/money/money.svelte'
   import { formatMoney, isLiability } from '../../lib/money/money'
   import { relativeTime } from '../../lib/format'
@@ -218,7 +219,10 @@
   }
 </script>
 
-<div class="accounts scroll">
+<div
+  class="accounts scroll"
+  use:pullToRefresh={{ refresh: () => money.syncNow(), disabled: money.links.length === 0 }}
+>
   <div class="page page-column">
     <MoneyConnect inline />
 

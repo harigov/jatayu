@@ -7,6 +7,7 @@
 import { HEALTH_RANGES, health, type HealthRange } from './health.svelte'
 import { dateFormat } from '../format'
 import { startOfDay, todayIso } from '../time'
+import type { SwipeBetween } from '../ui/swipe-between'
 import type { TopBarAction, TopBarSpec } from '../ui/topbar'
 
 export const RANGE_LABELS: Record<HealthRange, string> = {
@@ -50,5 +51,17 @@ export function timeBar(day: boolean): Pick<TopBarSpec, 'detail' | 'views' | 'st
       label: 'Today',
       run: () => health.goToday(),
     },
+  }
+}
+
+/** A pane's page dragged sideways on a phone: the bar's ‹ and › again. The
+ *  Overview and Nutrition step a day, the rest their window. */
+export function pageTurn(): SwipeBetween {
+  const byDay = health.view === 'today' || health.view === 'nutrition'
+  const present = byDay ? (health.date || todayIso()) >= todayIso() : health.atPresent
+  const go = (delta: -1 | 1) => (byDay ? health.stepDay(delta) : health.step(delta))
+  return {
+    prev: () => go(-1),
+    next: present ? null : () => go(1),
   }
 }

@@ -14,11 +14,12 @@
   // and the legend says which is which.
   // The point under the pointer is read out below the chart, not in a floating
   // box, so it can be read on a phone, where a first tap chooses a dot and a
-  // second opens it.
+  // second opens it, and a finger drawn along the chart reads each in turn.
 
   import { dateFormat } from '../../lib/format'
   import { formatMeasure, formatChange } from '../../lib/trackers/measures'
   import { curve, underCurve } from '../../lib/ui/curve'
+  import { scrub } from '../../lib/ui/scrub'
 
   export interface ChartDot {
     /** When it was, in milliseconds. */
@@ -128,15 +129,34 @@
     active = null
   })
 
+  let stage = $state<HTMLElement | null>(null)
+
   /** The dot nearest the pointer, if it is within reach of one. */
-  function nearest(e: MouseEvent): number | null {
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const px = e.clientX - box.left
-    const py = e.clientY - box.top
+  function nearest(cx: number, cy: number): number | null {
+    if (!stage) return null
+    const box = stage.getBoundingClientRect()
+    const px = cx - box.left
+    const py = cy - box.top
     let best: number | null = null
     let reach = 28
     sorted.forEach((d, i) => {
       const away = Math.hypot(x(d.t) - px, y(d.value) - py)
+      if (away < reach) {
+        best = i
+        reach = away
+      }
+    })
+    return best
+  }
+
+  /** The dot nearest across, for a finger drawn along the chart. */
+  function across(cx: number): number | null {
+    if (!stage) return null
+    const px = cx - stage.getBoundingClientRect().left
+    let best: number | null = null
+    let reach = Infinity
+    sorted.forEach((d, i) => {
+      const away = Math.abs(x(d.t) - px)
       if (away < reach) {
         best = i
         reach = away
@@ -152,11 +172,23 @@
   function down(e: PointerEvent) {
     touched = e.pointerType !== 'mouse'
     before = active
-    active = nearest(e)
   }
 
-  function click() {
-    if (active === null || (touched && before !== active)) return
+  function read(cx: number, cy: number, e: PointerEvent) {
+    // The readout under the chart is not the chart.
+    if (!(e.target instanceof Node) || !stage?.contains(e.target)) return
+    active = nearest(cx, cy) ?? (e.pointerType === 'touch' ? across(cx) : null)
+  }
+
+  /** A press elsewhere puts a finger's reading away. A mouse leaving does not:
+   *  what it chose stays, to be opened from under the chart. */
+  function clear() {
+    if (touched) active = null
+  }
+
+  function click(e: MouseEvent) {
+    if (active === null) return
+    if (touched && (before !== active || nearest(e.clientX, e.clientY) !== active)) return
     sorted[active]?.open?.()
   }
 
@@ -174,18 +206,18 @@
   }
 </script>
 
-<div class="chart" style="--c: {color}" bind:clientWidth={width}>
+<!-- `scrub` is on the whole of it, not the plot alone, so that pressing “Open
+     its note” is not a press elsewhere that takes the note away. -->
+<div class="chart" style="--c: {color}" bind:clientWidth={width} use:scrub={{ read, clear }}>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
     class="stage"
+    bind:this={stage}
     class:pointing={!!chosen?.open}
     role="group"
     tabindex="0"
     aria-label="{label}. {sorted.length} shown, arrow keys move between them, Enter opens one"
     onpointerdown={down}
-    onpointermove={(e) => {
-      if (e.pointerType === 'mouse') active = nearest(e)
-    }}
     onclick={click}
     onkeydown={key}
   >
@@ -268,7 +300,6 @@
   }
   .stage {
     border-radius: var(--radius-sm);
-    touch-action: pan-y;
   }
   .stage.pointing {
     cursor: pointer;

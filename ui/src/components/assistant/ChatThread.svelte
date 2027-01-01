@@ -29,6 +29,7 @@
   import { PLAN_MESSAGES } from '../../lib/goals/plans'
   import { panels } from '../../lib/ui/panels.svelte'
   import type { ReaderPlaceRequest } from '../../lib/reader/reader.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { openFileLink } from '../../lib/files/open-file-link'
   import { dateFormat, daysBetween } from '../../lib/format'
   import { app } from '../../lib/state.svelte'
@@ -311,11 +312,89 @@
   // reading it, and yanking them back down every few tokens is the single
   // most irritating thing a chat panel can do.
 
+  //
+  // A phone is stricter: any drag upward stops the following, however short,
+  // and nothing moves while a finger is on the log. A button goes back down.
+
   let pinned = $state(true)
+  /** There is more under what is on screen than a line or two. */
+  let below = $state(false)
+  /** A finger is on the log. */
+  let held = false
+  let lastTop = 0
+  let column = $state<HTMLDivElement | null>(null)
+
   function onScroll() {
     if (!scroller) return
-    pinned = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 60
+    const top = scroller.scrollTop
+    const left = scroller.scrollHeight - top - scroller.clientHeight
+    // Under 8px is the foot itself: a bounce, or the log getting shorter.
+    pinned = phone.on ? left < 8 || (top >= lastTop && left < 60) : left < 60
+    lastTop = top
+    below = left >= 60
   }
+
+  function follow() {
+    if (pinned && !held && scroller) scroller.scrollTop = scroller.scrollHeight
+  }
+
+  function toLatest() {
+    pinned = true
+    below = false
+    follow()
+  }
+
+  /** How far a finger drags down the log before the keyboard is put away. */
+  const KEYBOARD_AWAY = 40
+
+  // Listened for on what was touched: a block of a streaming reply can be
+  // replaced under the finger, and its end would then never reach the log.
+  function touchDown(e: TouchEvent) {
+    const target = e.target
+    const from = e.touches[0]?.clientY
+    if (!phone.on || !target || from === undefined) return
+    held = true
+    const move = (m: Event) => {
+      const y = (m as TouchEvent).touches[0]?.clientY ?? from
+      const box = document.activeElement
+      if (y - from > KEYBOARD_AWAY && box instanceof HTMLTextAreaElement) {
+        if (scroller?.parentElement?.contains(box)) box.blur()
+      }
+    }
+    const up = () => {
+      held = false
+      target.removeEventListener('touchmove', move)
+      target.removeEventListener('touchend', up)
+      target.removeEventListener('touchcancel', up)
+      follow()
+    }
+    target.addEventListener('touchmove', move, { passive: true })
+    target.addEventListener('touchend', up)
+    target.addEventListener('touchcancel', up)
+  }
+
+  /** Something unfolded on a phone is there to be read, not scrolled past. */
+  function onUnfold(e: MouseEvent) {
+    if (phone.on && e.target instanceof Element && e.target.closest('summary, .worked')) {
+      pinned = false
+    }
+  }
+
+  // The keyboard shortens the log, and a picture loading lengthens what is in
+  // it; neither is a new word, so the effect below does not hear of them.
+  $effect(() => {
+    if (!phone.on || !scroller || !column) return
+    const box = scroller
+    const watch = new ResizeObserver(() => {
+      // The greeting of an empty chat is read from its top.
+      if (agent.turns.length > 0) follow()
+      below = box.scrollHeight - box.scrollTop - box.clientHeight >= 60
+    })
+    watch.observe(box)
+    watch.observe(column)
+    return () => watch.disconnect()
+  })
+
   $effect(() => {
     // Touch what should retrigger this: the turns, the text growing, a card
     // arriving, the status line appearing. The text grows once a frame at
@@ -323,7 +402,7 @@
     // is painted. Only what is drawn can move the foot of the log.
     visible.map((t) => t.text.length + t.cards.length + t.thinking.length)
     void agent.busy
-    if (pinned && scroller) scroller.scrollTop = scroller.scrollHeight
+    if (pinned && !held && scroller) scroller.scrollTop = scroller.scrollHeight
   })
 
   // Opening a different thread starts at its foot, wherever the last one
@@ -455,13 +534,15 @@
     class="log scroll"
     bind:this={scroller}
     onscroll={onScroll}
+    ontouchstart={touchDown}
+    onclickcapture={onUnfold}
     role="log"
     aria-live="polite"
     aria-relevant="additions"
     aria-busy={agent.busy}
     aria-label="Chat"
   >
-    <div class="column">
+    <div class="column" bind:this={column}>
       {#if agent.turns.length === 0}
         <div class="hello">
           {#if !bird}
@@ -518,6 +599,14 @@
       {/each}
     </div>
   </div>
+
+  {#if phone.on && !pinned && below}
+    <div class="latest">
+      <button class="btn btn-outline" aria-label="Scroll to the latest" onclick={toLatest}>
+        <span class="down"><Icon name="chevron" size={18} weight={2} /></span>
+      </button>
+    </div>
+  {/if}
 
   {#if agent.error}
     <p class="failed banner">{agent.error}</p>
@@ -668,6 +757,29 @@
     color: var(--fg-subtle);
     font-size: var(--text-xs);
     user-select: none;
+  }
+
+  /* Takes no room of its own: the button stands over the foot of the log. */
+  .latest {
+    position: relative;
+    height: 0;
+  }
+  .latest .btn {
+    position: absolute;
+    right: var(--sp-4);
+    bottom: var(--sp-2);
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border-radius: 50%;
+    background: var(--bg-raised);
+  }
+  /* The icon set's one chevron points right. */
+  .down {
+    display: grid;
+    place-items: center;
+    rotate: 90deg;
   }
 
   .failed {

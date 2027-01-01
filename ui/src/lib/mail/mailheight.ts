@@ -466,6 +466,9 @@ interface Layout extends Parsed {
   styles: Map<number, Declared>
   wanted: Map<number, Wants>
   steps: number
+  /** Asking what runs off to the side (`leastWidth`), where words and whatever
+   *  shrinks with the frame hold nothing open. */
+  bare: boolean
 }
 
 function spend(layout: Layout, steps = 1): void {
@@ -826,10 +829,10 @@ function drawnText(raw: string): string {
     .trim()
 }
 
-function textWants(parsed: Parsed, raw: string, type: Type): Wants {
+function textWants(layout: Layout, raw: string, type: Type): Wants {
   if (!textIsDrawn(raw)) return NOTHING
   const rows = type.pre ? decodeEntities(raw).split('\n') : [drawnText(raw)]
-  const space = widthOf(parsed, ' ', type)
+  const space = widthOf(layout, ' ', type)
   let least = 0
   let most = 0
   for (const row of rows) {
@@ -840,7 +843,7 @@ function textWants(parsed: Parsed, raw: string, type: Type): Wants {
     }
     let across = 0
     for (const word of words) {
-      const width = widthOf(parsed, word, type)
+      const width = widthOf(layout, word, type)
       least = Math.max(least, width)
       across += width + space
     }
@@ -848,7 +851,9 @@ function textWants(parsed: Parsed, raw: string, type: Type): Wants {
   }
   // Nothing but `&nbsp;`, which is how a spacer cell keeps itself open.
   if (most <= 0) return { least: space, most: space }
-  return { least: type.nowrap ? most : least, most }
+  // A word too long for its line breaks, outside a table: not worth shrinking
+  // a whole message for.
+  return { least: type.nowrap ? most : layout.bare ? 0 : least, most }
 }
 
 /** A picture's width with nothing to fit into. One with a percentage for a width
@@ -924,7 +929,7 @@ function elementWants(layout: Layout, at: number, t: Token, outer: Type, depth: 
     most = isCell ? Math.max(most, stated) : stated
     // `BASE_STYLE`'s `table { max-width: 100% }` does not let a `width="600"` in
     // a cell shrink: the cell holds it open, and the page runs off to the side.
-    if (!isCell) least = stated
+    if (!isCell && !(layout.bare && shrinks(layout, at, t.tag, style))) least = stated
   }
   const limit = length(style.get('max-width')?.value, type.size, null)
   if (limit !== null) most = Math.min(most, limit)
@@ -934,6 +939,17 @@ function elementWants(layout: Layout, at: number, t: Token, outer: Type, depth: 
     most = Math.max(most, floor)
   }
   return { least: Math.min(least, most), most }
+}
+
+/** Whether a box with a width of its own still gives way to a narrower frame:
+ *  one limited to a share of what it is in, unless it is a table in a cell,
+ *  which holds the cell open. */
+function shrinks(layout: Layout, at: number, tag: string, style: Declared): boolean {
+  if (!(style.get('max-width')?.value ?? '').includes('%')) return false
+  if (tag !== 'table') return true
+  let p = layout.tokens[at]?.parent ?? -1
+  while (p >= 0 && !CELL.has(layout.tokens[p]?.tag ?? '')) p = layout.tokens[p]?.parent ?? -1
+  return p < 0
 }
 
 function sitsOnALine(layout: Layout, at: number, t: Token): boolean {
@@ -1641,7 +1657,8 @@ function parse(body: BodyToMeasure): Parsed {
   }
 }
 
-function layOut(parsed: Parsed, widthPx: number): number {
+/** The sheets as they hold in a frame `widthPx` wide, and the body's own box. */
+function begin(parsed: Parsed, widthPx: number) {
   const reader: SheetReader = { sheet: new Map(), rules: 0 }
   for (const css of parsed.sheets) readSheet(css, widthPx, reader)
   const layout: Layout = {
@@ -1650,6 +1667,7 @@ function layOut(parsed: Parsed, widthPx: number): number {
     styles: new Map(),
     wanted: new Map(),
     steps: 0,
+    bare: false,
   }
 
   // The body element is not in the markup, but a sheet still reaches it: taking
@@ -1669,15 +1687,34 @@ function layOut(parsed: Parsed, widthPx: number): number {
   const type = typeOf(layout, -1, bodyStyle, BODY_TYPE)
   const box = padding(bodyStyle, 'body', type.size, widthPx)
   const margin = margins('body', bodyStyle, type, widthPx, false)
+  return { layout, bodyStyle, type, box, margin }
+}
+
+function layOut(parsed: Parsed, widthPx: number): number {
+  const { layout, bodyStyle, type, box, margin } = begin(parsed, widthPx)
   const around = box.across + margin.across
   const room = contentWidth(bodyStyle, null, type.size, widthPx, around).width
   const flowed = flow(layout, layout.kids.get(-1) ?? [], room, type, true, 0)
   return flowed.height + box.top + box.bottom + margin.top + margin.bottom
 }
 
+/** The narrowest frame that what has a width of its own fits in. */
+function leastWidth(parsed: Parsed, widthPx: number): number {
+  const { layout, type, box, margin } = begin(parsed, widthPx)
+  layout.bare = true
+  let least = 0
+  for (const at of layout.kids.get(-1) ?? []) {
+    least = Math.max(least, wants(layout, at, type, 0).least)
+  }
+  return least + box.across + margin.across
+}
+
 /** How tall the frame for a body should be, at any width. */
 export interface BodyHeight {
   (widthPx: number): number
+  /** The narrowest frame the message does not run off the side of, as its sheets
+   *  hold at `widthPx`; 0 where that cannot be told. */
+  widthNeeded(widthPx: number): number
   /** The addresses of the pictures the message draws. */
   pictures(): string[]
   /** How big a picture turned out to be, for every height asked for after this. */
@@ -1711,6 +1748,14 @@ export function measureBody(body: BodyToMeasure): BodyHeight {
     }
   }
   return Object.assign(heightAt, {
+    widthNeeded(widthPx: number) {
+      if (!parsed) return 0
+      try {
+        return Math.ceil(leastWidth(parsed, widthPx))
+      } catch {
+        return 0
+      }
+    },
     pictures() {
       const read = parsed
       if (!read) return []

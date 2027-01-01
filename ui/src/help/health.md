@@ -28,11 +28,11 @@ When two devices count the same steps, only one counts. Change which under **Pre
 
 **Overview** shows today: last night’s sleep, activity, food, mood, doses due and trends. **Readiness** is a score out of 100 that compares today with your own last 30 days. It needs about a week of heart and sleep data. Readiness, the sleep score and muscle recovery are Jatayu’s own rough guides, not medical measures.
 
-The other pages are in the sidebar. On Overview and the pages with charts, the left and right arrow keys go back and forward in time, and **T** returns to today.
+The other pages are in the sidebar. On Overview and the pages with charts, the left and right arrow keys go back and forward in time, and **T** returns to today. On a phone, swipe left or right to do the same. Put a finger on a chart to read each value, and drag the body to turn it.
 
 ## Workouts and your body
 
-In **Training**, press **Start workout**, add exercises and log each set. Finishing shows your volume and personal bests. Mark a warm-up set as one, and it stays out of both.
+In **Training**, press **Start workout**, add exercises and log each set. Finishing shows your volume and personal bests. Right-click a set, or press and hold it, to mark it as a warm-up, which stays out of both, or to delete it.
 
 What you lift can be in kg or lb, whatever your body weight is in. Press the unit beside a weight in a session.
 
@@ -60,7 +60,7 @@ In **Mind**, log a mood, meditation or an ache. Two short questionnaires for dep
 
 ## Medications and conditions
 
-Add each medication under **Medications** with its times. Jatayu reminds you, and you press **Taken** or **Skip**. A browser is reminded by notification only, so the computer with your vault must be on. A connected phone can keep reminders of its own, which begin “If you haven’t taken it yet”: a dose logged on your computer may still ring until you next open Jatayu on the phone. Timing rules you add, such as an empty stomach, are checked afterwards and shown as notes. To keep a medication’s history, set it to **Stopped** instead of deleting it.
+Add each medication under **Medications** with its times. Jatayu reminds you, and you press **Taken** or **Skip**, or on a phone swipe the dose right or left. A browser is reminded by notification only, so the computer with your vault must be on. A connected phone can keep reminders of its own, which begin “If you haven’t taken it yet”: a dose logged on your computer may still ring until you next open Jatayu on the phone. Timing rules you add, such as an empty stomach, are checked afterwards and shown as notes. To keep a medication’s history, set it to **Stopped** instead of deleting it.
 
 A change to a medication’s times, or pausing it, counts from that day on: earlier days are judged by what was true then, so a week paused isn’t a week missed. A dose you took stays taken when you travel to another time zone.
 

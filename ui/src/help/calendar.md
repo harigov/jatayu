@@ -42,13 +42,13 @@ Pick **Outlook**, **Apple Calendar** or **Another calendar** and paste its .ics 
 
 ## Making and moving events
 
-- Drag on an empty part of the day to make one. Drag it to move it, or its bottom edge to make it longer.
+- Drag on an empty part of the day to make one. Drag it to move it, or its bottom edge to make it longer. On a phone, press and hold first: an empty hour, the event, or its bottom edge.
 - A repeating event asks whether you mean only this one or more of the series.
 - **Guests** can only be added on a calendar from an account. Saving sends the invitations.
 - A YouTube link in the description plays under it.
 - Only the organizer can change an event. Answer an invitation in [Mail](help:mail).
 
-**D**, **W** and **M** switch between day, week and month. The arrow keys move earlier or later, and **T** returns to today. On a phone, the week is a list.
+**D**, **W** and **M** switch between day, week and month. The arrow keys move earlier or later, and **T** returns to today. On a phone, swipe left or right to move between days, weeks and months, and pinch to make the hours taller or shorter. The week is a list there.
 
 ## Where new events go
 

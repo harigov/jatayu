@@ -18,6 +18,7 @@
 -->
 <script lang="ts">
   import { notify } from '../../lib/ui/notify.svelte'
+  import { swipeAway } from '../../lib/ui/swipe-away'
   import type { NotifyLevel, Toast } from '../../lib/ui/notify-policy'
   import Icon from './Icon.svelte'
   import IconButton from './IconButton.svelte'
@@ -68,7 +69,10 @@
 </div>
 
 {#snippet row(toast: Toast)}
-  <div class="toast frost is-{toast.level}">
+  <div
+    class="toast frost is-{toast.level}"
+    use:swipeAway={{ away: () => notify.dismiss(toast.id) }}
+  >
     <span class="mark"><Icon name={ICON[toast.level]} size={17} /></span>
     <div class="text">
       <strong>{toast.title}</strong>

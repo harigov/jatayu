@@ -48,6 +48,8 @@
     move?: (id: string, by: number) => void
     /** Open the editor for the custom card this one shows. */
     onedit?: () => void
+    /** A finger can pick it up by a grip, while the page is being arranged. */
+    grip?: boolean
     children: import('svelte').Snippet
     /** Drawn in the header, to the left of the handles. A picker, a count. */
     tools?: import('svelte').Snippet
@@ -61,6 +63,7 @@
     dragOver = false,
     move = (id: string, by: number) => board.move(id, by),
     onedit,
+    grip = false,
     children,
     tools,
   }: Props = $props()
@@ -239,6 +242,18 @@
       },
     ])
   }
+
+  /** A right click, or a long press. A finger held on a row or on a chart
+   *  means that row or that reading, not the card. */
+  function askMenu(e: MouseEvent) {
+    const own = '.body li, .body .plot, .body .scrubs, .body [data-sideways]'
+    if (phone.on && (e.target as Element).closest(own)) {
+      e.preventDefault()
+      e.stopPropagation()
+      return
+    }
+    menu.show(e, cardMenu())
+  }
 </script>
 
 <section
@@ -253,7 +268,7 @@
   data-sky={sky}
   aria-label={name}
   style="--tint: var(--app-{spec.app}); --app: var(--app-{spec.app})"
-  oncontextmenu={(e) => menu.show(e, cardMenu())}
+  oncontextmenu={askMenu}
 >
   {#if scene}<SceneArt {scene} {sky} />{/if}
   {#if headed}
@@ -263,6 +278,10 @@
            card itself by the grid, because a drag started from a button
            inside a text field would otherwise select text instead. -->
         <span class="grip desktop-only" title="Drag to move"><Icon name="grip" size={14} /></span>
+        {#if grip}
+          <!-- A finger's: the grid lifts the card by it (`reorder.ts`). -->
+          <span class="grip" data-grip aria-hidden="true"><Icon name="grip" size={18} /></span>
+        {/if}
       {/if}
       <!-- The card's own mark, in the colour of the app it draws from -- the
          app bar's colour for that app, so a glance at the page says which
@@ -673,6 +692,10 @@
   }
   :global([data-phone]) .handles {
     gap: var(--sp-1);
+  }
+  /* A finger's width, without making the header any taller. */
+  :global([data-phone]) .grip {
+    margin: -10px 0 -10px -12px;
   }
   /* One column: earlier is up and later is down. */
   :global([data-phone]) .handles :global(.back > svg) {

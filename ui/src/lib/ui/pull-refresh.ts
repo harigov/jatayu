@@ -14,6 +14,7 @@
 // has moved by is taken off what this moves it by.
 
 import { phone } from '../phone/phone.svelte'
+import { atTop, onSheetOver, takeTouch } from './finger'
 
 export interface PullToRefresh {
   /** Fetch. The arrow spins until what it returns settles, or a while has
@@ -31,6 +32,7 @@ const RESTS_AT = 56
 /** Long enough to be seen, whatever was fetched and however fast. */
 const SHORTEST_MS = 600
 const LONGEST_MS = 12_000
+const OWN = 'input, textarea, [contenteditable="true"], [role="slider"], [data-drags], [data-grip]'
 
 /** How far the list is drawn down for a finger `dy` down: half as far, and
  *  less and less towards `FURTHEST`. */
@@ -45,6 +47,7 @@ const ARROW =
   '<path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20.5 3.5v4.2h-4.2"/></svg>'
 
 export function pullToRefresh(node: HTMLElement, options: PullToRefresh) {
+  const me = {}
   let now = options
   let start: { x: number; y: number; pulling: boolean } | null = null
   let by = 0
@@ -63,9 +66,14 @@ export function pullToRefresh(node: HTMLElement, options: PullToRefresh) {
     return mark
   }
 
+  let settled: ReturnType<typeof setTimeout> | undefined
+
   function draw(px: number, settle: boolean) {
     by = px
     const el = arrow()
+    clearTimeout(settled)
+    // Not left on it: what else moves this box would be late behind a finger.
+    if (settle) settled = setTimeout(() => (node.style.transition = ''), 260)
     node.style.transition = settle ? 'transform 220ms cubic-bezier(0.22, 0.8, 0.3, 1)' : ''
     node.style.transform = px > 0 ? `translateY(${px}px)` : ''
     el.classList.toggle('settling', settle)
@@ -106,23 +114,14 @@ export function pullToRefresh(node: HTMLElement, options: PullToRefresh) {
       !fetching &&
       e.touches.length === 1 &&
       touch &&
-      node.scrollTop <= 0 &&
-      // A box inside this one that has scrolled of its own is scrolled first.
-      !scrolledInside(e.target)
+      // A box inside this one that has scrolled of its own is scrolled first,
+      // and so is one around it: on its side a phone scrolls the whole page.
+      atTop(e.target) &&
+      !onSheetOver(e.target, node) &&
+      // What a drag down means something to: a body that is turned, a field.
+      !(e.target as Element).closest?.(OWN)
         ? { x: touch.clientX, y: touch.clientY, pulling: false }
         : null
-  }
-
-  function scrolledInside(target: EventTarget | null): boolean {
-    for (
-      let at = target instanceof Element ? target : null;
-      at && at !== node;
-      at = at.parentElement
-    ) {
-      if (at.scrollTop > 0) return true
-      if (at.matches('input, textarea, [contenteditable="true"]')) return true
-    }
-    return false
   }
 
   function touchmove(e: TouchEvent) {
@@ -132,7 +131,7 @@ export function pullToRefresh(node: HTMLElement, options: PullToRefresh) {
     if (!start.pulling) {
       const across = Math.abs(touch.clientX - start.x)
       if (Math.max(Math.abs(dy), across) < 8) return
-      if (dy <= 0 || across > dy || node.scrollTop > 0) {
+      if (dy <= 0 || across > dy || node.scrollTop > 0 || now.disabled || !takeTouch(me)) {
         start = null
         return
       }

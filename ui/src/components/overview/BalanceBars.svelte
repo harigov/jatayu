@@ -25,6 +25,7 @@
   //               hour and a block is your record of one
 
   import { formatMinutes } from '../../lib/format'
+  import { phone } from '../../lib/phone/phone.svelte'
   import type { AreaTotals } from '../../lib/overview/balance'
   import { shownColor } from '../../lib/ui/shown-color'
 
@@ -41,6 +42,24 @@
     Math.max(60, ...rows.map((r) => Math.max(r.actualMinutes + r.eventMinutes, r.plannedMinutes))),
   )
 
+  /** The row a finger tapped, which says underneath what its title does. */
+  let tapped = $state<string | null>(null)
+
+  function said(row: AreaTotals): string {
+    return [
+      row.name,
+      `${formatMinutes(row.actualMinutes)} logged`,
+      row.plannedMinutes > 0 ? `${formatMinutes(row.plannedMinutes)} planned` : null,
+      row.eventMinutes > 0 ? `${formatMinutes(row.eventMinutes)} in meetings` : null,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  }
+
+  function tap(key: string) {
+    if (phone.on) tapped = tapped === key ? null : key
+  }
+
   const pct = (minutes: number) => `${Math.min(100, (minutes / ceiling) * 100)}%`
 </script>
 
@@ -56,18 +75,15 @@
          which is also what "nothing is picked" was spelt as. So the one row
          nobody had chosen was always drawn as chosen. Two meanings, one
          value; the fix was to stop having the state at all. -->
+    {@const key = row.areaId ?? 'none'}
+    <!-- The tap only shows what the title says. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div
       class="row"
       class:quiet
       style="--c: {shownColor(row.color)}"
-      title={[
-        row.name,
-        `${formatMinutes(row.actualMinutes)} logged`,
-        row.plannedMinutes > 0 ? `${formatMinutes(row.plannedMinutes)} planned` : null,
-        row.eventMinutes > 0 ? `${formatMinutes(row.eventMinutes)} in meetings` : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')}
+      title={said(row)}
+      onclick={() => tap(key)}
     >
       <span class="label">
         <!-- The emoji where there is one; the dot stands in where there is not. -->
@@ -101,6 +117,7 @@
            read a number. -->
       <span class="value">{formatMinutes(total)}</span>
     </div>
+    {#if phone.on && tapped === key}<p class="said">{said(row)}</p>{/if}
   {/each}
 </div>
 
@@ -217,6 +234,16 @@
     font-variant-numeric: tabular-nums;
     text-align: right;
     white-space: nowrap;
+  }
+
+  .said {
+    margin: 0;
+    color: var(--fg);
+    font-size: var(--text-sm);
+  }
+
+  :global([data-phone]) .row {
+    min-height: 44px;
   }
 
   /* A narrow card or a phone: the label gives room to the bar. */

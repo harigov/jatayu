@@ -218,14 +218,18 @@
   {#if upnext.recommendedLoading && recs.length === 0}
     <Loading label="Looking…" centred />
   {:else if recs.length === 0}
-    <EmptyState lead="Nothing to recommend.">
-      {#snippet note()}
-        Picks from your unread stories show here. Follow a few more sources.
-      {/snippet}
-      {#snippet action()}
-        <button class="btn" onclick={() => feed.openDirectory()}>Browse podcasts and feeds</button>
-      {/snippet}
-    </EmptyState>
+    <div class="empty-pull" use:pullToRefresh={{ refresh: () => upnext.loadRecommended() }}>
+      <EmptyState lead="Nothing to recommend.">
+        {#snippet note()}
+          Picks from your unread stories show here. Follow a few more sources.
+        {/snippet}
+        {#snippet action()}
+          <button class="btn" onclick={() => feed.openDirectory()}>
+            Browse podcasts and feeds
+          </button>
+        {/snippet}
+      </EmptyState>
+    </div>
   {:else}
     <!-- The scrolling parent the rows need; `section.list` itself never scrolls. -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->

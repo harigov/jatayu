@@ -27,6 +27,8 @@
   } from '../../lib/health/healthpanels'
   import { panels } from '../../lib/ui/panels.svelte'
   import { relativeTime } from '../../lib/format'
+  import { pageTurn } from '../../lib/health/healthbar'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import type { HealthSource, Metric } from '../../lib/types'
   import BoardGrid from '../boards/BoardGrid.svelte'
@@ -73,7 +75,7 @@
 </script>
 
 <div class="today scroll" use:pullToRefresh={{ refresh: () => health.refreshNow() }}>
-  <div class="page page-column">
+  <div class="page page-column" use:swipeBetween={{ ...pageTurn(), disabled: healthBoard.editing }}>
     {#if !day}
       <Loading centred />
     {:else}

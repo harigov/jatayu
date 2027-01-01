@@ -522,11 +522,22 @@
   /** See `autoSize`'s `resized`. */
   const RESIZE_EVERY_MS = 110
 
+  /** How many times its column a designed message may be and still be scaled
+   *  down to it on a phone: a newsletter 700 px wide is. A wider one would be
+   *  too small to make out, and scrolls sideways instead. */
+  const FIT_MOST = 2.2
+  /** Smaller than this and its words are small, so it has a button to read it
+   *  at its own size (`.fullsize`). A touch inside the frame never reaches this
+   *  page, so there is no pinching it. */
+  const FIT_SMALL = 0.85
+
   /** Sizes the one iframe inside `node`, from its body string and never from
    *  what the iframe renders -- see the top of this file -- and again when the
    *  pane changes width, which rewraps everything in it, or a picture arrives,
    *  which says what the markup could not. Setting the height resizes `node`
-   *  too, which is not a reason to work it out again. */
+   *  too, which is not a reason to work it out again. On a phone a designed
+   *  message wider than its column is laid out at its own width and scaled
+   *  down into it (`FIT_MOST`). */
   function autoSize(node: HTMLElement, first: RenderedBody) {
     const iframe = node.querySelector('iframe')
     let view = first
@@ -535,12 +546,40 @@
     let sizedAt = -1
     let appliedAt = -Infinity
     let trailing: ReturnType<typeof setTimeout> | null = null
+    /** At its own size, scrolled sideways: the button was pressed. */
+    let whole = false
+    const fullsize = node.querySelector<HTMLButtonElement>('.fullsize')
+    function look() {
+      whole = !whole
+      again()
+    }
+    fullsize?.addEventListener('click', look)
+    /** The width to lay it out at to be scaled into `width`, or 0 to leave it. */
+    function fitWidth(width: number): number {
+      if (!phone.on || !view.paper || whole) return 0
+      let wide = heightAt.widthNeeded(width)
+      if (wide <= width) return 0
+      // Laid out wider, other rules of its sheet hold, and it may ask for more.
+      wide = Math.max(wide, heightAt.widthNeeded(wide))
+      return wide <= width * FIT_MOST ? wide : 0
+    }
     function apply() {
       const width = node.clientWidth
       if (!iframe || width === sizedAt) return
       sizedAt = width
       appliedAt = performance.now()
-      iframe.style.height = `${heightAt(width)}px`
+      const wide = fitWidth(width)
+      const height = heightAt(wide || width)
+      iframe.style.height = `${height}px`
+      iframe.style.width = wide ? `${wide}px` : ''
+      iframe.style.transformOrigin = wide ? 'top left' : ''
+      iframe.style.transform = wide ? `scale(${width / wide})` : ''
+      // Scaling leaves the frame's room as it was: the wrapper says what it takes.
+      node.style.height = wide ? `${Math.ceil((height * width) / wide)}px` : ''
+      if (fullsize) {
+        fullsize.hidden = !whole && (!wide || width / wide > FIT_SMALL)
+        fullsize.setAttribute('aria-pressed', String(whole))
+      }
     }
     function again() {
       sizedAt = -1
@@ -578,6 +617,7 @@
       },
       destroy() {
         ro.disconnect()
+        fullsize?.removeEventListener('click', look)
         if (trailing) clearTimeout(trailing)
         stopReading()
       },
@@ -766,6 +806,11 @@
                 srcdoc={view.html}
               ></iframe>
               <div class="edge" aria-hidden="true"></div>
+              {#if phone.on && view.paper}
+                <button class="fullsize" hidden aria-label="Show at full size" aria-pressed="false">
+                  <Icon name="zoom" size={18} />
+                </button>
+              {/if}
             </div>
             {#if view.hasHistory}
               <button
@@ -1405,7 +1450,33 @@
     display: block;
     position: absolute;
     inset: 0 auto 0 0;
-    width: 20px;
+    /* The frame starts 16px in, and a swipe back within 24px of the screen's
+       edge: past that, the words and links are the message's. */
+    width: 8px;
+  }
+
+  /* On the message's own white page, whatever the theme: on top of it, and out
+     of the way of what most of them have at the top left. */
+  .fullsize {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--float);
+    color: var(--fg-muted);
+    box-shadow:
+      0 0 0 1px var(--border),
+      var(--shadow);
+  }
+  .fullsize[hidden] {
+    display: none;
+  }
+  .fullsize:global([aria-pressed='true']) {
+    color: var(--accent);
   }
 
   .actions {

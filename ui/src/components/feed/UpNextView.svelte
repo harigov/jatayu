@@ -11,6 +11,7 @@
   // The order is the service's, and the page only asks for changes to it: a
   // drag, or the arrows beside a row, or Alt and the arrow keys on one, all
   // say "move this just before that" and wait for the queue to be sent back.
+  // On a phone the drag is by a row's grip, and a swipe takes an entry out.
   // Where each entry came from is said quietly and only when it was not the
   // person's own doing, because "you added it" is what everything in a queue
   // is assumed to be.
@@ -46,6 +47,8 @@
   import { app } from '../../lib/state.svelte'
   import type { ConsumeMode, InProgress, QueueEntryId, QueueItem } from '../../lib/types'
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
+  import { reorder } from '../../lib/ui/reorder'
+  import type { SwipeAction } from '../../lib/ui/swipe'
   import { upnext } from '../../lib/feed/upnext.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -53,6 +56,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import Loading from '../ui/Loading.svelte'
   import PaneHeader from '../ui/PaneHeader.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
   import MediaRow from './MediaRow.svelte'
   import { handedOver } from '../../lib/shell/handed-over'
 
@@ -302,6 +306,19 @@
     ])
   }
 
+  /** A phone's swipe to the left: what the row's menu calls the same thing. */
+  function takeOut(id: QueueEntryId): SwipeAction[] {
+    return [
+      {
+        label: 'Take it out of Up Next',
+        icon: 'close',
+        color: 'var(--danger)',
+        goes: true,
+        run: () => upnext.remove(id),
+      },
+    ]
+  }
+
   let dragging = $state<QueueEntryId | null>(null)
   let over = $state<{ id: QueueEntryId; after: boolean } | null>(null)
 
@@ -394,21 +411,26 @@
     {#if hasContinue}
       <div class="continue-wrap page-column">{@render continueStrip()}</div>
     {/if}
-    <EmptyState lead="Nothing in Up Next.">
-      {#snippet note()}
-        Your listening queue. Add episodes or articles and they play in order.
-      {/snippet}
-      {#snippet action()}
-        <div class="actions">
-          <button class="btn btn-primary" onclick={() => void feed.select({ kind: 'recommended' })}>
-            Open Recommended
-          </button>
-          <button class="btn" onclick={() => feed.openDirectory('podcasts')}>
-            Browse podcasts
-          </button>
-        </div>
-      {/snippet}
-    </EmptyState>
+    <div class="empty-pull" use:pullToRefresh={{ refresh: () => upnext.load() }}>
+      <EmptyState lead="Nothing in Up Next.">
+        {#snippet note()}
+          Your listening queue. Add episodes or articles and they play in order.
+        {/snippet}
+        {#snippet action()}
+          <div class="actions">
+            <button
+              class="btn btn-primary"
+              onclick={() => void feed.select({ kind: 'recommended' })}
+            >
+              Open Recommended
+            </button>
+            <button class="btn" onclick={() => feed.openDirectory('podcasts')}>
+              Browse podcasts
+            </button>
+          </div>
+        {/snippet}
+      </EmptyState>
+    </div>
   {:else}
     <div class="scroll body" use:pullToRefresh={{ refresh: () => upnext.load() }}>
       <div class="page-column">
@@ -417,6 +439,7 @@
           class="queue hung-rows"
           aria-label="Up Next, in order"
           bind:this={list}
+          use:reorder={{ move: (id, before) => upnext.move(id, before) }}
           ondragleave={(e) => {
             // Out of the list altogether, not just from one row to the next.
             if (!list?.contains(e.relatedTarget as Node | null)) over = null
@@ -428,118 +451,123 @@
             {@const pct = percent(item)}
             {@const progress = episodeProgress(item.consumption, item.entry.durationMs)}
             {@const icon = primaryIcon(item)}
-            <!-- Draggable by the whole row: a handle is the one place a drag would
-               have to be found, and the arrows beside it are for whoever
-               cannot or would rather not. -->
-            <MediaRow
-              icon={markIcon(item, now)}
-              kind={modeWord(item)}
-              title={titleOf(item)}
-              tip={titleOf(item)}
-              titleClass={!!item.consumption?.finished && 'read'}
-              onopen={() => void open(item)}
-              ontitlekey={(e: KeyboardEvent) => titleKeys(e, item)}
-              class={[
-                now && 'sel',
-                dragging === item.entry.id && 'dragging',
-                over?.id === item.entry.id && !over.after && 'before',
-                over?.id === item.entry.id && over.after && 'after',
-              ]}
-              data-entry={item.entry.id}
-              draggable={!phone.on}
-              oncontextmenu={phone.on
-                ? (e: MouseEvent) => menu.show(e, entryMenu(item, i))
-                : undefined}
-              ondragstart={(e: DragEvent) => dragStart(e, item)}
-              ondragover={(e: DragEvent) => dragOver(e, item)}
-              ondrop={drop}
-              ondragend={dragEnd}
-            >
-              {#snippet lead()}
-                <span class="grip" aria-hidden="true"><Icon name="grip" size={14} /></span>
-              {/snippet}
-              {#snippet under()}
-                <div class="meta" title={whenAdded(item)}>
-                  {#each facts(item) as fact, n (n)}
-                    {#if n > 0}<span class="dotsep" aria-hidden="true">·</span>{/if}
-                    <span>{fact}</span>
-                  {/each}
-                  {#if note}
-                    <span class="dotsep" aria-hidden="true">·</span>
-                    <span class="note">{note}</span>
+            <SwipeRow toLeft={() => takeOut(item.entry.id)}>
+              <!-- Draggable by the whole row: a handle is the one place a drag would
+                 have to be found, and the arrows beside it are for whoever
+                 cannot or would rather not. -->
+              <MediaRow
+                icon={markIcon(item, now)}
+                kind={modeWord(item)}
+                title={titleOf(item)}
+                tip={titleOf(item)}
+                titleClass={!!item.consumption?.finished && 'read'}
+                onopen={() => void open(item)}
+                ontitlekey={(e: KeyboardEvent) => titleKeys(e, item)}
+                class={[
+                  now && 'sel',
+                  dragging === item.entry.id && 'dragging',
+                  over?.id === item.entry.id && !over.after && 'before',
+                  over?.id === item.entry.id && over.after && 'after',
+                ]}
+                data-entry={item.entry.id}
+                data-order={item.entry.id}
+                draggable={!phone.on}
+                oncontextmenu={phone.on
+                  ? (e: MouseEvent) => menu.show(e, entryMenu(item, i))
+                  : undefined}
+                ondragstart={(e: DragEvent) => dragStart(e, item)}
+                ondragover={(e: DragEvent) => dragOver(e, item)}
+                ondrop={drop}
+                ondragend={dragEnd}
+              >
+                {#snippet lead()}
+                  <span class="grip" data-grip aria-hidden="true">
+                    <Icon name="grip" size={phone.on ? 18 : 14} />
+                  </span>
+                {/snippet}
+                {#snippet under()}
+                  <div class="meta" title={whenAdded(item)}>
+                    {#each facts(item) as fact, n (n)}
+                      {#if n > 0}<span class="dotsep" aria-hidden="true">·</span>{/if}
+                      <span>{fact}</span>
+                    {/each}
+                    {#if note}
+                      <span class="dotsep" aria-hidden="true">·</span>
+                      <span class="note">{note}</span>
+                    {/if}
+                  </div>
+                  {#if progress && !progress.finished}
+                    <div
+                      class="bar"
+                      role="progressbar"
+                      aria-label="How much has been played"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                      aria-valuenow={Math.round(progress.fraction * 100)}
+                    >
+                      <span style:width="{progress.fraction * 100}%"></span>
+                    </div>
+                  {:else if pct !== null}
+                    <div
+                      class="bar"
+                      role="progressbar"
+                      aria-label="How much has been downloaded"
+                      aria-valuemin="0"
+                      aria-valuemax="100"
+                      aria-valuenow={pct}
+                    >
+                      <span style:width="{pct}%"></span>
+                    </div>
                   {/if}
-                </div>
-                {#if progress && !progress.finished}
-                  <div
-                    class="bar"
-                    role="progressbar"
-                    aria-label="How much has been played"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    aria-valuenow={Math.round(progress.fraction * 100)}
+                {/snippet}
+                {#snippet controls()}
+                  <button
+                    class="round"
+                    class:go={!needsDownload(item) && modeOf(item) !== 'read'}
+                    class:now
+                    aria-label={primaryLabel(item)}
+                    onclick={() => primary(item)}
                   >
-                    <span style:width="{progress.fraction * 100}%"></span>
-                  </div>
-                {:else if pct !== null}
-                  <div
-                    class="bar"
-                    role="progressbar"
-                    aria-label="How much has been downloaded"
-                    aria-valuemin="0"
-                    aria-valuemax="100"
-                    aria-valuenow={pct}
-                  >
-                    <span style:width="{pct}%"></span>
-                  </div>
-                {/if}
-              {/snippet}
-              {#snippet controls()}
-                <button
-                  class="round"
-                  class:go={!needsDownload(item) && modeOf(item) !== 'read'}
-                  class:now
-                  aria-label={primaryLabel(item)}
-                  onclick={() => primary(item)}
-                >
-                  <Icon name={icon} size={15} filled={icon === 'play' || icon === 'pause'} />
-                </button>
-                <IconButton
-                  icon="more"
-                  label="More for “{titleOf(item)}”"
-                  class="more phone-only"
-                  menu
-                  data-menu-trigger
-                  aria-expanded={menu.at !== null}
-                  onclick={(e: MouseEvent) =>
-                    menu.at ? menu.close() : menu.show(e, entryMenu(item, i))}
-                />
-                <IconButton
-                  icon="chevron"
-                  label="Move “{titleOf(item)}” up"
-                  size="small"
-                  class="move move-up"
-                  shortcut="upnext:up"
-                  disabled={i === 0}
-                  onclick={() => void shift(item, -1)}
-                />
-                <IconButton
-                  icon="chevron"
-                  label="Move “{titleOf(item)}” down"
-                  size="small"
-                  class="move move-down"
-                  shortcut="upnext:down"
-                  disabled={i === items.length - 1}
-                  onclick={() => void shift(item, 1)}
-                />
-                <IconButton
-                  icon="close"
-                  label="Remove “{titleOf(item)}” from Up Next"
-                  size="small"
-                  class="take"
-                  onclick={() => void upnext.remove(item.entry.id)}
-                />
-              {/snippet}
-            </MediaRow>
+                    <Icon name={icon} size={15} filled={icon === 'play' || icon === 'pause'} />
+                  </button>
+                  <IconButton
+                    icon="more"
+                    label="More for “{titleOf(item)}”"
+                    class="more phone-only"
+                    menu
+                    data-menu-trigger
+                    aria-expanded={menu.at !== null}
+                    onclick={(e: MouseEvent) =>
+                      menu.at ? menu.close() : menu.show(e, entryMenu(item, i))}
+                  />
+                  <IconButton
+                    icon="chevron"
+                    label="Move “{titleOf(item)}” up"
+                    size="small"
+                    class="move move-up"
+                    shortcut="upnext:up"
+                    disabled={i === 0}
+                    onclick={() => void shift(item, -1)}
+                  />
+                  <IconButton
+                    icon="chevron"
+                    label="Move “{titleOf(item)}” down"
+                    size="small"
+                    class="move move-down"
+                    shortcut="upnext:down"
+                    disabled={i === items.length - 1}
+                    onclick={() => void shift(item, 1)}
+                  />
+                  <IconButton
+                    icon="close"
+                    label="Remove “{titleOf(item)}” from Up Next"
+                    size="small"
+                    class="take"
+                    onclick={() => void upnext.remove(item.entry.id)}
+                  />
+                {/snippet}
+              </MediaRow>
+            </SwipeRow>
           {/each}
         </ol>
       </div>
@@ -677,16 +705,16 @@
   /* What a queue row has beside `MediaRow`'s: a handle at the left edge, so
      less room there. A row being played is `.sel`, filled as every open thing
      is. */
-  .queue > :global(.entry) {
+  .queue :global(.entry) {
     padding-left: var(--sp-2);
   }
-  .queue > :global(.entry.dragging) {
+  .queue :global(.entry.dragging) {
     opacity: 0.45;
   }
   /* Where a dropped row would land: a line in the accent, on the edge it
      would sit against. */
-  .queue > :global(.entry.before::before),
-  .queue > :global(.entry.after::after) {
+  .queue :global(.entry.before::before),
+  .queue :global(.entry.after::after) {
     content: '';
     position: absolute;
     left: var(--sp-3);
@@ -696,10 +724,10 @@
     background: var(--accent);
     pointer-events: none;
   }
-  .queue > :global(.entry.before::before) {
+  .queue :global(.entry.before::before) {
     top: -1px;
   }
-  .queue > :global(.entry.after::after) {
+  .queue :global(.entry.after::after) {
     bottom: -1px;
   }
 
@@ -715,7 +743,7 @@
   :global(.entry:hover) .grip {
     opacity: 1;
   }
-  .queue > :global(.entry.sel .mode) {
+  .queue :global(.entry.sel .mode) {
     background: var(--bg-active);
     color: var(--fg);
   }
@@ -801,14 +829,21 @@
     padding-top: var(--sp-2);
     padding-bottom: var(--fab-clear);
   }
-  /* A row: what it is, its title over its facts, the round control, and one
-     button for everything else -- no handle to drag by, and three small
-     buttons would leave the title a sliver. */
-  :global([data-phone]) .queue > :global(.entry) {
+  /* A row: what it is, its title over its facts, the round control, one
+     button for everything else -- three small ones would leave the title a
+     sliver -- and at the end the grip it is dragged by. The width is said
+     here because the swipe box stands between the row and `.hung-rows`. */
+  :global([data-phone]) .queue :global(.entry) {
+    width: 100%;
+    margin-inline: 0;
     min-height: 68px;
     padding: var(--sp-2) var(--sp-1) var(--sp-2) var(--sp-3);
   }
-  :global([data-phone]) .grip,
+  :global([data-phone]) .grip {
+    order: 1;
+    width: 40px;
+    height: 44px;
+  }
   :global([data-phone]) .queue :global(.controls :is(.move, .take)) {
     display: none;
   }

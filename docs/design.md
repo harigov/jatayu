@@ -5883,6 +5883,39 @@ edited from the calendar: it is changed under the day it belongs to, beside
 the tracker that gives it meaning, so the menu offers the way back there
 instead.
 
+## By touch
+
+On a phone a finger does what a phone's own apps taught it to. Each of these is
+another way to press a button or a menu's row that is there anyway, so nothing
+has to be found to be used.
+
+| A finger | Does |
+|---|---|
+| in from the left edge | goes back, the page following it; with nothing to go back from, brings the sidebar out |
+| down from the top of a list | gets what is new |
+| across a page with a ‹ and a › | the next or the one before: a day, a week, a month, a story, a conversation, a brief, a tab |
+| across a row | what is done most with one: mail, tasks, notes, stories, files, doses, sessions, cards, transactions |
+| down on a sheet, a picture, the player | puts it away |
+| held on a task, a board's card, an event | picks it up: to another place, another column, another hour. Let go at once, it is the menu |
+| held on an empty hour | makes an event there |
+| on a row's handle | moves the row: Up Next, a session's steps, cards on Home, the bottom bar |
+| two, on a picture, a PDF, the photos, the hours, the body | makes it larger or smaller |
+| along a chart | reads each value |
+| on the page's title, or the app you are in | goes to the top |
+
+**One touch does one thing.** What is inside wins: a slider, a wide table, a strip
+of tabs and a chart keep a sideways drag from the page, and the screen's edge keeps
+it from all of them. A picture drawn larger is moved, and turns to the next only
+from its edge.
+
+A message laid out wider than the phone is drawn smaller to fit, as mail apps do,
+with **Show at full size** beside it. It cannot be pinched: a message is in a frame
+of its own that runs nothing and tells the page nothing, touches included.
+
+In a phone's browser a pinch outside those still zooms the page, since some people
+read that way. The phone app itself does not zoom. Which part draws which gesture,
+and the rules for adding one: *What a finger does* in [`mobile.md`](mobile.md).
+
 ## Status
 
 The scheduler is driven end to end by a scripted model on loopback — the base

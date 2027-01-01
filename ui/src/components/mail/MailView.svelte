@@ -50,6 +50,7 @@
   import type { TopBarAction } from '../../lib/ui/topbar'
   import { toTopBar, type ListBarSpec, type ListBarView } from '../../lib/ui/list-bar'
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import type { SwipeAction } from '../../lib/ui/swipe'
   import { sorting } from '../../lib/mail/sorting.svelte'
   import { app, handle } from '../../lib/state.svelte'
@@ -884,9 +885,9 @@
   const listsOnlyUnread = $derived(mail.only.size === 1 && mail.only.has('unread'))
 
   /**
-   * What swiping a row to the right does: read or unread, then snooze.
-   * Nothing for Sent and Drafts, which hold what the person wrote. The same
-   * are in the row's menu.
+   * What swiping a row to the right does: read or unread, then snooze. A
+   * follow-up's first is to be done with it instead. Nothing for Sent and
+   * Drafts, which hold what the person wrote. The same are in the row's menu.
    */
   function swipeRight(t: Thread): SwipeAction[] {
     const role = mail.searchQuery.trim() ? null : mail.mailbox?.role
@@ -906,6 +907,16 @@
           color: 'var(--info)',
           run: () => mail.markUnread(t.id),
         }
+    // A follow-up's own: being done with what it waits on.
+    const done: SwipeAction | null = t.followUp
+      ? {
+          label: 'Remove from follow-ups',
+          icon: 'tick',
+          color: 'var(--success)',
+          goes: true,
+          run: () => mail.dismissFollowUp(t.id),
+        }
+      : null
     const second: SwipeAction = inSnoozedView
       ? {
           label: 'Unsnooze',
@@ -920,7 +931,7 @@
           color: 'var(--warning)',
           run: () => (mail.wantsSnooze = [t.id]),
         }
-    return [first, second]
+    return done ? [done, second] : [first, second]
   }
 
   /**
@@ -1449,6 +1460,29 @@
     { step: true },
   )
 
+  // With threads picked, back lets go of them before it leaves the list.
+  closesOnBack(
+    () => phone.on && mail.checked.size > 0,
+    () => mail.clearChecked(),
+    { step: true },
+  )
+
+  // A phone's ‹ › and sideways swipe on the subject: the list's next and
+  // previous, as `j` and `k` are. Neither for a thread the list does not hold.
+  const threadStep = $derived.by(() => {
+    const at = mail.shownThreads.findIndex((t) => t.id === mail.selectedThread)
+    const by = (step: 1 | -1) =>
+      at >= 0 && mail.shownThreads[at + step] ? () => mail.moveSelection(step) : null
+    return { prev: by(-1), next: by(1) }
+  })
+
+  /** The open thread's scrolling box. Another thread starts at its top. */
+  let threadScroll = $state<HTMLElement | null>(null)
+  const openId = $derived(mail.openThread?.thread.id)
+  $effect(() => {
+    if (openId && phone.on) untrack(() => threadScroll)?.scrollTo(0, 0)
+  })
+
   /**
    * Mail into the other apps, through each one's own public door: a task
    * in the inbox, an event as the calendar's own new-event
@@ -1847,6 +1881,21 @@
       return {
         title: phoneHomeShown ? 'Overview' : undefined,
         back: { label: heading, run: () => closeDetail() },
+        step:
+          mail.openThread && (threadStep.prev || threadStep.next)
+            ? {
+                prev: {
+                  label: 'Previous conversation',
+                  run: () => threadStep.prev?.(),
+                  disabled: !threadStep.prev,
+                },
+                next: {
+                  label: 'Next conversation',
+                  run: () => threadStep.next?.(),
+                  disabled: !threadStep.next,
+                },
+              }
+            : undefined,
         // Everything to do with it is in the action pane (`MailReplyBar`).
       }
     }
@@ -2029,22 +2078,24 @@
         {#if mail.searching && mail.searchResults.length === 0}
           <Loading label="Searching…" centred />
         {:else if mail.searchResults.length === 0}
-          <EmptyState lead="Nothing matched “{mail.searchQuery}”">
-            {#snippet note()}Try fewer words, or a different spelling.{/snippet}
-            {#snippet action()}
-              <!-- The server stops after many pages with nothing kept, on a
-                 large mailbox; the cursor is where it would go on from. -->
-              {#if mail.searchCursor}
-                <button
-                  class="btn btn-outline"
-                  disabled={mail.searching}
-                  onclick={() => void mail.loadMoreSearchResults()}
-                >
-                  Search further back
-                </button>
-              {/if}
-            {/snippet}
-          </EmptyState>
+          <div class="empty-pull" use:pullToRefresh={{ refresh: pullList }}>
+            <EmptyState lead="Nothing matched “{mail.searchQuery}”">
+              {#snippet note()}Try fewer words, or a different spelling.{/snippet}
+              {#snippet action()}
+                <!-- The server stops after many pages with nothing kept, on a
+                   large mailbox; the cursor is where it would go on from. -->
+                {#if mail.searchCursor}
+                  <button
+                    class="btn btn-outline"
+                    disabled={mail.searching}
+                    onclick={() => void mail.loadMoreSearchResults()}
+                  >
+                    Search further back
+                  </button>
+                {/if}
+              {/snippet}
+            </EmptyState>
+          </div>
         {:else}
           <!-- `SearchMailResult.threads` is the same `Thread` shape every other
              row already draws from -- see `types.ts`'s own doc on why a
@@ -2071,19 +2122,23 @@
       {:else if mail.loading && listEmpty}
         <Loading centred />
       {:else if listEmpty && mail.only.size > 0}
-        <EmptyState lead={onlyEmptyLead(mail.only)}>
-          {#snippet action()}
-            <button class="btn btn-outline" onclick={() => mail.setOnly(new Set())}>
-              Show all mail
-            </button>
-          {/snippet}
-        </EmptyState>
+        <div class="empty-pull" use:pullToRefresh={{ refresh: pullList }}>
+          <EmptyState lead={onlyEmptyLead(mail.only)}>
+            {#snippet action()}
+              <button class="btn btn-outline" onclick={() => mail.setOnly(new Set())}>
+                Show all mail
+              </button>
+            {/snippet}
+          </EmptyState>
+        </div>
       {:else if listEmpty}
         {@const copy = mailboxEmptyCopy(mail.mailbox, inSnoozedView)}
         {@const clear = mail.mailbox?.role === 'inbox' && !inSnoozedView}
-        <EmptyState lead={clear ? 'All clear.' : copy.lead}>
-          {#snippet note()}{clear && syncHint ? `Checked ${syncHint}.` : copy.note}{/snippet}
-        </EmptyState>
+        <div class="empty-pull" use:pullToRefresh={{ refresh: pullList }}>
+          <EmptyState lead={clear ? 'All clear.' : copy.lead}>
+            {#snippet note()}{clear && syncHint ? `Checked ${syncHint}.` : copy.note}{/snippet}
+          </EmptyState>
+        </div>
       {:else}
         <!-- The scrolling parent `VirtualList` needs: `virtua` watches its
            container's parent for scroll, and `section.list` itself never
@@ -2136,7 +2191,8 @@
   <!-- The open thread's subject and what is said about it: who, how many,
      whether it is snoozed or waiting on somebody. -->
   {#snippet subjectBlock(open: ThreadDetail)}
-    <div class="subject-block">
+    <!-- Not the messages under it: a wide one needs a sideways drag for itself. -->
+    <div class="subject-block" use:swipeBetween={{ ...threadStep, moves: () => threadScroll }}>
       <h1>{open.thread.subject || '(no subject)'}</h1>
       <div class="meta dotted">
         <span>{plural(open.messages.length, 'message')}</span>
@@ -2290,7 +2346,7 @@
             />
           </div>
         {/if}
-        <div class="scroll">
+        <div class="scroll" bind:this={threadScroll}>
           {#if phone.on}
             {@render subjectBlock(open)}
           {/if}
