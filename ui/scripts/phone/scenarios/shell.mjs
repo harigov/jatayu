@@ -77,7 +77,7 @@ export default {
       name: 'more',
       section: 'todo',
       run: async ({ page, settle }) => {
-        await press(page.getByRole('button', { name: 'More', exact: true }))
+        await press(page.locator('.bottombar .tab.more'))
         await settle()
       },
     },
@@ -85,7 +85,7 @@ export default {
       name: 'more-edit',
       section: 'todo',
       run: async ({ page, settle }) => {
-        await press(page.getByRole('button', { name: 'More', exact: true }))
+        await press(page.locator('.bottombar .tab.more'))
         await settle()
         await press(page.getByRole('button', { name: 'Edit bar' }))
         await settle()
@@ -106,7 +106,7 @@ export default {
       name: 'settings',
       section: 'overview',
       run: async ({ page, settle }) => {
-        await press(page.getByRole('button', { name: 'More', exact: true }))
+        await press(page.locator('.bottombar .tab.more'))
         await settle()
         await press(page.getByRole('button', { name: 'Settings' }))
         await settle()
@@ -322,7 +322,7 @@ export default {
         if (desktop()) {
           await press(page.locator('.foot .barbtn[data-shortcut="vault:lock-all"]'))
         } else {
-          await press(page.getByRole('button', { name: 'More', exact: true }))
+          await press(page.locator('.bottombar .tab.more'))
           await settle()
           await press(page.getByRole('button', { name: 'Lock', exact: true }))
         }

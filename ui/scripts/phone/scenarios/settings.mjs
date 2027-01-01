@@ -15,7 +15,7 @@ async function openSettings({ page, settle }) {
   if (desktop()) {
     await press(page.locator('.foot .barbtn[data-shortcut="app:settings"]'))
   } else {
-    await press(page.getByRole('button', { name: 'More', exact: true }))
+    await press(page.locator('.bottombar .tab.more'))
     await settle()
     await press(page.getByRole('button', { name: 'Settings' }))
   }
@@ -98,7 +98,7 @@ async function openActivity({ page, settle }) {
   if (desktop()) {
     await press(page.locator('button[data-shortcut="app:activity"]'))
   } else {
-    await press(page.getByRole('button', { name: 'More', exact: true }))
+    await press(page.locator('.bottombar .tab.more'))
     await settle()
     await press(page.getByRole('button', { name: /^Activity/ }))
   }
