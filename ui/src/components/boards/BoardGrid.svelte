@@ -21,6 +21,7 @@
   import { menu } from '../../lib/ui/menu.svelte'
   import { tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
+  import { reorder } from '../../lib/ui/reorder'
   import AddWidgetDialog from './AddWidgetDialog.svelte'
   import CustomCardEditor from './CustomCardEditor.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
@@ -170,7 +171,13 @@
     return trueSizes ? SPAN[w.size] : (filled?.get(w.id) ?? SPAN[w.size])
   }
 
-  const asideUnder = $derived(!!cards[0] && spanOf(cards[0]) >= columns)
+  /** A phone arranges its one column by hand as well as by the arrows. Not a
+   *  wider one: there the cards stand beside each other. */
+  const byHand = $derived(phone.on && board.editing && placing === null && columns === 1)
+
+  // By hand, the aside stands above the cards rather than among them, so that
+  // they are one run for a card to move along.
+  const asideUnder = $derived(!byHand && !!cards[0] && spanOf(cards[0]) >= columns)
 
   /**
    * What the grid draws, the aside among the cards: one keyed list, so that
@@ -298,12 +305,17 @@
         style="--cols: {columns}"
         data-board={board.id}
         data-adding={adding}
+        use:reorder={{
+          move: (id: string, before: string | null) => board.reorder(id, before),
+          disabled: !byHand,
+        }}
       >
         {#each entries as { key, card: w, i } (key)}
           {#if w}
             <!-- svelte-ignore a11y_no_static_element_interactions -->
             <div
               class="slot"
+              data-order={w.id}
               style="--span: {spanOf(w)}"
               draggable={board.editing && !phone.on}
               ondragstart={(e) => onDragStart(e, w.id)}
@@ -327,6 +339,7 @@
                 index={i}
                 count={cards.length}
                 dragOver={over === w.id}
+                grip={byHand}
                 onedit={() => write(w.subject)}
               >
                 <PanelBody widget={w} {board} />

@@ -23,6 +23,9 @@
   // second over it. A stack is a top picture with others under it; its badge
   // opens it in place, the members following the top under the same day.
   //
+  // A phone pinches the grid through the three sizes (`onzoom`), and pulls it
+  // down to read the files again.
+  //
   // The context menu is the Files app's own (`fileMenu`) with what only a
   // picture has put above it: album, stack and hidden.
 
@@ -34,9 +37,12 @@
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { phone } from '../../lib/phone/phone.svelte'
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
+  import { pinch } from '../../lib/ui/zoom'
   import {
     GAP,
     PAD,
+    ZOOMS,
     layoutTimeline,
     rowLine,
     scrollFor,
@@ -61,6 +67,7 @@
     hasMore = false,
     headings = true,
     zoom = 'medium',
+    onzoom,
     resetKey = '',
     onend,
     empty,
@@ -72,6 +79,8 @@
     /** Month and day headings; off for a listing that is not in date order. */
     headings?: boolean
     zoom?: Zoom
+    /** A pinch asked for another size. */
+    onzoom?: (zoom: Zoom) => void
     /** A change of this goes back to the top and forgets open stacks. */
     resetKey?: string
     /** Scrolled near the end: load the next page. */
@@ -202,6 +211,34 @@
     if (id === null) return
     await tick()
     scroller?.querySelector<HTMLElement>(`[data-tile="${CSS.escape(id)}"] .hit`)?.focus()
+  }
+
+  // ---- pinching ----------------------------------------------------------------
+
+  /** The picture between the fingers, and how far down the pane its row was:
+   *  where it is put back once the tiles have changed size. */
+  let held: { id: FileId; at: number } | null = null
+
+  function pinchStart(x: number, y: number) {
+    const id = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-tile]')?.dataset.tile
+    const index = id === undefined ? undefined : at.get(id)
+    const line = index === undefined ? null : rowLine(layout, index)
+    held = id !== undefined && line && scroller ? { id, at: line.top - scroller.scrollTop } : null
+  }
+
+  /** One size a pinch, as the fingers lift: tiles redrawn under them would
+   *  take the touch with them. Spread for larger. */
+  async function pinchEnd(scale: number) {
+    const by = scale > 1.2 ? 1 : scale < 0.83 ? -1 : 0
+    const next = ZOOMS[ZOOMS.findIndex((z) => z.id === zoom) + by]
+    if (by === 0 || !next) return
+    onzoom?.(next.id)
+    await tick()
+    const index = held ? at.get(held.id) : undefined
+    const line = index === undefined ? null : rowLine(layout, index)
+    if (!held || !line || !scroller) return
+    scroller.scrollTop = line.top - held.at
+    scrollTop = scroller.scrollTop
   }
 
   // ---- selection ---------------------------------------------------------------
@@ -348,8 +385,9 @@
     e.preventDefault()
     e.stopPropagation()
     const { clientX: x, clientY: y } = e
-    // A right-click on a picture that is not selected acts on that one.
-    if (!selected.has(file.id)) choose(file.id, 'replace')
+    // A right-click on a picture that is not selected acts on that one. A long
+    // press while picking adds it instead: the picked ones are not dropped.
+    if (!selected.has(file.id)) choose(file.id, phone.on && selecting ? 'toggle' : 'replace')
     await filesUi.ensureAlbums()
     menu.showAt(x, y, tileMenu(file))
   }
@@ -433,6 +471,13 @@
   bind:clientHeight={viewport}
   onscroll={(e) => (scrollTop = e.currentTarget.scrollTop)}
   oncontextmenu={onPaneMenu}
+  use:pullToRefresh={{ refresh: () => files.reload() }}
+  use:pinch={{
+    start: pinchStart,
+    move: () => {},
+    end: (scale) => void pinchEnd(scale),
+    disabled: !onzoom,
+  }}
 >
   {#if list.length === 0}
     {@render empty?.()}
@@ -482,7 +527,7 @@
                   aria-label={file.name}
                   aria-pressed={sel}
                   onclick={(e) => (phone.on ? tap(file.id) : choose(file.id, modeOf(e)))}
-                  ondblclick={() => openViewer(file.id)}
+                  ondblclick={() => !phone.on && openViewer(file.id)}
                   oncontextmenu={(e) => onTileMenu(e, file)}
                   onkeydown={(e) => onTileKey(e, file, i)}
                   ondragstart={(e) => e.preventDefault()}
@@ -752,7 +797,8 @@
      all in the ⋯). Once something is picked each tile has a ring in its
      corner, filled once picked, with a finger's room round it (inside the
      tile, which clips what is outside it). The favorite shows only where
-     there is one; the toolbar's bar is where it is given. */
+     there is one, as a mark: a tap on it opens the picture, and the toolbar's
+     bar is where it is given. */
   :global([data-phone]) .canvas:not(.selecting) .check {
     display: none;
   }
@@ -780,6 +826,7 @@
     display: none;
   }
   :global([data-phone]) .fav {
+    pointer-events: none;
     top: 4px;
     right: 4px;
     width: 26px;
@@ -787,5 +834,14 @@
   }
   :global([data-phone]) .chip {
     height: 20px;
+  }
+  /* A finger's room, upward: the tile clips what is below it. */
+  :global([data-phone]) .chip.stack {
+    position: relative;
+  }
+  :global([data-phone]) .chip.stack::before {
+    content: '';
+    position: absolute;
+    inset: -14px -8px -6px;
   }
 </style>

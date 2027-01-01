@@ -42,11 +42,13 @@
   import { relativeTime } from '../../lib/format'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
+  import { phone as handheld } from '../../lib/phone/phone.svelte'
   import { phoneSync } from '../../lib/phone/phonesync.svelte'
   import { workoutHealth } from '../../lib/phone/workout-health.svelte'
   import { errorMessage } from '../../lib/errors'
   import type { HealthSource, HealthSourceId, PhoneStatus } from '../../lib/types'
   import HealthConnectorSignIn from './HealthConnectorSignIn.svelte'
+  import { reorder as byHand } from '../../lib/ui/reorder'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import SettingRow from '../settings/SettingRow.svelte'
@@ -284,6 +286,12 @@
     next.splice(Math.max(0, Math.min(to, next.length)), 0, moved)
     said = `${moved} is now number ${next.indexOf(moved) + 1} of ${next.length}.`
     void health.saveSettings({ ...$state.snapshot(current), priority: next })
+  }
+
+  /** A finger's: `before` is the one it goes in front of, or null for the end. */
+  function moveBefore(name: string, before: string | null) {
+    const others = ranked.filter((n) => n !== name)
+    reorder(ranked.indexOf(name), before === null ? others.length : others.indexOf(before))
   }
 
   function onDragStart(e: DragEvent, i: number) {
@@ -671,11 +679,12 @@
   {#if ranked.length === 0}
     <p class="set-pad set-empty">Devices show up here once a source has sent something.</p>
   {:else}
-    <ol class="set-list" aria-label="Preferred device">
+    <ol class="set-list" aria-label="Preferred device" use:byHand={{ move: moveBefore }}>
       {#each ranked as name, i (name)}
         <li
           class="rank"
-          class:lifted={dragFrom === i}
+          data-order={name}
+          class:carried={dragFrom === i}
           class:over={dragOver === i && dragFrom !== null && dragFrom !== i}
           ondragover={(e) => onDragOver(e, i)}
           ondragleave={() => {
@@ -712,6 +721,10 @@
             disabled={i === ranked.length - 1}
             onclick={() => reorder(i, i + 1)}
           />
+          <!-- A finger's, where the one before the number is a pointer's. -->
+          {#if handheld.on}
+            <span class="grip" data-grip aria-hidden="true"><Icon name="grip" size={18} /></span>
+          {/if}
         </li>
       {/each}
     </ol>
@@ -812,7 +825,7 @@
     flex: none;
   }
 
-  .rank.lifted {
+  .rank.carried {
     opacity: 0.5;
   }
   .rank.over {
@@ -840,12 +853,17 @@
   }
 
   /* ── A phone ────────────────────────────────────────────────────────
-     The order of devices is moved by its arrows, not by a drag a finger
-     cannot start. */
+     The order of devices is moved by its arrows, or by the grip at the end of
+     a row; the handle before its number is for a pointer. */
   :global([data-phone]) .rename {
     min-height: 44px;
   }
-  :global([data-phone]) .grip {
+  :global([data-phone]) button.grip {
     display: none;
+  }
+  :global([data-phone]) span.grip {
+    width: 40px;
+    height: 44px;
+    cursor: auto;
   }
 </style>

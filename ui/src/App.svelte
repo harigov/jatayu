@@ -54,6 +54,7 @@
   import { panels } from './lib/ui/panels.svelte'
   import { shortcuts } from './lib/shell/shortcuts.svelte'
   import { sidebar } from './lib/shell/sidebar.svelte'
+  import { drawer } from './lib/shell/drawer'
   import { windowSky } from './lib/shell/window-sky.svelte'
   import { tray } from './lib/shell/tray.svelte'
   import { updates } from './lib/shell/updates.svelte'
@@ -90,6 +91,7 @@
   import { watchLockScreen } from './lib/phone/sitting-lock.svelte'
   import MailUndo from './components/mail/MailUndo.svelte'
   import ContextMenu from './components/ui/ContextMenu.svelte'
+  import PictureView from './components/ui/PictureView.svelte'
   import Tooltips from './components/ui/Tooltips.svelte'
   import ChoiceDialog from './components/ui/ChoiceDialog.svelte'
   import ConfirmDialog from './components/ui/ConfirmDialog.svelte'
@@ -595,6 +597,8 @@
 <!-- Also outside the screen switch, and mounted once: there is one context
      menu in the window, and every list opens it through the store. -->
 <ContextMenu />
+<!-- And one picture looked at over the whole screen, whoever's it is. -->
+<PictureView />
 <!-- And one tooltip: every element says what it is, and this shows it. -->
 <Tooltips />
 <!-- The password, when a server asks for it again before a change that would
@@ -738,7 +742,7 @@
     <!-- Above the panes, not inside one: a conflict or a read-only vault is
          a fact about the whole window, and it must be visible whichever app
          is open. -->
-    <div class="shell" data-landing={landing || undefined}>
+    <div class="shell" data-landing={landing || undefined} use:drawer>
       <!-- First, above the notices: it is the window's title bar as well as
            the bar that searches it: the window controls sit over its
            left end on macOS, and are drawn at its right end elsewhere. -->

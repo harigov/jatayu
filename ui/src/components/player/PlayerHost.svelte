@@ -18,6 +18,9 @@
   // app, podcasts and recordings are played by the phone's own player instead
   // (`audio/choose.ts`), and leaving this page does not stop them.
   //
+  // On a phone the film also has a button to fill the screen, and two taps on
+  // its left or right third skip back or on.
+  //
   // Up Next and the settings are asked for here once the vault is open
   // (this is only mounted then), so "In Up Next" is right wherever a button
   // for it is drawn -- an item's page, a file's menu -- without each of them
@@ -31,6 +34,8 @@
   import { onMount } from 'svelte'
   import { player } from '../../lib/player/player.svelte'
   import { upnext } from '../../lib/feed/upnext.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import Icon from '../ui/Icon.svelte'
   import PlayerPanel from './PlayerPanel.svelte'
   import SleepCustom from './SleepCustom.svelte'
   import { sleep } from '../../lib/player/sleep.svelte'
@@ -46,8 +51,52 @@
     // Quiet when it cannot: a player that did not come back is one somebody
     // presses Play on.
     void player.restore().catch(() => {})
-    return () => player.detach()
+    return () => {
+      clearTimeout(waiting)
+      player.detach()
+    }
   })
+
+  /** Two taps this close together are one double tap. */
+  const TWICE_MS = 300
+  /** The last tap on an outer third, and the play or pause it is holding back. */
+  let last: { side: -1 | 1; at: number } | null = null
+  let waiting: ReturnType<typeof setTimeout> | undefined
+
+  /** A press on the picture. On a phone one on an outer third waits to see
+   *  whether a second follows, which skips instead. */
+  function tapped(e: MouseEvent) {
+    if (!phone.on) return player.toggle()
+    // Filling the screen, the film has the system's own controls.
+    if (document.fullscreenElement) return
+    const at = e.currentTarget as HTMLElement
+    const r = at.getBoundingClientRect()
+    const x = (e.clientX - r.left) / (r.width || 1)
+    const side = x < 1 / 3 ? -1 : x > 2 / 3 ? 1 : null
+    const again = side !== null && last?.side === side && e.timeStamp - last.at < TWICE_MS
+    clearTimeout(waiting)
+    last = side === null ? null : { side, at: e.timeStamp }
+    if (side === null) player.toggle()
+    else if (again) {
+      player.skip(
+        side < 0 ? -(upnext.settings?.skipBackS ?? 15) : (upnext.settings?.skipForwardS ?? 30),
+      )
+    } else waiting = setTimeout(() => player.toggle(), TWICE_MS)
+  }
+
+  /** What an iPhone's page has in place of `requestFullscreen`. */
+  interface PhoneVideo extends HTMLMediaElement {
+    webkitEnterFullscreen?: () => void
+  }
+
+  function fillScreen(e: MouseEvent) {
+    e.stopPropagation()
+    if (!media) return
+    const own: PhoneVideo = media
+    if (typeof media.requestFullscreen === 'function') {
+      media.requestFullscreen().catch(() => own.webkitEnterFullscreen?.())
+    } else own.webkitEnterFullscreen?.()
+  }
 
   interface Box {
     left: number
@@ -92,8 +141,8 @@
 </script>
 
 <!-- A click on the picture plays and pauses, as on every video. The panel has
-     the buttons for those who would rather press one, so this is no one's
-     only way. -->
+     the buttons for those who would rather press one, and for skipping, so
+     this is no one's only way. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
   class="stage"
@@ -102,11 +151,16 @@
   style:top={box ? `${box.top}px` : undefined}
   style:width={box ? `${box.width}px` : undefined}
   style:height={box ? `${box.height}px` : undefined}
-  onclick={() => player.toggle()}
+  onclick={tapped}
 >
   <!-- What is played may be a stranger's film, which comes with no captions
        to offer. -->
   <video bind:this={media} playsinline preload="auto"></video>
+  {#if phone.on && showing && box !== null}
+    <button class="full" aria-label="Full screen" onclick={fillScreen}>
+      <Icon name="fullscreen" size={20} />
+    </button>
+  {/if}
 </div>
 
 <!-- The sleep timer's own length, asked from the panel or the Listen pill. -->
@@ -151,5 +205,22 @@
     width: 100%;
     height: 100%;
     object-fit: contain;
+  }
+  /* Two taps are a skip here, not the browser's zoom. */
+  :global([data-phone]) .stage {
+    touch-action: manipulation;
+  }
+  /* Over the film, so light on a dark disc whatever the theme. */
+  .full {
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: rgb(0 0 0 / 0.5);
+    color: #fff;
   }
 </style>

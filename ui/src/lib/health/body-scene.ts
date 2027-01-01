@@ -40,6 +40,7 @@ import {
 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
+import { phone } from '../phone/phone.svelte'
 import { BODY_REGIONS } from './health'
 import {
   morphInfluences,
@@ -765,7 +766,11 @@ export async function createBodyScene(canvas: HTMLCanvasElement): Promise<BodySc
     dragLastY = event.clientY
     if (Math.hypot(event.clientX - dragStartX, event.clientY - dragStartY) > 4) dragged = true
     yaw += dx * 0.008
-    pitch = clamp(pitch + dy * 0.008, -MAX_TILT, MAX_TILT)
+    // On a phone a finger going up or down is the page's, which scrolls: one
+    // finger only turns the figure.
+    if (!(phone.on && event.pointerType === 'touch')) {
+      pitch = clamp(pitch + dy * 0.008, -MAX_TILT, MAX_TILT)
+    }
     render()
   }
 
@@ -787,6 +792,13 @@ export async function createBodyScene(canvas: HTMLCanvasElement): Promise<BodySc
     }
   }
 
+  /** The browser took the touch, to scroll by: nothing was picked. */
+  function onPointerCancel(event: PointerEvent) {
+    if (!pointers.delete(event.pointerId)) return
+    if (pointers.size < 2) pinchDistance = 0
+    if (event.pointerId === dragId) dragId = null
+  }
+
   // No wheel: one wheel listener anywhere slows every pane's scrolling on
   // WebKitGTK (see `lib/ui/wheel.ts`), and on a scrolling dashboard it would turn
   // the page's scroll into a zoom. Pinch on a touch screen, and the view's
@@ -795,7 +807,7 @@ export async function createBodyScene(canvas: HTMLCanvasElement): Promise<BodySc
   canvas.addEventListener('pointerdown', onPointerDown)
   canvas.addEventListener('pointermove', onPointerMove)
   canvas.addEventListener('pointerup', onPointerUp)
-  canvas.addEventListener('pointercancel', onPointerUp)
+  canvas.addEventListener('pointercancel', onPointerCancel)
 
   // ── Theme changes ──────────────────────────────────────────────────────
 
@@ -915,7 +927,7 @@ export async function createBodyScene(canvas: HTMLCanvasElement): Promise<BodySc
       canvas.removeEventListener('pointerdown', onPointerDown)
       canvas.removeEventListener('pointermove', onPointerMove)
       canvas.removeEventListener('pointerup', onPointerUp)
-      canvas.removeEventListener('pointercancel', onPointerUp)
+      canvas.removeEventListener('pointercancel', onPointerCancel)
       markerGroup.clear()
       markerGeometry.dispose()
       markerMaterial.dispose()

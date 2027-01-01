@@ -34,6 +34,7 @@
     windowChange,
     type SortBy,
   } from '../../lib/money/stocks'
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { stocks } from '../../lib/money/stocks.svelte'
   import type { Stock, StockRow } from '../../lib/types'
   import LineChart from '../ui/charts/LineChart.svelte'
@@ -121,7 +122,13 @@
   }
 </script>
 
-<div class="stocks scroll">
+<div
+  class="stocks scroll"
+  use:pullToRefresh={{
+    refresh: () => stocks.updatePrices(),
+    disabled: (stocks.portfolio?.stocks.length ?? 0) === 0,
+  }}
+>
   <div class="page page-column" class:split={!!open}>
     {#if stocks.error}<p class="error wide" role="alert">{stocks.error}</p>{/if}
 

@@ -3,6 +3,9 @@
   // out, from one baseline. The first is Money's own colour and the second the
   // neutral one: apart by lightness as well as hue, and always in that order.
 
+  import { phone } from '../../../lib/phone/phone.svelte'
+  import { scrub } from '../../../lib/ui/scrub'
+
   interface Group {
     id: string
     /** Under the columns. Short. */
@@ -29,6 +32,13 @@
   let picked = $state<string | null>(null)
   const shown = $derived(groups.find((g) => g.id === picked) ?? last)
 
+  /** The month under a finger that is dragged along the plot. */
+  function read(x: number, e: PointerEvent) {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const at = Math.floor(((x - box.left) / box.width) * groups.length)
+    picked = groups[Math.max(0, Math.min(groups.length - 1, at))]?.id ?? null
+  }
+
   const tall = (v: number) => (v > 0 ? `max(2px, ${(v / ceiling) * 100}%)` : '0')
   const say = (g: Group) =>
     `${g.title}: ${aLabel.toLowerCase()} ${format(g.a)}, ${bLabel.toLowerCase()} ${format(g.b)}`
@@ -42,13 +52,26 @@
       <span><i class="a"></i>{aLabel}</span>
       <span><i class="b"></i>{bLabel}</span>
     </div>
-    <div class="plot" style="height: {height}px" role="group" aria-label={label}>
+    <div
+      class="plot"
+      style="height: {height}px"
+      role="group"
+      aria-label={label}
+      use:scrub={{
+        read: (x, _y, e) => read(x, e),
+        clear: () => (picked = null),
+        disabled: !phone.on,
+      }}
+    >
       {#each groups as g (g.id)}
         <button
           class="slot"
           class:on={picked === g.id}
           aria-label={say(g)}
-          onpointerenter={() => (picked = g.id)}
+          onpointerenter={(e) => {
+            // A finger passing on its way up or down the page reads nothing.
+            if (e.pointerType !== 'touch') picked = g.id
+          }}
           onpointerleave={(e) => {
             if (e.pointerType !== 'touch') picked = null
           }}

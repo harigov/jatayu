@@ -31,6 +31,8 @@
   import Icon from '../ui/Icon.svelte'
   import ListBar from '../ui/ListBar.svelte'
   import VirtualList from '../ui/VirtualList.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
+  import type { SwipeAction } from '../../lib/ui/swipe'
   import type { EntryId, EntrySummary, JournalId } from '../../lib/types'
 
   /** How "new" is pressed here, for the hints: never a hard-coded Ctrl. */
@@ -267,6 +269,19 @@
     ])
   }
 
+  /** The menu's star, on a swipe to the right. */
+  function starSwipe(row: EntrySummary): SwipeAction[] {
+    return [
+      {
+        label: row.starred ? 'Remove star' : 'Star',
+        icon: 'star',
+        color: 'var(--warning)',
+        goes: app.showStarredOnly && row.starred,
+        run: () => app.toggleStar(row.id),
+      },
+    ]
+  }
+
   /**
    * The same, for a search result.
    *
@@ -310,54 +325,56 @@
     <div class="grouphead"><span class="eyebrow">{r.label}</span></div>
   {:else}
     {@const row: EntrySummary = (r as Extract<EntryRow, { kind: 'entry' }>).entry}
-    <button
-      class="row list-row"
-      class:sel={!phone.on && app.selectedEntry === row.id}
-      data-row={row.id}
-      onclick={() => open(row.id)}
-      oncontextmenu={(e) => menu.show(e, entryMenu(row))}
-    >
-      <div class="cal" class:today={row.localDate === todayIso()} aria-hidden="true">
-        <span class="dow">{weekdayShort(row.localDate)}</span>
-        <span class="dom">{dayNumber(row.localDate)}</span>
-      </div>
-
-      <div class="body">
-        <div class="title">
-          <span class="titletext">{row.title || 'Untitled entry'}</span>
-          {#if row.starred}<span class="star" title="Starred"
-              ><Icon name="star" size={12} filled /></span
-            >{/if}
+    <SwipeRow toRight={() => starSwipe(row)}>
+      <button
+        class="row list-row"
+        class:sel={!phone.on && app.selectedEntry === row.id}
+        data-row={row.id}
+        onclick={() => open(row.id)}
+        oncontextmenu={(e) => menu.show(e, entryMenu(row))}
+      >
+        <div class="cal" class:today={row.localDate === todayIso()} aria-hidden="true">
+          <span class="dow">{weekdayShort(row.localDate)}</span>
+          <span class="dom">{dayNumber(row.localDate)}</span>
         </div>
-        {#if rowExcerpt(row.title, row.excerpt)}
-          <div class="excerpt">{rowExcerpt(row.title, row.excerpt)}</div>
-        {/if}
-        {#if row.tags.length || row.place || row.plan}
-          <div class="chips">
-            {#if row.plan}
-              <span class="chip plan">{PLAN_STATUS_LABELS[planStatus(row.plan)]}</span>
-            {/if}
-            {#if row.place}
-              <span class="place"><Icon name="place" size={12} weight={1.6} /> {row.place}</span>
-            {/if}
-            {#each row.tags.slice(0, 3) as tag (tag)}<span class="chip hash">{tag}</span>{/each}
-          </div>
-        {/if}
-      </div>
 
-      <!-- The picture scaled for a slot this size, not the original. -->
-      {#if row.cover}
-        <img
-          class="thumb"
-          src={mediaUrl(row.cover, thumbW)}
-          alt=""
-          loading="lazy"
-          decoding="async"
-        />
-      {:else if row.coverFile}
-        <img class="thumb" src={fileUrl(row.coverFile)} alt="" loading="lazy" />
-      {/if}
-    </button>
+        <div class="body">
+          <div class="title">
+            <span class="titletext">{row.title || 'Untitled entry'}</span>
+            {#if row.starred}<span class="star" title="Starred"
+                ><Icon name="star" size={12} filled /></span
+              >{/if}
+          </div>
+          {#if rowExcerpt(row.title, row.excerpt)}
+            <div class="excerpt">{rowExcerpt(row.title, row.excerpt)}</div>
+          {/if}
+          {#if row.tags.length || row.place || row.plan}
+            <div class="chips">
+              {#if row.plan}
+                <span class="chip plan">{PLAN_STATUS_LABELS[planStatus(row.plan)]}</span>
+              {/if}
+              {#if row.place}
+                <span class="place"><Icon name="place" size={12} weight={1.6} /> {row.place}</span>
+              {/if}
+              {#each row.tags.slice(0, 3) as tag (tag)}<span class="chip hash">{tag}</span>{/each}
+            </div>
+          {/if}
+        </div>
+
+        <!-- The picture scaled for a slot this size, not the original. -->
+        {#if row.cover}
+          <img
+            class="thumb"
+            src={mediaUrl(row.cover, thumbW)}
+            alt=""
+            loading="lazy"
+            decoding="async"
+          />
+        {:else if row.coverFile}
+          <img class="thumb" src={fileUrl(row.coverFile)} alt="" loading="lazy" />
+        {/if}
+      </button>
+    </SwipeRow>
   {/if}
 {/snippet}
 
@@ -662,6 +679,11 @@
   }
   :global([data-phone]) .rows {
     padding-bottom: var(--fab-clear);
+  }
+  /* A row being swiped clips what is in it, which would let the list's column
+     squeeze it. */
+  :global([data-phone]) .rows > :global(.swipe) {
+    flex: none;
   }
   :global([data-phone]) .row:active {
     background: var(--bg-hover);

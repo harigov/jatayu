@@ -16,6 +16,7 @@
   // the last of the wash. The card says the figure itself, large, so the
   // chart does not name its last point again.
 
+  import { scrub } from '../../../lib/ui/scrub'
   import { dateFormat } from '../../../lib/format'
   import { startOfDay } from '../../../lib/time'
   import { curve, underCurve, type At } from '../../../lib/ui/curve'
@@ -200,12 +201,7 @@
       aria-label="{label}. {last
         ? `${format(last.value)} on ${when(last.day)}.`
         : ''} Arrow keys read other days."
-      onpointerdown={nearest}
-      onpointermove={nearest}
-      onpointerleave={(e) => {
-        // A finger lifting is not a pointer leaving: what it read stays.
-        if (e.pointerType !== 'touch') active = null
-      }}
+      use:scrub={{ read: (_x, _y, e) => nearest(e), clear: () => (active = null) }}
       onkeydown={key}
       onfocus={focused}
       onblur={() => (active = null)}
@@ -290,7 +286,6 @@
   }
   .stage {
     border-radius: var(--radius-sm);
-    touch-action: pan-y;
   }
   svg {
     display: block;

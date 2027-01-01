@@ -13,12 +13,14 @@
   import type { Sitting, Startable } from '../../lib/types'
   import { toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
   import type { MenuItem } from '../../lib/ui/menu'
+  import type { SwipeAction } from '../../lib/ui/swipe'
   import { menu } from '../../lib/ui/menu.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import Icon from '../ui/Icon.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import ListBar from '../ui/ListBar.svelte'
   import Loading from '../ui/Loading.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
   import { addToTasks, editInHealth } from './actions'
   import SessionHead from './SessionHead.svelte'
 
@@ -110,6 +112,32 @@
     }
     menu.show(e, items)
   }
+
+  // A row's swipes are rows of its menu.
+  function toRight({ from, sitting, done }: Startable): SwipeAction[] {
+    if (!sitting && done) return []
+    return [
+      {
+        label: sitting ? 'Go on' : 'Start',
+        icon: 'play',
+        color: 'var(--success)',
+        run: () => (sitting ? sessions.bring(sitting) : sessions.start(from)),
+      },
+    ]
+  }
+
+  function toLeft({ from }: Startable): SwipeAction[] {
+    if (from.type !== 'saved') return []
+    return [
+      {
+        label: 'Delete',
+        icon: 'trash',
+        color: 'var(--danger)',
+        goes: true,
+        run: () => sessions.remove(from.id),
+      },
+    ]
+  }
 </script>
 
 {#snippet what(row: { name: string; look: Startable['look'] }, words: string)}
@@ -125,40 +153,47 @@
       <ul class="hung-rows">
         {#each rows as row, at (`${at} ${row.name}`)}
           <li class="list-row row" class:sel={chosen(row)} oncontextmenu={(e) => more(e, row)}>
-            <button
-              class="look"
-              aria-current={chosen(row) ? 'true' : undefined}
-              onclick={() => press(row)}
-            >
-              {@render what(row, rowWords(row, todayIso()))}
-            </button>
-            {#if row.sitting}
-              {@const id = row.sitting}
-              <button class="btn btn-outline btn-sm" onclick={() => sessions.bring(id)}
-                >Go on</button
-              >
-            {:else if today && row.done}
-              <span class="done"><Icon name="tick" size={14} />Done</span>
-            {:else if today}
-              <button class="btn btn-outline btn-sm" onclick={() => void sessions.start(row.from)}>
-                <Icon name="play" size={12} filled />Start
-              </button>
-            {:else}
-              <IconButton
-                icon="play"
-                label="Start {row.name}"
-                filled
-                onclick={() => void sessions.start(row.from)}
-              />
-            {/if}
-            <IconButton
-              icon="more"
-              label="More for {row.name}"
-              size="small"
-              menu
-              data-menu-trigger
-              onclick={(e: MouseEvent) => more(e, row)}
-            />
+            <SwipeRow toRight={() => toRight(row)} toLeft={() => toLeft(row)}>
+              <div class="line">
+                <button
+                  class="look"
+                  aria-current={chosen(row) ? 'true' : undefined}
+                  onclick={() => press(row)}
+                >
+                  {@render what(row, rowWords(row, todayIso()))}
+                </button>
+                {#if row.sitting}
+                  {@const id = row.sitting}
+                  <button class="btn btn-outline btn-sm" onclick={() => sessions.bring(id)}
+                    >Go on</button
+                  >
+                {:else if today && row.done}
+                  <span class="done"><Icon name="tick" size={14} />Done</span>
+                {:else if today}
+                  <button
+                    class="btn btn-outline btn-sm"
+                    onclick={() => void sessions.start(row.from)}
+                  >
+                    <Icon name="play" size={12} filled />Start
+                  </button>
+                {:else}
+                  <IconButton
+                    icon="play"
+                    label="Start {row.name}"
+                    filled
+                    onclick={() => void sessions.start(row.from)}
+                  />
+                {/if}
+                <IconButton
+                  icon="more"
+                  label="More for {row.name}"
+                  size="small"
+                  menu
+                  data-menu-trigger
+                  onclick={(e: MouseEvent) => more(e, row)}
+                />
+              </div>
+            </SwipeRow>
           </li>
         {/each}
       </ul>
@@ -294,6 +329,10 @@
     align-items: center;
     gap: var(--sp-1);
   }
+  /* Only a phone's swipe needs a box round what is in a row. */
+  .line {
+    display: contents;
+  }
   .look {
     flex: 1;
     min-width: 0;
@@ -339,6 +378,15 @@
   }
   :global([data-phone]) .row {
     min-height: 52px;
+  }
+  :global([data-phone]) .row > :global(.swipe) {
+    flex: 1;
+    min-width: 0;
+  }
+  :global([data-phone]) .line {
+    display: flex;
+    align-items: center;
+    gap: var(--sp-1);
   }
   :global([data-phone]) .ask,
   :global([data-phone]) .ways .btn,

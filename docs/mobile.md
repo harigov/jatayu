@@ -198,11 +198,14 @@ separate matter (the mock takes `?mobile` to stand in for it).
   is the app's header" below.
 - **Bottom bar** (`BottomBar.svelte`): four apps the person chose and More.
   More opens every app, Settings and Lock, and "Edit bar" to choose the four
-  (`lib/phone/phonebar.svelte.ts`, kept on the device). It steps aside while the
-  keyboard is up.
+  (`lib/phone/phonebar.svelte.ts`, kept on the device) and drag them into
+  order. The tab that is open, pressed again, goes back a page, and from the
+  app's own page to its top. It steps aside while the keyboard is up.
 - **Sidebar**: always folded on a phone, so it is a drawer from the left
-  edge, opened by the top bar's button, closed by choosing a row, tapping the
-  scrim, or back.
+  edge, opened by the top bar's button or a drag in from that edge, closed by
+  choosing a row, tapping the scrim, dragging it back, or back
+  (`lib/shell/drawer.ts`). The drag opens it only where the button is and
+  nothing is open to go back from: otherwise the same drag goes back.
 - **The assistant** opened over an app covers the screen down to the bottom
   bar, which stays; its close button, back, or the app's own tab in the bar
   put it away. Its own app (Assistant) opens on a conversation -- the last
@@ -217,7 +220,9 @@ separate matter (the mock takes `?mobile` to stand in for it).
   and close as they are. A sandboxed frame (a mail body) takes touches for
   itself and the page behind never hears of them, so one that fills the
   screen needs a strip laid over its left edge, as wide as `SWIPE_EDGE`, for
-  the swipe to begin on.
+  the swipe to begin on. Steps inside one page (a question of an interview, a
+  folder in a folder) are each gone back over with `stepsOnBack`, which is told
+  how deep the page is.
 - **Settings** takes the stage, as on the desktop.
 
 ### Rules for every app
@@ -426,9 +431,63 @@ covers).
 `phone.svelte.ts` and `api.ts` hold the frame. A change to one of them is a
 change to every app; make it deliberately, not as part of one app's pass.
 
-### Swipes and pulling to refresh
+### What a finger does
 
-Two shared pieces, so every list behaves alike.
+A finger drags rows, pages, lists, sheets, pictures and the drawer, and they all
+start alike. So each gesture is one shared part in `ui/src/lib/ui`, and **one touch
+has one owner**: the first to be sure takes it (`takeTouch` in `finger.ts`) and
+the rest let go. Write no touch listener of your own. If none of these fits, build on
+`followFinger` and take the touch.
+
+| To | Use |
+| --- | --- |
+| Do something to a row by swiping it | `SwipeRow` |
+| Fetch again by pulling a list down | `use:pullToRefresh` |
+| Go to the next day, month, story or tab | `use:swipeBetween`, where there is a ‹ and a › |
+| Put a sheet or a full-screen layer away by dragging it down | `use:dragToClose`; `Sheet` and a long menu have it already |
+| Send off something passing, like a toast | `use:swipeAway` |
+| Look closer at a picture that is part of something | `pictures.show([...], index)` |
+| The same in a viewer of your own | `use:pictureGestures` |
+| Change the size of something with two fingers | `use:pinch` |
+| Put a list in order | `use:reorder`, with a `.grip` on each row |
+| Pick something up and put it elsewhere | `use:holdDrag` |
+| Read a chart | `use:scrub` |
+| Ask what can be done with a row | `oncontextmenu` and `menu.show`: a long press |
+
+- **A gesture is never the only way.** Everything it does has a button or a row in
+  a menu, for anybody who does not find it, cannot do it, or is on the desktop.
+- **The screen's left edge goes back.** A touch in its first 24 px (`SWIPE_EDGE`)
+  is left alone by everything else.
+- **A touch that a part inside wants is not the page's.** A slider, a field, a
+  strip that scrolls sideways, selected text and a chart win over the page
+  turning. Something else dragged sideways says so with `data-sideways`, and
+  something dragged up and down with `data-drags`.
+- **HTML's `draggable` is a mouse's.** On a phone it takes the long press and
+  loses the finger: write `draggable={x && !phone.on}`.
+- **Nothing is hovered.** A browser leaves the `:hover` look on the last thing
+  tapped. `scripts/touch-hover.mjs` rewrites every `:hover` as the styles are
+  built, so that on a touched screen (`data-touch` on `<html>`) it means “while
+  pressed”. Write `:hover` as ever.
+- **The app is not zoomed, what is in it is.** In the app's own shell a pinch does
+  nothing to the page; in a phone's browser it still does, which is how some
+  people read. Pictures, documents and hours zoom by themselves.
+- **`touch-action` is in app.css**, for the class each part puts on. It says which
+  drags the browser keeps, and has to be there before the finger comes down.
+
+`scripts/gestures.test.mjs` holds the rules (how far, how fast), and
+`scripts/phone/gestures.mjs` makes the gestures with real touches in Chromium:
+
+```bash
+node ui/scripts/phone/gestures.mjs            # all of them
+node ui/scripts/phone/gestures.mjs --only mail,player
+node ui/scripts/phone/gestures.mjs --only mail/attachment-pinched-and-closed
+```
+
+The gestures are in `scripts/phone/gesture-cases.mjs`, a list for each app. A case
+says where it starts (`from: 'mail/thread'`, a screen of `check.mjs`), does it, and
+answers what went wrong, or nothing. `--url` takes a dev server already running and
+`--at-once` how many pages are open together (4): on a slow computer fewer, because
+a page that draws late looks like a gesture that did not take.
 
 **`SwipeRow`** wraps one row of a list: `<SwipeRow toRight={...} toLeft={...}>`.
 Each side offers up to two `SwipeAction`s (`lib/ui/swipe.ts`): a short swipe does
@@ -442,8 +501,8 @@ leaves the way it was swiped; without it the row comes back. On a desktop
   menu as well (a long press on a phone), for anybody who does not find it and
   for the desktop.
 - **Offer only what makes sense where the row is.** Not "Archive" in the
-  Archive, not "Trash" in Trash, nothing destructive that asks first
-  ("Delete forever"), nothing in a list of things still being written or sent.
+  Archive, not "Trash" in Trash, nothing that cannot be undone ("Delete
+  forever"), nothing in a list of things still being written or sent.
 - **No swiping while rows are picked**, or while a row is being edited: pass
   `disabled`.
 - A drag up or down is the list's, and a touch in the strip at the left edge
@@ -458,7 +517,9 @@ arrow turns above it; let go past the threshold and it spins until the promise
 fetch, not start it and answer at once, and it should do what the screen's own
 refresh button does. A list with nothing to fetch, or a scroller shared with
 something a pull would fight (a map, a canvas, a list inside a list), is left
-without it. Look at the result: the scroller's offset parent has to be
+without it. An empty list is pulled too: give it to the box drawn in the list's
+place, with the class `empty-pull` (app.css), which scrolls on a phone and is not
+there on a desktop. Look at the result: the scroller's offset parent has to be
 positioned, and the scroller must not be the only thing clipping its parent.
 
 ## Checking it

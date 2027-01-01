@@ -8,6 +8,7 @@
   // until the pane is left. Moving it at once would take the undo away with
   // it.
 
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { money } from '../../lib/money/money.svelte'
   import { formatMoney, readablePayee } from '../../lib/money/money'
   import { moneyHome } from '../../lib/money/moneyhome.svelte'
@@ -98,7 +99,10 @@
   }
 </script>
 
-<div class="subs scroll">
+<div
+  class="subs scroll"
+  use:pullToRefresh={{ refresh: () => money.syncNow(), disabled: money.links.length === 0 }}
+>
   <div class="page page-column">
     {#if report === null}
       {#if moneyHome.error}

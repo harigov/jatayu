@@ -42,6 +42,7 @@
   import MoneyCategoryPicker from './MoneyCategoryPicker.svelte'
   import Loading from '../ui/Loading.svelte'
   import Sheet from '../ui/Sheet.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
   import VirtualList from '../ui/VirtualList.svelte'
 
   /** The bar over the list, which `MoneyView` makes for every pane. */
@@ -349,52 +350,72 @@
   {@const category = money.categoryById(t.category)}
   {@const account = money.accountFilter ? null : money.accountById(t.accountId)}
   {@const name = payeeName(t)}
-  <div
-    class="row list-row"
-    class:sel={money.openId === t.id}
-    class:picked={isPicked}
-    class:excluded={t.excluded}
+  <SwipeRow
+    disabled={picking}
+    toRight={() => [
+      {
+        label: 'Select',
+        icon: 'tick',
+        color: 'var(--accent)',
+        run: () => money.toggleSelect(t.id),
+      },
+    ]}
+    toLeft={() => [
+      {
+        label: t.excluded ? 'Include in reports' : 'Leave out of reports',
+        icon: t.excluded ? 'eye' : 'hidden',
+        color: 'var(--warning)',
+        run: () => void money.setExcluded([t.id], !t.excluded),
+      },
+    ]}
   >
-    <button
-      class="tickbox"
-      role="checkbox"
-      aria-checked={isPicked}
-      aria-label="Select {name}"
-      onmousedown={noTextRange}
-      onclick={(e) => money.toggleSelect(t.id, e.shiftKey)}
+    <div
+      class="row list-row"
+      class:sel={money.openId === t.id}
+      class:picked={isPicked}
+      class:excluded={t.excluded}
     >
-      {#if isPicked}<Icon name="tick" size={12} weight={2.5} />{/if}
-    </button>
-    <button
-      class="main"
-      data-row={t.id}
-      aria-current={money.openId === t.id ? 'true' : undefined}
-      onmousedown={noTextRange}
-      onclick={(e) => clickRow(e, t)}
-      oncontextmenu={(e) => menu.show(e, rowMenu(t))}
-    >
-      <span class="who">
-        <span class="payee">{name}</span>
-        {#if t.pending}<span class="pending">Pending</span>{/if}
-        {#if t.note}<span class="has-note" title={t.note}><Icon name="pencil" size={11} /></span
-          >{/if}
-      </span>
-      {#if category}
-        <span class="chip" title={category.name}>
-          {#if category.color}<span class="dot" style:background={category.color}></span>{/if}
-          <span class="chip-name">{category.name}</span>
+      <button
+        class="tickbox"
+        role="checkbox"
+        aria-checked={isPicked}
+        aria-label="Select {name}"
+        onmousedown={noTextRange}
+        onclick={(e) => money.toggleSelect(t.id, e.shiftKey)}
+      >
+        {#if isPicked}<Icon name="tick" size={12} weight={2.5} />{/if}
+      </button>
+      <button
+        class="main"
+        data-row={t.id}
+        aria-current={money.openId === t.id ? 'true' : undefined}
+        onmousedown={noTextRange}
+        onclick={(e) => clickRow(e, t)}
+        oncontextmenu={(e) => menu.show(e, rowMenu(t))}
+      >
+        <span class="who">
+          <span class="payee">{name}</span>
+          {#if t.pending}<span class="pending">Pending</span>{/if}
+          {#if t.note}<span class="has-note" title={t.note}><Icon name="pencil" size={11} /></span
+            >{/if}
         </span>
-      {:else}
-        <span class="chip none">
-          <span class="chip-name">No category</span>
+        {#if category}
+          <span class="chip" title={category.name}>
+            {#if category.color}<span class="dot" style:background={category.color}></span>{/if}
+            <span class="chip-name">{category.name}</span>
+          </span>
+        {:else}
+          <span class="chip none">
+            <span class="chip-name">No category</span>
+          </span>
+        {/if}
+        {#if account}<span class="acct" title={account.name}>{account.name}</span>{/if}
+        <span class="amt">
+          <MoneyAmount amount={t.amount} currency={t.currency} struck={t.excluded} />
         </span>
-      {/if}
-      {#if account}<span class="acct" title={account.name}>{account.name}</span>{/if}
-      <span class="amt">
-        <MoneyAmount amount={t.amount} currency={t.currency} struck={t.excluded} />
-      </span>
-    </button>
-  </div>
+      </button>
+    </div>
+  </SwipeRow>
 {/snippet}
 
 {#if money.adding}

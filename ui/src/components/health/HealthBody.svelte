@@ -55,6 +55,7 @@
   import { addDays, todayIso } from '../../lib/time'
   import { portal } from '../../lib/ui/portal'
   import Figure from '../ui/Figure.svelte'
+  import { pinch } from '../../lib/ui/zoom'
   import HealthCompareDialog from './HealthCompareDialog.svelte'
   import InfoTip from '../ui/InfoTip.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -1226,12 +1227,19 @@
   <!-- One dark console: the body in the middle, what the lens is showing in
        panels either side of it; on a narrow card the panels stack under it. -->
   <div class="console" bind:this={consoleEl}>
-    <div class="stage" bind:this={stage}>
+    <!-- The scene zooms by its own two fingers: `pinch` only keeps the page
+         from scrolling under them. -->
+    <div
+      class="stage"
+      bind:this={stage}
+      use:pinch={{ start: () => {}, move: () => {}, end: () => {} }}
+    >
       {#if !failed}
         <canvas
           bind:this={canvas}
           class="body-canvas"
           aria-label="3D body"
+          data-sideways
           onpointermove={() => {
             if (lens === 'recovery') scheduleAnchors()
           }}
@@ -2200,6 +2208,10 @@
     height: 100%;
     touch-action: none;
     cursor: grab;
+  }
+  /* Up and down scroll the page; sideways turns the figure. */
+  :global([data-phone]) .body-canvas {
+    touch-action: pan-y;
   }
   .body-canvas:active {
     cursor: grabbing;

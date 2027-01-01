@@ -13,9 +13,12 @@
   import type { SavedStep, SessionLook } from '../../lib/types'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import { focusOnMount } from '../../lib/ui/focus'
+  import { reorder } from '../../lib/ui/reorder'
+  import type { SwipeAction } from '../../lib/ui/swipe'
   import type { MenuItem } from '../../lib/ui/menu'
   import DetailShell from '../ui/DetailShell.svelte'
   import Icon from '../ui/Icon.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
   import { addToTasks } from './actions'
   import SessionHead from './SessionHead.svelte'
   import { durationWords } from './unit'
@@ -124,6 +127,28 @@
       const [step] = s.steps.splice(from, 1)
       if (step) s.steps.splice(to, 0, step)
     })
+  }
+
+  /** A finger's drag: `before` is the step it goes in front of, or null for
+   *  the end. */
+  function moveBefore(id: string, before: string | null) {
+    const from = rows.findIndex((r) => String(r.id) === id)
+    if (from < 0) return
+    const others = rows.filter((_, i) => i !== from)
+    const to = before === null ? others.length : others.findIndex((r) => String(r.id) === before)
+    move(from, to)
+  }
+
+  function toLeft(at: number): SwipeAction[] {
+    return [
+      {
+        label: 'Remove',
+        icon: 'trash',
+        color: 'var(--danger)',
+        goes: true,
+        run: () => remove(at),
+      },
+    ]
   }
 
   /** Open a step's fields, with the keyboard in its first. */
@@ -319,9 +344,10 @@
         </div>
 
         <h3 class="eyebrow">Steps</h3>
-        <ol>
+        <ol use:reorder={{ move: moveBefore }}>
           {#each rows as { id, step }, at (id)}
             <li
+              data-order={id}
               class:dragging={dragging === id}
               class:before={over?.id === id && !over.after}
               class:after={over?.id === id && over.after}
@@ -331,21 +357,32 @@
               ondrop={drop}
               ondragend={endDrag}
             >
-              <button
-                type="button"
-                class="step"
-                data-step={id}
-                aria-expanded={openId === id}
-                onclick={() => (openId = openId === id ? null : id)}
-                onkeydown={(e) => void rowKey(e, at, id)}
-              >
-                <span class="lead" aria-hidden="true">
-                  <span class="number">{at + 1}</span>
-                  <span class="grip"><Icon name="grip" size={14} /></span>
-                </span>
-                <span class="what" class:blank={!step.what.trim()}>{words(step)}</span>
-                <span class="facts">{facts(step)}</span>
-              </button>
+              <SwipeRow toLeft={() => toLeft(at)} disabled={openId === id}>
+                <div class="line">
+                  <button
+                    type="button"
+                    class="step"
+                    data-step={id}
+                    aria-expanded={openId === id}
+                    onclick={() => (openId = openId === id ? null : id)}
+                    onkeydown={(e) => void rowKey(e, at, id)}
+                  >
+                    <span class="lead" aria-hidden="true">
+                      <span class="number">{at + 1}</span>
+                      {#if !phone.on}
+                        <span class="grip"><Icon name="grip" size={14} /></span>
+                      {/if}
+                    </span>
+                    <span class="what" class:blank={!step.what.trim()}>{words(step)}</span>
+                    <span class="facts">{facts(step)}</span>
+                  </button>
+                  {#if phone.on}
+                    <span class="grip" data-grip aria-hidden="true">
+                      <Icon name="grip" size={18} />
+                    </span>
+                  {/if}
+                </div>
+              </SwipeRow>
 
               {#if openId === id}
                 <div class="fields">
@@ -526,6 +563,10 @@
   li.after::after {
     bottom: -1px;
   }
+  .line {
+    display: flex;
+    align-items: center;
+  }
   .step {
     display: flex;
     align-items: center;
@@ -550,7 +591,7 @@
   .lead > span {
     grid-area: 1 / 1;
   }
-  .grip {
+  .lead .grip {
     display: grid;
     visibility: hidden;
     cursor: grab;

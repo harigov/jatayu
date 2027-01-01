@@ -9,12 +9,15 @@
   //
   // Dragging uses the platform's own drag and drop rather than pointer
   // events: it gives the drag image, the cursor and the escape-to-cancel for
-  // free, all of which would otherwise have to be rebuilt badly.
+  // free, all of which would otherwise have to be rebuilt badly. That is a
+  // mouse's; a finger holds a card and moves it (`hold-drag.ts`), below.
 
   import { todo } from '../../lib/todo/todo.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
   import { friendlyDate, formatMinutes } from '../../lib/format'
   import { menu } from '../../lib/ui/menu.svelte'
+  import { holdDrag, nudge, type HoldDrag } from '../../lib/ui/hold-drag'
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { taskMenu } from '../../lib/shell/menus'
   import { proposals, recordAs } from '../../lib/assistant/proposals.svelte'
@@ -105,12 +108,122 @@
 
   async function drop(e: DragEvent, status: TaskStatus) {
     e.preventDefault()
+    await land(status)
+  }
+
+  /** Put the card being dragged into `status`, where the slot is. */
+  async function land(status: TaskStatus) {
     const task = dragging
     const at = over
     dragging = null
     over = null
     if (!task) return
     await todo.move(task.id, status, at?.status === status ? at.index : 0)
+  }
+
+  // ── A card carried by a finger ───────────────────────────────────────
+  //
+  // Held, it comes up as a copy under the finger. Near the strip's left or
+  // right edge the board turns to the next column, and near the top or foot of
+  // a column its cards go by: not `holdDrag`'s own scrolling, which would stay
+  // with the column the card came from.
+
+  /** How near the side of the strip, and how long there, before it turns. */
+  const EDGE = 28
+  const TURN_MS = 600
+
+  let copy: HTMLElement | null = null
+  let grab = { x: 0, y: 0 }
+  /** Where the finger is, once it has moved: until then nothing goes by. */
+  let finger: { x: number; y: number } | null = null
+  let edgeSince = 0
+  let ticking: ReturnType<typeof setInterval> | undefined
+
+  function place(x: number, y: number) {
+    if (copy) copy.style.transform = `translate3d(${x - grab.x}px, ${y - grab.y}px, 0)`
+  }
+
+  function columnAt(x: number, y: number) {
+    return document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-status]') ?? null
+  }
+
+  function aim(x: number, y: number) {
+    const column = columnAt(x, y)
+    if (!column) {
+      over = null
+      return
+    }
+    const status = column.dataset.status as TaskStatus
+    const index = slotAt(column, y)
+    if (over?.status !== status || over.index !== index) over = { status, index }
+  }
+
+  function tick() {
+    if (!finger || !strip) return
+    const { x, y } = finger
+    const box = strip.getBoundingClientRect()
+    const way = x < box.left + EDGE ? -1 : x > box.right - EDGE ? 1 : 0
+    const now = performance.now()
+    if (way === 0) edgeSince = 0
+    else if (!edgeSince) edgeSince = now
+    else if (now - edgeSince > TURN_MS) {
+      showColumn(showing + way)
+      edgeSince = now
+    }
+    const cards = columnAt(x, y)?.querySelector<HTMLElement>('.cards')
+    if (cards) {
+      const r = cards.getBoundingClientRect()
+      cards.scrollTop += nudge(y, r.top, r.bottom)
+    }
+    aim(x, y)
+  }
+
+  function putDown() {
+    clearInterval(ticking)
+    copy?.remove()
+    copy = null
+    finger = null
+    edgeSince = 0
+  }
+
+  const carrying: HoldDrag = {
+    hold: true,
+    scrolls: () => null,
+    lift: (from, x, y) => {
+      const card = from.closest<HTMLElement>('[data-card]')
+      const task = todo.tasks.find((t) => t.id === card?.dataset.card)
+      if (!card || !task) return false
+      const box = card.getBoundingClientRect()
+      copy = card.cloneNode(true) as HTMLElement
+      copy.removeAttribute('data-card')
+      copy.classList.add('carried')
+      copy.setAttribute('aria-hidden', 'true')
+      copy.style.width = `${box.width}px`
+      grab = { x: x - box.left, y: y - box.top }
+      document.body.append(copy)
+      place(x, y)
+      dragging = task
+      over = null
+      ticking = setInterval(tick, 16)
+      return true
+    },
+    move: (x, y) => {
+      finger = { x, y }
+      place(x, y)
+      aim(x, y)
+    },
+    drop: (x, y) => {
+      aim(x, y)
+      putDown()
+      // Let go over no column, it stays where it was.
+      if (over) void land(over.status)
+      else dragging = null
+    },
+    cancel: () => {
+      putDown()
+      dragging = null
+      over = null
+    },
   }
 
   function progress(task: Task): [number, number] {
@@ -176,7 +289,13 @@
   </div>
 {/snippet}
 
-<div class="scroll board" bind:this={strip} data-key-list onscroll={phone.on ? onStrip : undefined}>
+<div
+  class="scroll board"
+  bind:this={strip}
+  data-key-list
+  onscroll={phone.on ? onStrip : undefined}
+  use:holdDrag={carrying}
+>
   {#each todo.columns as status (status)}
     {@const cards = todo.column(status)}
     <section
@@ -191,6 +310,7 @@
       ondrop={(e) => drop(e, status)}
       oncontextmenu={(e) => menu.show(e, columnMenu(status))}
       aria-label={LABELS[status]}
+      data-status={status}
     >
       <header class="colhead">
         <span class="eyebrow">{LABELS[status]}</span>
@@ -207,7 +327,7 @@
         {@render adder(status)}
       {/if}
 
-      <div class="cards">
+      <div class="cards" use:pullToRefresh={{ refresh: () => todo.refresh() }}>
         {#each cards as task, i (task.id)}
           {#if over?.status === status && over.index === i && dragging}
             <div class="slot"></div>
@@ -413,6 +533,15 @@
   .card.lifted {
     opacity: 0.35;
   }
+  /* The copy a finger carries, over everything. */
+  :global(.card.carried) {
+    position: fixed;
+    z-index: 80;
+    top: 0;
+    left: 0;
+    pointer-events: none;
+    box-shadow: var(--shadow-lg);
+  }
   .card.sel,
   .card.sel:hover {
     border-color: var(--border-strong);
@@ -507,9 +636,9 @@
   /* The board as a strip of columns, one to a screen, that snaps -- six
      columns side by side would each be a sliver -- under a row of tabs that
      say which is showing and go to another. A card is moved to another column
-     by its status, in its page or its menu: not by dragging it across a strip
-     that is also being scrolled along. The strip scrolls up and down as a
-     whole, for what is longer than the screen. */
+     by its status, in its page or its menu, or held and carried to the side of
+     the screen. Each column scrolls by itself, as tall as the board, so a short
+     one is not blank for a long one having been scrolled. */
   .colbar {
     display: flex;
     flex: none;
@@ -544,18 +673,19 @@
   }
   :global([data-phone]) .board {
     gap: 0;
-    padding: 0 0 var(--fab-clear);
+    padding: 0;
+    overflow-y: hidden;
     scroll-snap-type: x mandatory;
     overscroll-behavior-x: contain;
   }
   /* The margin round a column is a transparent border, so that the snap
      lines up its edge and the one before it is wholly off the screen. */
   :global([data-phone]) .col {
+    /* Where the pull-to-refresh arrow is placed from. */
+    position: relative;
     flex: 0 0 100%;
     width: 100%;
     max-width: none;
-    max-height: none;
-    align-self: flex-start;
     box-sizing: border-box;
     border: 12px solid transparent;
     border-top-width: 2px;
@@ -565,8 +695,7 @@
     scroll-snap-stop: always;
   }
   :global([data-phone]) .cards {
-    flex: none;
-    overflow: visible;
+    padding-bottom: var(--fab-clear);
   }
   /* The lit tab above already says the column's name and count, and adding
      is the row under its last card. */

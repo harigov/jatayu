@@ -17,6 +17,7 @@
   import IconButton from '../ui/IconButton.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
 
   /** One account’s Scheduled list, or every account’s (`null`). */
   let { accountId }: { accountId: AccountId | null } = $props()
@@ -65,11 +66,13 @@
 </script>
 
 {#if sends.length === 0}
-  <EmptyState lead="Nothing scheduled">
-    {#snippet note()}Choose Send later when writing, and the message waits here.{/snippet}
-  </EmptyState>
+  <div class="empty-pull" use:pullToRefresh={{ refresh: () => mail.refreshScheduled() }}>
+    <EmptyState lead="Nothing scheduled">
+      {#snippet note()}Choose Send later when writing, and the message waits here.{/snippet}
+    </EmptyState>
+  </div>
 {:else}
-  <div class="scroll scheduled-rows">
+  <div class="scroll scheduled-rows" use:pullToRefresh={{ refresh: () => mail.refreshScheduled() }}>
     {#if app.vaultOnThisPhone}
       <p class="hint late">This phone sends it when it next runs, so it can be late.</p>
     {/if}

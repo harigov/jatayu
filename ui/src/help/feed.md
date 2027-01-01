@@ -46,7 +46,7 @@ The player keeps going while you move between apps. It has speed and a sleep tim
 
 By default an episode is transcribed the first time you play it. The transcript comes from the publisher when there is one. Otherwise your speech model makes it, and with a provider for speech the episode’s audio is sent there. Change this under **Transcribe episodes** in [Settings → Feed](settings:feed).
 
-**Up Next** is your play queue for episodes, articles and files. Drag to reorder it. While your phone is asleep, it goes from episode to episode and stops at an article. In the phone apps, a reading has no lock screen or headset buttons, and the sleep timer may not stop it while the screen is locked. Episodes do both. On some iPhones, audio Jatayu made can’t be resumed from earbuds after a pause.
+**Up Next** is your play queue for episodes, articles and files. Drag to reorder it, on a phone by the handle. Swipe one left there to remove it. While your phone is asleep, it goes from episode to episode and stops at an article. In the phone apps, a reading has no lock screen or headset buttons, and the sleep timer may not stop it while the screen is locked. Episodes do both. On some iPhones, audio Jatayu made can’t be resumed from earbuds after a pause.
 
 ## Recommended
 

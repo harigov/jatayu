@@ -5,6 +5,7 @@
   // sheet saved is told to `onapplied`, so the panel behind can take it in
   // rather than send a stale record over it.
 
+  import { phone } from '../../lib/phone/phone.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import type { Applied } from './apply'
   import InterviewFlow from './InterviewFlow.svelte'
@@ -25,6 +26,7 @@
   size="medium"
   {onclose}
   sheetClass="soul"
+  scrimCloses={!phone.on}
 >
   <InterviewFlow {mode} {onapplied} ondone={onclose} oncancel={onclose} />
 </Sheet>

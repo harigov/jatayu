@@ -36,7 +36,7 @@
   import { plural } from '../../lib/format'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
-  import { details, phone } from '../../lib/phone/phone.svelte'
+  import { closesOnBack, details, phone, stepsOnBack } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { stackSize } from '../../lib/files/photos'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
@@ -478,6 +478,14 @@
       search: true,
     }
   })
+
+  // A phone's back does what the top bar's way back does, a step at a time:
+  // each folder gone into is left, and what is picked is let go of.
+  stepsOnBack(
+    () => (phone.on && browsing ? trail.length : 0),
+    () => files.up(),
+  )
+  closesOnBack(() => phone.on && ids.length > 0, clearAll, { step: true })
 
   // ── Questions ──────────────────────────────────────────────────────
 

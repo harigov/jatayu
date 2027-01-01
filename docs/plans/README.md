@@ -186,6 +186,7 @@ line below. When a later note replaces one, say so on both lines.
 | [phone-notifications.md](phone-notifications.md)         | Notifications in the phone app                            |
 | [notifications-that-open.md](notifications-that-open.md) | Where a tap on each notification goes, and its title      |
 | [phone-web-app.md](phone-web-app.md)                     | The web app on a phone: voice, notifications, calls       |
+| [phone-gestures.md](phone-gestures.md)                   | What a finger does: swipes, pinches, holds and drags      |
 | [app-lock.md](app-lock.md)                               | Face ID and fingerprint on a phone                        |
 | [web-access.md](web-access.md)                           | Jatayu in a browser on another device                     |
 | [server-and-actions.md](server-and-actions.md)           | Serving a vault to other windows, and the command palette |

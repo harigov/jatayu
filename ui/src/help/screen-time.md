@@ -44,7 +44,7 @@ In the Jatayu phone app, open [Settings → Screen time](settings:screentime) an
 - **Apps & sites** lists everything seen in the last 30 days. Rename a row, give it a category, or **Ignore** it to leave it out of totals. **Delete history…** deletes its time on every device, forever.
 - **Categories** sets the names, colors and order of the charts.
 
-A day, week or month is compared with the one before only after it has ended, so today shows no comparison.
+A day, week or month is compared with the one before only after it has ended, so today shows no comparison. On a phone, swipe **Summary** or **Timeline** left or right to move through time, and put a finger on a chart to read it.
 
 ## Setting limits
 

@@ -1525,8 +1525,88 @@ kbd {
   --sidebar-w: min(86vw, 320px);
   -webkit-tap-highlight-color: transparent;
 }
+[data-phone],
 [data-phone] body {
   overscroll-behavior: none;
+}
+
+/* ── What a finger does ────────────────────────────────────────────────
+   `touch-action` says which drags the browser keeps for itself, and has to be
+   said before the finger comes down: what moves with a finger leaves it the
+   ones it has no use for. The classes are put on by the actions that do the
+   moving -- `swipe-between.ts`, `zoom.ts`, `swipe-away.ts`, `scrub.ts`,
+   `hold-drag.ts` in `lib/ui` -- and nothing else needs to know of them. */
+
+/* Two quick taps are two presses, not a look closer: a button is answered at
+   once rather than after a wait to see whether another tap follows. */
+:where([data-touch] *) {
+  touch-action: manipulation;
+}
+[data-phone] .pinches {
+  touch-action: pan-x pan-y;
+}
+[data-phone] .turns,
+[data-phone] .sidebar.peeking,
+[data-phone] .scrim.drawer {
+  touch-action: pan-y;
+}
+.scrubs {
+  touch-action: pan-y;
+}
+[data-phone] .looked-at,
+[data-phone] .goes-away,
+[data-phone] [data-grip] {
+  touch-action: none;
+}
+
+/* A list being put in order by hand (`reorder.ts`): the others make room, and
+   the one in the hand is over them all. */
+.reordering [data-order] {
+  transition: transform 200ms cubic-bezier(0.22, 0.8, 0.3, 1);
+}
+.reordering .lifted[data-order] {
+  position: relative;
+  z-index: 5;
+  border-radius: var(--radius);
+  background: var(--float);
+  box-shadow: var(--shadow-lg);
+  transition: none;
+}
+/* What a row is picked up by: a finger's width of it, at its end. */
+[data-phone] .grip[data-grip] {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 40px;
+  height: 44px;
+  color: var(--fg-faint);
+}
+
+/* A page with nothing on it, in a box of its own, so that a phone can pull it
+   down as it can a full one. Not there at all on a desktop. */
+.empty-pull {
+  display: contents;
+}
+[data-phone] .empty-pull {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+/* The bar at the top of what is dragged down to close. Nothing to press. */
+.grabber {
+  display: none;
+}
+[data-phone] .grabber {
+  display: block;
+  flex: none;
+  width: 36px;
+  height: 5px;
+  margin: 0 auto var(--sp-2);
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklab, var(--fg) 20%, transparent);
 }
 
 /* The bar of apps steps aside while the on-screen keyboard is up: the room

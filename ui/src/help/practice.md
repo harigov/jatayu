@@ -68,7 +68,7 @@ How you answer is set for each topic, under **Edit…**:
 - **Say or type it:** press **Check**, or **Show answer**. A grade may be proposed. Choose **Missed**, **Partly** or **Got it**, then **Next**. Turn on **Spelling counts** if a misspelling should count against you.
 - **Think, then turn it over:** press **Show answer**, then a grade, which moves on. A deck’s new topic starts this way.
 
-On a keyboard, **Space** shows the answer of a turned card, **1**, **2** and **3** grade, **Enter** moves on, **P** plays the sound again and **Z** takes back the last grade. **Undo** does the same.
+On a keyboard, **Space** shows the answer of a turned card, **1**, **2** and **3** grade, **Enter** moves on, **P** plays the sound again and **Z** takes back the last grade. **Undo** does the same. On a phone, once the answer shows, swipe the card right for **Got it** and left for **Missed**.
 
 **Is this right?** under an answer has your Deep model look at the card again. It says why the card stands, or offers it put right for you to use or leave.
 

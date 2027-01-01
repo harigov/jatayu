@@ -457,54 +457,56 @@
   {#if feed.loading && feed.stories.length === 0}
     <Loading label="Loading stories" centred />
   {:else if rows.length === 0}
-    {#if searching}
-      <EmptyState lead={`Nothing matches “${feed.query.trim()}”.`}>
-        {#snippet note()}{searchNote}{/snippet}
-      </EmptyState>
-    {:else if noneOfKind && feed.kind !== 'all'}
-      <EmptyState lead={KIND_NONE[feed.kind]}>
-        {#snippet action()}
-          {#if feed.kind === 'podcast'}
-            <button class="btn" onclick={() => feed.openDirectory('podcasts')}>
-              Browse podcasts
+    <div class="empty-pull" use:pullToRefresh={{ refresh: refreshScope }}>
+      {#if searching}
+        <EmptyState lead={`Nothing matches “${feed.query.trim()}”.`}>
+          {#snippet note()}{searchNote}{/snippet}
+        </EmptyState>
+      {:else if noneOfKind && feed.kind !== 'all'}
+        <EmptyState lead={KIND_NONE[feed.kind]}>
+          {#snippet action()}
+            {#if feed.kind === 'podcast'}
+              <button class="btn" onclick={() => feed.openDirectory('podcasts')}>
+                Browse podcasts
+              </button>
+            {:else}
+              <button class="btn" onclick={() => feed.openAdd()}>Follow something</button>
+            {/if}
+          {/snippet}
+        </EmptyState>
+      {:else if feed.filter === 'progress'}
+        <EmptyState lead="Nothing in progress here.">
+          {#snippet note()}
+            Episodes, articles and documents you start stay here until you finish.
+          {/snippet}
+          {#snippet action()}
+            <button class="btn" onclick={() => void feed.select({ kind: 'inprogress' })}>
+              See all in progress
             </button>
-          {:else}
-            <button class="btn" onclick={() => feed.openAdd()}>Follow something</button>
-          {/if}
-        {/snippet}
-      </EmptyState>
-    {:else if feed.filter === 'progress'}
-      <EmptyState lead="Nothing in progress here.">
-        {#snippet note()}
-          Episodes, articles and documents you start stay here until you finish.
-        {/snippet}
-        {#snippet action()}
-          <button class="btn" onclick={() => void feed.select({ kind: 'inprogress' })}>
-            See all in progress
-          </button>
-        {/snippet}
-      </EmptyState>
-    {:else if feed.filter === 'saved'}
-      <EmptyState lead="Nothing saved here.">
-        {#snippet note()}Save a story to keep it here forever.{/snippet}
-      </EmptyState>
-    {:else if feed.filter === 'unread'}
-      <EmptyState lead="You’re all caught up.">
-        {#snippet note()}{caughtUpNote}{/snippet}
-        {#snippet action()}
-          <button class="btn" onclick={() => void feed.setFilter('all')}>Show everything</button>
-        {/snippet}
-      </EmptyState>
-    {:else}
-      <EmptyState lead={feed.refreshing ? 'Fetching stories…' : 'Nothing here yet.'}>
-        {#snippet note()}New stories show up after the next refresh.{/snippet}
-        {#snippet action()}
-          <button class="btn" disabled={feed.refreshing} onclick={() => void refreshScope()}>
-            Refresh
-          </button>
-        {/snippet}
-      </EmptyState>
-    {/if}
+          {/snippet}
+        </EmptyState>
+      {:else if feed.filter === 'saved'}
+        <EmptyState lead="Nothing saved here.">
+          {#snippet note()}Save a story to keep it here forever.{/snippet}
+        </EmptyState>
+      {:else if feed.filter === 'unread'}
+        <EmptyState lead="You’re all caught up.">
+          {#snippet note()}{caughtUpNote}{/snippet}
+          {#snippet action()}
+            <button class="btn" onclick={() => void feed.setFilter('all')}>Show everything</button>
+          {/snippet}
+        </EmptyState>
+      {:else}
+        <EmptyState lead={feed.refreshing ? 'Fetching stories…' : 'Nothing here yet.'}>
+          {#snippet note()}New stories show up after the next refresh.{/snippet}
+          {#snippet action()}
+            <button class="btn" disabled={feed.refreshing} onclick={() => void refreshScope()}>
+              Refresh
+            </button>
+          {/snippet}
+        </EmptyState>
+      {/if}
+    </div>
   {:else}
     <!-- The scrolling parent `VirtualList` needs: `virtua` watches its
          container's parent for scroll, and `section.list` itself never

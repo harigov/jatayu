@@ -177,8 +177,9 @@
   :global([data-phone]) h4 {
     font-size: var(--text-base);
   }
+  /* A finger's height, without moving the lines apart. */
   :global([data-phone]) .time {
-    padding: var(--sp-1);
-    margin: calc(-1 * var(--sp-1));
+    padding: 10px var(--sp-1);
+    margin: -10px calc(-1 * var(--sp-1));
   }
 </style>

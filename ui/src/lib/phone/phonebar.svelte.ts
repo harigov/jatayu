@@ -56,6 +56,16 @@ class PhoneBar {
     return true
   }
 
+  /** Put `section` before another that is on the bar, or last. */
+  move(section: Section, before: Section | null) {
+    if (!this.has(section) || section === before) return
+    const rest = this.apps.filter((s) => s !== section)
+    const at = before === null ? -1 : rest.indexOf(before)
+    rest.splice(at < 0 ? rest.length : at, 0, section)
+    this.apps = rest
+    barPref.set(this.apps)
+  }
+
   reset() {
     this.apps = [...DEFAULT_BAR]
     barPref.set(this.apps)

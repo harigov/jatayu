@@ -20,6 +20,7 @@
   import { dateFormat, dayNumber, formatMinutes, plural, weekdayShort } from '../../lib/format'
   import { startOfDay } from '../../lib/time'
   import type { BriefDay, BriefDigest, BriefWeatherDay } from '../../lib/types'
+  import { phone } from '../../lib/phone/phone.svelte'
   import Icon from '../ui/Icon.svelte'
 
   let { digest }: { digest: BriefDigest } = $props()
@@ -110,6 +111,32 @@
     return 'No meetings'
   }
 
+  // A finger has no tooltip: a tap on a day says underneath what its titles do.
+  let tapped = $state<number | null>(null)
+  const said = $derived.by(() => {
+    const d = phone.on && tapped !== null ? days[tapped] : undefined
+    if (!d) return ''
+    const wx = forecast.get(d.date)
+    const events = new Set(d.events.map((e) => e.title))
+    return [
+      tip(d),
+      ...d.allDay.filter((title) => !events.has(title)),
+      d.due.length > 0 ? `Due: ${d.due.join(', ')}` : '',
+      wx?.condition ?? '',
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  })
+
+  /** Which day's column was tapped. The cells of one stand apart, so it is
+   *  told from where along the week the tap fell. */
+  function tapDay(e: MouseEvent) {
+    if (!phone.on) return
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const i = Math.floor(((e.clientX - box.left) / box.width) * n)
+    tapped = tapped === i ? null : i
+  }
+
   function tip(d: BriefDay): string {
     const parts = [longDay(d.date)]
     if (d.meetings > 0) parts.push(`${plural(d.meetings, 'meeting')}, ${formatMinutes(d.minutes)}`)
@@ -122,10 +149,12 @@
 {#if days.length > 0}
   <figure class="week" aria-label="The week at a glance">
     <div class="scroller">
+      <!-- The table below says all of it to a keyboard and a screen reader. -->
       <div
         class="grid"
         aria-hidden="true"
         style="--n: {n}; grid-template-rows: {template}; --plot-h: 96px"
+        onclick={tapDay}
       >
         {#if busiest >= 0}
           <span class="busiest" style="grid-column: {busiest + 1}; grid-row: 1 / -1"></span>
@@ -199,6 +228,8 @@
       </div>
     </div>
 
+    {#if said}<p class="said" aria-hidden="true">{said}</p>{/if}
+
     <!-- The picture as a table, read instead of it. -->
     <div class="sr-only">
       <table>
@@ -241,6 +272,12 @@
     display: block;
     min-width: 0;
     margin: 0;
+  }
+
+  .said {
+    margin: var(--sp-2) 0 0;
+    color: var(--fg);
+    font-size: var(--text-sm);
   }
 
   /* Seven columns need about 60px each to say anything; on a narrower pane

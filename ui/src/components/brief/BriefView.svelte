@@ -58,6 +58,7 @@
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu } from '../../lib/ui/menu'
   import { openExternal } from '../../lib/shell/open-external'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import {
     BRIEF_KINDS,
     type BriefEntry,
@@ -586,7 +587,16 @@
       {/if}
 
       {#key run.id}
-        <article class="page" aria-labelledby={`${prefix}-headline`} use:entryLinks>
+        <!-- A drag across it on a phone steps as the ‹ and › do. -->
+        <article
+          class="page"
+          aria-labelledby={`${prefix}-headline`}
+          use:entryLinks
+          use:swipeBetween={{
+            next: newer ? () => (picked = newer?.id ?? null) : null,
+            prev: older ? () => (picked = older?.id ?? null) : null,
+          }}
+        >
           <header class="hero text">
             {#if phone.on}
               <!-- The way through older ones stands beside the date it changes. -->

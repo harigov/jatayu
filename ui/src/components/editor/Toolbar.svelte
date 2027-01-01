@@ -147,6 +147,20 @@
 
   const selected = $derived(selectedWords() !== '')
 
+  /** The kind of list item the caret is in, the innermost; null in none. */
+  function listItem(): 'listItem' | 'taskItem' | null {
+    void tick
+    const at = editor?.state.selection.$from
+    for (let depth = at?.depth ?? 0; depth > 0; depth--) {
+      const name = at?.node(depth).type.name
+      if (name === 'listItem' || name === 'taskItem') return name
+    }
+    return null
+  }
+
+  // A phone has no Tab key to nest an item with, so there the strip does it.
+  const inList = $derived(phone.on ? listItem() : null)
+
   type Tool = {
     label: string
     icon: IconName
@@ -155,13 +169,36 @@
     /** Nothing for it to do just now. */
     off?: () => boolean
     /** Its row in `editor-keys.ts`, for the tooltip. */
-    keys: string
+    keys?: string
   }
 
   /** Ordered groups; the gaps between them are the only separators. */
   const groups = (): Tool[][] => {
     if (!editor) return []
     const c = () => editor.chain().focus()
+    const item = inList
+    const nesting: Tool[] = item
+      ? [
+          {
+            label: 'Outdent',
+            icon: 'outdent',
+            run: () => c().liftListItem(item).run(),
+            off: () => {
+              void tick
+              return !editor.can().liftListItem(item)
+            },
+          },
+          {
+            label: 'Indent',
+            icon: 'indent',
+            run: () => c().sinkListItem(item).run(),
+            off: () => {
+              void tick
+              return !editor.can().sinkListItem(item)
+            },
+          },
+        ]
+      : []
     // A phone has no keys for these. Computers do.
     const history: Tool[] = [
       {
@@ -269,6 +306,7 @@
           run: () => c().toggleTaskList().run(),
           on: () => active('taskList'),
         },
+        ...nesting,
       ],
       [
         {
@@ -463,7 +501,7 @@
   role="toolbar"
   aria-label="Formatting"
   onmousedown={keepFocus}
-  use:edges={offered.length + (active('table') ? 1 : 0)}
+  use:edges={offered.length + (active('table') ? 1 : 0) + (inList ? 2 : 0)}
 >
   {#each groups() as group, g (g)}
     {#if g > 0}<span class="sep" aria-hidden="true"></span>{/if}
@@ -474,7 +512,7 @@
           class="tool"
           class:on
           aria-label={tool.label}
-          data-shortcut="write:{tool.keys}"
+          data-shortcut={tool.keys && `write:${tool.keys}`}
           aria-pressed={tool.on ? on : undefined}
           disabled={tool.off?.() ?? false}
           onclick={tool.run}

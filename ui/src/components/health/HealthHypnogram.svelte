@@ -1,10 +1,14 @@
 <script lang="ts">
   // A night as a hypnogram: time runs across, and each stage has a lane, awake
   // at the top and deep at the bottom, so how often the night came up and how
-  // far down it went are read from the shape before any figure is.
+  // far down it went are read from the shape before any figure is. On a phone
+  // a touch reads the block under the finger.
 
   import { durationText, SLEEP_STAGE_COLORS, stageName } from '../../lib/health/health'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import { scrub } from '../../lib/ui/scrub'
   import type { SleepStage } from '../../lib/types'
+  import ChartTip from '../ui/charts/ChartTip.svelte'
 
   interface Props {
     /** The stages in order with their minutes, as `sleepStrip` gives them. */
@@ -49,6 +53,17 @@
       }
     })
   })
+
+  /** The block a finger is reading. */
+  let picked = $state<number | null>(null)
+  const read = $derived(picked === null ? null : (blocks[picked] ?? null))
+
+  function readAt(x: number, e: PointerEvent) {
+    const at = x - (e.currentTarget as HTMLElement).getBoundingClientRect().left
+    // The last one that starts before it.
+    const found = blocks.filter((b) => at >= b.x).length - 1
+    picked = found < 0 ? null : found
+  }
 </script>
 
 <div
@@ -57,6 +72,11 @@
   role="img"
   aria-label={label}
   bind:clientWidth={width}
+  use:scrub={{
+    read: (x, _y, e) => readAt(x, e),
+    clear: () => (picked = null),
+    disabled: !phone.on,
+  }}
 >
   <svg {width} height={HEIGHT} viewBox="0 0 {width || 1} {HEIGHT}">
     <!-- The steps first, so the blocks lie over their ends. -->
@@ -82,6 +102,12 @@
       </g>
     {/each}
   </svg>
+  {#if read}
+    <ChartTip
+      x={Math.min(Math.max(read.x + read.wide / 2, 70), width - 70)}
+      text="{stageName(read.stage)}: {durationText(read.min)}"
+    />
+  {/if}
 </div>
 
 <style>

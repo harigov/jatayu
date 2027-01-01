@@ -400,12 +400,18 @@ function replyHtmlFor(from: MailAddress, subject: string, seed: number, quotes: 
  * A newsletter as one really arrives: laid out in tables and set in the
  * dark grey its sender chose for a white page, with no page colour of its
  * own -- the shape that vanished into the dark theme before
- * `mailview.ts`'s `applyBodyTheme` gave such mail a white page.
+ * `mailview.ts`'s `applyBodyTheme` gave such mail a white page. The shop's is
+ * laid out at 600px and will not narrow, as most shops' mail is: what a phone
+ * has to scale down to show whole.
  */
 function newsletterHtmlFor(from: MailAddress, subject: string, seed: number): string {
   const ink = 'color:#363737'
+  const sheet =
+    from.name === 'Northwind Outfitters'
+      ? `width="600" style="width:600px;min-width:600px;margin:0 auto"`
+      : `width="100%" style="max-width:560px;margin:0 auto"`
   return (
-    `<table role="presentation" width="100%" style="max-width:560px;margin:0 auto"><tr><td>` +
+    `<table role="presentation" ${sheet}><tr><td>` +
     `<h1 style="${ink};font-size:30px;line-height:1.2;margin:0 0 12px">${subject}</h1>` +
     `<table role="presentation" width="100%"><tr>` +
     `<td style="color:#757575;font-size:13px">${from.name.toUpperCase()}</td>` +

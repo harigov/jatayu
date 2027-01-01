@@ -15,11 +15,14 @@
   // each, so colour is never the only thing telling deep from REM.
 
   import { health } from '../../lib/health/health.svelte'
+  import { pageTurn } from '../../lib/health/healthbar'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { durationText, SLEEP_STAGE_COLORS, stageName } from '../../lib/health/health'
   import { dateFormat, formatInstantTime } from '../../lib/format'
   import { locale, startOfDay } from '../../lib/time'
   import type { SleepNight, SleepStage } from '../../lib/types'
+  import { scrub } from '../../lib/ui/scrub'
   import Figure from '../ui/Figure.svelte'
   import InfoTip from '../ui/InfoTip.svelte'
   import StatTile from '../ui/StatTile.svelte'
@@ -324,7 +327,7 @@
 </script>
 
 <div class="sleep scroll" use:pullToRefresh={{ refresh: () => health.refreshNow() }}>
-  <div class="page page-column">
+  <div class="page page-column" use:swipeBetween={pageTurn()}>
     <div class="tiles">
       <StatTile
         units
@@ -367,12 +370,9 @@
             role="group"
             tabindex="0"
             aria-label="{n} nights, arrow keys move between them and Enter shows one"
-            onpointerdown={(e) => (active = indexAt(e))}
-            onpointermove={(e) => (active = indexAt(e))}
-            onpointerleave={(e) => {
-              // A finger lifting is not a pointer leaving: the night it
-              // touched stays read out.
-              if (e.pointerType !== 'touch') active = null
+            use:scrub={{
+              read: (_x, _y, e) => (active = indexAt(e)),
+              clear: () => (active = null),
             }}
             onclick={(e) => choose(indexAt(e))}
             onkeydown={key}
@@ -655,7 +655,6 @@
     position: relative;
     cursor: pointer;
     border-radius: var(--radius-sm);
-    touch-action: pan-y;
   }
   svg {
     display: block;

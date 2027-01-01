@@ -5,6 +5,7 @@
   // dropped into a note go through one media path and one set of caret bugs.
   import { details, phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import { Selection } from '@tiptap/pm/state'
   import DetailShell from '../ui/DetailShell.svelte'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
@@ -59,6 +60,29 @@
       ? { back: { label: 'Entries', run: () => details.close('journal') } }
       : null,
   )
+
+  // On a phone the page turns sideways to the entries beside it, as the list
+  // has them: newest first, so the next one is the newer. A search's results
+  // are another list, and not this one to turn through.
+  let canvas = $state<HTMLDivElement | null>(null)
+  const place = $derived(
+    app.query.trim() ? -1 : app.entries.findIndex((e) => e.id === app.selectedEntry),
+  )
+  const newer = $derived(app.entries[place - 1]?.id)
+  const older = $derived(place < 0 ? undefined : app.entries[place + 1]?.id)
+
+  async function turnTo(id: string) {
+    // A title offered for the page being left is not for the next one.
+    title = ''
+    await app.openEntry(id)
+    canvas?.scrollTo({ top: 0 })
+  }
+
+  /** Not while it is being written in: a drag there is the caret's. */
+  function notWriting(): boolean {
+    const at = document.activeElement
+    return !(at instanceof HTMLElement && (at.isContentEditable || at.tagName === 'TEXTAREA'))
+  }
 
   /** The caret to the end of the text and the focus into it, both at once: the
    *  editor's own `focus('end')` waits a frame, which a phone no longer counts
@@ -348,6 +372,12 @@
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
       <div
         class="scroll canvas"
+        bind:this={canvas}
+        use:swipeBetween={{
+          next: newer ? () => turnTo(newer) : null,
+          prev: older ? () => turnTo(older) : null,
+          from: notWriting,
+        }}
         onpointerdown={(e) => {
           pressedBlank = e.button === 0 && onBlank(e)
           // The empty room takes no selection of its own, so an old one would
@@ -373,6 +403,7 @@
               rows="1"
               placeholder="Title"
               aria-label="Title"
+              enterkeyhint="next"
               value={entry.title}
               use:fitTitle={entry.title}
               oninput={(e) => {

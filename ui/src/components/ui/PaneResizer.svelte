@@ -31,6 +31,13 @@
   // width goes on `scope` instead -- the box whose own rules read it -- once
   // a frame, and moves to the root when the pointer is let go.
 
+  //
+  // None of it on a phone, where a pane is as wide as the screen says: the
+  // stylesheet's own value stands, and there is no edge to drag.
+
+  import { untrack } from 'svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
+
   let {
     cssVar,
     storageKey,
@@ -90,6 +97,7 @@
   }
 
   function apply(n: number): void {
+    if (phone.on) return
     document.documentElement.style.setProperty(cssVar, `${n}px`)
   }
 
@@ -107,6 +115,11 @@
   const initial = readStored()
   let width = $state(initial)
   apply(initial)
+  // A window made as narrow as a phone, and wide again.
+  $effect(() => {
+    if (phone.on) document.documentElement.style.removeProperty(cssVar)
+    else untrack(() => apply(width))
+  })
 
   let handle = $state<HTMLElement | null>(null)
   let dragging = $state(false)
@@ -170,27 +183,29 @@
 <!-- A focusable `separator` is ARIA's own window-splitter pattern -- an
      interactive widget, whatever Svelte's static list of non-interactive
      roles says -- and the keyboard handler is what makes it one. -->
-<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
-<div
-  bind:this={handle}
-  class="resizer"
-  class:left={edge === 'left'}
-  class:dragging
-  role="separator"
-  aria-orientation="vertical"
-  aria-valuenow={Math.round(width)}
-  aria-valuemin={min}
-  aria-valuemax={max}
-  tabindex="0"
-  onpointerdown={onPointerDown}
-  onpointermove={onPointerMove}
-  onpointerup={onPointerUp}
-  onpointercancel={onPointerUp}
-  ondblclick={onDoubleClick}
-  onkeydown={onKeydown}
->
-  <div class="line" aria-hidden="true"></div>
-</div>
+{#if !phone.on}
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+  <div
+    bind:this={handle}
+    class="resizer"
+    class:left={edge === 'left'}
+    class:dragging
+    role="separator"
+    aria-orientation="vertical"
+    aria-valuenow={Math.round(width)}
+    aria-valuemin={min}
+    aria-valuemax={max}
+    tabindex="0"
+    onpointerdown={onPointerDown}
+    onpointermove={onPointerMove}
+    onpointerup={onPointerUp}
+    onpointercancel={onPointerUp}
+    ondblclick={onDoubleClick}
+    onkeydown={onKeydown}
+  >
+    <div class="line" aria-hidden="true"></div>
+  </div>
+{/if}
 
 <style>
   /* The hit area is much wider than the line it draws -- a 1px target is

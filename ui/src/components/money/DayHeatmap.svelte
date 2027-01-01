@@ -2,9 +2,10 @@
   // A square a day, darker the more: one hue, because the figure only runs
   // one way. One tab stop, walked with the arrow keys; the day being looked
   // at is written out underneath, so shade never says it alone. Today is
-  // ringed.
+  // ringed. On a phone the first press on a day reads it, the next goes to it.
 
   import { dateFormat, weekdayShort } from '../../lib/format'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { heatLevel, heatThresholds, weekColumns, type DayValue } from '../../lib/money/moneyhome'
   import { startOfDay } from '../../lib/time'
   import { currentDay } from '../../lib/today.svelte'
@@ -105,8 +106,14 @@
                 data-day={day}
                 data-level={heatLevel(by.get(day) ?? 0, thresholds)}
                 title={say(day)}
-                onpointerenter={() => (picked = day)}
+                onpointerenter={(e) => {
+                  if (e.pointerType !== 'touch') picked = day
+                }}
                 onclick={() => {
+                  if (phone.on && picked !== day) {
+                    picked = day
+                    return
+                  }
                   picked = day
                   onpick?.(day)
                 }}

@@ -229,7 +229,9 @@
   function menuFile(e: MouseEvent, cell: Extract<Cell, { kind: 'file' }>) {
     if (!picked.has(cell.file.id)) {
       cursor = cell.key
-      pick({ shiftKey: false, ctrlKey: false, metaKey: false }, cell.file.id)
+      // A long press while picking adds it: the picked ones are not dropped.
+      if (phone.on && files.selection.length > 0) files.select(cell.file.id, 'toggle')
+      else pick({ shiftKey: false, ctrlKey: false, metaKey: false }, cell.file.id)
     }
     void showFileMenu(e, cell.file, { rename: () => (renaming = cell.key) })
   }
@@ -391,7 +393,7 @@
               aria-selected={picked.has(file.id)}
               draggable={!trashed && renaming !== cell.key && !phone.on}
               onclick={(e) => clickFile(e, cell)}
-              ondblclick={() => files.open(file.id)}
+              ondblclick={() => !phone.on && files.open(file.id)}
               oncontextmenu={(e) => menuFile(e, cell)}
               ondragstart={(e) => startDrag(e, file)}
             >
