@@ -44,7 +44,7 @@ lopdf = "=0.42.0"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 # An Anki deck's collection is a SQLite database a stranger made, read from
 # memory with its limits set and an authorizer -- see `decks::collection`.
-rusqlite = { version = "0.40", features = ["bundled", "serialize", "collation", "limits", "hooks"] }
+rusqlite = { version = "0.43", features = ["bundled", "serialize", "collation", "limits", "hooks"] }
 # The newest Anki packages are compressed with zstd: read by a decoder in Rust.
 # Before 0.9.1 one small block could unpack to gigabytes (RUSTSEC-2026-0344).
 ruzstd = "0.9.1"

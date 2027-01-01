@@ -155,7 +155,8 @@ tracing = "0.1"
 # takes a window's decorations off before showing it rather than after, which
 # on Wayland now and then left it 52 pixels short each way -- once for every
 # start, now that windows open at the size they had. Goes when upstream does
-# all four.
+# all four. Its own `Cargo.lock` is left out: nothing reads it, and GitHub
+# raised alerts for the old versions in it.
 #
 # llama-cpp-sys-2 0.1.161 is the newest on crates.io and ships the llama.cpp of
 # 5 October, which knows neither Cohere's recognisers nor any voice.
@@ -166,7 +167,13 @@ tracing = "0.1"
 # mail-parser 0.11.9 reads mail inside mail as deep as the sender wrote it.
 # `vendor/mail-parser` stops at 64 (its CHANGELOG says how). Goes when upstream
 # limits it.
+#
+# eventsource-stream 0.2.3 panics on a stream that starts with a byte order
+# mark (RUSTSEC-2026-0733), and no release fixes it. `vendor/eventsource-stream`
+# does (its CHANGELOG says how). Goes with rig 0.47 or newer, which does not
+# use it.
 [patch.crates-io]
+eventsource-stream = { path = "vendor/eventsource-stream" }
 llama-cpp-sys-2 = { path = "vendor/llama-cpp-sys-2" }
 mail-parser = { path = "vendor/mail-parser" }
 sherpa-onnx = { path = "vendor/sherpa-onnx" }

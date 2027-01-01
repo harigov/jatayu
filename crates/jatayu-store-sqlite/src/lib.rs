@@ -272,7 +272,7 @@ impl Driver for SqliteDriver {
     /// the whole scan. The flag is read throughout, including between the
     /// pages of the check itself.
     fn background_integrity_check(&self, cancel: Arc<AtomicBool>) -> Result<Option<IntegrityJob>> {
-        let conn = connect(&self.db_path)?;
+        let mut conn = connect(&self.db_path)?;
         conn.progress_handler(CANCEL_CHECK_EVERY, Some(move || cancel.load(Ordering::Relaxed)))
             .map_err(Error::backend)?;
         let mut conn = SqliteConn(conn);

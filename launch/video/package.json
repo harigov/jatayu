@@ -21,5 +21,9 @@
     "playwright-core": "1.62",
     "puppeteer-core": "^26.1.0",
     "typescript": "5.8.3"
+  },
+  "overrides": {
+    "semver@7.5.3": "7.8.6",
+    "ws@8": "8.23.4"
   }
 }
