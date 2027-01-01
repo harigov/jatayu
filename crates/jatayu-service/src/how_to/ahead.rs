@@ -20,7 +20,7 @@
 //! [`AgentSettings::step_help`]: jatayu_core::agent::AgentSettings::step_help
 
 use std::collections::HashSet;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -80,6 +80,9 @@ pub struct Ahead {
     on: AtomicBool,
     /// By [`ToShow::key`].
     looking: Mutex<HashSet<String>>,
+    /// How many times at this moment the vault is read for what to look up, so
+    /// that whoever asks meanwhile asks again.
+    finding: AtomicUsize,
     resting: Mutex<Option<Instant>>,
     /// One session's at a time.
     turn: tokio::sync::Mutex<()>,
@@ -92,7 +95,8 @@ impl Ahead {
     }
 
     pub fn is_looking(&self, key: &str) -> bool {
-        self.looking.lock().unwrap_or_else(PoisonError::into_inner).contains(key)
+        self.finding.load(Ordering::Acquire) > 0
+            || self.looking.lock().unwrap_or_else(PoisonError::into_inner).contains(key)
     }
 
     /// The vault locked: a step's words are its words.
@@ -170,26 +174,41 @@ pub(crate) fn look_up_saved(svc: &Arc<Service>, saved: &SavedSession) {
     });
 }
 
+/// Counted in [`Ahead::finding`] until it is dropped.
+struct Finding(Arc<Ahead>);
+
+impl Finding {
+    fn begin(ahead: &Arc<Ahead>) -> Self {
+        ahead.finding.fetch_add(1, Ordering::AcqRel);
+        Self(ahead.clone())
+    }
+}
+
+impl Drop for Finding {
+    fn drop(&mut self) {
+        self.0.finding.fetch_sub(1, Ordering::AcqRel);
+    }
+}
+
 /// Look up what the assistant has just started, changed or saved: its tools
 /// write the vault and name no session here, so it is read for what is under
-/// way and for the saved ones changed in the last while.
+/// way and for the saved ones changed in the last while. Those wait as ever:
+/// somebody may be typing in one.
 pub(crate) fn look_up_recent(svc: &Arc<Service>) {
     let Ok(runtime) = tokio::runtime::Handle::try_current() else { return };
     if !svc.state.how_to.on.load(Ordering::Acquire) {
         return;
     }
     let svc = svc.clone();
+    let finding = Finding::begin(&svc.state.how_to);
     runtime.spawn(async move {
+        let _finding = finding;
         let Ok(vault) = svc.require_unlocked() else { return };
+        let read = blocking(move || Ok((vault.open_sittings()?, vault.saved_sessions()?)));
+        let Ok((open, saved)) = read.await else { return };
+        look_up(&svc, open.iter().flat_map(|s| s.to_show()).collect());
         let since = svc.now() - RECENT;
-        let steps = blocking(move || {
-            let open = vault.open_sittings()?.into_iter().flat_map(|s| s.to_show());
-            let saved = vault.saved_sessions()?.into_iter().filter(|s| s.updated_at >= since);
-            Ok(open.chain(saved.flat_map(|s| s.to_show())).collect())
-        });
-        if let Ok(steps) = steps.await {
-            look_up(&svc, steps);
-        }
+        saved.iter().filter(|s| s.updated_at >= since).for_each(|s| look_up_saved(&svc, s));
     });
 }
 
@@ -439,5 +458,18 @@ mod tests {
         assert!(svc.state.how_to.is_looking("plank"), "before the command has answered");
         svc.state.how_to.on_lock();
         assert!(!svc.state.how_to.is_looking("plank"));
+    }
+
+    #[tokio::test]
+    async fn what_the_assistant_started_is_looked_up_and_said_to_be_from_the_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let svc = Arc::new(Service::new());
+        svc.set(jatayu_vault::create(dir.path(), Default::default()).unwrap());
+        svc.state.how_to.switch_on();
+        look_up_recent(&svc);
+        assert!(svc.state.how_to.is_looking("anything"), "until it is known what there is");
+        while svc.state.how_to.is_looking("anything") {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
     }
 }

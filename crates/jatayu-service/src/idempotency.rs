@@ -31,6 +31,7 @@
 //! mechanism would only cover retries that arrive after the original finished,
 //! which is the easy half.
 
+use crate::ctx::Ctx;
 use crate::error::{CommandError, codes};
 use serde_json::Value;
 use std::collections::HashMap;
@@ -80,6 +81,17 @@ pub fn args_hash(args: &Value) -> u64 {
     hasher.finish()
 }
 
+/// What the slot of a request is kept under, if it carries an id.
+///
+/// The command and its arguments are part of it: the id is the client's to
+/// mint, and a reused or colliding one must not answer a different request with
+/// the first one's result.
+pub fn key_of(ctx: &Ctx, name: &str, args: &Value) -> Option<String> {
+    let id = ctx.request_id.as_ref()?;
+    let caller = ctx.caller.origin().unwrap_or("anonymous");
+    Some(format!("{caller}:{id}:{name}:{:016x}", args_hash(args)))
+}
+
 /// What a caller got when it asked for a slot.
 pub enum Claim {
     /// This caller runs the command and must call [`Idempotency::fulfil`].
@@ -126,6 +138,12 @@ impl Idempotency {
         });
         slots.insert(key.to_string(), slot.clone());
         Claim::Mine(slot)
+    }
+
+    /// Whether somebody has the slot for `key`.
+    pub fn has(&self, key: &str) -> bool {
+        let slots = self.slots.lock().unwrap_or_else(|e| e.into_inner());
+        slots.get(key).is_some_and(|slot| slot.claimed_at.elapsed() < TTL)
     }
 
     /// Forget every recorded answer, at lock.

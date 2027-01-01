@@ -127,6 +127,14 @@ function newOp(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
+/** What its steps say, to tell whether any of them is new. */
+function stepWords(sitting: Sitting | undefined): string {
+  return JSON.stringify([
+    sitting?.exercises?.map((e) => e.name) ?? [],
+    sitting?.steps.map((s) => s.what) ?? [],
+  ])
+}
+
 function hidden(): boolean {
   return globalThis.document?.visibilityState === 'hidden'
 }
@@ -878,6 +886,11 @@ class SessionsState {
       const open = new Set(overview.open.map((s) => s.id))
       for (const id of this.#answered.keys()) {
         if (!open.has(id)) this.#answered.delete(id)
+      }
+      // The vault looks up the steps of one started or changed elsewhere, by
+      // the assistant as well.
+      if (overview.open.some((s) => stepWords(s) !== stepWords(this.#answered.get(s.id)))) {
+        howto.stale()
       }
       for (const sitting of overview.open) this.#take(sitting)
       this.#recompute()

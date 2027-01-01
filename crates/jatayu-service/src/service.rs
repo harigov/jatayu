@@ -1863,17 +1863,9 @@ impl Service {
             ));
         }
 
-        let Some(id) = &ctx.request_id else {
+        let Some(key) = crate::idempotency::key_of(&ctx, name, &args) else {
             return command.invoke(self.clone(), ctx, args).await;
         };
-        // The command and its arguments are part of the key: the id is the
-        // client's to mint, and a reused or colliding one must not answer a
-        // different request with the first one's result.
-        let key = format!(
-            "{}:{id}:{name}:{:016x}",
-            ctx.caller.origin().unwrap_or("anonymous"),
-            crate::idempotency::args_hash(&args)
-        );
 
         let slot = match self.idempotency.claim(&key) {
             Claim::Mine(slot) => slot,
@@ -1897,6 +1889,12 @@ impl Service {
         let keep = command.effect.is_write() || began.elapsed() >= crate::idempotency::SLOW;
         guard.fulfil(answer.clone(), keep);
         answer
+    }
+
+    /// Whether this request is under way, or was answered, already: asked for
+    /// again it waits for that one, and does no work of its own.
+    pub fn is_repeat(&self, ctx: &Ctx, name: &str, args: &Value) -> bool {
+        crate::idempotency::key_of(ctx, name, args).is_some_and(|key| self.idempotency.has(&key))
     }
 
     /// Say something to the assistant, streaming what it says back.

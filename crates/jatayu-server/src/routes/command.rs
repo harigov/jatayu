@@ -125,14 +125,21 @@ pub(super) async fn call(
 
     // This person's own cap first, so that one person's runaway client is
     // paid for by them and not by whoever is next in the listener's queue.
+    //
+    // One sent again waits for the first, which has its place still: with a
+    // place of its own as well, a few slow ones on a connection that died would
+    // leave room for nothing else.
+    if rt.service.is_repeat(&ctx, &name, &args) {
+        return Ok(Json(rt.service.call(ctx, &name, args).await?).into_response());
+    }
     let own = rt.in_flight().acquire_owned().await.ok();
     let permit = server.in_flight.clone().acquire_owned().await.ok();
-    let again = ctx.request_id.is_some();
+    let named = ctx.request_id.is_some();
     let work = async move {
         let _held = (own, permit);
         rt.service.call(ctx, &name, args).await
     };
-    let answer = if again { to_its_end(work).await } else { work.await };
+    let answer = if named { to_its_end(work).await } else { work.await };
     Ok(Json(answer?).into_response())
 }
 

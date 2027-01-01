@@ -280,9 +280,14 @@ async fn a_quick_read_asked_for_again_is_done_afresh() {
     let query = json!({ "query": {} });
     let tasks = svc.call(ctx.clone(), "list_tasks", query.clone()).await.unwrap();
     assert_eq!(tasks.as_array().unwrap().len(), 1, "{tasks}");
+    assert!(!svc.is_repeat(&ctx, "list_tasks", &query));
+    let made = titled("Buy eggs");
+    svc.call(ctx.clone(), "run_tool", made.clone()).await.unwrap();
+    assert!(svc.is_repeat(&ctx, "run_tool", &made), "a write is answered from the first");
+    assert!(!svc.is_repeat(&Ctx::local(), "run_tool", &made), "with no id it is another one");
     call(&svc, "run_tool", titled("Buy bread")).await;
     let tasks = svc.call(ctx, "list_tasks", query).await.unwrap();
-    assert_eq!(tasks.as_array().unwrap().len(), 2, "{tasks}");
+    assert_eq!(tasks.as_array().unwrap().len(), 3, "{tasks}");
 }
 
 /// ...and the same save without a request id still conflicts, because that is
