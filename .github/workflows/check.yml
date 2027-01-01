@@ -71,7 +71,7 @@ jobs:
           --health-retries 5
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # A change to Cargo.lock misses the cache's key and restores the last
       # cache by its prefix, and a version bump then builds every workspace
@@ -189,7 +189,7 @@ jobs:
       JATAYU_TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres?sslmode=disable
 
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Rust toolchain
         run: |
@@ -257,7 +257,7 @@ jobs:
     # `cargo test` -- what anyone cloning the repo runs first -- must not
     # need a 500 MB model download or a native toolchain it may not have.
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # As in `rust` above, and for the same reason: 1.0.0-beta.8 ran this one
       # out of disk.
@@ -346,7 +346,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # The floor is real, not advisory: Vite 8 resolves a native Rolldown
       # binding that older Node lines do not get, and the failure is an opaque
