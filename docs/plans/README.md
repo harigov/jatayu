@@ -137,6 +137,7 @@ line below. When a later note replaces one, say so on both lines.
 | [goals-and-plans.md](goals-and-plans.md) | Goals, plans, sessions, experiments and targets as they are now                                |
 | [step-by-step-sessions.md](step-by-step-sessions.md)| A workout set by set, a wind-down, rounds of focus or any list, one step at a time, on every screen|
 | [workouts-warm-ups-units.md](workouts-warm-ups-units.md)| Warm-up sets, stretches on a timer, lifting in kg or pounds, how a step is done, and workouts saved to Apple Health|
+| [step-help.md](step-help.md)| A description and a video for every step that needs one, and presses that arrive from a phone that was asleep|
 | [planning.md](planning.md)               | Planning a week, month, quarter or year with the assistant                                     |
 | [overview.md](overview.md)               | The first goals and the Overview. Its roles are called areas now, and its screens have changed |
 | [karma.md](karma.md)                     | Points for each day's deeds                                                                    |

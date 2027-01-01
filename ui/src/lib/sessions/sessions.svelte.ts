@@ -10,7 +10,9 @@
 //      and sent when it can be: the answer replaces the copy held here, with
 //      whatever is still unsent applied on top.
 //   2. What waits is kept across a reload, as ids, times and numbers only. A
-//      press that carries words is sent or refused at once, and never kept.
+//      press that carries words is sent or refused at once, and never kept:
+//      but for Finish, which waits in memory with what was written, on the
+//      screen it was pressed on, until the vault has it.
 //   3. The clock runs only while something is under way and can be seen.
 //   4. What the vault holds goes at the lock.
 //   5. A saved session is kept as it is changed (`change`): there is no Save.
@@ -46,6 +48,7 @@ import {
   type TaskId,
   type TodayChange,
 } from '../types'
+import { howto } from './howto.svelte'
 import type { ChangeKind } from '../types/changes'
 import {
   amountWords,
@@ -60,7 +63,9 @@ import { act, isOpen, isWorkingSet, MAX_WARMUP_SETS, same, settle } from './sitt
 
 const UNSENT = 'jatayu.sessions.unsent'
 const SOUND = 'jatayu.sessions.sound'
-const RETRY_MS = 15_000
+/** How long after one that failed presses are sent again, the first times and
+ *  from then on. */
+const RETRY_MS = [2000, 5000, 15_000]
 const SOON_MS = 800
 /** How long after the last change a saved session is kept. */
 const KEEP_MS = 600
@@ -80,6 +85,11 @@ function keepable(pressed: Act): boolean {
   if (pressed.type === 'finish') return !pressed.felt
   const did = pressed.type === 'done' || pressed.type === 'fix' ? pressed.did : undefined
   return !did?.text && did?.value === undefined
+}
+
+/** Finish, with a word on how it went. */
+function wordy(pressed: Act): boolean {
+  return pressed.type === 'finish' && !keepable(pressed)
 }
 
 /** Whether nothing was reached, so that what was sent can be sent again. A
@@ -163,6 +173,11 @@ class SessionsState {
   stored = $state(false)
   /** Presses not sent yet. */
   waiting = $state(0)
+  /** Finished, with words that the vault does not have yet. They stay on
+   *  screen, and are sent again until it has them. */
+  #closing = $state.raw<SittingId[]>([])
+  /** The vault was not reached the last time something was sent. */
+  away = $state(false)
   // These three are here, and not in the screens that draw them, so that they
   // are still there when the pane turns into the column in Tasks.
   /** "Change today" asked for on this one under way, not on one looked at. */
@@ -193,6 +208,8 @@ class SessionsState {
   #ticking: ReturnType<typeof setInterval> | null = null
   #alarm: ReturnType<typeof setTimeout> | null = null
   #retry: ReturnType<typeof setTimeout> | null = null
+  /** How many times in a row nothing was reached. */
+  #missed = 0
   #soon: ReturnType<typeof setTimeout> | null = null
   /** What was changed in the saved one and not kept yet. */
   #unkept = false
@@ -211,7 +228,10 @@ class SessionsState {
     globalThis.window?.addEventListener?.('online', () => void this.#sendAll())
     globalThis.document?.addEventListener?.('visibilitychange', () => {
       this.#recompute()
-      if (!hidden()) void this.#sendAll()
+      if (hidden()) return
+      void this.#sendAll()
+      // A phone comes back to what was pressed on its lock screen meanwhile.
+      if (this.open.length > 0) void this.refresh()
     })
     // What is under way belongs in the bar as soon as the vault is open, and
     // after midnight it is another day's sessions.
@@ -371,6 +391,7 @@ class SessionsState {
       )
       if (era !== this.#era) return null
       this.#looks.next()
+      howto.stale()
       this.#take(sitting)
       this.bring(sitting.id)
       this.#recompute()
@@ -515,7 +536,13 @@ class SessionsState {
     if (front) this.#ending = { ...this.ending, ...more, sitting: front.id }
   }
 
+  /** The one in front was finished, and is not saved yet. */
+  get closing(): boolean {
+    return !!this.front && this.#closing.includes(this.front.id)
+  }
+
   async finish(): Promise<void> {
+    if (this.closing) return
     const { effort, felt } = this.ending
     const words = felt.trim()
     await this.#end(this.front, {
@@ -894,13 +921,37 @@ class SessionsState {
   async #end(sitting: Sitting | null, pressed: Act): Promise<void> {
     if (!sitting) return
     await this.#press(sitting, pressed)
-    if (!this.open.some((s) => s.id === sitting.id)) {
-      if (this.#ending?.sitting === sitting.id) this.#ending = null
+    this.#over(sitting.id)
+  }
+
+  /** Put away what showed this one, once it has ended. */
+  #over(id: SittingId): void {
+    if (!this.open.some((s) => s.id === id)) {
+      if (this.#ending?.sitting === id) this.#ending = null
       // Stopped from the bar or the calendar, the pane may be on something
       // else: a session half written is not to be closed under somebody.
       if (this.place === 'now' && !this.front) this.expanded = false
     }
     void this.refresh()
+  }
+
+  /** A sitting as the phone's shell has just heard it from the vault. */
+  heard(sitting: Sitting): void {
+    this.#take(sitting)
+    this.#recompute()
+  }
+
+  /** What was pressed on the phone's lock screen and has not reached the
+   *  vault. It is done here at once. Both the shell and this send it, and
+   *  sent twice it counts once. */
+  pressedOutside(presses: StampedAct[]): void {
+    const have = new Set(this.#queue.map((q) => q.op))
+    const fresh = presses.filter((q) => q.sitting && keepable(q.act) && !have.has(q.op))
+    if (fresh.length === 0) return
+    const when = (q: StampedAct) => Date.parse(q.at)
+    this.#queue = [...this.#queue, ...fresh].sort((a, b) => when(a) - when(b))
+    this.#recompute()
+    void this.#sendAll()
   }
 
   /** One call at a time for each sitting, with everything waiting for it. */
@@ -923,16 +974,23 @@ class SessionsState {
         const answer = await api.actOnSitting(id, batch)
         if (era !== this.#era) return
         this.#queue = this.#queue.filter((q) => !sent.has(q.op))
+        this.#missed = 0
+        this.away = false
         this.#take(answer)
         this.#recompute()
+        // A Finish that had to wait has nobody waiting for it.
+        if (batch.some((q) => wordy(q.act))) this.#over(id)
       } catch (e) {
         if (era !== this.#era) return
         if (isLocked(e)) return handle(e)
         if (unreached(e)) {
           // What has words in it cannot wait: it is refused, and said so.
+          // Finish can, as its screen stays up with the words on it.
+          const words = (q: StampedAct) => !keepable(q.act) && !wordy(q.act)
           const refused = new Set(
-            this.#queue.filter((q) => q.sitting === id && !keepable(q.act)).map((q) => q.op),
+            this.#queue.filter((q) => q.sitting === id && words(q)).map((q) => q.op),
           )
+          this.away = true
           this.#queue = this.#queue.filter((q) => !refused.has(q.op))
           this.#recompute()
           this.#retryLater()
@@ -954,10 +1012,13 @@ class SessionsState {
   }
 
   #retryLater(): void {
-    this.#retry ??= setTimeout(() => {
-      this.#retry = null
-      void this.#sendAll()
-    }, RETRY_MS)
+    this.#retry ??= setTimeout(
+      () => {
+        this.#retry = null
+        void this.#sendAll()
+      },
+      RETRY_MS[Math.min(this.#missed++, RETRY_MS.length - 1)],
+    )
   }
 
   async #flush(): Promise<void> {
@@ -995,7 +1056,8 @@ class SessionsState {
       return sitting
     }
     for (const answered of this.#answered.values()) {
-      const presses = this.#queue.filter((q) => q.sitting === answered.id)
+      // One finished with words stays up until the vault has them.
+      const presses = this.#queue.filter((q) => q.sitting === answered.id && !wordy(q.act))
       const kept = presses.filter((q) => keepable(q.act))
       const sitting = played(answered, presses)
       const without = kept.length === presses.length ? sitting : played(answered, kept)
@@ -1006,6 +1068,7 @@ class SessionsState {
     this.open = open.sort(newest)
     this.#sure = sure.sort(newest)
     this.waiting = this.#queue.length
+    this.#closing = this.#queue.flatMap((q) => (q.sitting && wordy(q.act) ? [q.sitting] : []))
     this.#tick()
     this.#arm()
   }
@@ -1033,6 +1096,9 @@ class SessionsState {
     this.place = 'now'
     this.loading = false
     this.waiting = 0
+    this.#closing = []
+    this.away = false
+    this.#missed = 0
     if (this.#retry) clearTimeout(this.#retry)
     this.#retry = null
     if (this.#soon) clearTimeout(this.#soon)

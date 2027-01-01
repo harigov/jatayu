@@ -133,6 +133,8 @@ object Sittings {
       } catch (e: Exception) {
         Log.w(TAG, "sitting: could not say a press was queued", e)
       }
+      // Android may freeze the app as soon as the press is over, unsent.
+      if (!Background.foreground) Background.soon(context)
     }
   }
 

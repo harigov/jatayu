@@ -31,6 +31,8 @@ pub(crate) struct UserState {
     pub glance: crate::glance::GlanceCache,
     /// Automatic filing in flight. See [`crate::filing::FilingState`].
     pub filing: Arc<crate::filing::FilingState>,
+    /// The steps of sessions being looked up. See [`crate::how_to::ahead`].
+    pub how_to: Arc<crate::how_to::ahead::Ahead>,
     /// Mail threads whose deadline reading is resting after a model failure.
     pub deadlines_rested: crate::mail::deadlines::Rested,
     /// Medication-dose and quiet-source notices already raised. Not cleared
@@ -100,5 +102,6 @@ impl UserState {
         self.health_connectors.on_lock();
         self.practice_decks.clear();
         self.places.on_lock();
+        self.how_to.on_lock();
     }
 }

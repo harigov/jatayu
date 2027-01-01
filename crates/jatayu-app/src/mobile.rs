@@ -299,6 +299,7 @@ pub fn run() {
             // The session under way, put on the lock screen. See
             // `phone::sitting`.
             phone::sitting::phone_show_sitting,
+            phone::sitting::phone_sitting_presses,
             // Workouts recorded in Apple Health, on an iPhone. See
             // `phone::workout_shell`.
             phone::workout_shell::phone_workout_status,

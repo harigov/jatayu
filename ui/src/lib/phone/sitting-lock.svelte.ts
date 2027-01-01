@@ -1,6 +1,8 @@
 // The session under way, on the phone's lock screen. The shell makes the cards
 // and takes what is pressed there (`jatayu-app/src/phone/sitting.rs`); the page
 // hands it the one in front when that changes, and reads again after a press.
+// Opened before a press has reached the vault, it asks for what was pressed, so
+// that a step done on the lock screen is done here too.
 // On an iPhone it also tells the shell of the workout open in Health's logger,
 // for Apple Health (`jatayu-app/src/phone/workout.rs`).
 
@@ -15,7 +17,15 @@ import { toTell, workoutHealth } from './workout-health.svelte'
 /** Called once, from the root component's script. */
 export function watchLockScreen(): void {
   if (!mobileShell) return
-  onPhoneSitting(() => void sessions.refresh())
+  onPhoneSitting((sitting) => {
+    sessions.heard(sitting)
+    void sessions.refresh()
+  })
+  const ask = () => void api.phoneSittingPresses().then((p) => sessions.pressedOutside(p), quietly)
+  ask()
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') ask()
+  })
   $effect(() => {
     const front = $state.snapshot(sessions.standing)
     // Before the first read, and after a lock, no session in front is not

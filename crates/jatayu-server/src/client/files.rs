@@ -5,7 +5,7 @@
 //! it picked, and downloads to its own disk, rather than asking the computer
 //! holding the vault to reach into it.
 
-use super::{RemoteClient, parse_content_range, transport};
+use super::{RemoteClient, Twice, parse_content_range, transport};
 use jatayu_service::Ctx;
 use jatayu_service::error::{CommandError, CommandResult};
 
@@ -46,11 +46,13 @@ impl RemoteClient {
         out: &mut (dyn std::io::Write + Send),
     ) -> CommandResult<(u64, u64)> {
         let response = self
-            .request(reqwest::Method::GET, &crate::wire::path::file(id))
-            .header("range", format!("bytes={start}-{end_incl}"))
-            .send()
-            .await
-            .map_err(transport)?;
+            .line
+            .send(
+                self.request(reqwest::Method::GET, &crate::wire::path::file(id))
+                    .header("range", format!("bytes={start}-{end_incl}")),
+                Twice::Yes,
+            )
+            .await?;
         let mut response = self.accepted(response).await?;
         let partial = response.status() == reqwest::StatusCode::PARTIAL_CONTENT;
         let placed = response

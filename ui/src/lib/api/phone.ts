@@ -13,6 +13,7 @@ import type {
   PhoneRecording,
   PushPreview,
   Sitting,
+  StampedAct,
 } from '../types'
 
 export const phoneApi = {
@@ -115,6 +116,8 @@ export const phoneApi = {
   // applies what is pressed on it, hearing `phone-sitting` for that.
   phoneShowSitting: (sitting: Sitting | null, pounds: boolean, sound = true) =>
     invoke<void>('phone_show_sitting', { sitting, pounds, sound }),
+  /** What was pressed there and has not reached the vault yet. */
+  phoneSittingPresses: () => invoke<StampedAct[]>('phone_sitting_presses'),
 
   // ── Workouts in Apple Health ───────────────────────────────────────
   //

@@ -9,7 +9,8 @@
 // The page and the shell may both be asleep when a button is pressed, and
 // there may be no signal. The shell therefore hands over the whole list of
 // cards from the current step on, and a press is kept here until the shell
-// has taken it, while the card moves on by itself. The plugin and the app
+// has taken it, while the card moves on by itself and the app is kept awake
+// long enough to send it (`SittingHold`). The plugin and the app
 // target each have their own copy of these types in the one process, so what
 // they share is in `UserDefaults`, under a lock on that object.
 
@@ -263,6 +264,31 @@ enum SittingStore {
   }
 }
 
+/// Keeps the app running after a press until the shell has sent it. Without
+/// this iOS puts the app back to sleep as soon as the button's own work is
+/// done, and the press waits for the app to be opened.
+enum SittingHold {
+  /// iOS gives about thirty seconds. This ends by itself before that.
+  private static let seconds = 25.0
+
+  /// Not `beginBackgroundTask`, which the widget extension may not name.
+  static func untilSent() {
+    let end = Date() + seconds
+    let expired = DispatchSemaphore(value: 0)
+    ProcessInfo.processInfo.performExpiringActivity(withReason: "Sending a session's step") {
+      over in
+      // Called again with `true` while the first is still waiting.
+      guard !over else {
+        expired.signal()
+        return
+      }
+      while Date() < end, !SittingStore.presses().isEmpty {
+        if expired.wait(timeout: .now() + 0.25) == .success { return }
+      }
+    }
+  }
+}
+
 // ---- the alarm at the end of a clock ---------------------------------------------
 
 /// A local notification when a rest or a timed step is over. Nothing wakes the
@@ -378,7 +404,8 @@ enum SittingLive {
 
 /// Every button on the activity. A `LiveActivityIntent` runs in the app's own
 /// process, started for it if need be, so the press is queued and the card
-/// moved on before the shell has heard of it.
+/// moved on before the shell has heard of it. The sending is not waited for
+/// here: the buttons do nothing until this returns.
 @available(iOS 17.0, *)
 struct SittingPressIntent: LiveActivityIntent {
   static let title: LocalizedStringResource = "Press a session button"
@@ -400,6 +427,7 @@ struct SittingPressIntent: LiveActivityIntent {
 
   func perform() async throws -> some IntentResult {
     if SittingStore.press(sitting: sitting, step: step, action: action, amount: amount, at: Date()) {
+      SittingHold.untilSent()
       NotificationCenter.default.post(name: SittingStore.pressed, object: nil)
     }
     await SittingAlarm.refresh(seen: true)

@@ -867,6 +867,19 @@ hands over the cards from the current step on, the native side moves through
 them as buttons are pressed and queues each press, and the shell sends the
 queue to the vault at once while it runs, else at the next start, foreground
 or background pass. A press leaves the queue only when the vault has answered.
+
+A button runs for an instant, and the phone then puts the app back to sleep
+with the press unsent. So an iPhone is asked for time
+(`ProcessInfo.performExpiringActivity`, as the file is in the widget extension
+too, which may not name `UIApplication`), up to 25 seconds or until the queue is
+empty, and Android for a short pass as soon as there is a network
+(`Background.soon`). The connection the app fell asleep with is taken for dead
+and a new one opened (`RemoteClient::woke`), one sending may take 15 seconds,
+and one that fails is tried again after 1, 2, 4, 8, 15, 30, 60 and 120. A page
+opened before the vault has answered asks for what is queued
+(`phone_sitting_presses`), shows it as done and sends it too; sent twice, a press
+counts once.
+
 Inside the app the strip over the bottom bar stands for the session
 (`SessionStrip.svelte`), and the pane takes the whole screen.
 

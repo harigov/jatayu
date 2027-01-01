@@ -525,7 +525,7 @@ pub async fn search_videos(
 /// is over a megabyte, and somebody is waiting.
 const VIDEOS_TIMEOUT: Duration = Duration::from_secs(8);
 
-async fn videos_on_youtube(query: &str) -> CommandResult<Vec<VideoResult>> {
+pub(crate) async fn videos_on_youtube(query: &str) -> CommandResult<Vec<VideoResult>> {
     let url = videos::search_url(query).map_err(CommandError::from)?;
     let response = http::client()?
         .get(&url)

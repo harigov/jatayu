@@ -57,7 +57,8 @@ const card = (id) => ({ url: `https://youtu.be/${id}`, title: id, site: 'YouTube
 let reads = 0
 api.howTo = async (what) => {
   reads++
-  return { exercise: { name: what, cues: ['Brace'] }, video: null }
+  const exercise = { name: what, cues: ['Brace'] }
+  return { exercise, lines: [], video: null, search: what, looking: false }
 }
 const asked = []
 let answer
@@ -111,6 +112,36 @@ assert.equal(howto.of('Press', 'press').exercise, null)
 api.howTo = working
 await howto.read('Press', 'press')
 assert.equal(howto.of('Press', 'press').exercise.name, 'Press')
+
+// ── what is being looked up is read again, and a start makes it stale ─
+let looking = true
+api.howTo = async () => {
+  reads++
+  const lines = looking ? [] : ['Brace']
+  return { exercise: null, lines, video: null, search: 'hold a plank', looking }
+}
+const later = []
+const wait = globalThis.setTimeout
+globalThis.setTimeout = (run) => later.push(run)
+await howto.read('Plank', null)
+assert.equal(howto.of('Plank', null).looking, true)
+looking = false
+assert.equal(later.length, 1)
+later[0]()
+globalThis.setTimeout = wait
+await new Promise((r) => setTimeout(r, 0))
+assert.deepEqual(howto.of('Plank', null).lines, ['Brace'])
+assert.equal(howto.of('Plank', null).looking, false)
+assert.equal(later.length, 1, 'known now, so not again')
+const once = reads
+await howto.read('Plank', null)
+assert.equal(reads, once)
+howto.stale()
+await howto.read('Squat', 'squat')
+assert.equal(reads, once, 'one with a video is as good as it was')
+await howto.read('Plank', null)
+assert.equal(reads, once + 1)
+api.howTo = working
 
 // ── hidden stays hidden ─────────────────────────────────────────────
 assert.equal(howto.shown, true)

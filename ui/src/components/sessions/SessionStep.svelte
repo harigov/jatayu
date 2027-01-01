@@ -2,6 +2,7 @@
   // The step somebody is on: what it is, what it asks for, and the one button
   // that ends it.
 
+  import { untrack } from 'svelte'
   import { health } from '../../lib/health/health.svelte'
   import { phone } from '../../lib/phone/phone.svelte'
   import {
@@ -66,13 +67,21 @@
 
   const stretch = $derived(isStretch(sitting, step))
   const lead = $derived(leadLeft(sitting, sessions.nowMs))
-  /** A stretch is held looking at the phone across the room: its cues go above
-   *  the clock. */
-  const glance = $derived(
-    phone.on && stretch && howto.shown && exercise
-      ? howto.of(exercise.name, exercise.exercise ?? '').exercise?.cues
-      : undefined,
-  )
+  /** What is known of a step that is no exercise. */
+  const help = $derived(step.kind === 'do' && !exercise ? howto.of(step.what, null) : undefined)
+  $effect(() => {
+    const what = help && step.what
+    if (what) untrack(() => void howto.read(what, null))
+  })
+  /** A stretch is held, and a timed step done, looking at the phone across the
+   *  room: how goes above the clock. */
+  const glance = $derived.by(() => {
+    if (!phone.on || !howto.shown) return undefined
+    if (stretch && exercise) {
+      return howto.of(exercise.name, exercise.exercise ?? '').exercise?.cues
+    }
+    return sitting.clock && help?.lines.length ? help.lines : undefined
+  })
 
   const answer = $derived(sessions.entered.answer)
   const amount = $derived({ ...step.amount, ...sessions.entered.did })
@@ -131,7 +140,7 @@
   {/if}
 {/snippet}
 
-<div class={['now', { peek: !!exercise, glancing: !!glance }]}>
+<div class={['now', { peek: !!exercise || !!help?.lines.length, glancing: !!glance }]}>
   <div class="what">{stepTitle(sitting, step)}</div>
   {#if sub}<div class="sub">{sub}</div>{/if}
 
@@ -264,7 +273,13 @@
 {:else if asked}
   {#key step.id}
     <div class="how-slot" use:reveal>
-      <HowTo what={step.what} exercise={null} />
+      <HowTo what={step.what} exercise={null} glanced={!!glance} />
+    </div>
+  {/key}
+{:else if help?.lines.length || help?.video}
+  {#key step.what}
+    <div class="how-slot">
+      <HowTo what={step.what} exercise={null} glanced={!!glance} />
     </div>
   {/key}
 {/if}

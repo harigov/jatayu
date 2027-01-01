@@ -51,6 +51,7 @@ These go to your AI provider too. Switch each one off where you turned it on, mo
 | -------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
 | Leave an **As you work** helper on                                               | The line or page it works on. Each one says what                      |
 | File new tasks and projects                                                      | Their words, and your areas, goals and projects                       |
+| Save or start a session                                                          | Its steps, other than exercises Jatayu knows                          |
 | Walk through a session, or say how you feel                                      | Your words and, for how you feel, what’s left to do, weights included |
 | Have a meeting written up                                                        | The transcript                                                        |
 | Rewrite text, or clean up dictation, in another program or on the phone keyboard | The words, the program’s name and, on a phone, the text around them   |
@@ -114,6 +115,7 @@ Unfollow the site, or leave the link out, and nothing more is asked for.
 | Get a link or video shown in a chat                    | A request for the page and its picture. The title, if it has no picture | That site or YouTube. For a title, Bing or Wikimedia |
 | Link to a YouTube video in a note, task, event or goal | Its address, once, for the name and picture                             | YouTube                                              |
 | Play a video in a chat, a link or a session            | A request for the video. Jatayu’s website isn’t told which              | YouTube, through Jatayu’s website                    |
+| Save or start a session                                | The exercise’s name, or a general description of the step               | YouTube                                              |
 | Press **Find a video** or **Another video** on a step  | The exercise’s name, or the step’s words                                | YouTube, or your search engine if it won’t answer    |
 
 ## Money, health and look-ups

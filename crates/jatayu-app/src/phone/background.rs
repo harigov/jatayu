@@ -131,6 +131,10 @@ async fn on_event(app: &AppHandle, event: BackgroundEvent) {
             IN_FRONT.store(true, Ordering::Relaxed);
             super::player::came_to_front();
             crate::handoff::sweep(crate::handoff::LINGER);
+            // Before anything is asked of the computer, here or by the page.
+            if let SessionHandle::Remote(remote) = app.state::<AppState>().session() {
+                remote.client.woke();
+            }
             if let Some(service) = local(app) {
                 // Catch up on what came due while the app was closed.
                 service.wake_scheduler();
@@ -196,6 +200,12 @@ async fn run_pass(app: &AppHandle, seconds: u64, mut cancel: watch::Receiver<boo
 }
 
 async fn run_pass_inner(app: &AppHandle, budget: Duration) -> bool {
+    if !in_front()
+        && let Some(SessionHandle::Remote(remote)) =
+            app.try_state::<AppState>().map(|state| state.session())
+    {
+        remote.client.woke();
+    }
     // First, as it is small: what was pressed on the lock screen, and the
     // workouts still to be ended in Apple Health, which may have to wait for
     // the vault.

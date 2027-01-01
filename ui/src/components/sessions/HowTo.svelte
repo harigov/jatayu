@@ -1,6 +1,7 @@
 <script lang="ts">
-  // How it is done: a few short cues, the whole of the steps for who asks, and
-  // a video. For a step that is no exercise there is only the video.
+  // How it is done: a few short lines, the whole of the steps for who asks, and
+  // a video. The lines of an exercise are the library's, and of any other step
+  // what was written of it as its session was started.
 
   import { untrack } from 'svelte'
   import { muscleName } from '../../lib/health/health'
@@ -30,7 +31,7 @@
   const cues = $derived.by(() => {
     if (info?.cues?.length) return info.cues
     const first = steps.slice(0, 3)
-    return first.every((s) => s.length <= SHORT) ? first : []
+    return first.length && first.every((s) => s.length <= SHORT) ? first : known.lines
   })
   const muscles = $derived(
     [...(info?.primary ?? []), ...(info?.secondary ?? [])].map(muscleName).join(' · '),
@@ -83,7 +84,7 @@
     {#if known.video}
       {#key known.video.url}<VideoCard link={known.video} alone />{/key}
     {/if}
-    {#if known.busy}
+    {#if known.busy || (known.looking && !known.video)}
       <Loading label="Looking on YouTube…" />
     {:else if known.error}
       <p class="quiet" role="alert">{known.error}</p>
@@ -103,7 +104,7 @@
         >
           {known.video ? 'Another video' : 'Find a video'}
         </button>
-        <span class="quiet">Searches YouTube for “{name}”.</span>
+        <span class="quiet">Searches YouTube for “{known.search || name}”.</span>
       </div>
     {/if}
   {/if}

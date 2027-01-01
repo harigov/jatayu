@@ -336,6 +336,12 @@ pub struct AgentSettings {
     /// a journal -- dreams, daytime runs, feedback and keeping in touch.
     #[serde(default = "learn_from_journals_default")]
     pub learn_from_journals: bool,
+    /// Whether the steps of a session that is saved or started are looked up
+    /// by themselves: a short description from the Fast model, and a video
+    /// from YouTube. Off, a video is looked for only when one is asked for.
+    /// See `jatayu_service::how_to::ahead`.
+    #[serde(default = "step_help_default")]
+    pub step_help: bool,
 }
 
 /// The default for [`AgentSettings::max_contacts`].
@@ -470,11 +476,16 @@ impl Default for AgentSettings {
             max_checks: max_checks_default(),
             growth: crate::agent::growth::GrowthSettings::default(),
             learn_from_journals: true,
+            step_help: true,
         }
     }
 }
 
 /// On, since each journal is opened on its own and starts shut.
+fn step_help_default() -> bool {
+    true
+}
+
 fn learn_from_journals_default() -> bool {
     true
 }

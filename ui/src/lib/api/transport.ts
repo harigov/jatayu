@@ -818,6 +818,7 @@ const PHONE_SHELL_COMMANDS = new Set([
   'phone_take_call',
   // The session under way, on the lock screen.
   'phone_show_sitting',
+  'phone_sitting_presses',
   // Workouts written to Apple Health.
   'phone_workout_status',
   'set_phone_workouts',

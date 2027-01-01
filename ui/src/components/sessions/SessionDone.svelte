@@ -24,6 +24,8 @@
   const EFFORTS = Array.from({ length: 10 }, (_, i) => ({ value: i + 1, label: `${i + 1}` }))
 
   let finishing = $state(false)
+  /** Pressed, and not in the vault yet. What was written stays as it is. */
+  const saving = $derived(finishing || sessions.closing)
 
   /** Where it goes, in a line. */
   const logged = $derived.by(() => {
@@ -50,6 +52,7 @@
     value={sessions.ending.effort}
     options={EFFORTS}
     onchange={(n: number | null) => n && sessions.say({ effort: n })}
+    disabled={saving}
     labelledby="session-effort"
   />
   <input
@@ -57,20 +60,27 @@
     value={sessions.ending.felt}
     oninput={(e) => sessions.say({ felt: e.currentTarget.value })}
     placeholder="A word on how it went"
+    disabled={saving}
     aria-label="How it went"
   />
 </div>
 
 <footer>
-  {#if logged}<p>{logged}</p>{/if}
+  {#if sessions.closing && sessions.away}
+    <p role="status">
+      Your computer isn’t answering. Keep Jatayu open, and this is saved as soon as it does.
+    </p>
+  {:else if logged}
+    <p>{logged}</p>
+  {/if}
   <div>
     {#if sitting.current !== undefined}
-      <button class="btn" onclick={oncarryon}>Carry on</button>
+      <button class="btn" disabled={saving} onclick={oncarryon}>Carry on</button>
     {:else if sitting.order?.length}
-      <button class="btn" onclick={() => sessions.undo()}>Undo</button>
+      <button class="btn" disabled={saving} onclick={() => sessions.undo()}>Undo</button>
     {/if}
-    <button class="btn btn-primary" disabled={finishing} onclick={() => void finish()}>
-      Finish
+    <button class="btn btn-primary" disabled={saving} onclick={() => void finish()}>
+      {saving ? 'Saving…' : 'Finish'}
     </button>
   </div>
 </footer>

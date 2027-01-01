@@ -36,7 +36,7 @@ impl RemoteClient {
     /// An administrator's view of the same pinned connection, holding
     /// `token`: the same certificate and address, a different credential.
     pub fn admin(&self, token: String) -> AdminClient {
-        AdminClient { http: self.http.clone(), base: self.base.clone(), token }
+        AdminClient { http: self.line.http(), base: self.base.clone(), token }
     }
 }
 

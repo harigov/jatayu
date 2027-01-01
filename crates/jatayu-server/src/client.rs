@@ -37,7 +37,7 @@
 //! being one.
 
 use jatayu_service::agent::{AgentEvent, Sink};
-use jatayu_service::error::{CommandError, CommandResult};
+use jatayu_service::error::{CommandError, CommandResult, codes};
 use jatayu_service::news::view::BodyPart;
 use jatayu_service::{Ctx, MIN_PROTOCOL, PROTOCOL};
 use serde::{Deserialize, Serialize};
@@ -47,10 +47,12 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime};
 
 use crate::pairing::Invite;
+use line::{Line, Twice};
 
 mod admin;
 mod desk_link;
 mod files;
+mod line;
 mod multi;
 mod streams;
 
@@ -91,6 +93,39 @@ fn call_timeout(name: &str) -> Duration {
         "generate_image" => PICTURE_TIMEOUT,
         "await_oauth_sign_in" | "await_connection_sign_in" => SIGN_IN_CALL_TIMEOUT,
         _ => CALL_TIMEOUT,
+    }
+}
+
+/// Commands that only read the vault and are still not for sending twice: they
+/// take the next piece of something, hand over what can be used once, or begin
+/// work that is paid for. A write is safe, because it carries an id (see
+/// `jatayu_service::idempotency`); a read's is not looked at.
+const ONCE: &[&str] = &[
+    "answer_page",
+    "await_oauth_sign_in",
+    "benchmark_decision_model",
+    "benchmark_speech_model",
+    "deliver_oauth_code",
+    "draw_custom_card",
+    "end_export",
+    "end_import",
+    "generate_image",
+    "openrouter_connect_begin",
+    "prepare_meeting_brief",
+    "render_illustration",
+    "start_export",
+    "start_import",
+    "test_transcriber",
+    "write_import",
+];
+
+/// Whether `name` may be sent again when the connection dropped before it was
+/// answered. Never a guess at a password, which would be counted twice, nor a
+/// command this copy has not heard of.
+fn twice(name: &str) -> Twice {
+    match jatayu_service::command::find(name) {
+        Some(command) if command.secret.is_none() && !ONCE.contains(&name) => Twice::Yes,
+        _ => Twice::No,
     }
 }
 
@@ -154,7 +189,7 @@ use crate::wire::{
 pub use crate::wire::{Hello, ServerEvent};
 
 pub struct RemoteClient {
-    http: reqwest::Client,
+    line: Line,
     base: String,
     token: String,
     connection: Connection,
@@ -309,8 +344,10 @@ impl RemoteClient {
     }
 
     fn new(http: reqwest::Client, base: String, token: String, connection: Connection) -> Self {
+        let cert_pem = connection.cert_pem.clone();
+        let line = Line::new(http, base.clone(), move || client_for(&cert_pem));
         Self {
-            http,
+            line,
             base,
             token,
             connection,
@@ -324,10 +361,17 @@ impl RemoteClient {
         &self.connection
     }
 
+    /// Start afresh after this device kept the app from running: a phone that
+    /// put it to sleep has most likely lost the connection, and finding out
+    /// costs the first request its wait.
+    pub fn woke(&self) {
+        self.line.woke();
+    }
+
     fn request(&self, method: reqwest::Method, path: &str) -> reqwest::RequestBuilder {
         // The protocol version rides on every request, so a server speaking
         // another answers with which side to update.
-        protocol_headers(self.http.request(method, format!("{}{path}", self.base)))
+        protocol_headers(self.line.http().request(method, format!("{}{path}", self.base)))
             .header("authorization", format!("Bearer {}", self.token))
             .header(wire_headers::CLIENT, &self.connection.id)
     }
@@ -340,11 +384,12 @@ impl RemoteClient {
             name: name.map(str::trim).filter(|n| !n.is_empty()).map(str::to_string),
         };
         let response = self
-            .request(reqwest::Method::POST, path::KEYBOARD_TOKEN)
-            .json(&request)
-            .send()
-            .await
-            .map_err(transport)?;
+            .line
+            .send(
+                self.request(reqwest::Method::POST, path::KEYBOARD_TOKEN).json(&request),
+                Twice::No,
+            )
+            .await?;
         let response = self.accepted(response).await?;
         response.json().await.map_err(transport)
     }
@@ -352,25 +397,33 @@ impl RemoteClient {
     /// Revoke this connection's keyboard child tokens on the computer.
     pub async fn revoke_keyboard_token(&self) -> CommandResult<()> {
         let response = self
-            .request(reqwest::Method::DELETE, path::KEYBOARD_TOKEN)
-            .send()
-            .await
-            .map_err(transport)?;
+            .line
+            .send(self.request(reqwest::Method::DELETE, path::KEYBOARD_TOKEN), Twice::Yes)
+            .await?;
         self.accepted(response).await?;
         Ok(())
     }
 
     /// Run a command on the machine holding the vault.
     pub async fn call(&self, ctx: &Ctx, name: &str, args: Value) -> CommandResult<Value> {
+        let twice = twice(name);
         let mut request = named_window(
             self.request(reqwest::Method::POST, &path::call(name)).timeout(call_timeout(name)),
             ctx,
         );
-        if let Some(id) = &ctx.request_id {
+        // What lets a write arrive twice and be done once. The interface names
+        // the few it repeats itself.
+        let minted = || (twice == Twice::Yes).then(|| uuid::Uuid::now_v7().to_string());
+        if let Some(id) = ctx.request_id.clone().or_else(minted) {
             request = request.header(wire_headers::REQUEST, id);
         }
-        let response = request.json(&args).send().await.map_err(transport)?;
-        self.accepted(response).await?.json().await.map_err(transport)
+        let response = self.line.send(request.json(&args), twice).await?;
+        match self.accepted(response).await {
+            Ok(response) => response.json().await.map_err(transport),
+            // The first time it was sent, it was cut off part way.
+            Err(e) if e.code == codes::RETRY => Err(line::dropped()),
+            Err(e) => Err(e),
+        }
     }
 
     /// `response`, if the server did what it was asked. What every request a
@@ -387,7 +440,7 @@ impl RemoteClient {
             Err(e) if e.code != "protocol" => return Err(e),
             Err(e) => e,
         };
-        match hello_with(&self.http, &self.base).await {
+        match hello_with(&self.line.http(), &self.base).await {
             Ok(hello) => Err(check_protocol(&hello).err().unwrap_or(e)),
             Err(_) => Err(e),
         }
@@ -395,11 +448,9 @@ impl RemoteClient {
 
     pub async fn put_blob(&self, bytes: Vec<u8>) -> CommandResult<String> {
         let response = self
-            .request(reqwest::Method::POST, path::BLOB)
-            .body(bytes)
-            .send()
-            .await
-            .map_err(transport)?;
+            .line
+            .send(self.request(reqwest::Method::POST, path::BLOB).body(bytes), Twice::Yes)
+            .await?;
         self.accepted(response).await?.json().await.map_err(transport)
     }
 
@@ -413,11 +464,12 @@ impl RemoteClient {
             return Ok(len);
         }
         let response = self
-            .request(reqwest::Method::GET, &path::blob(id))
-            .header("range", "bytes=0-0")
-            .send()
-            .await
-            .map_err(transport)?;
+            .line
+            .send(
+                self.request(reqwest::Method::GET, &path::blob(id)).header("range", "bytes=0-0"),
+                Twice::Yes,
+            )
+            .await?;
         let response = self.accepted(response).await?;
 
         let total = response
@@ -441,11 +493,13 @@ impl RemoteClient {
         }
         let end = offset + len.saturating_sub(1);
         let response = self
-            .request(reqwest::Method::GET, &path::blob(id))
-            .header("range", format!("bytes={offset}-{end}"))
-            .send()
-            .await
-            .map_err(transport)?;
+            .line
+            .send(
+                self.request(reqwest::Method::GET, &path::blob(id))
+                    .header("range", format!("bytes={offset}-{end}")),
+                Twice::Yes,
+            )
+            .await?;
         let bytes = self.accepted(response).await?.bytes().await.map_err(transport)?.to_vec();
         self.blobs.lock().unwrap().put(id, offset, bytes.clone());
         Ok(bytes)
@@ -473,10 +527,12 @@ impl RemoteClient {
             }
         }
         let response = self
-            .request(reqwest::Method::GET, &format!("{}?w={width}", path::blob(id)))
-            .send()
-            .await
-            .map_err(transport)?;
+            .line
+            .send(
+                self.request(reqwest::Method::GET, &format!("{}?w={width}", path::blob(id))),
+                Twice::Yes,
+            )
+            .await?;
         let response = self.accepted(response).await?;
         if response.status() == reqwest::StatusCode::PARTIAL_CONTENT {
             self.blobs.lock().unwrap().note_original(&key);
@@ -514,7 +570,7 @@ impl RemoteClient {
         if let Some(range) = range {
             request = request.header("range", range);
         }
-        let response = request.send().await.map_err(transport)?;
+        let response = self.line.send(request, Twice::Yes).await?;
         let response = self.accepted(response).await?;
 
         let content_type = response
@@ -552,18 +608,16 @@ impl RemoteClient {
         offset: u64,
         bytes: Vec<u8>,
     ) -> CommandResult<u64> {
-        let response = named_window(
-            self.request(
-                reqwest::Method::POST,
-                &format!("{}?offset={offset}", path::upload(encode_segment(upload))),
-            ),
-            ctx,
-        )
-        .header("content-type", "application/octet-stream")
-        .body(bytes)
-        .send()
-        .await
-        .map_err(transport)?;
+        let request = self.request(
+            reqwest::Method::POST,
+            &format!("{}?offset={offset}", path::upload(encode_segment(upload))),
+        );
+        let request = named_window(request, ctx)
+            .header("content-type", "application/octet-stream")
+            .body(bytes);
+        // Sent twice, a chunk that landed would be refused as out of place;
+        // whoever is uploading asks how far it got instead.
+        let response = self.line.send(request, Twice::No).await?;
         self.accepted(response).await?.json().await.map_err(transport)
     }
 
@@ -574,10 +628,9 @@ impl RemoteClient {
     /// is looking at a vault on another machine.
     pub async fn mail_body(&self, id: &str) -> CommandResult<MailBody> {
         let response = self
-            .request(reqwest::Method::GET, &path::mail_body(id))
-            .send()
-            .await
-            .map_err(transport)?;
+            .line
+            .send(self.request(reqwest::Method::GET, &path::mail_body(id)), Twice::Yes)
+            .await?;
         let response = self.accepted(response).await?;
         // Read before the body is consumed: `x-mail-images-hidden` is a
         // header, not part of the HTML, exactly so the interface can learn
@@ -600,10 +653,12 @@ impl RemoteClient {
     /// [`jatayu_service::mail::view::part`].
     pub async fn mail_part(&self, message_id: &str, identifier: &str) -> CommandResult<MailBytes> {
         let response = self
-            .request(reqwest::Method::GET, &path::mail_part(message_id, identifier))
-            .send()
-            .await
-            .map_err(transport)?;
+            .line
+            .send(
+                self.request(reqwest::Method::GET, &path::mail_part(message_id, identifier)),
+                Twice::Yes,
+            )
+            .await?;
         let response = self.accepted(response).await?;
         Self::mail_bytes_from(response).await
     }
@@ -639,7 +694,8 @@ impl RemoteClient {
             Some(part) => format!("{}?part={part}", path::news_body(story)),
             None => path::news_body(story),
         };
-        let response = self.request(reqwest::Method::GET, &path).send().await.map_err(transport)?;
+        let response =
+            self.line.send(self.request(reqwest::Method::GET, &path), Twice::Yes).await?;
         let response = self.accepted(response).await?;
         let images_hidden = response
             .headers()
@@ -677,7 +733,7 @@ impl RemoteClient {
             .get_or_init(|| async {
                 let generation = self.pictures.lock().unwrap().generation;
                 let response =
-                    self.request(reqwest::Method::GET, &path).send().await.map_err(transport)?;
+                    self.line.send(self.request(reqwest::Method::GET, &path), Twice::Yes).await?;
                 let response = self.accepted(response).await?;
                 let picture = Self::mail_bytes_from(response).await?;
                 if !jatayu_service::mail::view::is_placeholder(&picture.bytes) {
@@ -729,8 +785,8 @@ impl RemoteClient {
     /// can find out whether it is worth resetting its backoff without waiting
     /// on a stream that stays open all day either way.
     pub async fn reachable(&self) -> bool {
-        let asked = hello_with(&self.http, &self.base);
-        tokio::time::timeout(Duration::from_secs(10), asked)
+        let http = self.line.http();
+        tokio::time::timeout(Duration::from_secs(10), hello_with(&http, &self.base))
             .await
             .is_ok_and(|answer| answer.is_ok_and(|hello| gap(&hello) == Gap::None))
     }
@@ -739,18 +795,16 @@ impl RemoteClient {
     pub async fn send_message(&self, ctx: &Ctx, args: Value, sink: Sink) -> CommandResult<()> {
         use futures::StreamExt;
 
-        let response =
-            named_window(self.request(reqwest::Method::POST, &path::stream("send_message")), ctx)
-                // Not the client's 120-second command timeout. A turn runs tools
-                // and can genuinely take minutes, and the timeout applies to the
-                // *whole* response -- so inheriting it truncated a long turn
-                // mid-sentence and left the panel with a stream that stopped for
-                // no reason it could report.
-                .timeout(TURN_TIMEOUT)
-                .json(&args)
-                .send()
-                .await
-                .map_err(transport)?;
+        let request = self.request(reqwest::Method::POST, &path::stream("send_message"));
+        let request = named_window(request, ctx)
+            // Not the client's 120-second command timeout. A turn runs tools
+            // and can genuinely take minutes, and the timeout applies to the
+            // *whole* response -- so inheriting it truncated a long turn
+            // mid-sentence and left the panel with a stream that stopped for
+            // no reason it could report.
+            .timeout(TURN_TIMEOUT)
+            .json(&args);
+        let response = self.line.send(request, Twice::No).await?;
         let response = self.accepted(response).await?;
 
         let mut stream = response.bytes_stream();
@@ -870,10 +924,11 @@ impl RemoteClient {
         // Bounded by itself: the request's own limit is the stream's whole
         // life, and a computer that is asleep accepts nothing and says nothing.
         let response = tokio::time::timeout(STREAM_CONNECT, async {
-            self.accepted(request.send().await.map_err(transport)?).await
+            self.accepted(self.line.send(request, Twice::Yes).await?).await
         })
         .await
         .map_err(|_| CommandError::new("network", "that computer did not answer"))??;
+        let on = line::on(&response);
 
         let mut stream = response.bytes_stream();
         // Bytes, not a string.
@@ -894,6 +949,7 @@ impl RemoteClient {
                 biased;
                 _ = tick.tick() => {
                     if silent(heard, SystemTime::now()) {
+                        on.inspect(|on| self.line.lost(*on));
                         return Ok(StreamEnd::Silent);
                     }
                     continue;
@@ -908,6 +964,7 @@ impl RemoteClient {
                 Some(chunk) => chunk.map_err(transport)?,
             };
             heard = SystemTime::now();
+            on.inspect(|on| self.line.heard(*on));
             buffer.extend_from_slice(&chunk);
             // Server-sent events are separated by a blank line.
             while let Some(at) = find(&buffer, b"\n\n") {
@@ -1454,25 +1511,30 @@ fn split_host(host: &str) -> CommandResult<(String, u16)> {
     }
 }
 
-/// A transport failure, with the address taken out of it.
+/// A transport failure, in words.
 ///
-/// `reqwest` interpolates the request URL into most of its `Display` output.
-/// That matters less here than it does for a calendar URL -- the address is the
-/// user's own machine -- but an error string that quotes a URL is one that ends
-/// up in a log, and this application has a rule about that.
+/// What `reqwest` says of one quotes the address of the request and gives the
+/// person nothing to do about it. That goes to the log, without the address.
 fn transport(e: reqwest::Error) -> CommandError {
-    let message = jatayu_service::http::strip_url(&e.to_string());
-    if e.is_timeout() {
-        CommandError::new("network", format!("that computer did not answer: {message}"))
+    let error = jatayu_service::http::strip_url(&e.to_string());
+    tracing::debug!(error, "a request to the computer holding the vault failed");
+    let (code, message) = if e.is_timeout() {
+        ("network", "The computer holding this vault took too long to answer. Try again.")
     } else if e.is_connect() {
-        CommandError::new(
+        (
             "unreachable",
             "could not reach the computer holding this vault. It may be asleep, or off this \
              network.",
         )
+    } else if line::broke(&e) {
+        ("network", "The connection to the computer holding this vault dropped. Try again.")
     } else {
-        CommandError::new("network", message)
-    }
+        (
+            "network",
+            "The answer from the computer holding this vault did not arrive whole. Try again.",
+        )
+    };
+    CommandError::new(code, message)
 }
 
 /// Turn a non-2xx response into the `{ code, message }` the server sent.
@@ -1624,6 +1686,33 @@ mod tests {
             hello["minProtocol"] = min.into();
         }
         serde_json::from_value(hello).unwrap()
+    }
+
+    #[test]
+    fn what_may_be_sent_twice() {
+        for name in ["act_on_sitting", "save_entry", "list_tasks", "how_to_video"] {
+            assert_eq!(twice(name), Twice::Yes, "{name}");
+        }
+        // A guess at a password, and what this copy has not heard of.
+        for name in ["unlock", "verify_password", "not_a_command"] {
+            assert_eq!(twice(name), Twice::No, "{name}");
+        }
+        let catalog = jatayu_service::command::catalog();
+        for name in ONCE {
+            let command = catalog.iter().find(|c| c.name == *name);
+            let command = command.unwrap_or_else(|| panic!("{name} is not a command"));
+            assert!(!command.effect.is_write(), "{name} writes, so its id is enough");
+        }
+        // Words that say a read does more than read.
+        let does = ["start", "begin", "end", "write", "deliver", "await", "draw", "generate"];
+        for command in catalog.iter().filter(|c| !c.effect.is_write()) {
+            let does = command.name.split('_').any(|word| does.contains(&word));
+            assert!(
+                !does || ONCE.contains(&command.name),
+                "{}: is it safe to send twice? If not, it belongs in ONCE",
+                command.name
+            );
+        }
     }
 
     #[test]

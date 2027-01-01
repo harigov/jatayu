@@ -1,6 +1,6 @@
 <script lang="ts">
   // Everything a session holds: a line an exercise for a workout, a line a
-  // step for anything else. An exercise's line opens how it is done.
+  // step for anything else. A line opens how it is done.
 
   import { health } from '../../lib/health/health.svelte'
   import {
@@ -11,7 +11,7 @@
     whyWords,
   } from '../../lib/sessions/sessions'
   import { isWorkingSet } from '../../lib/sessions/sitting'
-  import type { Exercise, Sitting } from '../../lib/types'
+  import type { Exercise, Sitting, Step } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
   import HowTo from './HowTo.svelte'
   import { durationWords, weightUnit } from './unit'
@@ -30,8 +30,9 @@
   const unit = $derived(weightUnit())
   const current = $derived(sitting.steps.find((s) => s.id === sitting.current))
 
-  /** The exercise whose "How it's done" is open. */
+  /** The exercise or the step whose "How it's done" is open. */
   let open = $state<number | null>(null)
+  const toggle = (id: number) => (open = open === id ? null : id)
 
   function row(exercise: Exercise) {
     const mine = sitting.steps.filter((s) => s.exercise === exercise.id)
@@ -57,6 +58,22 @@
   }
 </script>
 
+{#snippet said(step: Step)}
+  <span class="name">
+    {stepTitle(sitting, step)}
+    {#if why && step.how}<small>{step.how}</small>{/if}
+  </span>
+  <span class="value">
+    {[step.of > 1 ? stepPlace(sitting, step) : '', step.seconds ? durationWords(step.seconds) : '']
+      .filter(Boolean)
+      .join(' · ')}
+  </span>
+  <span class="end">
+    {#if step.state === 'done'}<Icon name="tick" size={14} />{/if}
+    {#if step.state === 'skipped'}Skipped{/if}
+  </span>
+{/snippet}
+
 <section class="steps">
   <div class="lead">
     <h3 class="eyebrow">Steps</h3>
@@ -66,12 +83,12 @@
     {#if sitting.exercises?.length}
       {#each sitting.exercises as exercise (exercise.id)}
         {@const at = row(exercise)}
-        <li class="exercise" class:on={at.on}>
+        <li class="opens" class:on={at.on}>
           <button
             type="button"
             class="line"
             aria-expanded={open === exercise.id}
-            onclick={() => (open = open === exercise.id ? null : exercise.id)}
+            onclick={() => toggle(exercise.id)}
           >
             <span class="name">
               {exercise.name}
@@ -93,23 +110,27 @@
       {/each}
     {:else}
       {#each sitting.steps.filter((s) => s.kind !== 'rest') as step (step.id)}
-        <li class:on={step.id === sitting.current} class:gone={step.state !== 'waiting'}>
-          <span class="name">
-            {stepTitle(sitting, step)}
-            {#if why && step.how}<small>{step.how}</small>{/if}
-          </span>
-          <span class="value">
-            {[
-              step.of > 1 ? stepPlace(sitting, step) : '',
-              step.seconds ? durationWords(step.seconds) : '',
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </span>
-          <span class="end">
-            {#if step.state === 'done'}<Icon name="tick" size={14} />{/if}
-            {#if step.state === 'skipped'}Skipped{/if}
-          </span>
+        {@const opens = step.kind === 'do'}
+        <li
+          class:opens
+          class:on={step.id === sitting.current}
+          class:gone={step.state !== 'waiting'}
+        >
+          {#if opens}
+            <button
+              type="button"
+              class="line"
+              aria-expanded={open === step.id}
+              onclick={() => toggle(step.id)}
+            >
+              {@render said(step)}
+            </button>
+            {#if open === step.id}
+              <div class="how-under"><HowTo what={step.what} exercise={null} /></div>
+            {/if}
+          {:else}
+            {@render said(step)}
+          {/if}
         </li>
       {/each}
     {/if}
@@ -149,7 +170,7 @@
     padding: var(--sp-2) 0;
     border-bottom: 1px solid var(--border);
   }
-  li.exercise {
+  li.opens {
     display: block;
     padding: 0;
   }

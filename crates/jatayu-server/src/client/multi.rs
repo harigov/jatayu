@@ -240,7 +240,7 @@ impl RemoteClient {
 
     /// What the server says of itself, whole.
     pub async fn hello(&self) -> CommandResult<Hello> {
-        hello_with(&self.http, &self.base).await
+        hello_with(&self.line.http(), &self.base).await
     }
 
     /// Let this device unlock the vault after a restart: send `device_key`

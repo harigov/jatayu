@@ -315,6 +315,12 @@ export type TaskStarts = { type: 'saved'; id: SavedSessionId } | { type: 'workou
 export interface HowTo {
   /** The exercise it is, with its cues and instructions. */
   exercise: ExerciseInfo | null
+  /** How it is done in a few lines, where the library has nothing. */
+  lines: string[]
   /** The video found for it before. */
   video: LinkCard | null
+  /** What a video of it is looked for by. */
+  search: string
+  /** Its lines are being written or its video looked for now. */
+  looking: boolean
 }
