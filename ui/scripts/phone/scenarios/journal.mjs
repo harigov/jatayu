@@ -70,7 +70,8 @@ const raiseKeyboard = async ({ page, size, settle }) => {
 
 /** Into the editor's text, at its end, and some words typed. */
 const typeInto = async ({ page, settle }, text) => {
-  await page.locator('.ed-content').first().click()
+  // On its words: a tap on a picture looks at the picture.
+  await page.locator('.ed-content p').first().click()
   await page.keyboard.press('Control+End')
   await page.keyboard.type(text)
   await settle()
