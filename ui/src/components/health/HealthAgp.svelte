@@ -18,6 +18,7 @@
   import { health } from '../../lib/health/health.svelte'
   import { hourLabel } from '../../lib/format'
   import { phone } from '../../lib/phone/phone.svelte'
+  import { scrub } from '../../lib/ui/scrub'
   import type { AgpSlot, GlucoseReport } from '../../lib/types'
 
   interface Props {
@@ -146,13 +147,7 @@
       role="img"
       aria-label="A typical day of glucose, midnight to midnight. The table below has the figures."
       bind:clientWidth={width}
-      onpointerdown={track}
-      onpointermove={track}
-      onpointerleave={(e) => {
-        // A finger lifting is not a pointer leaving: the time it touched
-        // stays read out.
-        if (e.pointerType !== 'touch') hoverX = null
-      }}
+      use:scrub={{ read: (_x, _y, e) => track(e), clear: () => (hoverX = null) }}
     >
       <svg {width} {height} viewBox="0 0 {width} {height}" aria-hidden="true">
         <!-- The target range, behind everything -->
@@ -247,6 +242,10 @@
     color: var(--fg-muted);
     font-variant-numeric: tabular-nums;
   }
+  /* Room for the whole sentence, so reading a time does not move the chart. */
+  :global([data-phone]) .readout {
+    min-height: 4.35em;
+  }
   .readout b {
     color: var(--fg);
     font-weight: 600;
@@ -257,7 +256,6 @@
   .wrap {
     width: 100%;
     min-width: 0;
-    touch-action: pan-y;
   }
   svg {
     display: block;

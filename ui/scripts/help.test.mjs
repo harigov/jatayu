@@ -134,6 +134,8 @@ const ASKED = [
   ['openrouter credit', 'ai-models'],
   ['run ai offline with ollama', 'ai-models'],
   ['keyboard shortcuts', 'search-and-shortcuts'],
+  ['swipe gestures', 'touch'],
+  ['pinch to zoom a picture', 'touch'],
   ['record a meeting', 'meetings'],
   ['add a budget', 'money'],
   ['plaid', 'money'],

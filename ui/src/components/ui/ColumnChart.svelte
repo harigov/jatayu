@@ -26,6 +26,7 @@
 
   import { dateFormat, plural } from '../../lib/format'
   import { phone } from '../../lib/phone/phone.svelte'
+  import { scrub } from '../../lib/ui/scrub'
 
   interface Point {
     /** `YYYY-MM-DD`. The column's identity and its tooltip's date. */
@@ -124,14 +125,14 @@
   const corner = $derived(points.length > 40 ? 2 : points.length > 20 ? 4 : 6)
   const tracks = $derived(points.length <= 31)
 
-  // A finger cannot hover for a column's tooltip, so on a phone pressing the
+  // A finger cannot hover for a column's tooltip, so on a phone tapping the
   // chart, or dragging along it, reads the column under the finger out in
   // the line under the chart where its largest value is otherwise said.
   let chosen = $state<number | null>(null)
   const chosenPoint = $derived(chosen === null ? null : (points[chosen] ?? null))
 
   function touch(e: PointerEvent) {
-    if (!phone.on || points.length === 0) return
+    if (points.length === 0) return
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
     const at = (e.clientX - box.left) / box.width
     chosen = Math.min(points.length - 1, Math.max(0, Math.floor(at * points.length)))
@@ -153,11 +154,13 @@
   <div class="chart" style="--c: {color}; --h: {height}px; --gap: {gap}px; --corner: {corner}px">
     <div
       class="plot"
-      class:touch={phone.on}
       role="img"
       aria-label="{plural(points.length, every)}, {peak?.label} at most"
-      onpointerdown={touch}
-      onpointermove={touch}
+      use:scrub={{
+        read: (_x, _y, e) => touch(e),
+        clear: () => (chosen = null),
+        disabled: !phone.on,
+      }}
     >
       {#each points as point, i (point.date)}
         {@const pct = (point.value / ceiling) * 100}
@@ -288,12 +291,8 @@
     text-align: center;
   }
 
-  /* A phone: the whole plot is the target, a drag along it is read rather
-     than taken for a scroll, and the column read is shaded and named in
-     the axis's middle. */
-  .plot.touch {
-    touch-action: pan-y;
-  }
+  /* A phone: the whole plot is the target, and the column read is shaded and
+     named in the axis's middle. */
   .slot.chosen {
     background: var(--bg-hover);
   }

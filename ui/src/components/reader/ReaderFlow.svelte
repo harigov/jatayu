@@ -40,6 +40,8 @@
 
   import { tick, untrack } from 'svelte'
   import { openLink } from '../../lib/shell/open-link'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import { pictures } from '../../lib/ui/pictures.svelte'
   import { player } from '../../lib/player/player.svelte'
   import { clockOf } from '../../lib/files/documents'
   import { reader } from '../../lib/reader/reader.svelte'
@@ -514,6 +516,16 @@
   /** A link in the text: inside the document, a jump; outside it, the
    *  system's browser. Never a navigation of this window. */
   function clicked(e: MouseEvent) {
+    // A phone's column is too narrow to see into a picture: a tap opens it.
+    const picture = e.target instanceof Element ? e.target.closest('figure img') : null
+    if (phone.on && picture && !picture.closest('a') && scroller?.contains(picture)) {
+      const all = [...scroller.querySelectorAll<HTMLImageElement>('figure img')]
+      pictures.show(
+        all.map((img) => ({ src: img.src, alt: img.alt })),
+        all.indexOf(picture as HTMLImageElement),
+      )
+      return
+    }
     const link = e.target instanceof Element ? e.target.closest('a') : null
     if (!link || !scroller?.contains(link)) return
     e.preventDefault()
@@ -726,6 +738,15 @@
   }
   .stamp:hover {
     text-decoration: underline;
+  }
+  /* A finger's room round the time, which looks no bigger. */
+  :global([data-phone]) .stamp {
+    position: relative;
+  }
+  :global([data-phone]) .stamp::after {
+    content: '';
+    position: absolute;
+    inset: -14px -12px -8px;
   }
   hr {
     width: 30%;

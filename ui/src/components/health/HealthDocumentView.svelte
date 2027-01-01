@@ -26,6 +26,7 @@
   import { phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
+  import { pictures } from '../../lib/ui/pictures.svelte'
   import { askByVoice } from '../../lib/ui/action-pane.svelte'
   import type { ActionPaneSpec } from '../../lib/ui/action-pane'
   import type { ConditionId, DocFile, DocKind } from '../../lib/types'
@@ -264,6 +265,18 @@
     shown = { state: 'failed', reason }
   }
 
+  /** On a phone a press on a picture opens it over the whole screen, to look
+   *  closer, with the document's other pictures a swipe apart. */
+  function lookAt() {
+    const d = doc
+    if (!d || !file) return
+    const images = d.files.filter((f) => viewKind(f) === 'image')
+    pictures.show(
+      images.map((f) => ({ src: health.documentFileUrl(d, f.file), alt: f.name })),
+      images.findIndex((f) => f.file === file.file),
+    )
+  }
+
   // ── what a clinical record lists ─────────────────────────────────────
 
   const FEW = 25
@@ -362,12 +375,14 @@
                 <p class="quiet">This kind of file can’t be shown here.</p>
               {:else if shown.state === 'image'}
                 <div class="picture-wrap">
+                  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
                   <img
                     class="picture"
                     class:zoomed
                     src={shown.url}
                     alt={file.name}
                     onerror={() => failed('Can’t show this picture here.')}
+                    onclick={() => phone.on && lookAt()}
                   />
                 </div>
               {:else}

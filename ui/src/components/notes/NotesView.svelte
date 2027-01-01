@@ -108,6 +108,16 @@
     view.focus()
   }
 
+  /** On a phone, a tap in the empty room under the text writes at its end, as
+   *  in the phone's own notes. Not past a transcript or what else follows it. */
+  function tapBelow(e: MouseEvent & { currentTarget: HTMLElement }) {
+    if (!phone.on) return
+    const page = e.currentTarget.firstElementChild
+    if (e.target !== e.currentTarget && e.target !== page) return
+    const last = page?.lastElementChild
+    if (last?.matches('.prose') && e.clientY > last.getBoundingClientRect().bottom) writeAtEnd()
+  }
+
   /** What the action pane offers for the open note. Writing is the main
    *  thing: it puts the caret at the end, in the press itself so that a phone
    *  raises its keyboard. */
@@ -431,7 +441,9 @@
         onfiles={(f: File[]) => rich?.insertDroppedFiles(f)}
       />
 
-      <div class="scroll canvas">
+      <!-- Write, in the action pane, is the same for a keyboard. -->
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+      <div class="scroll canvas" onclick={tapBelow}>
         <div class="page writing-column">
           <header class="head">
             <textarea

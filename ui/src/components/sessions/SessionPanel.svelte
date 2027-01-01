@@ -5,6 +5,7 @@
   import { lookOf } from '../../lib/sessions/sessions'
   import { sessions } from '../../lib/sessions/sessions.svelte'
   import { app } from '../../lib/state.svelte'
+  import { dragToClose } from '../../lib/ui/drag-close'
   import { quietly } from '../../lib/ui/focus'
   import SessionBody from './SessionBody.svelte'
 
@@ -56,8 +57,10 @@
   tabindex="-1"
   use:focusUnlessTaken={sessions.place}
   {onkeydown}
+  use:dragToClose={{ close }}
   style:--app={front ? lookOf(front.look).color : undefined}
 >
+  <div class="grabber" aria-hidden="true"></div>
   <SessionBody onclose={close} />
 </aside>
 

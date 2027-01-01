@@ -4,7 +4,7 @@
   //
   // It opens on the page for what is on screen and follows it (`help.svelte.ts`).
 
-  import { tick } from 'svelte'
+  import { onMount, tick } from 'svelte'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { sayNotSent } from '../../lib/goals/plan-actions'
   import { help } from '../../lib/help/help.svelte'
@@ -12,7 +12,7 @@
   import { toWire } from '../../lib/shell/onscreen'
   import { app } from '../../lib/state.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
-  import { phone } from '../../lib/phone/phone.svelte'
+  import { closesOnBack, phone } from '../../lib/phone/phone.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import Sheet from '../ui/Sheet.svelte'
   import HelpBody from './HelpBody.svelte'
@@ -34,6 +34,17 @@
     if (help.query.trim()) help.query = ''
     else help.back()
   }
+
+  // On a phone, back and the swipe from the edge go from a page (or what a
+  // search found) to the list of topics, and only from there close the sheet.
+  // Registered once the sheet has its own layer, so that this one is on top.
+  let overSheet = $state(false)
+  onMount(() => void tick().then(() => (overSheet = true)))
+  closesOnBack(
+    () => overSheet && phone.on && !topics,
+    () => help.topics(),
+    { step: true },
+  )
 
   async function ask(question: string) {
     if (phone.on) help.close()

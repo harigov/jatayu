@@ -15,6 +15,10 @@
   // selected and copied. It comes and goes with the canvas, and a change of
   // zoom only rescales it (one CSS variable) rather than laying it out again.
   //
+  // On a phone two fingers and two taps zoom too. While the fingers are down
+  // the view is only scaled by CSS; the zoom is set, and the pages drawn
+  // again, when they lift.
+  //
   // The attachment viewer and the file viewer use this with `data` and
   // `onfail` alone. The reader (`ReaderView.svelte`) also draws its own bar,
   // so it turns the pill off (`controls`), drives the zoom, asks for a page
@@ -22,6 +26,7 @@
   // (`onview`) and what is selected (`onselect`).
 
   import { untrack } from 'svelte'
+  import { pinch } from '../../lib/ui/zoom'
   import { sharesFiles } from '../../lib/files/handoff'
   import type {
     PDFDocumentLoadingTask,
@@ -479,16 +484,96 @@
     })
   }
 
-  /** One step in or out along `ZOOMS`. */
+  /** One step in or out along `ZOOMS`, from between two of them too, where
+   *  a pinch leaves it. */
   export function step(by: 1 | -1) {
-    const i = ZOOMS.findIndex((z) => z >= zoom - 0.001)
-    const next = ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, (i < 0 ? 3 : i) + by))]
+    const next =
+      by > 0
+        ? ZOOMS.find((z) => z > zoom + 0.001)
+        : [...ZOOMS].reverse().find((z) => z < zoom - 0.001)
     if (next !== undefined) setZoom(next)
   }
 
   /** Back to a page as wide as the window allows. */
   export function fit() {
     setZoom(1)
+  }
+
+  // ── Two fingers ─────────────────────────────────────────────────────
+
+  /** What two taps go to from a page fitted to the width. */
+  const CLOSER = 2
+
+  /** What is between the fingers: a page, and how far across and down it; and
+   *  where on the screen the fingers started and are now. */
+  let held: {
+    sheet: HTMLElement
+    across: number
+    down: number
+    from: { x: number; y: number }
+    to: { x: number; y: number }
+  } | null = null
+
+  function within(scale: number): number {
+    const least = ZOOMS[0]
+    const most = ZOOMS[ZOOMS.length - 1] ?? 3
+    return Math.min(most, Math.max(least, zoom * scale))
+  }
+
+  function hold(x: number, y: number): false | void {
+    const box = scroller
+    if (!box || !pdf) return false
+    // The first page that ends below the fingers, or the last.
+    const n = box.children.length
+    const bottom = (k: number) => (box.children[k] as HTMLElement).getBoundingClientRect().bottom
+    const i = firstWhere(n, (k) => bottom(k) > y)
+    const sheet = box.children[Math.min(i, n - 1)]
+    if (!(sheet instanceof HTMLElement)) return false
+    const r = sheet.getBoundingClientRect()
+    held = {
+      sheet,
+      across: (x - r.left) / (r.width || 1),
+      down: (y - r.top) / (r.height || 1),
+      from: { x, y },
+      to: { x, y },
+    }
+    // A page that was asked for is no longer held at the top.
+    pin = null
+    const view = box.getBoundingClientRect()
+    box.style.transformOrigin = `${x - view.left}px ${y - view.top}px`
+  }
+
+  /** Set the zoom, and scroll so that what was held is where the fingers are. */
+  function settle(next: number) {
+    const box = scroller
+    const was = held
+    held = null
+    if (!box || !was) return
+    box.style.transform = ''
+    if (next === zoom) return
+    setZoom(next)
+    // After `setZoom`'s own frame, which only keeps the height.
+    requestAnimationFrame(() => {
+      if (!was.sheet.isConnected) return
+      const r = was.sheet.getBoundingClientRect()
+      box.scrollLeft += r.left + was.across * r.width - was.to.x
+      box.scrollTop += r.top + was.down * r.height - was.to.y
+    })
+  }
+
+  const fingers = {
+    start: hold,
+    move(scale: number, x: number, y: number) {
+      if (!held || !scroller) return
+      held.to = { x, y }
+      const shown = within(scale) / zoom
+      scroller.style.transform = `translate3d(${x - held.from.x}px, ${y - held.from.y}px, 0) scale(${shown})`
+    },
+    end: (scale: number) => settle(within(scale)),
+    twice(x: number, y: number) {
+      if (hold(x, y) === false) return
+      settle(Math.abs(zoom - 1) < 0.01 ? CLOSER : 1)
+    },
   }
 
   /** Put the keyboard on the pages, so the arrow keys scroll them. */
@@ -504,6 +589,7 @@
     bind:this={scroller}
     bind:clientWidth={available}
     onscroll={scrolled}
+    use:pinch={fingers}
     tabindex="-1"
   >
     {#if pdf}
@@ -707,6 +793,10 @@
   /* ── On a phone ─────────────────────────────────────────────────────
      Pages as wide as the screen allows, and a pill of zoom buttons a
      finger can hit, clear of the gesture bar. */
+  /* The pages scaled under two fingers stay inside the viewer. */
+  :global([data-phone]) .pdf {
+    overflow: hidden;
+  }
   :global([data-phone]) .pages {
     padding: 4px 8px 96px;
     overscroll-behavior: contain;
@@ -721,6 +811,10 @@
   :global([data-phone]) .controls button {
     min-width: 44px;
     height: 44px;
+  }
+  :global([data-phone]) .controls :global(.icon-button) {
+    width: 40px;
+    height: 40px;
   }
   :global([data-phone]) .controls .zoom {
     min-width: 60px;

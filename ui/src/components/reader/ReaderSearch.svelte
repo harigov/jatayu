@@ -10,6 +10,7 @@
   // again finds the list where it was left.
 
   import { focusOnMount } from '../../lib/ui/focus'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { reader } from '../../lib/reader/reader.svelte'
   import type { DocHit, DocSection } from '../../lib/types'
   import Icon from '../ui/Icon.svelte'
@@ -114,6 +115,7 @@
       placeholder="Search this document"
       aria-label="Search this document"
       autocomplete="off"
+      enterkeyhint="search"
       spellcheck="false"
       bind:this={field}
       use:focusOnMount
@@ -123,8 +125,11 @@
         typed()
       }}
       onkeydown={(e) => {
-        if (e.key === 'Enter') submit()
-        else keys(e)
+        if (e.key === 'Enter') {
+          submit()
+          // A phone's keyboard covers the places: put it away.
+          if (phone.on) field?.blur()
+        } else keys(e)
       }}
     />
     {#if reader.searching}
@@ -135,7 +140,12 @@
   </div>
 
   <!-- svelte-ignore a11y_no_static_element_interactions -->
-  <div class="results scroll" bind:this={results} onkeydown={keys}>
+  <div
+    class="results scroll"
+    bind:this={results}
+    onkeydown={keys}
+    ontouchmove={() => phone.on && field?.blur()}
+  >
     {#if hits.length > 0}
       {#each hits as hit, i (i)}
         {@const where = trail(hit)}

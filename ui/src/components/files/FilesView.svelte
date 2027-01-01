@@ -33,6 +33,7 @@
   import { panels } from '../../lib/ui/panels.svelte'
   import { app } from '../../lib/state.svelte'
   import { details, phone } from '../../lib/phone/phone.svelte'
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import AlbumsView from './AlbumsView.svelte'
   import EmptyState from '../ui/EmptyState.svelte'
   import FileInspector from './FileInspector.svelte'
@@ -359,25 +360,31 @@
         {@const words = EMPTY[view] ?? EMPTY.browse!}
         {#if nothingElse}
           {@render found()}
-        {:else if searching}
-          <EmptyState lead="No files match.">
-            {#snippet note()}
-              Nothing was found for “{files.search.trim()}”.
-              {#if files.documentSearching}Looking inside documents too…{/if}
-            {/snippet}
-            {#snippet action()}
-              <button class="btn" onclick={() => files.setSearch('')}>Clear the search</button>
-            {/snippet}
-          </EmptyState>
         {:else}
-          <EmptyState lead={words.lead}>
-            {#snippet note()}{phone.on ? (words.phoneNote ?? words.note) : words.note}{/snippet}
-            {#snippet action()}
-              {#if view === 'browse' || view === 'recent' || view === 'encrypted'}
-                <button class="btn btn-primary" onclick={() => files.create()}>Add files</button>
-              {/if}
-            {/snippet}
-          </EmptyState>
+          <!-- An empty folder is pulled to refresh as a full one is. -->
+          <div class="empty-pull" use:pullToRefresh={{ refresh: () => files.reload() }}>
+            {#if searching}
+              <EmptyState lead="No files match.">
+                {#snippet note()}
+                  Nothing was found for “{files.search.trim()}”.
+                  {#if files.documentSearching}Looking inside documents too…{/if}
+                {/snippet}
+                {#snippet action()}
+                  <button class="btn" onclick={() => files.setSearch('')}>Clear the search</button>
+                {/snippet}
+              </EmptyState>
+            {:else}
+              <EmptyState lead={words.lead}>
+                {#snippet note()}{phone.on ? (words.phoneNote ?? words.note) : words.note}{/snippet}
+                {#snippet action()}
+                  {#if view === 'browse' || view === 'recent' || view === 'encrypted'}
+                    <button class="btn btn-primary" onclick={() => files.create()}>Add files</button
+                    >
+                  {/if}
+                {/snippet}
+              </EmptyState>
+            {/if}
+          </div>
         {/if}
       {:else}
         {#if inside.length > 0}{@render found()}{/if}

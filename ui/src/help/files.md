@@ -19,7 +19,7 @@ Open Files and press **Use this folder**, or **Choose another…**. Do this on t
 
 ## Adding and organizing
 
-Press **+** (**Add files**) or drag files in. Right-click a file, or press and hold it, to **Rename**, **Move**, **Add to album**, **Tag…** or **Export…** (**Share…** on a phone). The details panel holds a caption, rating, people, place and custom fields, and shows where the file is used.
+Press **+** (**Add files**) or drag files in. Right-click a file, or press and hold it, to **Rename**, **Move**, **Add to album**, **Tag…** or **Export…** (**Share…** on a phone). On a phone, swipe a file right to add it to favorites and left to delete it, and pinch your photos to fit more or fewer in a row. The details panel holds a caption, rating, people, place and custom fields, and shows where the file is used.
 
 **Not attached** lists files that no journal entry, note or message refers to. Nothing there is deleted for you.
 

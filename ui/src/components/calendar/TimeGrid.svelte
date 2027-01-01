@@ -17,8 +17,12 @@
   // clashing meetings each take half the column and an unrelated one later is
   // untouched. A week column is too narrow for that and uses `cascade`.
 
-  import { untrack } from 'svelte'
+  import { flushSync, untrack } from 'svelte'
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
+  import { holdDrag } from '../../lib/ui/hold-drag'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
+  import { pinch } from '../../lib/ui/zoom'
+  import { pref } from '../../lib/prefs'
   import { calendar, DEFAULT_BLOCK_MINUTES, type Slot } from '../../lib/calendar/calendar.svelte'
   import { dateFormat, formatMinutes, hourLabel, timeOfDay } from '../../lib/format'
   import { menu } from '../../lib/ui/menu.svelte'
@@ -53,12 +57,25 @@
 
   let { days }: { days: string[] } = $props()
 
+  /** A phone's hour, which two fingers make shorter or taller. */
+  const HOUR_LEAST = 36
+  const HOUR_MOST = 120
+  const hourPref = pref<number>(
+    'jatayu.calendar.hour',
+    (raw) => {
+      const n = Number(raw)
+      return n >= HOUR_LEAST && n <= HOUR_MOST ? n : 60
+    },
+    60,
+  )
+  let phoneHour = $state(hourPref.get())
+
   /**
    * Height of one hour. The single number the whole geometry is derived from.
    * Taller on a phone, where a half hour has to be a box a finger can hit:
-   * thirty pixels, not twenty-three.
+   * thirty pixels, not twenty-three, until pinched to something else.
    */
-  const HOUR = $derived(phone.on ? 60 : 46)
+  const HOUR = $derived(phone.on ? phoneHour : 46)
   const DAY_HEIGHT = $derived(HOUR * 24)
   /** How close to the bottom edge counts as "resize" rather than "move". */
   const RESIZE_GRIP = 7
@@ -78,8 +95,14 @@
    */
   const TWO_LINES = 34
   const ONE_LINE = 21
+  /** A finger's bottom edge to resize by, and the least height that has one:
+   *  shorter, and there would be nothing left to move it by. */
+  const FINGER_GRIP = 14
+  const FINGER_RESIZE_FROM = 44
 
   let body = $state<HTMLDivElement | null>(null)
+  /** The days without the hours beside them: what a swipe moves. */
+  let daysBox = $state<HTMLDivElement | null>(null)
 
   /**
    * Where a move or a resize was pressed, and whether the pointer has since
@@ -135,6 +158,10 @@
       })
     | null
   let drag = $state<Drag>(null)
+  /** A finger has hold of the gesture; `key` is the slot it picked up, and
+   *  null for empty time. Its element has to stay in the page until the
+   *  finger lifts, or the touch is never heard of again. */
+  let held = $state<{ key: string | null } | null>(null)
   /** A task being dragged in from the rail, and the slot it is over. */
   let dropAt = $state<{ day: string; minutes: number } | null>(null)
   /** The day in the band an all-day event is being dragged over. */
@@ -180,7 +207,7 @@
   }
 
   function layout(iso: string): { placed: Placed[]; more: More[] } {
-    const slots = calendar.slotsOn(iso).filter((s) => !isDragging(s))
+    const slots = calendar.slotsOn(iso).filter((s) => held !== null || !isDragging(s))
     const box = (slot: Slot) => ({
       slot,
       top: (slot.start / 60) * HOUR,
@@ -351,14 +378,12 @@
   // column reports the moves that happen over it, and a window-level
   // pointerup ends the gesture even if it finishes off the grid entirely.
 
-  // A finger does none of the dragging below. On a phone a touch on the grid
-  // is the start of a scroll far more often than the start of a drag, and
-  // making an event from an empty tap or moving one by a slip of the thumb
-  // is worse than needing the editor: the browser would take the gesture
-  // for a scroll anyway (`touch-action` on the column) and these handlers
-  // would be left holding half of one. So a finger only taps -- a block is
-  // selected on release, when it was a tap -- and the editor, a long
-  // press's menu and the "+" in the header do what the drags do.
+  // A finger does none of the dragging by these pointer handlers. On a phone
+  // a touch on the grid is the start of a scroll far more often than the
+  // start of a drag, and the browser takes it for one (`touch-action` on the
+  // column). So a finger that moves scrolls, one that taps selects, and one
+  // held still picks up -- see "by a finger" below, which feeds the same
+  // `drag` and ends in the same `endGesture`.
   /** The press the last click follows was a finger's. */
   let fingered = false
 
@@ -401,18 +426,7 @@
       // there yet. Its length is changed in the detail pane instead.
       calendar.selectProposal(slot.proposal)
       const el = (e.currentTarget as HTMLElement).parentElement!
-      drag = {
-        mode: 'move',
-        id,
-        day: iso,
-        start: slot.start,
-        length: Math.max(MIN_BLOCK_MINUTES, slot.end - slot.start),
-        grabbed: minutesAt(el, e.clientY) - slot.start,
-        from: { day: iso, start: slot.start },
-        proposal: slot.proposal,
-        ghostBlock: slot.block,
-        ...pressed(e),
-      }
+      drag = moving(slot, id, iso, minutesAt(el, e.clientY), pressed(e))
       return
     }
 
@@ -420,29 +434,40 @@
     const el = (e.currentTarget as HTMLElement).parentElement!
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
 
-    if (box.bottom - e.clientY <= RESIZE_GRIP) {
-      drag = {
-        mode: 'resize',
-        id,
-        day: iso,
-        start: slot.start,
-        end: slot.end,
-        from: { length: slot.end - slot.start },
-        event: slot.event,
-        ...pressed(e),
-      }
-    } else {
-      drag = {
-        mode: 'move',
-        id,
-        day: iso,
-        start: slot.start,
-        length: Math.max(MIN_BLOCK_MINUTES, slot.end - slot.start),
-        grabbed: minutesAt(el, e.clientY) - slot.start,
-        from: { day: iso, start: slot.start },
-        event: slot.event,
-        ...pressed(e),
-      }
+    drag =
+      box.bottom - e.clientY <= RESIZE_GRIP
+        ? resizing(slot, id, iso, pressed(e))
+        : moving(slot, id, iso, minutesAt(el, e.clientY), pressed(e))
+  }
+
+  /** `slot` picked up to be moved, grabbed `at` that minute of its column. */
+  function moving(slot: Slot, id: string, iso: string, at: number, press: Press): Drag {
+    return {
+      mode: 'move',
+      id,
+      day: iso,
+      start: slot.start,
+      length: Math.max(MIN_BLOCK_MINUTES, slot.end - slot.start),
+      grabbed: at - slot.start,
+      from: { day: iso, start: slot.start },
+      ...(slot.proposal
+        ? { proposal: slot.proposal, ghostBlock: slot.block }
+        : { event: slot.event }),
+      ...press,
+    }
+  }
+
+  /** `slot` picked up by its bottom edge. */
+  function resizing(slot: Slot, id: string, iso: string, press: Press): Drag {
+    return {
+      mode: 'resize',
+      id,
+      day: iso,
+      start: slot.start,
+      end: slot.end,
+      from: { length: slot.end - slot.start },
+      event: slot.event,
+      ...press,
     }
   }
 
@@ -482,13 +507,18 @@
   }
 
   function onColumnPointerMove(e: PointerEvent, iso: string) {
-    if (!drag) return
+    // A finger's moves arrive here too, from the column it came down on.
+    if (!drag || held) return
     if (drag.mode !== 'create' && !drag.lifted) {
       if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < DRAG_SLOP) return
       drag = { ...drag, lifted: true }
     }
-    const column = e.currentTarget as HTMLElement
-    const at = minutesAt(column, e.clientY)
+    dragTo(iso, minutesAt(e.currentTarget as HTMLElement, e.clientY))
+  }
+
+  /** The gesture's other end is now at minute `at` of `iso`. */
+  function dragTo(iso: string, at: number) {
+    if (!drag) return
     if (drag.mode === 'create') {
       drag = { ...drag, to: snap(at) }
     } else if (drag.mode === 'move') {
@@ -559,6 +589,86 @@
     }
   }
 
+  // ── by a finger ────────────────────────────────────────────────────────
+
+  // Held still (`holdDrag`): a block comes up to be moved, or stretched when
+  // it is held by its bottom edge, and empty time gets a new hour that goes
+  // where the finger does. Let go without moving, it is the menu, as a long
+  // press always was. A block that cannot be moved is not picked up.
+
+  /** The hour drawn for a finger on empty time, from its hour or half hour. */
+  function newHourAt(at: number): { from: number; to: number } {
+    const from = Math.min(24 * 60 - DEFAULT_BLOCK_MINUTES, Math.floor(at / 30) * 30)
+    return { from, to: from + DEFAULT_BLOCK_MINUTES }
+  }
+
+  function liftAt(target: Element, x: number, y: number): boolean {
+    if (target.closest('.pending, .mark, .play, .more')) return false
+    const column = target.closest<HTMLElement>('.col')
+    const iso = column?.dataset.day
+    if (!column || !iso) return false
+    const at = minutesAt(column, y)
+    const el = target.closest<HTMLElement>('[data-slot]')
+    if (!el) {
+      drag = { mode: 'create', day: iso, ...newHourAt(at) }
+      held = { key: null }
+      return true
+    }
+    const slot = calendar.slotsOn(iso).find((s) => s.key === el.dataset.slot)
+    const id = slot?.block?.id ?? slot?.event?.id
+    if (!slot?.movable || !id) return false
+    const box = el.getBoundingClientRect()
+    const press = { x, y, lifted: false }
+    drag =
+      !slot.proposal && box.height >= FINGER_RESIZE_FROM && box.bottom - y <= FINGER_GRIP
+        ? resizing(slot, id, iso, press)
+        : moving(slot, id, iso, at, press)
+    held = { key: slot.key }
+    return true
+  }
+
+  /** A phone's grid is one day, so a finger moves the time and not the day. */
+  function fingerTo(_x: number, y: number) {
+    if (!drag) return
+    const column = daysBox?.querySelector<HTMLElement>(`.col[data-day="${drag.day}"]`)
+    if (!column) return
+    const at = minutesAt(column, y)
+    if (drag.mode === 'create') {
+      drag = { ...drag, ...newHourAt(at) }
+    } else {
+      drag = { ...drag, lifted: true }
+      dragTo(drag.day, at)
+    }
+  }
+
+  function fingerDrop() {
+    held = null
+    void endGesture()
+  }
+
+  function fingerCancel() {
+    held = null
+    drag = null
+  }
+
+  // Two fingers on the grid: the hour's height, with the time between them
+  // staying between them.
+  let pinched = { hour: 60, at: 0 }
+
+  function pinchStart(_x: number, y: number): void | false {
+    if (!body || held) return false
+    pinched = { hour: HOUR, at: (body.scrollTop + y - body.getBoundingClientRect().top) / HOUR }
+  }
+
+  function pinchMove(scale: number, _x: number, y: number) {
+    if (!body) return
+    const hour = Math.round(pinched.hour * scale)
+    phoneHour = Math.max(HOUR_LEAST, Math.min(HOUR_MOST, hour))
+    // The grid at its new height, before it is scrolled within it.
+    flushSync()
+    body.scrollTop = pinched.at * phoneHour - (y - body.getBoundingClientRect().top)
+  }
+
   // ── moving an all-day event along the band ─────────────────────────────
 
   const band = dayDropTarget(
@@ -603,7 +713,8 @@
   //
   // Keyed on the window rather than on its contents, so booking an hour at
   // seven in the morning does not yank the view back up to it. Today, pressed,
-  // scrolls there again, smoothly.
+  // scrolls there again, smoothly. A phone stepping to another day stays at
+  // the hour it was at.
   let scrolledFor = ''
   let todaySeen = calendar.todayCount
   $effect(() => {
@@ -612,8 +723,10 @@
     if (!body) return
     const again = asked !== todaySeen
     if (scrolledFor === key && !again) return
+    const stepped = phone.on && scrolledFor !== '' && !again
     scrolledFor = key
     todaySeen = asked
+    if (stepped) return
     const view = body
     const top = untrack(() => {
       if (days.includes(todayIso())) return (nowMinutes / 60) * HOUR - view.clientHeight / 3
@@ -625,7 +738,15 @@
   })
 </script>
 
-<svelte:window onpointerup={endGesture} onpointercancel={() => (drag = null)} />
+<!-- A finger's own end is `holdDrag`'s, which hears of it after these. -->
+<svelte:window
+  onpointerup={() => {
+    if (!held) void endGesture()
+  }}
+  onpointercancel={() => {
+    if (!held) drag = null
+  }}
+/>
 
 <div class="grid" style="--hour: {HOUR}px; --day-h: {DAY_HEIGHT}px; --cols: {days.length}">
   <!-- Day headings, and the band of things that have no time of day. -->
@@ -704,17 +825,21 @@
             ondragend={() => (bandDrop = null)}
             onclick={() => (calendar.selection = { kind: 'event', id: event.id })}
             oncontextmenu={(e) => {
-              calendar.selection = { kind: 'event', id: event.id }
+              // Not on a phone: the page would open under the menu.
+              if (!phone.on) calendar.selection = { kind: 'event', id: event.id }
               menu.show(e, eventMenu(event))
             }}><span class="chip-text">{event.title}</span></button
           >
         {/each}
         {#each calendar.untimedMarksOn(iso) as mark (mark.key)}
-          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
           <span
             class="chip reading"
             style="--c: {mark.tracker.color}"
             title={mark.label}
+            onclick={(e) => {
+              if (phone.on) menu.show(e, readingMenu(mark.reading, mark.tracker))
+            }}
             oncontextmenu={(e) => menu.show(e, readingMenu(mark.reading, mark.tracker))}
           >
             <TrackerIcon
@@ -734,7 +859,10 @@
             title="Due: {task.title}"
             draggable={!phone.on}
             ondragstart={(e) => e.dataTransfer?.setData('text/x-jatayu-task', task.id)}
-            onclick={() => (calendar.selection = null)}
+            onclick={(e) => {
+              if (phone.on) menu.show(e, calendarTaskMenu(task))
+              else calendar.selection = null
+            }}
             oncontextmenu={(e) => menu.show(e, calendarTaskMenu(task))}
           >
             <Icon name={task.status === 'done' ? 'check' : 'circle'} size={11} weight={2} />
@@ -750,6 +878,18 @@
     class="body scroll"
     bind:this={body}
     use:pullToRefresh={{ refresh: () => calendar.syncAll(), disabled: drag !== null }}
+    use:swipeBetween={{
+      next: () => calendar.step(1),
+      prev: () => calendar.step(-1),
+      disabled: drag !== null,
+      moves: () => daysBox,
+    }}
+    use:pinch={{
+      start: pinchStart,
+      move: pinchMove,
+      end: () => hourPref.set(phoneHour),
+      disabled: held !== null,
+    }}
   >
     <div class="canvas">
       <div class="gutter">
@@ -758,202 +898,226 @@
         {/each}
       </div>
 
-      {#each days as iso (iso)}
-        {@const draft = draftOn(iso)}
-        {@const pending = pendingOn(iso)}
-        {@const lay = layout(iso)}
-        <!-- svelte-ignore a11y_no_static_element_interactions -->
-        <div
-          class="col"
-          class:today={iso === currentDay}
-          onpointerdown={(e) => onColumnPointerDown(e, iso)}
-          onpointermove={(e) => onColumnPointerMove(e, iso)}
-          oncontextmenu={(e) =>
-            menu.show(e, timeMenu(iso, snap(minutesAt(e.currentTarget, e.clientY))))}
-          ondragover={(e) => onDragOver(e, iso)}
-          ondragleave={() => (dropAt = null)}
-          ondrop={(e) => onDrop(e, iso)}
-        >
-          {#each hours as h (h)}<div class="rule" style="top: {h * HOUR}px"></div>{/each}
+      <div
+        class="days"
+        bind:this={daysBox}
+        use:holdDrag={{
+          lift: liftAt,
+          move: fingerTo,
+          drop: fingerDrop,
+          cancel: fingerCancel,
+          hold: true,
+          scrolls: () => body,
+        }}
+      >
+        {#each days as iso (iso)}
+          {@const draft = draftOn(iso)}
+          {@const pending = pendingOn(iso)}
+          {@const lay = layout(iso)}
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div
+            class="col"
+            data-day={iso}
+            class:today={iso === currentDay}
+            onpointerdown={(e) => onColumnPointerDown(e, iso)}
+            onpointermove={(e) => onColumnPointerMove(e, iso)}
+            oncontextmenu={(e) =>
+              menu.show(e, timeMenu(iso, snap(minutesAt(e.currentTarget, e.clientY))))}
+            ondragover={(e) => onDragOver(e, iso)}
+            ondragleave={() => (dropAt = null)}
+            ondrop={(e) => onDrop(e, iso)}
+          >
+            {#each hours as h (h)}<div class="rule" style="top: {h * HOUR}px"></div>{/each}
 
-          {#each lay.placed as p (p.slot.key)}
-            {#if p.slot.proposal}
-              <!-- A dream's plan: outlined rather than filled, and drawn through the shared
-                   ghost shell rather than the ordinary slot, so accept and
-                   decline are the same two buttons every ghost in the app
-                   offers. Still positioned exactly like a real block, and
-                   still draggable to a new time -- see `onSlotPointerDown`. -->
-              <div
-                class="slotwrap"
-                style="top: {p.top}px; height: {p.height}px; left: {p.left}; width: {p.width}"
-                onpointerdown={(e) => onSlotPointerDown(e, p, iso)}
-                oncontextmenu={(e) => onSlotContextMenu(e, p.slot)}
-              >
-                <ProposalGhost
-                  proposal={p.slot.proposal}
-                  compact
-                  color={p.slot.color}
-                  onopen={() => calendar.selectProposal(p.slot.proposal!)}
+            {#each lay.placed as p (p.slot.key)}
+              {#if p.slot.proposal}
+                <!-- A dream's plan: outlined rather than filled, and drawn through the shared
+                     ghost shell rather than the ordinary slot, so accept and
+                     decline are the same two buttons every ghost in the app
+                     offers. Still positioned exactly like a real block, and
+                     still draggable to a new time -- see `onSlotPointerDown`. -->
+                <div
+                  class="slotwrap"
+                  class:held={held?.key === p.slot.key}
+                  class:source={held?.key === p.slot.key && isDragging(p.slot)}
+                  data-slot={p.slot.key}
+                  style="top: {p.top}px; height: {p.height}px; left: {p.left}; width: {p.width}"
+                  onpointerdown={(e) => onSlotPointerDown(e, p, iso)}
+                  oncontextmenu={(e) => onSlotContextMenu(e, p.slot)}
                 >
-                  <span class="slottitle">{p.slot.title}</span>
-                  <span class="slottime">{clockOf(p.slot.start)}</span>
-                </ProposalGhost>
-              </div>
-            {:else}
-              {@const picked = p.slot.block
-                ? calendar.selection?.kind === 'block' && calendar.selection.id === p.slot.block.id
-                : calendar.selection?.kind === 'event' &&
-                  calendar.selection.id === p.slot.event?.id}
-              <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
-              <div
-                class="slot {p.slot.kind}"
-                class:cancelled={p.slot.cancelled}
-                class:past={iso < currentDay || (iso === currentDay && p.slot.end <= nowMinutes)}
-                class:free={p.slot.free}
-                class:live={p.slot.live}
-                class:movable={p.slot.movable}
-                class:saving={p.slot.saving}
-                class:tight={p.height < ONE_LINE}
-                class:sel={picked}
-                style="top: {p.top}px; height: {p.height}px; left: {p.left}; width: {(picked &&
-                  p.clear) ||
-                  p.width}; --c: {p.slot.color}"
-                title={p.slot.saving
-                  ? `Moving it on ${calendar.calendarOf(p.slot.event!.calendarId)?.name ?? 'its calendar'}…`
-                  : `${p.slot.title} · ${clockOf(p.slot.start)}`}
-                onpointerdown={(e) => onSlotPointerDown(e, p, iso)}
-                onclick={(e) => onSlotClick(e, p.slot)}
-                oncontextmenu={(e) => onSlotContextMenu(e, p.slot)}
-              >
-                {#if p.slot.tracker}
-                  <!-- A tracked span is usually short -- 30 minutes is 23px --
-                       so it says everything on one line, with the tracker's
-                       own mark instead of a start time. The pips on the rail
-                       beside it are the same glyph, which is what ties the two
-                       halves of this layer together. -->
-                  <span class="slotline">
-                    <TrackerIcon
-                      name={p.slot.tracker.icon}
-                      color={p.slot.color}
-                      size={12}
-                      tile={false}
-                    />
-                    <span class="slottitle">{p.slot.title} · {p.slot.subtitle}</span>
-                  </span>
-                {:else if p.height < TWO_LINES}
-                  <!-- Too short for two lines, so the title alone: where the
-                       box sits on the grid already says when. -->
-                  <span class="oneline">
+                  <ProposalGhost
+                    proposal={p.slot.proposal}
+                    compact
+                    color={p.slot.color}
+                    onopen={() => calendar.selectProposal(p.slot.proposal!)}
+                  >
                     <span class="slottitle">{p.slot.title}</span>
+                    <span class="slottime">{clockOf(p.slot.start)}</span>
+                  </ProposalGhost>
+                </div>
+              {:else}
+                {@const picked = p.slot.block
+                  ? calendar.selection?.kind === 'block' &&
+                    calendar.selection.id === p.slot.block.id
+                  : calendar.selection?.kind === 'event' &&
+                    calendar.selection.id === p.slot.event?.id}
+                <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+                <div
+                  class="slot {p.slot.kind}"
+                  class:cancelled={p.slot.cancelled}
+                  class:past={iso < currentDay || (iso === currentDay && p.slot.end <= nowMinutes)}
+                  class:free={p.slot.free}
+                  class:live={p.slot.live}
+                  class:movable={p.slot.movable}
+                  class:saving={p.slot.saving}
+                  class:tight={p.height < ONE_LINE}
+                  class:sel={picked}
+                  class:held={held?.key === p.slot.key}
+                  class:source={held?.key === p.slot.key && isDragging(p.slot)}
+                  data-slot={p.slot.key}
+                  style="top: {p.top}px; height: {p.height}px; left: {p.left}; width: {(picked &&
+                    p.clear) ||
+                    p.width}; --c: {p.slot.color}"
+                  title={p.slot.saving
+                    ? `Moving it on ${calendar.calendarOf(p.slot.event!.calendarId)?.name ?? 'its calendar'}…`
+                    : `${p.slot.title} · ${clockOf(p.slot.start)}`}
+                  onpointerdown={(e) => onSlotPointerDown(e, p, iso)}
+                  onclick={(e) => onSlotClick(e, p.slot)}
+                  oncontextmenu={(e) => onSlotContextMenu(e, p.slot)}
+                >
+                  {#if p.slot.tracker}
+                    <!-- A tracked span is usually short -- 30 minutes is 23px --
+                         so it says everything on one line, with the tracker's
+                         own mark instead of a start time. The pips on the rail
+                         beside it are the same glyph, which is what ties the two
+                         halves of this layer together. -->
+                    <span class="slotline">
+                      <TrackerIcon
+                        name={p.slot.tracker.icon}
+                        color={p.slot.color}
+                        size={12}
+                        tile={false}
+                      />
+                      <span class="slottitle">{p.slot.title} · {p.slot.subtitle}</span>
+                    </span>
+                  {:else if p.height < TWO_LINES}
+                    <!-- Too short for two lines, so the title alone: where the
+                         box sits on the grid already says when. -->
+                    <span class="oneline">
+                      <span class="slottitle">{p.slot.title}</span>
+                    </span>
+                  {:else}
+                    <span class="slottitle">{p.slot.title}</span>
+                    <span class="slottime">{clockOf(p.slot.start)}</span>
+                    {#if p.height > 42 && p.slot.subtitle}
+                      <span class="slotsub">{p.slot.subtitle}</span>
+                    {/if}
+                  {/if}
+                  {#if p.slot.block?.kind === 'planned' && iso === currentDay && p.height >= TWO_LINES}
+                    {@const start = blockStart(p.slot.block)}
+                    <!-- The press stays here: on the block it would begin a drag. -->
+                    <button
+                      class="play"
+                      aria-label={start.label}
+                      onpointerdown={(e) => e.stopPropagation()}
+                      onclick={(e) => {
+                        e.stopPropagation()
+                        start.run()
+                      }}
+                    >
+                      <Icon name="play" size={11} />
+                    </button>
+                  {/if}
+                  {#if p.slot.movable}<span class="handle"></span>{/if}
+                </div>
+              {/if}
+            {/each}
+
+            {#each lay.more as m (m.key)}
+              <button
+                class="more"
+                style="top: {m.top}px"
+                aria-label="{m.count} more at this time. Open the day to see them all."
+                onpointerdown={(e) => e.stopPropagation()}
+                onclick={() => {
+                  calendar.view = 'day'
+                  calendar.goto(iso)
+                }}>+{m.count}</button
+              >
+            {/each}
+
+            <!-- Tracked moments, on a rail down the left of the column.
+                 Deliberately not slots: a dose has no length, and giving it
+                 one would put a rectangle on the grid that claims fifteen
+                 minutes nobody spent. The rail is 14px, which is enough for a
+                 mark and not enough to compete with the day. -->
+            {#each calendar.marksOn(iso) as mark (mark.key)}
+              <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+              <span
+                class="mark"
+                style="top: {((mark.minute ?? 0) / 60) * HOUR}px; --c: {mark.tracker.color}"
+                title="{mark.label} · {clockOf(mark.minute ?? 0)}"
+                onclick={(e) => {
+                  if (phone.on) menu.show(e, readingMenu(mark.reading, mark.tracker))
+                }}
+                oncontextmenu={(e) => menu.show(e, readingMenu(mark.reading, mark.tracker))}
+              >
+                <TrackerIcon
+                  name={mark.tracker.icon}
+                  color={mark.tracker.color}
+                  size={14}
+                  tile={false}
+                />
+              </span>
+            {/each}
+
+            {#if pending}
+              <!-- The new event, before Save. Its own pointer handler, so a
+                   press on it moves it rather than starting another one under
+                   it; and its own menu, since the column's would offer to make
+                   a second. -->
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div
+                class="pending"
+                class:tight={pending.height < ONE_LINE}
+                style="top: {pending.top}px; height: {pending.height}px; --c: {pending.color}"
+                title="Not saved yet"
+                onpointerdown={(e) => onPendingPointerDown(e, iso, pending)}
+                oncontextmenu={(e) => menu.show(e, draftMenu())}
+              >
+                {#if pending.height < TWO_LINES}
+                  <span class="oneline">
+                    <span class="slottitle">{pending.title}</span>
                   </span>
                 {:else}
-                  <span class="slottitle">{p.slot.title}</span>
-                  <span class="slottime">{clockOf(p.slot.start)}</span>
-                  {#if p.height > 42 && p.slot.subtitle}
-                    <span class="slotsub">{p.slot.subtitle}</span>
-                  {/if}
+                  <span class="slottitle">{pending.title}</span>
+                  <span class="slottime">{pending.time}</span>
                 {/if}
-                {#if p.slot.block?.kind === 'planned' && iso === currentDay && p.height >= TWO_LINES}
-                  {@const start = blockStart(p.slot.block)}
-                  <!-- The press stays here: on the block it would begin a drag. -->
-                  <button
-                    class="play"
-                    aria-label={start.label}
-                    onpointerdown={(e) => e.stopPropagation()}
-                    onclick={(e) => {
-                      e.stopPropagation()
-                      start.run()
-                    }}
-                  >
-                    <Icon name="play" size={11} />
-                  </button>
-                {/if}
-                {#if p.slot.movable}<span class="handle"></span>{/if}
+                <span class="handle"></span>
               </div>
             {/if}
-          {/each}
 
-          {#each lay.more as m (m.key)}
-            <button
-              class="more"
-              style="top: {m.top}px"
-              aria-label="{m.count} more at this time. Open the day to see them all."
-              onpointerdown={(e) => e.stopPropagation()}
-              onclick={() => {
-                calendar.view = 'day'
-                calendar.goto(iso)
-              }}>+{m.count}</button
-            >
-          {/each}
+            {#if draft}
+              <div
+                class="draft"
+                style="top: {draft.top}px; height: {draft.height}px; --c: {draft.color}"
+              >
+                {draft.label}
+              </div>
+            {/if}
 
-          <!-- Tracked moments, on a rail down the left of the column.
-               Deliberately not slots: a dose has no length, and giving it
-               one would put a rectangle on the grid that claims fifteen
-               minutes nobody spent. The rail is 14px, which is enough for a
-               mark and not enough to compete with the day. -->
-          {#each calendar.marksOn(iso) as mark (mark.key)}
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <span
-              class="mark"
-              style="top: {((mark.minute ?? 0) / 60) * HOUR}px; --c: {mark.tracker.color}"
-              title="{mark.label} · {clockOf(mark.minute ?? 0)}"
-              oncontextmenu={(e) => menu.show(e, readingMenu(mark.reading, mark.tracker))}
-            >
-              <TrackerIcon
-                name={mark.tracker.icon}
-                color={mark.tracker.color}
-                size={14}
-                tile={false}
-              />
-            </span>
-          {/each}
+            {#if dropAt?.day === iso}
+              <div class="dropline" style="top: {(dropAt.minutes / 60) * HOUR}px"></div>
+            {/if}
 
-          {#if pending}
-            <!-- The new event, before Save. Its own pointer handler, so a
-                 press on it moves it rather than starting another one under
-                 it; and its own menu, since the column's would offer to make
-                 a second. -->
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div
-              class="pending"
-              class:tight={pending.height < ONE_LINE}
-              style="top: {pending.top}px; height: {pending.height}px; --c: {pending.color}"
-              title="Not saved yet"
-              onpointerdown={(e) => onPendingPointerDown(e, iso, pending)}
-              oncontextmenu={(e) => menu.show(e, draftMenu())}
-            >
-              {#if pending.height < TWO_LINES}
-                <span class="oneline">
-                  <span class="slottitle">{pending.title}</span>
-                </span>
-              {:else}
-                <span class="slottitle">{pending.title}</span>
-                <span class="slottime">{pending.time}</span>
-              {/if}
-              <span class="handle"></span>
-            </div>
-          {/if}
-
-          {#if draft}
-            <div
-              class="draft"
-              style="top: {draft.top}px; height: {draft.height}px; --c: {draft.color}"
-            >
-              {draft.label}
-            </div>
-          {/if}
-
-          {#if dropAt?.day === iso}
-            <div class="dropline" style="top: {(dropAt.minutes / 60) * HOUR}px"></div>
-          {/if}
-
-          {#if iso === currentDay}
-            <div class="nowline" style="top: {(nowMinutes / 60) * HOUR}px">
-              <span class="nowdot"></span>
-            </div>
-          {/if}
-        </div>
-      {/each}
+            {#if iso === currentDay}
+              <div class="nowline" style="top: {(nowMinutes / 60) * HOUR}px">
+                <span class="nowdot"></span>
+              </div>
+            {/if}
+          </div>
+        {/each}
+      </div>
     </div>
   </div>
 </div>
@@ -1150,7 +1314,8 @@
     background: var(--bg-active);
   }
   /* A reading with no time of day. Not a button: there is nothing to open,
-     and it is edited on the day's entry where the tracker is named. */
+     and it is edited on the day's entry where the tracker is named. A finger's
+     tap shows its menu. */
   .chip.reading {
     cursor: default;
   }
@@ -1170,6 +1335,10 @@
 
   .gutter {
     position: relative;
+  }
+  /* A box of their own only on a phone, where a swipe moves them. */
+  .days {
+    display: contents;
   }
   .hour {
     height: var(--hour);
@@ -1460,6 +1629,22 @@
     cursor: default;
   }
 
+  /* In a finger's hand: raised, and faint once it has been moved, where the
+     draft says where it is going. */
+  .slot.held {
+    box-shadow:
+      inset 3px 0 0 var(--bar),
+      var(--shadow-lg);
+    z-index: 4;
+  }
+  .slotwrap.held {
+    box-shadow: var(--shadow-lg);
+  }
+  .slot.source,
+  .slotwrap.source {
+    opacity: 0.35;
+  }
+
   /* The bottom few pixels resize instead of moving. */
   .handle {
     position: absolute;
@@ -1557,6 +1742,19 @@
     display: none;
   }
 
+  :global([data-phone]) .days {
+    display: grid;
+    grid-column: 2 / -1;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    min-width: 0;
+  }
+  /* The days slide under the hours when swiped. The last few pixels are left
+     clear for the now line's dot. */
+  :global([data-phone]) .gutter {
+    z-index: 6;
+    background: linear-gradient(to left, transparent 4px, var(--stage) 4px);
+  }
+
   /* A finger scrolls the grid. Without this the column keeps the desktop's
      `none`, and a swipe that starts on it -- all of the grid is column --
      cannot scroll at all. */
@@ -1578,6 +1776,20 @@
   :global([data-phone]) .slot {
     font-size: var(--text-sm);
     padding-inline: 9px 6px;
+  }
+  :global([data-phone]) .slot:active {
+    --fill: 24%;
+  }
+  /* A finger's worth to press, round the same small circle. */
+  :global([data-phone]) .play::after {
+    content: '';
+    position: absolute;
+    inset: -4px -4px -12px -12px;
+  }
+  :global([data-phone]) .mark::after {
+    content: '';
+    position: absolute;
+    inset: -12px;
   }
   :global([data-phone]) .slottime,
   :global([data-phone]) .slotsub,

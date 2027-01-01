@@ -13,6 +13,7 @@
   // on screen until dismissed.
 
   import { health } from '../../lib/health/health.svelte'
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { sessions as running } from '../../lib/sessions/sessions.svelte'
   import { startButton } from '../../lib/todo/start'
   import {
@@ -147,7 +148,7 @@
   }
 </script>
 
-<div class="training scroll">
+<div class="training scroll" use:pullToRefresh={{ refresh: () => health.refreshNow() }}>
   <div class="page page-column">
     <div class="start">
       <button class="btn btn-primary start-btn" onclick={() => void health.startSession()}>

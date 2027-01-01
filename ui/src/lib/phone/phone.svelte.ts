@@ -19,6 +19,7 @@ import { api, mobileShell } from '../api'
 import type { Section } from '../apps'
 import { isIOS } from '../platform'
 import { holdPage, reducedMotion, type PageSlide } from '../ui/back-swipe'
+import { claimsSideways, takeTouch } from '../ui/finger'
 
 const QUERY = '(max-width: 640px), (max-height: 500px) and (max-width: 960px)'
 
@@ -146,28 +147,6 @@ const SWIPE_SHARE = 0.35
 const SWIPE_SPEED = 0.35
 const SWIPE_FLICK = 40
 
-/**
- * The touch began on something a sideways drag means something to: a slider,
- * or anything between it and the page that scrolls sideways. A drag there is
- * that thing's, never a way back. Nor with words selected, whose handles are
- * dragged, or in the field being written in one line at a time, which scrolls
- * to its end; a note's text is the whole page, and a swipe in from the edge
- * goes back from it as from any other.
- */
-function claimsSideways(target: EventTarget | null): boolean {
-  if (!(target instanceof Element)) return false
-  if (target.closest('input, select')) return true
-  if (window.getSelection()?.isCollapsed === false) return true
-  const area = target.closest('textarea')
-  if (area && area.selectionStart !== area.selectionEnd) return true
-  for (let at: Element | null = target; at && at !== document.body; at = at.parentElement) {
-    if (at.scrollWidth <= at.clientWidth) continue
-    const overflow = getComputedStyle(at).overflowX
-    if (overflow === 'auto' || overflow === 'scroll') return true
-  }
-  return false
-}
-
 interface Layer {
   id: number
   close: () => void
@@ -187,6 +166,8 @@ class Back {
    *  when it has, in the order they were opened. */
   #waiting: Layer[] = []
   #timer: ReturnType<typeof setTimeout> | undefined
+  /** Entries to be taken off, of layers closing together. */
+  #owed = 0
   #listening = false
   #held = false
 
@@ -315,7 +296,10 @@ class Back {
           touch.clientX <= SWIPE_EDGE &&
           this.#layers.length > 0 &&
           !this.#held &&
-          !claimsSideways(e.target)
+          // The drawer is pushed back the other way, and what is beside it is
+          // there to be tapped (`shell/drawer.ts`).
+          !(e.target as Element).closest?.('.sidebar.peeking, .scrim.drawer') &&
+          !claimsSideways(e.target, null, true)
             ? { x: touch.clientX, y: touch.clientY, target: e.target, was: [] }
             : null
       },
@@ -331,7 +315,8 @@ class Back {
         if (touching.slide === undefined) {
           if (Math.max(Math.abs(across), down) < SWIPE_SLOP) return
           // More down than across: a scroll that began at the edge.
-          if (across < down * 1.2 || !phone.on || this.#layers.length === 0) {
+          // Or something else has it: a row in the hand, two fingers.
+          if (across < down * 1.2 || !phone.on || this.#layers.length === 0 || !takeTouch(this)) {
             touching = null
             return
           }
@@ -415,15 +400,22 @@ class Back {
     // entries are alike, so taking any one off the end is taking this one.
     const [layer] = this.#layers.splice(at, 1)
     if (!layer?.pushed) return
+    // Those closing together -- four folders left by one press -- are one step
+    // back: asked to go back four times in a row, a browser goes once.
+    if (this.#owed++ > 0) return
     this.#quiet++
-    history.go(-1)
-    // A traversal that cannot happen -- already at the first entry -- never
-    // says so; the layers waiting on it are not left waiting for ever.
-    clearTimeout(this.#timer)
-    this.#timer = setTimeout(() => {
-      this.#quiet = 0
-      this.#landed()
-    }, 500)
+    queueMicrotask(() => {
+      const by = this.#owed
+      this.#owed = 0
+      history.go(-by)
+      // A traversal that cannot happen -- already at the first entry -- never
+      // says so; the layers waiting on it are not left waiting for ever.
+      clearTimeout(this.#timer)
+      this.#timer = setTimeout(() => {
+        this.#quiet = 0
+        this.#landed()
+      }, 500)
+    })
   }
 }
 
@@ -451,6 +443,20 @@ export function closesOnBack(
     if (!isOpen) return
     return back.open(close, step)
   })
+}
+
+/** Steps gone into that back leaves one by one; deeper ones go together. */
+const STEPS = 16
+
+/**
+ * The same for what is gone into a step at a time: a folder in a folder, the
+ * questions of a form. Back goes `up` one of the `depth()` steps. A layer for
+ * each of them and not one that opens itself again: see `hold`.
+ */
+export function stepsOnBack(depth: () => number, up: () => void) {
+  for (let level = 1; level <= STEPS; level++) {
+    closesOnBack(() => depth() >= level, up, { step: true })
+  }
 }
 
 /**

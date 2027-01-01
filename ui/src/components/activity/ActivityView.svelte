@@ -31,12 +31,14 @@
   import { proposals } from '../../lib/assistant/proposals.svelte'
   import { mayEscalate } from '../../lib/notices/notices'
   import { notices, POLL_MS } from '../../lib/notices/notices.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { settingsPartShown } from '../../lib/settings/settings-shown'
   import { app } from '../../lib/state.svelte'
   import { toTopBar, type ListBarSpec } from '../../lib/ui/list-bar'
   import { SEP, type MenuItem } from '../../lib/ui/menu'
   import { windowInFront } from '../../lib/ui/notify.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
   import AssistantPanes from '../assistant/AssistantPanes.svelte'
   import ChangeLog from '../assistant/ChangeLog.svelte'
@@ -279,6 +281,10 @@
     return out
   })
 
+  /** Read again what this page shows, ahead of the next poll. */
+  const refresh = () =>
+    Promise.all([notices.refresh(), activity.read(), assistant.refreshChanges()])
+
   const spec = $derived<ListBarSpec>({
     title: 'Activity',
     viewsLabel: 'Activity views',
@@ -307,6 +313,9 @@
       { id: 'close', label: 'Close Activity', icon: 'close', run: () => panels.closeSettings() },
     ],
     more: () => [
+      ...(phone.on
+        ? [{ label: 'Refresh', icon: 'refresh' as const, run: () => void refresh() }]
+        : []),
       { label: 'Mark all as seen', icon: 'tick', run: () => void activity.markAllSeen() },
       {
         label: 'How long it is kept',
@@ -339,7 +348,7 @@
 <div class="shell-stage activity-stage">
   <main class="pane column-page" aria-label="Activity">
     <ListBar {spec} />
-    <div class="scroll" bind:this={pane}>
+    <div class="scroll" bind:this={pane} use:pullToRefresh={{ refresh }}>
       <div class="page-column narrow">
         {#if gone}<p class="said" role="status">That notification is no longer here.</p>{/if}
 
@@ -472,6 +481,10 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
+  }
+  /* The pull's arrow is placed against it. */
+  :global([data-phone]) .pane {
+    position: relative;
   }
   .pane > .scroll {
     flex: 1;

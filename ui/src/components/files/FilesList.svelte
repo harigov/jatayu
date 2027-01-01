@@ -7,7 +7,7 @@
   // Cmd adds, Shift extends; the arrows walk, Enter opens, Delete trashes,
   // F2 renames; files drag onto a folder to move into it. Rows are windowed
   // by `VirtualList` and the store pages the rest in near the end. The
-  // column heads sort, and say which way.
+  // column heads sort, and say which way. A phone's rows swipe.
 
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { files } from '../../lib/files/files.svelte'
@@ -33,9 +33,11 @@
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu } from '../../lib/ui/menu'
   import { phone } from '../../lib/phone/phone.svelte'
+  import type { SwipeAction } from '../../lib/ui/swipe'
   import type { FileEntry, FileSort } from '../../lib/types'
   import FileThumb from './FileThumb.svelte'
   import Icon from '../ui/Icon.svelte'
+  import SwipeRow from '../ui/SwipeRow.svelte'
   import Symbol from '../ui/Symbol.svelte'
   import VirtualList from '../ui/VirtualList.svelte'
 
@@ -170,7 +172,9 @@
   function menuFile(e: MouseEvent, cell: Extract<Cell, { kind: 'file' }>) {
     if (!picked.has(cell.file.id)) {
       cursor = cell.key
-      pick({ shiftKey: false, ctrlKey: false, metaKey: false }, cell.file.id)
+      // A long press while picking adds it: the picked ones are not dropped.
+      if (phone.on && files.selection.length > 0) files.select(cell.file.id, 'toggle')
+      else pick({ shiftKey: false, ctrlKey: false, metaKey: false }, cell.file.id)
     }
     void showFileMenu(e, cell.file, { rename: () => (renaming = cell.key) })
   }
@@ -212,6 +216,46 @@
   }
 
   let over = $state<string | null>(null)
+
+  // ── Swiping, on a phone ────────────────────────────────────────────
+  //
+  // The row's menu's own Favorites and Delete, or Restore in Recently deleted.
+
+  function swipeRight(file: FileEntry): SwipeAction[] {
+    if (trashed) {
+      return [
+        {
+          label: 'Restore',
+          icon: 'refresh',
+          color: 'var(--success)',
+          goes: true,
+          run: () => files.restore([file.id]),
+        },
+      ]
+    }
+    return [
+      {
+        label: file.favourite ? 'Remove from favorites' : 'Add to favorites',
+        icon: 'star',
+        color: 'var(--warning)',
+        goes: file.favourite && files.view === 'favourites',
+        run: () => files.toggleFavourite(file.id),
+      },
+    ]
+  }
+
+  function swipeLeft(file: FileEntry): SwipeAction[] {
+    if (trashed) return []
+    return [
+      {
+        label: 'Delete',
+        icon: 'trash',
+        color: 'var(--danger)',
+        goes: true,
+        run: () => files.trash([file.id]),
+      },
+    ]
+  }
 
   // ── Rename in place ────────────────────────────────────────────────
 
@@ -387,81 +431,90 @@
         {:else if cell.kind === 'file'}
           {@const file = cell.file}
           {@const missing = file.status.state === 'missing'}
-          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
-          <div
-            class="line list-row"
-            class:sel={picked.has(file.id)}
-            class:cursor={cursor === cell.key}
-            class:gone={missing}
-            class:narrow={!showWhen}
-            class:slim={!showSize}
-            role="option"
-            aria-selected={picked.has(file.id)}
-            draggable={!trashed && renaming !== cell.key && !phone.on}
-            onclick={(e) => clickFile(e, cell)}
-            ondblclick={() => files.open(file.id)}
-            oncontextmenu={(e) => menuFile(e, cell)}
-            ondragstart={(e) => startDrag(e, file)}
+          <SwipeRow
+            toRight={() => swipeRight(file)}
+            toLeft={() => swipeLeft(file)}
+            disabled={files.selection.length > 0 ||
+              renaming === cell.key ||
+              files.view === 'missing'}
           >
-            {#if phone.on}
-              <button
-                class="pic tick"
-                class:on={picked.has(file.id)}
-                aria-label="Select {file.name}"
-                aria-pressed={picked.has(file.id)}
-                onclick={(e) => tickFile(e, cell)}
-              >
-                <FileThumb {file} size={44} />
-                <span class="ring"><Icon name="check" size={13} weight={2.5} /></span>
-              </button>
-            {:else}
-              <span class="pic"><FileThumb {file} size={36} /></span>
-            {/if}
-            <span class="main">
-              {#if renaming === cell.key}
-                <input
-                  class="rename"
-                  value={file.name}
-                  aria-label="File name"
-                  use:renameField
-                  onclick={(e) => e.stopPropagation()}
-                  ondblclick={(e) => e.stopPropagation()}
-                  onkeydown={(e) => renameKeys(e, cell)}
-                  onblur={(e) => commit(cell, e.currentTarget)}
-                />
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_interactive_supports_focus -->
+            <div
+              class="line list-row"
+              class:sel={picked.has(file.id)}
+              class:cursor={cursor === cell.key}
+              class:gone={missing}
+              class:narrow={!showWhen}
+              class:slim={!showSize}
+              role="option"
+              aria-selected={picked.has(file.id)}
+              draggable={!trashed && renaming !== cell.key && !phone.on}
+              onclick={(e) => clickFile(e, cell)}
+              ondblclick={() => !phone.on && files.open(file.id)}
+              oncontextmenu={(e) => menuFile(e, cell)}
+              ondragstart={(e) => startDrag(e, file)}
+            >
+              {#if phone.on}
+                <button
+                  class="pic tick"
+                  class:on={picked.has(file.id)}
+                  aria-label="Select {file.name}"
+                  aria-pressed={picked.has(file.id)}
+                  onclick={(e) => tickFile(e, cell)}
+                >
+                  <FileThumb {file} size={44} />
+                  <span class="ring"><Icon name="check" size={13} weight={2.5} /></span>
+                </button>
               {:else}
-                <span class="name" title={file.name}>{file.name}</span>
+                <span class="pic"><FileThumb {file} size={36} /></span>
               {/if}
-              <span class="sub">{phone.on ? phoneLine(file) : line(file)}</span>
-            </span>
-            {#if showWhen}<span class="when">{rowDate(fileWhen(file))}</span>{/if}
-            {#if showSize}<span class="size">{formatSize(file.size)}</span>{/if}
-            <span class="marks">
-              {#if missing}
-                <span class="mark bad" title="Not found in your folder"
-                  ><Icon name="alert" size={14} /></span
-                >
-              {/if}
-              <!-- One mark for both, as on a tile: see `FilesGrid`. -->
-              {#if file.rating}
-                <span
-                  class="mark rated"
-                  class:fave={file.favourite && files.view !== 'favourites'}
-                  title="{file.rating} of 5{file.favourite ? ', favorite' : ''}"
-                  ><Icon name="star" size={13} filled />{file.rating}</span
-                >
-              {:else if file.favourite && files.view !== 'favourites'}
-                <span class="mark star" title="Favorite"><Icon name="star" size={13} filled /></span
-                >
-              {/if}
-              {#if file.storage.kind === 'sealed'}
-                <span class="mark" title="Encrypted"><Icon name="lock" size={13} /></span>
-              {/if}
-              {#if file.stack}
-                <span class="mark" title="In a stack"><Icon name="layers" size={13} /></span>
-              {/if}
-            </span>
-          </div>
+              <span class="main">
+                {#if renaming === cell.key}
+                  <input
+                    class="rename"
+                    value={file.name}
+                    aria-label="File name"
+                    use:renameField
+                    onclick={(e) => e.stopPropagation()}
+                    ondblclick={(e) => e.stopPropagation()}
+                    onkeydown={(e) => renameKeys(e, cell)}
+                    onblur={(e) => commit(cell, e.currentTarget)}
+                  />
+                {:else}
+                  <span class="name" title={file.name}>{file.name}</span>
+                {/if}
+                <span class="sub">{phone.on ? phoneLine(file) : line(file)}</span>
+              </span>
+              {#if showWhen}<span class="when">{rowDate(fileWhen(file))}</span>{/if}
+              {#if showSize}<span class="size">{formatSize(file.size)}</span>{/if}
+              <span class="marks">
+                {#if missing}
+                  <span class="mark bad" title="Not found in your folder"
+                    ><Icon name="alert" size={14} /></span
+                  >
+                {/if}
+                <!-- One mark for both, as on a tile: see `FilesGrid`. -->
+                {#if file.rating}
+                  <span
+                    class="mark rated"
+                    class:fave={file.favourite && files.view !== 'favourites'}
+                    title="{file.rating} of 5{file.favourite ? ', favorite' : ''}"
+                    ><Icon name="star" size={13} filled />{file.rating}</span
+                  >
+                {:else if file.favourite && files.view !== 'favourites'}
+                  <span class="mark star" title="Favorite"
+                    ><Icon name="star" size={13} filled /></span
+                  >
+                {/if}
+                {#if file.storage.kind === 'sealed'}
+                  <span class="mark" title="Encrypted"><Icon name="lock" size={13} /></span>
+                {/if}
+                {#if file.stack}
+                  <span class="mark" title="In a stack"><Icon name="layers" size={13} /></span>
+                {/if}
+              </span>
+            </div>
+          </SwipeRow>
         {/if}
       {/snippet}
     </VirtualList>
@@ -676,6 +729,10 @@
   }
   :global([data-phone]) .rows {
     padding-bottom: var(--fab-clear);
+  }
+  /* A tap leaves no row lit once its file is closed. */
+  :global([data-phone]) .line.cursor:not(.sel):not(:active) {
+    background: transparent;
   }
   .pic.tick {
     position: relative;

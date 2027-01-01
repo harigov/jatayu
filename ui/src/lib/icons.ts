@@ -322,6 +322,19 @@ export const ICONS = {
     '<path d="M21 15v3.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5V15"/>' +
     '<path d="M8 12 12 16l4-4"/><path d="M12 16V4.5"/>',
 
+  // A glass with a plus in it: look closer, and four corners: over the whole
+  // screen. Lucide's "zoom-in" and "maximize".
+  zoom:
+    '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.4-4.4"/>' +
+    '<path d="M11 8.5v5"/><path d="M8.5 11h5"/>',
+  fullscreen:
+    '<path d="M8.5 4H6a2 2 0 0 0-2 2v2.5"/><path d="M20 8.5V6a2 2 0 0 0-2-2h-2.5"/>' +
+    '<path d="M4 15.5V18a2 2 0 0 0 2 2h2.5"/><path d="M15.5 20H18a2 2 0 0 0 2-2v-2.5"/>',
+
+  // Lines with a small arrow at their side, in and out: a list's item.
+  indent: '<path d="m4 9 3 3-3 3"/><path d="M20 6h-9"/><path d="M20 12h-9"/><path d="M20 18h-9"/>',
+  outdent: '<path d="m7 9-3 3 3 3"/><path d="M20 6h-9"/><path d="M20 12h-9"/><path d="M20 18h-9"/>',
+
   // Two dots over two: the handle you grab to drag a card.
   grip:
     '<circle cx="9.5" cy="6.5" r="1.1"/><circle cx="14.5" cy="6.5" r="1.1"/>' +

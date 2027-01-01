@@ -17,11 +17,13 @@
   // the one row that is a job rather than a fact: it links to exactly those
   // transactions.
 
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { money, type CategoryFilter } from '../../lib/money/money.svelte'
-  import { formatMoney, parseMoney, plainMoney } from '../../lib/money/money'
+  import { formatMoney, parseMoney, plainMoney, thisMonth } from '../../lib/money/money'
   import { DEFAULT_COLORS, colorName } from '../../lib/colors'
   import { plural } from '../../lib/format'
   import { focusOnMount } from '../../lib/ui/focus'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import { menu } from '../../lib/ui/menu.svelte'
   import { SEP, tidyMenu, type MenuItem } from '../../lib/ui/menu'
   import { alsoInTopBar } from '../../lib/ui/topbar.svelte'
@@ -235,7 +237,10 @@
   }
 </script>
 
-<div class="budget scroll">
+<div
+  class="budget scroll"
+  use:pullToRefresh={{ refresh: () => money.syncNow(), disabled: money.links.length === 0 }}
+>
   {#if groups.length === 0}
     <EmptyState lead="No categories yet">
       {#snippet note()}
@@ -246,7 +251,13 @@
       {/snippet}
     </EmptyState>
   {:else}
-    <div class="sheet-of-rows page-column">
+    <div
+      class="sheet-of-rows page-column"
+      use:swipeBetween={{
+        prev: () => money.shiftMonth(-1),
+        next: (money.month || thisMonth()) >= thisMonth() ? null : () => money.shiftMonth(1),
+      }}
+    >
       <div class="total">
         <div class="total-figures">
           <span class="total-spent">{fmt(totals.spent)}</span>

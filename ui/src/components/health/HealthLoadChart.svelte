@@ -12,11 +12,14 @@
   // The house marks: columns at most 24 px wide, the last day at full
   // strength; hairline rules; the acute line smooth, ending in a dot; text in
   // text tokens. Only the peak and the last day are labelled; every column
-  // has its own tooltip. No wash under the line: the columns are behind it.
+  // has its own tooltip, which a phone reads under the plot, by touching it.
+  // No wash under the line: the columns are behind it.
 
   import { dateFormat } from '../../lib/format'
   import { formatNumber } from '../../lib/health/health'
+  import { phone } from '../../lib/phone/phone.svelte'
   import { curve } from '../../lib/ui/curve'
+  import { scrub } from '../../lib/ui/scrub'
 
   interface Props {
     /** Oldest first, one `[YYYY-MM-DD, load]` per day. */
@@ -61,6 +64,22 @@
   function valueText(value: number): string {
     return formatNumber(value, value >= 10 ? 0 : 1)
   }
+
+  function dayLine(row: (typeof rows)[number]): string {
+    return `${dayText(row.date)}: load ${valueText(row.load)}, last 7 days ${valueText(
+      row.acute,
+    )}, usual week ${valueText(row.chronic)}`
+  }
+
+  /** The day a finger is reading. */
+  let picked = $state<number | null>(null)
+  const read = $derived(picked === null ? null : (rows[picked] ?? null))
+
+  function readAt(x: number, e: PointerEvent) {
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
+    const at = Math.floor(((x - box.left) / box.width) * rows.length)
+    picked = Math.max(0, Math.min(rows.length - 1, at))
+  }
 </script>
 
 {#if rows.length === 0}
@@ -71,17 +90,17 @@
       class="plot"
       role="img"
       aria-label="Daily training load over {rows.length} days, peak {valueText(peak?.load ?? 0)}"
+      use:scrub={{
+        read: (x, _y, e) => readAt(x, e),
+        clear: () => (picked = null),
+        disabled: !phone.on,
+      }}
     >
       <span class="rule top" aria-hidden="true"></span>
       <span class="rule half" aria-hidden="true"></span>
       {#each rows as row, i (row.date)}
         {@const pct = (row.load / ceiling) * 100}
-        <div
-          class="slot"
-          title="{dayText(row.date)}: load {valueText(row.load)}, last 7 days {valueText(
-            row.acute,
-          )}, usual week {valueText(row.chronic)}"
-        >
+        <div class="slot" class:on={picked === i} title={dayLine(row)}>
           {#if row.load > 0}
             <span
               class="col viz-col"
@@ -103,8 +122,10 @@
         </svg>
       {/if}
     </div>
-    <p class="peaks">
-      {#if peak && last && peak.date !== last.date}
+    <p class="peaks" aria-live="polite">
+      {#if read}
+        {dayLine(read)}
+      {:else if peak && last && peak.date !== last.date}
         Peak {valueText(peak.load)} on {dayText(peak.date)} · Last {valueText(last.load)} on {dayText(
           last.date,
         )}
@@ -192,7 +213,8 @@
     align-items: flex-end;
     z-index: 0;
   }
-  .slot:hover {
+  .slot:hover,
+  .slot.on {
     background: var(--bg-hover);
   }
   .col {

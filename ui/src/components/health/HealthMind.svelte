@@ -9,6 +9,7 @@
   // one is saved.
 
   import { health } from '../../lib/health/health.svelte'
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import {
     BODY_REGIONS,
     BODY_SIDES,
@@ -332,7 +333,7 @@
   }
 </script>
 
-<div class="mind scroll">
+<div class="mind scroll" use:pullToRefresh={{ refresh: () => health.refreshNow() }}>
   <div class="page page-column">
     {#if !summary}
       <Loading centred />

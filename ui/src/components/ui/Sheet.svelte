@@ -23,6 +23,7 @@
   import type { Snippet } from 'svelte'
   import { trapFocus } from '../../lib/ui/focus'
   import { closesOnBack } from '../../lib/phone/phone.svelte'
+  import { dragToClose } from '../../lib/ui/drag-close'
   import { outOfSidebar } from '../../lib/ui/portal'
   import IconButton from './IconButton.svelte'
 
@@ -77,6 +78,8 @@
   /** A question: over whatever sheet it is about. */
   const asks = $derived(role === 'alertdialog')
 
+  let scrim = $state<HTMLElement | null>(null)
+
   const me = {}
   const top = () => open[open.length - 1] === me
   $effect(() => {
@@ -102,6 +105,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
 <div
+  bind:this={scrim}
   class={['scrim', asks && 'asks']}
   onclick={() => scrimCloses && !locked && void onclose()}
   use:outOfSidebar
@@ -113,6 +117,12 @@
   aria-label={label}
   use:outOfSidebar
   use:trapFocus
+  use:dragToClose={{
+    close: () => onclose(),
+    // What a stray press beside it may not close, a stray drag may not.
+    disabled: locked || !scrimCloses,
+    behind: () => scrim,
+  }}
 >
   {#if title}
     <header class="sheet-head">

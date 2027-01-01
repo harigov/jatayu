@@ -21,6 +21,8 @@
     speakerColor,
     speakerNameStyle,
   } from '../../lib/meetings/meetings-format'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import { menu } from '../../lib/ui/menu.svelte'
   import { measures } from '../../lib/trackers/measures.svelte'
   import { meetings } from '../../lib/meetings/meetings.svelte'
   import { notes } from '../../lib/notes/notes.svelte'
@@ -238,6 +240,13 @@
     }
   }
 
+  // On a phone a tap is how a page is scrolled and read, so there copying is in
+  // the line's long-press menu rather than on the tap.
+  function lineMenu(e: MouseEvent, seg: Segment) {
+    if (!phone.on) return
+    menu.show(e, [{ label: 'Copy line', icon: 'copy', run: () => void copyLine(seg) }])
+  }
+
   function startNaming(key: number) {
     namingKey = key
     nameDraft = ''
@@ -394,6 +403,7 @@
                       class="who-input"
                       bind:value={nameDraft}
                       placeholder="Name"
+                      enterkeyhint="done"
                       onkeydown={(e) => e.key === 'Enter' && void confirmName(nameDraft)}
                     />
                     <button class="option" onclick={() => void confirmName(nameDraft)}>Set</button>
@@ -483,7 +493,10 @@
               <button
                 class="line"
                 style="--c: {speakerColor(seg.speaker, speaker?.how.type === 'owner')}"
-                onclick={() => void copyLine(seg)}
+                onclick={() => {
+                  if (!phone.on) void copyLine(seg)
+                }}
+                oncontextmenu={(e) => lineMenu(e, seg)}
               >
                 <span class="swatch" aria-hidden="true"></span>
                 <span class="time">{formatOffset(seg.startMs)}</span>
@@ -765,5 +778,28 @@
   .hint {
     color: var(--fg-subtle);
     font-size: var(--text-sm);
+  }
+
+  /* Naming a speaker, and what is beside it, for a finger: a near miss here
+     names the voice as the wrong person. */
+  :global([data-phone]) .who {
+    gap: var(--sp-2);
+  }
+  :global([data-phone]) .option,
+  :global([data-phone]) .whois,
+  :global([data-phone]) .link {
+    min-width: 40px;
+    min-height: 40px;
+  }
+  :global([data-phone]) .option {
+    padding: 0 var(--sp-3);
+    font-size: var(--text-sm);
+  }
+  :global([data-phone]) .who-input,
+  :global([data-phone]) .search {
+    height: 40px;
+  }
+  :global([data-phone]) .line {
+    min-height: 40px;
   }
 </style>

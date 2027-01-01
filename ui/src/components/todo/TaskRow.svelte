@@ -1,6 +1,9 @@
 <script module lang="ts">
   import type { TaskId } from '../../lib/types'
   import type { Zone } from '../../lib/todo/tasklist'
+  import type { HoldDrag } from '../../lib/ui/hold-drag'
+
+  type Target = { id: TaskId; zone: Zone; parentId: TaskId | null }
 
   /**
    * The drag in progress, shared by every row in the list: which task is
@@ -10,11 +13,56 @@
    */
   const drag = $state<{
     id: TaskId | null
-    over: { id: TaskId; zone: Zone; parentId: TaskId | null } | null
+    over: Target | null
   }>({ id: null, over: null })
 
   /** The row whose menu is open, which keeps its buttons showing under it. */
   const menuOwner = $state<{ id: TaskId | null }>({ id: null })
+
+  /** What each row on screen answers a finger's drag with. */
+  interface Handle {
+    /** The task to be picked up, or null while it is being renamed. */
+    id: () => TaskId | null
+    target: (y: number) => Target | null
+    place: (id: TaskId, target: Target) => unknown
+  }
+  const handles = new WeakMap<Element, Handle>()
+
+  /** Mark where the row being carried would land: the row under the finger. */
+  function aim(x: number, y: number) {
+    const row = document.elementFromPoint(x, y)?.closest('.row')
+    const handle = row ? handles.get(row) : undefined
+    const target = handle?.target(y) ?? null
+    drag.over = target
+    return handle && target ? { handle, target } : null
+  }
+
+  function putDown() {
+    drag.id = null
+    drag.over = null
+  }
+
+  /**
+   * A phone's drag, for the list to hand to `holdDrag`: hold a row and move
+   * it. The same marks and the same drop as the mouse's, below.
+   */
+  export const rowHold: HoldDrag = {
+    hold: true,
+    lift: (from) => {
+      const row = from.closest('.row')
+      const id = row ? (handles.get(row)?.id() ?? null) : null
+      drag.id = id
+      return id !== null
+    },
+    move: aim,
+    drop: (x, y) => {
+      const id = drag.id
+      const hit = aim(x, y)
+      putDown()
+      if (id && hit) void hit.handle.place(id, hit.target)
+    },
+    cancel: putDown,
+  }
 </script>
 
 <script lang="ts">
@@ -269,10 +317,10 @@
   }
 
   /** What dropping here would mean, if the list allows it at all. */
-  function dropTarget(e: DragEvent) {
+  function dropTarget(row: Element, y: number): Target | null {
     if (!drag.id) return null
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
-    const zone = zoneAt(e.clientY, box, {
+    const box = row.getBoundingClientRect()
+    const zone = zoneAt(y, box, {
       // Only a task with no parent takes a drop onto it. A subtask drawn at
       // the top level because its parent is hidden still has one.
       nest: !task.parentId && todo.progressOf(drag.id)[1] === 0,
@@ -284,7 +332,7 @@
 
   function onDragOver(e: DragEvent) {
     if (!drag.id) return
-    const target = dropTarget(e)
+    const target = dropTarget(e.currentTarget as Element, e.clientY)
     if (!target) {
       if (over) drag.over = null
       return
@@ -303,6 +351,14 @@
     drag.id = null
     drag.over = null
     if (id && target?.id === task.id) await todo.place(id, target, section)
+  }
+
+  function droppable(row: HTMLElement) {
+    handles.set(row, {
+      id: () => (renaming ? null : task.id),
+      target: (y) => dropTarget(row, y),
+      place: (id, target) => todo.place(id, target, section),
+    })
   }
 </script>
 
@@ -325,6 +381,7 @@
       class:drop-after={over === 'after'}
       class:drop-into={over === 'into'}
       data-row={task.id}
+      use:droppable
       draggable={!renaming && !phone.on}
       ondragstart={(e) => {
         drag.id = task.id
@@ -1121,6 +1178,13 @@
   }
   :global([data-phone]) .row.list-row:active {
     background: var(--bg-hover);
+  }
+  /* Where a carried row would land, over the hairline drawn above. */
+  :global([data-phone]) .row.drop-after::after {
+    left: var(--sp-2);
+    bottom: -1px;
+    height: 2px;
+    background: var(--accent);
   }
   :global([data-phone]) .tick {
     display: grid;

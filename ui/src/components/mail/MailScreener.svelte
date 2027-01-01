@@ -14,6 +14,7 @@
   import { sorting } from '../../lib/mail/sorting.svelte'
   import { menu } from '../../lib/ui/menu.svelte'
   import { tidyMenu, type MenuItem } from '../../lib/ui/menu'
+  import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import type { ScreenerWaiting, ThreadId } from '../../lib/types'
   import EmptyState from '../ui/EmptyState.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -162,21 +163,31 @@
 {#if !screener.view && screener.loading}
   <Loading centred />
 {:else if !screener.view && screener.error}
-  <EmptyState lead="Couldn’t load the Screener.">
-    {#snippet note()}{screener.error}{/snippet}
-    {#snippet action()}
-      <button class="btn btn-outline" onclick={() => void screener.refresh()}>Try again</button>
-    {/snippet}
-  </EmptyState>
+  <div class="empty-pull" use:pullToRefresh={{ refresh: () => screener.refresh() }}>
+    <EmptyState lead="Couldn’t load the Screener.">
+      {#snippet note()}{screener.error}{/snippet}
+      {#snippet action()}
+        <button class="btn btn-outline" onclick={() => void screener.refresh()}>Try again</button>
+      {/snippet}
+    </EmptyState>
+  </div>
 {:else if waiting.length === 0}
-  <EmptyState lead="Nobody new is waiting.">
-    {#snippet note()}Mail from people you don’t know waits here until you allow them.{/snippet}
-  </EmptyState>
+  <div class="empty-pull" use:pullToRefresh={{ refresh: () => screener.refresh() }}>
+    <EmptyState lead="Nobody new is waiting.">
+      {#snippet note()}Mail from people you don’t know waits here until you allow them.{/snippet}
+    </EmptyState>
+  </div>
 {:else}
   <p class="hint about">
     People you’ve never written to wait here. Allow them into your Inbox, or block them.
   </p>
-  <div class="scroll screener-list" bind:this={listEl} role="list" aria-label="Waiting senders">
+  <div
+    class="scroll screener-list"
+    bind:this={listEl}
+    use:pullToRefresh={{ refresh: () => screener.refresh() }}
+    role="list"
+    aria-label="Waiting senders"
+  >
     {#each waiting as sender, index (senderKey(sender))}
       {@const who = screenerSenderName(sender)}
       {@const faded = isFadedReason(sender.reason)}

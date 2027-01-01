@@ -22,12 +22,13 @@
   // phone cannot send that deletion back.
 
   import { health } from '../../lib/health/health.svelte'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import { pullToRefresh } from '../../lib/ui/pull-refresh'
   import { dayInstants } from '../../lib/health/health'
   import { plural, relativeTime } from '../../lib/format'
   import { details, phone } from '../../lib/phone/phone.svelte'
   import { inTopBar } from '../../lib/ui/topbar.svelte'
-  import { timeBar } from '../../lib/health/healthbar'
+  import { pageTurn, timeBar } from '../../lib/health/healthbar'
   import type { Latest, Metric, MetricEntry, MetricGroup, SeriesResult } from '../../lib/types'
   import HealthLine from './HealthLine.svelte'
   import Icon from '../ui/Icon.svelte'
@@ -293,7 +294,7 @@
 </script>
 
 <div class="vitals scroll" use:pullToRefresh={{ refresh: () => health.refreshNow() }}>
-  <div class="page page-column">
+  <div class="page page-column" use:swipeBetween={pageTurn()}>
     {#if groups.length === 0}
       <section class="card page-card">
         <p class="quiet">

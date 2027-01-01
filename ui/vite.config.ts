@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
 import { noMock } from './scripts/no-mock.mjs'
 import { pdfjsFiles } from './scripts/pdfjs-files.mjs'
+import { touchHover } from './scripts/touch-hover.mjs'
 
 // Tauri embeds the built output in the Rust binary for release, and points
 // the webview at this dev server during `tauri dev`.
@@ -15,6 +16,8 @@ export default defineConfig({
   // `pdfjsFiles`: the CMaps, fonts and decoders the attachment viewer's PDF
   // reader loads by name -- see `scripts/pdfjs-files.mjs`.
   plugins: [svelte(), pdfjsFiles(), noMock()],
+  // `touchHover`: what `:hover` means to a finger -- see that file.
+  css: { postcss: { plugins: [touchHover()] } },
   clearScreen: false,
   server: { port: 5273, strictPort: true },
   // pdf.js is only ever reached through a dynamic `import()`, which the dev

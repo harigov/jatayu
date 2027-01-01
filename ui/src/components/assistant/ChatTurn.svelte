@@ -20,6 +20,8 @@
   } from '../../lib/assistant/agent'
   import { agent } from '../../lib/assistant/agent.svelte'
   import { panels } from '../../lib/ui/panels.svelte'
+  import { phone } from '../../lib/phone/phone.svelte'
+  import { pictures } from '../../lib/ui/pictures.svelte'
   import { fileUrl, fileVersion, mediaUrl, thumbnailUrl } from '../../lib/api'
   import InfographicFrame from './InfographicFrame.svelte'
   import { splitDigest } from '../../lib/assistant/dream'
@@ -141,6 +143,33 @@
     return { width: Math.round(width * k), height: Math.round(height * k) }
   }
 
+  /** One of a turn's pictures, opened. A phone looks at it over the whole
+   *  screen, with the turn's other pictures a swipe away; the rest is the
+   *  thread's viewer. */
+  function openPicture(ids: FileId[], id: FileId) {
+    const shown = ids.flatMap((i) => {
+      const file = entries[i]
+      return file?.kind === 'image' ? [file] : []
+    })
+    const at = shown.findIndex((f) => f.id === id)
+    if (!phone.on || at < 0) return onopen(ids, id)
+    pictures.show(
+      shown.map((f) => ({ src: fileUrl(f.id, fileVersion(f)), alt: f.caption || f.name })),
+      at,
+    )
+  }
+
+  /** A sent picture that is not in Files is a link, which a phone's shell
+   *  cannot follow. */
+  function lookAtSent(e: MouseEvent, at: number) {
+    if (!phone.on) return
+    e.preventDefault()
+    pictures.show(
+      turn.pictures.map((p) => ({ src: mediaUrl(p.blob), alt: p.filename })),
+      at,
+    )
+  }
+
   /** On a reply: a press on one of its `files:` chips opens the file. One
    *  listener on the reply rather than one on each, because the chips
    *  arrive inside `{@html}` and are drawn again as the reply streams. */
@@ -193,7 +222,7 @@
         {#each turn.files as id (id)}
           {@const file = entries[id]}
           {#if file?.kind === 'image'}
-            <button class="picture" title={file.name} onclick={() => onopen(turn.files, id)}>
+            <button class="picture" title={file.name} onclick={() => openPicture(turn.files, id)}>
               <img src={tileOf(turn, file)} alt={file.name} loading="lazy" />
             </button>
           {:else if file}
@@ -205,13 +234,14 @@
       </div>
     {:else if turn.pictures.length}
       <div class="pictures" class:single={turn.pictures.length === 1}>
-        {#each turn.pictures as picture (picture.blob)}
+        {#each turn.pictures as picture, i (picture.blob)}
           <a
             class="picture"
             href={mediaUrl(picture.blob)}
             target="_blank"
             rel="noreferrer"
             title={picture.filename}
+            onclick={(e) => lookAtSent(e, i)}
           >
             <img
               src={mediaUrl(picture.blob)}
@@ -356,7 +386,7 @@
       <InfographicFrame
         page={graphic.page}
         title={entries[graphic.page]?.caption || entries[graphic.still]?.caption || 'Infographic'}
-        onpicture={() => onopen(made, graphic.still)}
+        onpicture={() => openPicture(made, graphic.still)}
         stillSrc={entries[graphic.still]
           ? fileUrl(graphic.still, fileVersion(entries[graphic.still]!))
           : ''}
@@ -378,7 +408,7 @@
             <button
               class="picture"
               title={file.caption || file.name}
-              onclick={() => onopen(made, id)}
+              onclick={() => openPicture(made, id)}
             >
               <img
                 src={fileUrl(file.id, fileVersion(file))}

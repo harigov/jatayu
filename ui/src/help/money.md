@@ -40,6 +40,7 @@ Jatayu files each transaction by your choice first, then your rules, then the ba
 
 - Choose a category on a transaction. **Always put … in …** makes a rule from it.
 - **Leave out of reports and budgets** is for transfers between your own accounts.
+- On a phone, swipe a transaction right to select it, and left to leave it out of reports. Swipe **Budget** or **Reports** to change the month.
 - A transaction from a bank can’t be deleted, because the next sync would bring it back. Leave it out instead.
 
 A sync can change the bank’s date, amount or description. It never changes your category, note or name for the payee.

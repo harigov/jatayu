@@ -1,11 +1,13 @@
 <script lang="ts">
   // Compare the front photos of two body check-ins, side by side. The arrows
   // step each side through the check-ins that have a front photo, oldest to
-  // newest, so a person can walk back through their progress.
+  // newest, so a person can walk back through their progress. On a phone a
+  // sideways drag on a photo steps it too.
 
   import { untrack } from 'svelte'
   import { fileUrl } from '../../lib/api'
   import { dateFormat } from '../../lib/format'
+  import { swipeBetween } from '../../lib/ui/swipe-between'
   import Sheet from '../ui/Sheet.svelte'
   import IconButton from '../ui/IconButton.svelte'
   import type { BodyCheckin, CheckinPhoto } from '../../lib/types'
@@ -118,7 +120,13 @@
               onclick={() => step(side.key, 1)}
             />
           </div>
-          <div class="photo">
+          <div
+            class="photo"
+            use:swipeBetween={{
+              next: side.at >= 0 && side.at < list.length - 1 ? () => step(side.key, 1) : null,
+              prev: side.at > 0 ? () => step(side.key, -1) : null,
+            }}
+          >
             {#if side.photo && side.checkin}
               <img
                 src={fileUrl(side.photo.file)}
