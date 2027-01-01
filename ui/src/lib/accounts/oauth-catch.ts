@@ -16,6 +16,9 @@
 export interface CaughtCode {
   code: string
   state: string
+  /** The provider's name for itself, empty when it gave none. The service
+   *  knows which one was asked, and refuses an answer from another. */
+  iss?: string
 }
 
 /** One catch, begun on this device. */
@@ -48,7 +51,10 @@ async function shell<T>(cmd: string, args?: Record<string, unknown>): Promise<T>
   return shellInvoke<T>(cmd, args)
 }
 
-export const oauthCatchBegin = () => shell<BegunCatch>('oauth_catch_begin')
+/** `port` asks for that one; without it, whichever is free. With `only`, a
+ *  sign-in already waiting there gives way to this one. */
+export const oauthCatchBegin = (port?: number, only = false) =>
+  shell<BegunCatch>('oauth_catch_begin', port ? { port, only } : {})
 export const oauthOpen = (catchId: string, url: string) =>
   shell<boolean>('oauth_open', { catchId, url })
 export const oauthCatchWait = (catchId: string, authUrl: string) =>
@@ -66,7 +72,7 @@ export function errorCode(e: unknown): string | undefined {
 export function returnsToLoopback(url: string): boolean {
   try {
     const back = new URL(url).searchParams.get('redirect_uri')
-    return back?.startsWith('http://127.0.0.1') === true
+    return back !== null && /^http:\/\/(127\.0\.0\.1|localhost)[:/]/.test(back)
   } catch {
     return false
   }
@@ -96,7 +102,7 @@ export function parsePastedAddress(text: string): CaughtCode | { error: string }
   if (!code || !state) {
     return { error: 'That address has no sign-in code in it. Paste the whole address.' }
   }
-  return { code, state }
+  return { code, state, iss: params.get('iss') ?? '' }
 }
 
 /** A catch in progress for one sign-in. */
@@ -115,6 +121,26 @@ export interface Catcher {
   cancel: () => void
 }
 
+/** Which port a sign-in comes back to. */
+export interface CatchPort {
+  port: number
+  /** The provider was told this one, so no other will do. */
+  only: boolean
+  /** The provider takes `localhost` by name and not 127.0.0.1. */
+  byName?: boolean
+}
+
+/** Listen on the port asked for; on any, where another will do. */
+async function listen(want?: CatchPort): Promise<BegunCatch> {
+  if (!want) return oauthCatchBegin()
+  try {
+    return await oauthCatchBegin(want.port, want.only)
+  } catch (e) {
+    if (want.only) throw e
+    return oauthCatchBegin()
+  }
+}
+
 /**
  * Begin a sign-in that this device catches, when it should (`catchesHere`) and
  * can. `begin` gets the return
@@ -124,19 +150,23 @@ export interface Catcher {
 export async function beginCatching<T extends { url: string }>(
   here: boolean,
   begin: (redirect?: string) => Promise<T>,
+  want?: CatchPort,
 ): Promise<{ begun: T; catcher: Catcher | null }> {
   if (!here || !(await canCatch())) return { begun: await begin(), catcher: null }
   let started: BegunCatch
   try {
-    started = await oauthCatchBegin()
+    started = await listen(want)
   } catch {
     // This shell cannot catch (an older app): the old way.
     return { begun: await begin(), catcher: null }
   }
   const { catchId } = started
+  const redirect = want?.byName
+    ? started.redirect.replace('//127.0.0.1:', '//localhost:')
+    : started.redirect
   let begun: T
   try {
-    begun = await begin(started.redirect)
+    begun = await begin(redirect)
   } catch (e) {
     void oauthCatchCancel(catchId).catch(() => {})
     if (errorCode(e) !== 'invalid') throw e
@@ -146,7 +176,7 @@ export async function beginCatching<T extends { url: string }>(
   // address; the provider would never come back here.
   let returnsHere = false
   try {
-    returnsHere = new URL(begun.url).searchParams.get('redirect_uri') === started.redirect
+    returnsHere = new URL(begun.url).searchParams.get('redirect_uri') === redirect
   } catch {
     // An address that does not parse is not ours.
   }
@@ -170,7 +200,7 @@ export async function beginCatching<T extends { url: string }>(
         return
       }
       const { api } = await import('../api')
-      const answer = await api.deliverOauthCode(got.state, got.code)
+      const answer = await api.deliverOauthCode(got.state, got.code, got.iss)
       if (!answer.delivered) {
         throw Object.assign(new Error('That sign-in expired. Start again.'), { code: 'expired' })
       }

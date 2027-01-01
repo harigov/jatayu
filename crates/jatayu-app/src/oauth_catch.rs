@@ -61,6 +61,8 @@ struct Catch {
     loopback: Option<Loopback>,
     /// Turns true to end the wait.
     cancel: watch::Sender<bool>,
+    /// The port it listens on.
+    port: Option<u16>,
 }
 
 /// The live ones, oldest first.
@@ -93,6 +95,19 @@ impl Catches {
         }
     }
 
+    /// End whatever listens on `port`, for a sign-in that can use no other.
+    fn end_on(&mut self, port: u16) {
+        let holding: Vec<String> = self
+            .by_id
+            .iter()
+            .filter(|(_, catch)| catch.port == Some(port))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in holding {
+            self.end(&id);
+        }
+    }
+
     /// Forget `id` without ending anything: its wait has ended already.
     fn forget(&mut self, id: &str) {
         self.order.retain(|other| other != id);
@@ -118,24 +133,61 @@ pub struct Begun {
     redirect: String,
 }
 
-/// `{ code, state }`, as the provider sent them.
+/// `{ code, state, iss }`, as the provider sent them. `iss` is its name for
+/// itself, empty when it gave none: only the service knows which one was asked,
+/// so it is passed on rather than judged here.
 #[derive(Debug, Serialize)]
 pub struct Caught {
     code: String,
     state: String,
+    iss: String,
 }
 
-/// Bind a port on this device's loopback.
+/// How long a port somebody asked for is waited for, when the sign-in that had
+/// it is only now letting go.
+const PORT_FREES: Duration = Duration::from_secs(2);
+
+/// Bind a port on this device's loopback: `port`, for a service that was told
+/// the whole address beforehand (an app made at Slack names it), or whichever
+/// is free. `only` says no other port will do, so a sign-in already listening
+/// there gives way to this one; otherwise it is left alone and this fails, for
+/// the page to ask again without a port.
 #[tauri::command]
-pub async fn oauth_catch_begin() -> CommandResult<Begun> {
-    let loopback = Loopback::bind().await.map_err(|e| {
+pub async fn oauth_catch_begin(port: Option<u16>, only: Option<bool>) -> CommandResult<Begun> {
+    let port = port.filter(|p| *p != 0);
+    let only = port.filter(|_| only == Some(true));
+    if let Some(port) = only {
+        catches().end_on(port);
+    }
+    let bound = match (only, port) {
+        (Some(port), _) => bind_when_free(port).await,
+        (None, Some(port)) => Loopback::bind_port(port).await,
+        (None, None) => Loopback::bind().await,
+    };
+    let loopback = bound.map_err(|e| {
         CommandError::new(codes::IO, format!("Couldn’t listen for the sign-in on this device: {e}"))
     })?;
     let redirect = loopback.redirect_uri().to_string();
+    let port = loopback.port();
     let (cancel, _) = watch::channel(false);
     let catch_id = new_id();
-    catches().add(catch_id.clone(), Catch { loopback: Some(loopback), cancel });
+    catches().add(catch_id.clone(), Catch { loopback: Some(loopback), cancel, port });
     Ok(Begun { catch_id, redirect })
+}
+
+async fn bind_when_free(port: u16) -> std::io::Result<Loopback> {
+    let until = tokio::time::Instant::now() + PORT_FREES;
+    loop {
+        match Loopback::bind_port(port).await {
+            Err(e)
+                if e.kind() == std::io::ErrorKind::AddrInUse
+                    && tokio::time::Instant::now() < until =>
+            {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            bound => return bound,
+        }
+    }
 }
 
 /// Show the provider's page where this device does it best. Whether it was
@@ -181,11 +233,11 @@ pub async fn oauth_catch_wait(
             None => return Err(CommandError::new(codes::CANCELLED, "The sign-in was canceled")),
         }
     };
-    let outcome = loopback.wait(&state, WAIT, cancel).await;
+    let outcome = loopback.wait_answer(&state, WAIT, cancel).await;
     catches().forget(&catch_id);
     back_to_the_app(&app).await;
     match outcome {
-        Ok(code) => Ok(Caught { code, state }),
+        Ok(answer) => Ok(Caught { code: answer.code, state, iss: answer.iss.unwrap_or_default() }),
         Err(e) => Err(failure(e)),
     }
 }
@@ -218,7 +270,7 @@ fn failure(e: LoopbackError) -> CommandError {
             let why = if description.trim().is_empty() { code } else { description };
             CommandError::new(codes::INVALID, why)
         }
-        LoopbackError::StateMismatch | LoopbackError::NoCode => {
+        LoopbackError::StateMismatch | LoopbackError::NoCode | LoopbackError::WrongIssuer => {
             CommandError::new(codes::INVALID, e.to_string())
         }
         LoopbackError::Io(e) => CommandError::new(codes::IO, e.to_string()),
@@ -254,6 +306,24 @@ mod tests {
         );
     }
 
+    #[tokio::test]
+    async fn only_a_sign_in_that_needs_the_port_takes_it_from_another() {
+        // A port nobody has, found by taking one and giving it back.
+        let port = {
+            let free = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+            free.local_addr().unwrap().port()
+        };
+        let first = oauth_catch_begin(Some(port), None).await.unwrap();
+        assert_eq!(first.redirect, format!("http://127.0.0.1:{port}/callback"));
+        assert!(oauth_catch_begin(Some(port), Some(false)).await.is_err());
+        assert!(catches().by_id.contains_key(&first.catch_id));
+        let second = oauth_catch_begin(Some(port), Some(true)).await.unwrap();
+        assert_eq!(second.redirect, first.redirect);
+        let mut all = catches();
+        assert!(!all.by_id.contains_key(&first.catch_id));
+        all.end(&second.catch_id);
+    }
+
     #[test]
     fn only_four_are_kept_and_the_oldest_is_ended() {
         let mut all = Catches::default();
@@ -263,7 +333,7 @@ mod tests {
             if i == 0 {
                 first = Some(rx);
             }
-            all.add(format!("c{i}"), Catch { loopback: None, cancel });
+            all.add(format!("c{i}"), Catch { loopback: None, cancel, port: None });
         }
         assert_eq!(all.order.len(), MOST);
         assert!(!all.by_id.contains_key("c0"));

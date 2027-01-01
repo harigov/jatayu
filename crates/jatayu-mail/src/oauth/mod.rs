@@ -59,4 +59,4 @@ mod client;
 pub mod loopback;
 
 pub use client::{Authorization, OAuthClient, OAuthError, Tokens, xoauth2_sasl};
-pub use loopback::{Loopback, LoopbackError};
+pub use loopback::{Answer, ExpectedIssuer, Loopback, LoopbackError};

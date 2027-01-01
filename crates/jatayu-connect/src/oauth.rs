@@ -12,8 +12,10 @@
 //! 1. [`discover`] from the server's address (and the `resource_metadata` a
 //!    401 named, if any): the protected resource and its authorization
 //!    server.
-//! 2. [`register`] when the connection has no client of its own and the
-//!    server offers registration. [`OAuthError::NoRegistration`] otherwise.
+//! 2. Say which app this is: the connection's own client; or
+//!    [`ClientCreds::from_document`] where the server reads client ID
+//!    metadata documents; or [`register`] where it offers registration.
+//!    [`OAuthError::NoRegistration`] when it does neither.
 //! 3. [`Pkce::new`], [`random_state`], [`authorize_url`]: the address to open.
 //! 4. The browser comes back to a loopback with a code (not this module).
 //! 5. [`exchange`], then [`refresh`] whenever the token is about to expire.
@@ -81,6 +83,11 @@ pub struct AuthServer {
     pub code_challenge_methods: Vec<String>,
     pub token_endpoint_auth_methods: Vec<String>,
     pub scopes_supported: Vec<String>,
+    /// It takes the address of a client ID metadata document as a client id,
+    /// so an app it has never heard of needs no registration.
+    pub reads_client_documents: bool,
+    /// Its answers always carry `iss`, its own name (RFC 9207).
+    pub names_itself: bool,
 }
 
 /// What [`discover`] found.
@@ -106,6 +113,19 @@ pub struct ClientCreds {
     pub client_id: String,
     pub client_secret: Option<String>,
     pub auth: TokenAuth,
+}
+
+impl ClientCreds {
+    /// A client known by the document at `address`, which says what it is
+    /// called and where it may be sent back to
+    /// ([client ID metadata documents][cimd]). The address is the id, and
+    /// there is no secret: the same public client everywhere, which is why a
+    /// service's `iss` is checked before a code is sent on.
+    ///
+    /// [cimd]: https://datatracker.ietf.org/doc/html/draft-ietf-oauth-client-id-metadata-document-00
+    pub fn from_document(address: &str) -> Self {
+        ClientCreds { client_id: address.to_string(), client_secret: None, auth: TokenAuth::None }
+    }
 }
 
 impl std::fmt::Debug for ClientCreds {
@@ -321,6 +341,11 @@ fn text_of<'a>(map: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
     map.get(key).and_then(Value::as_str).filter(|s| !s.is_empty())
 }
 
+/// A yes-or-no field; anything but a plain `true` is no.
+fn says_yes(map: &Map<String, Value>, key: &str) -> bool {
+    map.get(key).and_then(Value::as_bool) == Some(true)
+}
+
 /// A list of strings, empty when the field is missing or of another shape.
 fn list_of(map: &Map<String, Value>, key: &str) -> Vec<String> {
     map.get(key)
@@ -371,6 +396,8 @@ fn read_server(value: &Value, issuer: &str) -> Option<AuthServer> {
         code_challenge_methods: list_of(map, "code_challenge_methods_supported"),
         token_endpoint_auth_methods: list_of(map, "token_endpoint_auth_methods_supported"),
         scopes_supported: list_of(map, "scopes_supported"),
+        reads_client_documents: says_yes(map, "client_id_metadata_document_supported"),
+        names_itself: says_yes(map, "authorization_response_iss_parameter_supported"),
     })
 }
 
@@ -600,8 +627,13 @@ pub async fn register(
             .find(|m| matches!(*m, "client_secret_post" | "client_secret_basic"))
             .unwrap_or("client_secret_basic")
     };
+    // A server that also speaks OpenID Connect takes an app that does not say
+    // for a website, and refuses a website a plain-http return address.
+    let native = Url::parse(redirect_uri)
+        .is_ok_and(|u| u.scheme() == "http" && u.host_str().is_some_and(is_loopback));
     let body = serde_json::json!({
         "client_name": client_name,
+        "application_type": if native { "native" } else { "web" },
         "redirect_uris": [redirect_uri],
         "grant_types": ["authorization_code", "refresh_token"],
         "response_types": ["code"],
@@ -1042,6 +1074,8 @@ mod tests {
             code_challenge_methods: methods.iter().map(|m| m.to_string()).collect(),
             token_endpoint_auth_methods: Vec::new(),
             scopes_supported: Vec::new(),
+            reads_client_documents: false,
+            names_itself: false,
         }
     }
 

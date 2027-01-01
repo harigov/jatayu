@@ -276,7 +276,7 @@ Callers ask for "the speech model" or "the small model". None names a vendor.
 | A calendar with an API of its own | a provider in `jatayu-core/src/account.rs`; a source and a writer in `jatayu-service/src/accountcal/`, over the shared REST helper there |
 | A place to keep backups | a variant in `jatayu-core/src/backup.rs`; a file in `jatayu-service/src/backup/` opened by `target.rs`; its form in `ui/src/lib/settings/backup.ts` |
 | A document format | a file in `jatayu-service-docs/src/formats/`, and its row in `mod.rs` |
-| A kind of connection | nothing: an MCP server is added by address |
+| A service to connect to | a row in `crates/jatayu-core/src/connection/presets/`; see *Adding a service* in `connections.md` |
 
 ## Something one system does differently
 

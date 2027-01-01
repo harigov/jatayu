@@ -27,13 +27,14 @@ the tree. The services differ in three ways only, and all three are data:
 
 | Piece | Where | What |
 | --- | --- | --- |
-| Records and presets | `jatayu-core/src/connection.rs` | `Connection`, `ConnectionState`, `ConnectionSecret`, `RemoteTool`, `ToolPolicy`, the preset catalogue, tool search. Synchronous, no sockets. |
+| Records | `jatayu-core/src/connection.rs` | `Connection`, `ConnectionState`, `ConnectionSecret`, `RemoteTool`, `ToolPolicy`, tool search. Synchronous, no sockets. |
+| Presets | `jatayu-core/src/connection/presets.rs` and a file per category beside it | The services the picker offers, as data. |
 | Storage | `jatayu-store-sql/src/connections.rs`, schema v31 | One sealed singleton row: `settings` (the person's list) and `state` (what the runtime learned), kept apart as backups' two halves are. Credentials are `record_secrets` rows, owner kind `connection`, one per connection. |
 | Vault facade | `jatayu-core/src/vault/connections.rs` | Read, save and validate connections; seal and open each one's secret. |
 | MCP client | new crate `jatayu-connect` | JSON-RPC over Streamable HTTP and stdio, both protocol eras, `tools/list`, `tools/call`, and OAuth (discovery, dynamic registration, PKCE, refresh). No vault, no core. |
 | Runtime | `jatayu-service/src/connections/` | `Hub`: one live client per connection, opened lazily and kept warm, with tokens refreshed, tool lists cached, and status written back. `signin.rs` runs the OAuth sign-in. `tools.rs` holds the assistant's two tools and the gate's judgement. |
 | Commands | `jatayu-service/src/domains/connections.rs` | Settings → Connections. Scope `All`: a stdio connection runs a program, and nothing narrower may add one. |
-| Interface | `ui/src/components/ConnectionsPanel.svelte`, `ui/src/lib/connections.svelte.ts` | The list, adding from a preset, signing in, the tools with a policy each, and removing. |
+| Interface | `ui/src/components/connections/`, `ui/src/lib/connections/` | The list, adding from a preset, signing in, the tools with a policy each, and removing. |
 
 ## Protocol
 
@@ -118,11 +119,13 @@ side of the wire.
      with the server's path inserted, then at the root.
   2. Its first authorization server's metadata comes from RFC 8414 with
      the path inserted, then from OIDC `openid-configuration`.
-  3. With no `clientId` on the connection, the client registers itself
-     dynamically (RFC 7591) at the loopback redirect, once per sign-in.
-     A server that does not offer registration (Slack, GitHub, Google)
-     fails with "this service needs a client ID of your own", and the
-     panel asks for one.
+  3. Who the client is, in the order the MCP authorization spec gives:
+     - the connection's own `clientId`, if it has one;
+     - the **client document**, where the server takes one (see below);
+     - registering itself dynamically (RFC 7591) at the loopback redirect,
+       once per sign-in, as `application_type: native`;
+     - otherwise it fails with "this service needs a client ID of your
+       own", and the panel asks for one (Slack, Google).
   4. PKCE S256, a random `state`, `resource=` set to the server's
      canonical URL (RFC 8707), and the scopes:
      - the connection's own, if it has any;
@@ -133,9 +136,11 @@ side of the wire.
      refresh token. An authorization server whose endpoints are plain HTTP
      off this machine, or that lists challenge methods without S256, is
      refused.
-  5. The browser comes back to `jatayu_mail::oauth::Loopback`. The
-     port is fixed by `redirectPort` for providers that match redirect
-     URLs exactly (Slack), and ephemeral otherwise.
+  5. The browser comes back to `jatayu_mail::oauth::Loopback` (see
+     *Coming back*). If the answer carries `iss` (RFC 9207), it is compared
+     with the issuer that was asked before the code goes anywhere, and a
+     different one ends that sign-in. A server that says it sends `iss` and
+     doesn't is refused too.
   6. The code is exchanged. The token endpoint's reply may be JSON or,
      from GitHub, form-encoded. Slack nests the token under `authed_user`.
      Everything needed to refresh is sealed into the connection's
@@ -145,8 +150,46 @@ side of the wire.
      refreshed, and any rotated refresh token is saved. If the refresh is
      refused, the connection is marked `needsSignIn`.
 
-Two connections to the same server register two clients and keep two
+Two connections to the same server make two sign-ins and keep two
 grants, so multiple accounts need nothing special.
+
+### The client document
+
+`site/oauth/client.json`, published at
+`https://getjatayu.app/oauth/client.json`, says who Jatayu is: its name, its
+icon and where a sign-in may come back to. Its address is the client ID, and
+the service reads it from there (Client ID Metadata Documents, the way the
+MCP spec now prefers; the metadata says
+`client_id_metadata_document_supported`). Nobody registers anything, and a
+service that no longer takes registrations still takes this.
+
+- The address never changes. Every grant made with it names it.
+- It is used only when the browser comes back to this device. A server's own
+  address is not in the document, so a sign-in through one registers.
+- If a sign-in that used it is not finished, the next try registers instead.
+  Some services say they take it and then show their own error page, which
+  nothing here can see.
+
+### Coming back
+
+`SIGN_IN_PORT` is 33418 and never changes: people have written it down in
+apps of their own. A connection with `redirectPort` comes back to that port
+and no other. The rest ask for 33418 first, for services that read addresses
+to the letter, and take any free port if it is busy. A phone or another
+computer listening on the vault's behalf does the same.
+
+That makes 33418 the port most unfinished sign-ins are waiting on, for up to
+ten minutes each. So one that can use no other ends whatever is waiting there,
+and one that has a choice leaves it alone.
+
+Most services take `http://127.0.0.1`. Slack, Webex, Front, HubSpot and
+Dynamics take only `http://localhost`, so `comes_back_to_localhost` picks the
+word by the server's host. It goes by the host and not by the preset, so that
+a connection made by hand is treated the same. The list goes to the app with
+the connections (`localhostOnly`), for a phone that listens itself. The form
+shows the address to write down. Somebody whose Slack app lists only
+`http://127.0.0.1:33418/callback` has to add
+`http://localhost:33418/callback` to it before signing in again.
 
 ## The assistant
 
@@ -209,20 +252,78 @@ full.
 
 ## Presets
 
-Presets are templates, and every field stays editable after a preset is
-chosen.
+A preset fills in a form and nothing else: every field stays editable, and a
+connection keeps working when its preset changes or goes. There are about
+320, in `jatayu-core/src/connection/presets/`, one file per category. They
+are never written to the vault, so a new field on `Preset` needs no new
+schema.
 
-| Key | Transport | Sign-in |
-| --- | --- | --- |
-| `slack` | `https://mcp.slack.com/mcp` | OAuth, your own Slack app's client ID and secret, `redirectPort` 33418 |
-| `google-drive` | `https://drivemcp.googleapis.com/mcp/v1` | OAuth, your own Google OAuth client (Desktop), scope `drive` |
-| `linear` | `https://mcp.linear.app/mcp` | OAuth, registers itself |
-| `github` | `https://api.githubcopilot.com/mcp/` | Personal access token |
-| `paseo` | `http://127.0.0.1:6767/mcp/agents` | None |
-| `chrome` | `npx -y chrome-devtools-mcp@latest` | None |
-| `datadog` | `https://mcp.datadoghq.com/v1/mcp` | OAuth, registers itself |
-| `custom-http` | a URL | Any |
-| `custom-stdio` | a command | Any |
+The picker draws six under each heading and the rest on request. Its search
+looks at the name, other names (`also`), the heading and the description, and
+always offers the two blank forms, by address and by command.
+
+| Part | For |
+| --- | --- |
+| `sign_in`, `key`, `open`, `program` | the four shapes: a browser sign-in, a pasted key, nothing at all, a program run where the vault is |
+| `own_app`, `google`, `google_cloud` | a service that signs in only through an app the person makes there. The form shows the return address and the permissions to copy into it |
+| `told_beforehand` | a service that signs in like any other once an admin there has allowed the return address, which the form then shows |
+| `gap` | part of the address, or of a program's arguments, that is the person's own: `https://{host}/api/v4/mcp` |
+| `places` | the same service at several addresses, one to choose: regions, a sandbox |
+| `header`, `env`, with `optional` and `plain` | named values. `plain` is typed in the open |
+
+A gap is filled from what the person types, which may be the whole of what is
+in their browser's address bar. The address and the arguments can be changed by
+hand as well, and what was changed stays when a gap or another place is filled
+in after it (`editedAddress`, `editedArgs`).
+
+An app and the server it talks to may be of different ages. A gap is sent as
+`optional`, because an older app has no field for one and would wait for it for
+ever; `Connection::validate` then refuses the address by the gap's name. An
+older server sends no headings, other words, places or `localhostOnly`, and the
+app does without.
+
+What is left out, and why:
+
+- Services whose server lets in only the clients it knows, or that have none:
+  WhatsApp, ClickUp, Dropbox, Zendesk, Strava, Discord, Teams, Outlook,
+  DocuSign, Figma's web server (the desktop app's is in). WhatsApp can be
+  reached through Beeper.
+- Password managers, and programs that run only on a Mac.
+- Services that want a user name and a password joined and encoded by hand.
+
+Harness is the program it publishes, because its hosted server has to be
+switched on by its support. Datadog takes a token, because its browser
+sign-in needs an organization admin to allow the return address first.
+Services that reach many others (Zapier, Composio, Make) hold the sign-ins to
+those, and each one's help says so.
+
+### Adding a service
+
+1. Find the server in the service's **own** documentation. A server somebody
+   else runs for it would see everything that is asked.
+2. Ask it without signing in, and read what it says:
+
+   ```sh
+   curl -si -X POST <address> -H 'content-type: application/json' \
+     -H 'accept: application/json, text/event-stream' \
+     -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"probe","version":"1"}}}'
+   ```
+
+   A 401 names its metadata in `www-authenticate`. Follow that to the
+   authorization server's, and look for
+   `client_id_metadata_document_supported` or `registration_endpoint`. With
+   either, it is `sign_in` and nothing more. With neither, it takes a key or
+   an app of the person's own.
+3. Read whether only some clients are let in. A list of partners, or "contact
+   us", means it does not belong here yet.
+4. Add the row to its category's file, and run
+   `UPDATE_PRESETS=1 cargo test --profile checked -p jatayu-core presets`.
+   The tests hold every row to the rules: lengths, gaps with something to
+   fill them, and that the finished form can be saved.
+5. A key is never renamed or reused. Connections name it.
+
+All of them were asked this way on 31 December 2026. Nobody signed in to
+them: that takes an account at each.
 
 ## Not done
 

@@ -5,7 +5,7 @@ group: What Jatayu does for you
 settings: connections, web
 order: 9
 related: assistant, routines, privacy, ai-models
-words: integrations, mcp, slack, github, linear, google drive, datadog, claude code, claude desktop, browser extension, web clipper, search engine, brave, exa, duckduckgo, internet, plugins
+words: integrations, mcp, slack, github, gitlab, linear, notion, jira, atlassian, salesforce, hubspot, whatsapp, beeper, zapier, google drive, datadog, claude code, claude desktop, browser extension, web clipper, search engine, brave, exa, duckduckgo, internet, plugins
 ---
 
 A connection lets Jatayu look things up and act in a service you use elsewhere, such as Slack or GitHub. Web search lets it find things online. Both are off until you set them up.
@@ -13,13 +13,22 @@ A connection lets Jatayu look things up and act in a service you use elsewhere, 
 ## Connecting a service
 
 1. Open [Settings → Connections](settings:connections), on the **Services** tab.
-2. Choose **Add connection** and pick a service. For one that isn’t listed, pick **Other server (web address)** or **Other server (command)**.
+2. Choose **Add connection**, then search for a service or look under the headings. Each one says what it needs.
 3. Fill in the details and choose **Add connection**. **Where to find this** helps with keys.
 4. Choose **Sign in** if the service has it, then **Check connection** to see its tools.
 
+There are more than 300 services, such as GitHub, GitLab, Notion, Jira, Salesforce and HubSpot. What each one needs is one of these:
+
+- **Sign in with your account**: nothing to prepare. You sign in in the browser.
+- **Needs a key from there**: you copy a key from your account’s settings.
+- **Needs an app you set up there**: the service only lets in an app you make yourself, as Slack and Google do. Copy the **Return address** from the form into that app.
+- **Runs a program on this computer**: Jatayu starts the service’s own program. Most need Node.js.
+
+If a service isn’t listed, search for it and choose **Add by address** or **Add a program**. The service has to work with MCP, a common standard. Its own help will say so.
+
 A connection that runs a program is added on the computer that holds your vault, and a shared server has none. From a phone, a browser or a connection that may not change where data goes, a connection’s address and sign-in are shown but can’t be changed.
 
-Add a service twice for two accounts. A connection works through MCP, a common standard.
+Add a service twice for two accounts.
 
 ## Choosing what it may do
 
@@ -98,6 +107,12 @@ It uses a connection for what you ask, and for routines and background work you 
 
 **Why did Jatayu say it can’t search?**
 **Let Jatayu use the web** is off. Turn it on in [Settings → Web search](settings:web).
+
+**Can I connect WhatsApp?**
+Not directly: WhatsApp has no way in for a personal account. **Beeper** can reach it, with Beeper Desktop open on your computer. That way in is unofficial, which can put your WhatsApp account at risk.
+
+**Why does Slack refuse the return address?**
+Slack wants it exactly as the form shows it. An app you made earlier may have a different one. Add the one in the form too.
 
 **Why did a routine skip a Slack step?**
 The connection isn’t allowed for routines, or the tool is set to **Ask** and nobody could be asked.

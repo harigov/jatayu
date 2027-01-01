@@ -9,16 +9,18 @@
 //! its tokens in memory for an account to claim, while a connection already
 //! exists, so the task seals the grant into its secret itself.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use jatayu_connect::oauth::{self, ClientCreds, OAuthError, Pkce, TokenAuth};
-use jatayu_core::connection::{AuthMethod, OAuthGrant, Transport};
+use jatayu_core::connection::{
+    AuthMethod, OAuthGrant, SIGN_IN_PORT, Transport, comes_back_to_localhost,
+};
 use jatayu_core::{ConnectionId, Vault};
-use jatayu_mail::oauth::{Loopback, LoopbackError};
+use jatayu_mail::oauth::{ExpectedIssuer, Loopback, LoopbackError};
 
-use crate::signin::{Awaiting, FixedRedirect, Waiter};
+use crate::signin::{Awaiting, FixedRedirect, Named, Waiter};
 use reqwest::header::{ACCEPT, CONTENT_TYPE, WWW_AUTHENTICATE};
 use tokio::sync::watch;
 
@@ -32,6 +34,43 @@ const SIGN_IN_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 /// again after a dropped connection. A little longer than the wait itself.
 const KEEP: Duration = Duration::from_secs(15 * 60);
 
+/// The page that says what Jatayu is, for a service that reads one in place of
+/// a registration: its address is the client id. `site/oauth/client.json`,
+/// published with the website. Every copy of the app is this one client, so
+/// the address can never move, and a return address taken out of the page
+/// stops the sign-ins of every copy that uses it.
+const CLIENT_DOCUMENT: &str = "https://getjatayu.app/oauth/client.json";
+
+/// How a sign-in says which app is asking, when the connection has no client
+/// of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Introduction {
+    /// [`CLIENT_DOCUMENT`].
+    Document,
+    /// Registered with the service on the spot.
+    Registration,
+}
+
+impl Introduction {
+    /// The document where the service reads one, as the protocol asks: there
+    /// is nothing to register, and nothing to lapse when a service clears out
+    /// the apps registered with it. It names only loopback addresses, so a
+    /// server with a callback of its own always registers.
+    ///
+    /// A service that turns the document down says so on a page in the
+    /// person's browser, which nothing here can see; all there is to go on is
+    /// that the sign-in never finished. So the next try (`unfinished`)
+    /// registers instead, where the service offers that.
+    fn choose(server: &oauth::AuthServer, on_loopback: bool, unfinished: bool) -> Self {
+        let other_way = server.registration_endpoint.is_some();
+        if server.reads_client_documents && on_loopback && !(unfinished && other_way) {
+            Self::Document
+        } else {
+            Self::Registration
+        }
+    }
+}
+
 /// What the task decided, once it has: the connection signed in, or why not.
 type Outcome = Option<Result<ConnectionId, HubError>>;
 
@@ -44,6 +83,8 @@ pub struct Begun {
 
 struct Pending {
     connection: ConnectionId,
+    /// The port it listens on, when it listens here.
+    port: Option<u16>,
     /// Turned true to withdraw the sign-in. The task holds the receiving end.
     cancel: watch::Sender<bool>,
     outcome: watch::Receiver<Outcome>,
@@ -61,6 +102,9 @@ pub struct ConnectionSignIns {
     redirect: FixedRedirect,
     /// Codes that may be handed over, by `state`.
     awaiting: Awaiting,
+    /// Connections whose last sign-in with the document did not finish. See
+    /// [`Introduction::choose`].
+    unfinished: Mutex<HashSet<ConnectionId>>,
 }
 
 impl ConnectionSignIns {
@@ -95,8 +139,12 @@ impl ConnectionSignIns {
 
         // A second click on "Sign in" must not find the first one's port
         // still held (Slack's is fixed), so the earlier attempt is ended and
-        // given a moment to let go of it.
-        self.end_for(id).await;
+        // given a moment to let go of it. So is any other connection's that
+        // has the only port this one can use: most listen there by preference,
+        // and a tab somebody closed would hold it for ten minutes.
+        let here = device_redirect.is_none() && self.redirect.get().is_none();
+        let only = redirect_port.filter(|p| here && *p != 0);
+        self.end_where(|p| p.connection == id || (only.is_some() && p.port == only)).await;
 
         // Which client this is, and what the server's own answers may point
         // it at, is decided by the address the person typed: see [`OAuthHttp`].
@@ -113,8 +161,26 @@ impl ConnectionSignIns {
         let device = device_redirect.is_some();
         let fixed = device_redirect.or_else(|| self.redirect.get());
         let on_loopback = device || fixed.is_none();
+        let own = client_id.as_deref().map(str::trim).filter(|c| !c.is_empty());
+        let introduction = match own {
+            Some(_) => None,
+            None => {
+                let unfinished = self.unfinished.lock().unwrap().contains(&id);
+                Some(Introduction::choose(&discovery.server, on_loopback, unfinished))
+            }
+        };
+        // The document names a port as well as none, for a service that reads
+        // its addresses to the letter; any other will do when that one is
+        // taken, for one that follows RFC 8252.
+        let named_port = match introduction {
+            Some(Introduction::Document) if fixed.is_none() && redirect_port.is_none() => {
+                Loopback::bind_port(SIGN_IN_PORT).await.ok()
+            }
+            _ => None,
+        };
         let loopback = match &fixed {
             Some(_) => None,
+            None if named_port.is_some() => named_port,
             None => {
                 let port = redirect_port.unwrap_or(0);
                 Some(Loopback::bind_port(port).await.map_err(|e| {
@@ -135,14 +201,19 @@ impl ConnectionSignIns {
                 })?)
             }
         };
+        let loopback = match loopback {
+            Some(l) if comes_back_to_localhost(url) => Some(l.named_localhost()),
+            other => other,
+        };
+        let port = loopback.as_ref().and_then(Loopback::port);
         let redirect_uri = match (&fixed, &loopback) {
             (Some(uri), _) => uri.clone(),
             (None, Some(loopback)) => loopback.redirect_uri().to_string(),
             (None, None) => unreachable!("a sign-in has a fixed redirect or a loopback"),
         };
 
-        let creds = match client_id.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
-            Some(own) => {
+        let creds = match (own, introduction) {
+            (Some(own), _) => {
                 let client_secret = secret.client_secret.clone().filter(|s| !s.is_empty());
                 let methods = &discovery.server.token_endpoint_auth_methods;
                 let lists = |m: &str| methods.iter().any(|x| x == m);
@@ -156,8 +227,13 @@ impl ConnectionSignIns {
                 };
                 ClientCreds { client_id: own.to_string(), client_secret, auth }
             }
-            None => oauth::register(&http, &discovery.server, &redirect_uri, "Jatayu")
+            (None, Some(Introduction::Document)) => ClientCreds::from_document(CLIENT_DOCUMENT),
+            (None, _) => oauth::register(&http, &discovery.server, &redirect_uri, "Jatayu")
                 .await
+                .inspect_err(|_| {
+                    // Registering went no better: back to the document.
+                    self.unfinished.lock().unwrap().remove(&id);
+                })
                 .map_err(oauth_error)?,
         };
 
@@ -177,9 +253,13 @@ impl ConnectionSignIns {
 
         // Expected only now that everything that can fail has not, so a
         // refused registration leaves nothing waiting.
-        let delivered = self.awaiting.expect(&state, on_loopback);
+        let issuer = ExpectedIssuer {
+            issuer: discovery.server.issuer.clone(),
+            always_named: discovery.server.names_itself,
+        };
+        let delivered = self.awaiting.expect(&state, on_loopback, Some(issuer.clone()));
         let waiter = match loopback {
-            Some(loopback) => Waiter::Loopback(loopback, delivered),
+            Some(loopback) => Waiter::Loopback(loopback.expecting(issuer), delivered),
             None => Waiter::Delivered(delivered),
         };
 
@@ -190,6 +270,7 @@ impl ConnectionSignIns {
             sign_in_id.clone(),
             Pending {
                 connection: id,
+                port,
                 cancel: cancel_tx,
                 outcome: outcome_rx,
                 began: Instant::now(),
@@ -219,6 +300,9 @@ impl ConnectionSignIns {
             .await;
             // Whatever the ending, nothing is waiting for this `state` now.
             hub.sign_ins().awaiting.forget(&state);
+            if introduction == Some(Introduction::Document) && result.is_err() {
+                hub.sign_ins().unfinished.lock().unwrap().insert(id);
+            }
             outcome_tx.send_replace(Some(result));
         });
 
@@ -281,24 +365,31 @@ impl ConnectionSignIns {
             p.cancel.send_replace(true);
         }
         self.awaiting.clear();
+        self.unfinished.lock().unwrap().clear();
     }
 
     /// Hand the connection sign-in that began with `state` a code a signed-in
-    /// caller holds. True when this person had one waiting.
-    pub fn deliver(&self, state: &str, code: &str) -> bool {
-        self.awaiting.deliver(state, code, false)
+    /// caller holds. True when this person had one waiting, and it was the
+    /// service asked that answered.
+    pub(crate) fn deliver(&self, state: &str, code: &str, named: Named<'_>) -> bool {
+        self.awaiting.deliver(state, code, named, false)
     }
 
     /// [`ConnectionSignIns::deliver`] for what reached the server's own
     /// callback.
-    pub fn deliver_callback(&self, state: &str, code: &str) -> bool {
-        self.awaiting.deliver(state, code, true)
+    pub(crate) fn deliver_callback(&self, state: &str, code: &str, named: Named<'_>) -> bool {
+        self.awaiting.deliver(state, code, named, true)
     }
 
     /// Use `redirect` for every sign-in instead of binding a loopback; `None`
     /// puts the loopback back. See [`crate::signin::FixedRedirect`].
     pub fn set_redirect(&self, redirect: Option<String>) {
         self.redirect.set(redirect);
+    }
+
+    /// The address [`ConnectionSignIns::set_redirect`] gave, if any.
+    pub fn return_address(&self) -> Option<String> {
+        self.redirect.get()
     }
 
     /// Forget sign-ins that began too long ago to be asked about.
@@ -312,14 +403,14 @@ impl ConnectionSignIns {
         });
     }
 
-    /// End the connection's earlier, unfinished sign-ins, and wait (briefly)
-    /// for each to give up its port.
-    async fn end_for(&self, id: ConnectionId) {
+    /// End the unfinished sign-ins `which` picks, and wait (briefly) for each
+    /// to give up its port.
+    async fn end_where(&self, which: impl Fn(&Pending) -> bool) {
         let mut waiting = Vec::new();
         {
             let mut pending = self.pending.lock().unwrap();
             pending.retain(|_, p| {
-                if p.connection != id {
+                if !which(p) {
                     return true;
                 }
                 if p.outcome.borrow().is_none() {
@@ -445,6 +536,7 @@ fn loopback_error(e: LoopbackError) -> HubError {
             "nobody came back from the browser in ten minutes; sign in again",
         ),
         LoopbackError::Cancelled => HubError::coded(codes::CANCELLED, "the sign-in was canceled"),
+        LoopbackError::WrongIssuer => HubError::coded(codes::FORBIDDEN, e.to_string()),
         other => HubError::coded(codes::PROVIDER, other.to_string()),
     }
 }
@@ -487,14 +579,61 @@ mod tests {
     #[tokio::test]
     async fn a_loopback_connection_sign_in_takes_a_pasted_code_and_no_callback() {
         let sign_ins = ConnectionSignIns::default();
-        let code = sign_ins.awaiting.expect("s", true);
-        assert!(!sign_ins.deliver_callback("s", "c"));
-        assert!(!sign_ins.deliver("t", "c"));
-        assert!(sign_ins.deliver("s", "c"));
+        let code = sign_ins.awaiting.expect("s", true, None);
+        assert!(!sign_ins.deliver_callback("s", "c", Named::Unsaid));
+        assert!(!sign_ins.deliver("t", "c", Named::Unsaid));
+        assert!(sign_ins.deliver("s", "c", Named::Unsaid));
         assert_eq!(code.await.unwrap(), "c");
-        let cleared = sign_ins.awaiting.expect("u", true);
+        let cleared = sign_ins.awaiting.expect("u", true, None);
         sign_ins.clear();
         assert!(cleared.await.is_err());
+    }
+
+    fn server(documents: bool, registers: bool) -> oauth::AuthServer {
+        oauth::AuthServer {
+            issuer: "https://as.example".into(),
+            authorization_endpoint: "https://as.example/authorize".into(),
+            token_endpoint: "https://as.example/token".into(),
+            registration_endpoint: registers.then(|| "https://as.example/register".into()),
+            code_challenge_methods: vec!["S256".into()],
+            token_endpoint_auth_methods: vec!["none".into()],
+            scopes_supported: Vec::new(),
+            reads_client_documents: documents,
+            names_itself: true,
+        }
+    }
+
+    #[test]
+    fn the_document_comes_first_and_registering_is_the_second_try() {
+        use Introduction::{Document, Registration};
+        let choose = Introduction::choose;
+        assert_eq!(choose(&server(true, true), true, false), Document);
+        assert_eq!(choose(&server(true, true), true, true), Registration);
+        // With nothing else to try, the document again.
+        assert_eq!(choose(&server(true, false), true, true), Document);
+        assert_eq!(choose(&server(false, true), true, false), Registration);
+        // A server's own callback is in nobody's document.
+        assert_eq!(choose(&server(true, true), false, false), Registration);
+    }
+
+    #[test]
+    fn the_published_document_is_the_client_that_signs_in() {
+        let page = include_str!("../../../../site/oauth/client.json");
+        let page: serde_json::Value = serde_json::from_str(page).unwrap();
+        assert_eq!(page["client_id"], CLIENT_DOCUMENT);
+        assert_eq!(page["client_name"], "Jatayu");
+        assert_eq!(page["token_endpoint_auth_method"], "none");
+        assert_eq!(page["application_type"], "native");
+        let back: Vec<_> =
+            page["redirect_uris"].as_array().unwrap().iter().filter_map(|u| u.as_str()).collect();
+        assert!(back.contains(&"http://127.0.0.1/callback"), "{back:?}");
+        assert!(back.contains(&format!("http://127.0.0.1:{SIGN_IN_PORT}/callback").as_str()));
+        // Only this computer: an address on the internet here would let
+        // whoever holds it finish anybody's sign-in.
+        for address in back {
+            let url = reqwest::Url::parse(address).unwrap();
+            assert!(matches!(url.host_str(), Some("127.0.0.1" | "localhost")), "{address}");
+        }
     }
 
     #[tokio::test]

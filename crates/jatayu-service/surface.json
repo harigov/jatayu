@@ -4115,6 +4115,11 @@
           "name": "code",
           "required": true,
           "type": "string"
+        },
+        {
+          "name": "iss",
+          "required": false,
+          "type": "string | null"
         }
       ],
       "changes": null,

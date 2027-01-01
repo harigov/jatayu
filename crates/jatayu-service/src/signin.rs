@@ -36,7 +36,9 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::Duration;
 
-use jatayu_mail::oauth::{Loopback, LoopbackError, OAuthClient, OAuthError, Tokens};
+use jatayu_mail::oauth::{
+    ExpectedIssuer, Loopback, LoopbackError, OAuthClient, OAuthError, Tokens,
+};
 use tokio::sync::{oneshot, watch};
 
 use crate::clock::Clock;
@@ -141,6 +143,37 @@ struct Slot {
     /// address the person pasted or their device caught; the server's open
     /// callback is never where its code arrives.
     loopback: bool,
+    /// Which service has to be the one answering, where that is checked.
+    issuer: Option<ExpectedIssuer>,
+}
+
+/// What a delivery says of the name the service gave itself (`iss`).
+///
+/// An app from before the name was passed on says nothing about it, which is
+/// not the same as an answer that came without one: the first is let
+/// through, since refusing it would end every sign-in of an older app, and
+/// the second is held to what the service promised.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Named<'a> {
+    Unsaid,
+    Said(Option<&'a str>),
+}
+
+impl<'a> Named<'a> {
+    /// As the command carries it: left out, or empty for "it gave none".
+    pub(crate) fn from_wire(iss: Option<&'a str>) -> Self {
+        match iss {
+            None => Self::Unsaid,
+            Some(iss) => Self::Said(Some(iss).filter(|i| !i.is_empty())),
+        }
+    }
+
+    fn is(self, expected: Option<&ExpectedIssuer>) -> bool {
+        match (self, expected) {
+            (_, None) | (Self::Unsaid, _) => true,
+            (Self::Said(iss), Some(expected)) => expected.accepts(iss),
+        }
+    }
 }
 
 /// The longest authorization code taken from a callback. Providers' codes are
@@ -161,12 +194,17 @@ impl Awaiting {
     /// Start expecting a code for `state`; `loopback` says where the provider
     /// sends the browser. The receiver hears it, or is dropped without a word
     /// if the entry is forgotten.
-    pub(crate) fn expect(&self, state: &str, loopback: bool) -> oneshot::Receiver<String> {
+    pub(crate) fn expect(
+        &self,
+        state: &str,
+        loopback: bool,
+        issuer: Option<ExpectedIssuer>,
+    ) -> oneshot::Receiver<String> {
         let (code, rx) = oneshot::channel();
         self.slots
             .lock()
             .unwrap_or_else(|e| e.into_inner())
-            .insert(state.to_string(), Slot { code, loopback });
+            .insert(state.to_string(), Slot { code, loopback, issuer });
         rx
     }
 
@@ -182,8 +220,15 @@ impl Awaiting {
     ///
     /// Safe for a signed-in caller to answer any of them: the `state` is
     /// random and was only given to whoever began the sign-in, and the code is
-    /// bound to that sign-in's PKCE verifier.
-    pub(crate) fn deliver(&self, state: &str, code: &str, callback: bool) -> bool {
+    /// bound to that sign-in's PKCE verifier. An answer `named` as another
+    /// service's is not passed on, and that sign-in is over.
+    pub(crate) fn deliver(
+        &self,
+        state: &str,
+        code: &str,
+        named: Named<'_>,
+        callback: bool,
+    ) -> bool {
         if state.is_empty() || code.is_empty() || code.len() > MAX_CODE {
             return false;
         }
@@ -198,8 +243,10 @@ impl Awaiting {
         }
         let Some(key) = found else { return false };
         match slots.remove(&key) {
-            Some(slot) => slot.code.send(code.to_string()).is_ok(),
-            None => false,
+            Some(slot) if named.is(slot.issuer.as_ref()) => {
+                slot.code.send(code.to_string()).is_ok()
+            }
+            _ => false,
         }
     }
 
@@ -372,7 +419,7 @@ impl SignIns {
         let authorization = client.begin(login_hint).map_err(command_error_from_oauth)?;
         // Expected only once the authorization is built, so a request that
         // failed to build leaves nothing waiting.
-        let delivered = self.awaiting.expect(&authorization.state, on_loopback);
+        let delivered = self.awaiting.expect(&authorization.state, on_loopback, None);
         let waiter = match loopback {
             Some(loopback) => Waiter::Loopback(loopback, delivered),
             None => Waiter::Delivered(delivered),
@@ -579,12 +626,12 @@ impl SignIns {
     /// Hand the flow that began with `state` a code a signed-in caller holds.
     /// True when this set of sign-ins had one waiting.
     pub fn deliver(&self, state: &str, code: &str) -> bool {
-        self.awaiting.deliver(state, code, false)
+        self.awaiting.deliver(state, code, Named::Unsaid, false)
     }
 
     /// [`SignIns::deliver`] for what reached the server's own callback.
     pub fn deliver_callback(&self, state: &str, code: &str) -> bool {
-        self.awaiting.deliver(state, code, true)
+        self.awaiting.deliver(state, code, Named::Unsaid, true)
     }
 
     /// Use `redirect` as the address every sign-in sends the browser back to,
@@ -632,7 +679,9 @@ fn command_error_from_loopback(e: LoopbackError) -> CommandError {
     match e {
         LoopbackError::TimedOut => CommandError::new(codes::TIMED_OUT, e.to_string()),
         LoopbackError::Cancelled => CommandError::new(codes::CANCELLED, e.to_string()),
-        LoopbackError::StateMismatch => CommandError::new(codes::FORBIDDEN, e.to_string()),
+        LoopbackError::StateMismatch | LoopbackError::WrongIssuer => {
+            CommandError::new(codes::FORBIDDEN, e.to_string())
+        }
         LoopbackError::Provider { code, description } => {
             CommandError::new(codes::PROVIDER, format!("{code}: {description}"))
         }
@@ -686,17 +735,19 @@ impl crate::service::Service {
     /// person's service in turn; only one began it.
     ///
     /// Mail sign-ins and connections' sign-ins are both asked, since the
-    /// server has one callback for both. A code is taken once.
-    pub fn deliver_oauth(&self, state: &str, code: &str) -> bool {
+    /// server has one callback for both. A code is taken once. `iss` is the
+    /// name the service gave itself, if it gave one.
+    pub fn deliver_oauth(&self, state: &str, code: &str, iss: Option<&str>) -> bool {
         self.sign_ins().deliver_callback(state, code)
-            || self.state.hub.sign_ins().deliver_callback(state, code)
+            || self.state.hub.sign_ins().deliver_callback(state, code, Named::Said(iss))
     }
 
     /// [`Service::deliver_oauth`] for the signed-in command: a code the
     /// person pasted or their device caught, which may answer a loopback
     /// sign-in too.
-    pub(crate) fn deliver_oauth_code(&self, state: &str, code: &str) -> bool {
-        self.sign_ins().deliver(state, code) || self.state.hub.sign_ins().deliver(state, code)
+    pub(crate) fn deliver_oauth_code(&self, state: &str, code: &str, named: Named<'_>) -> bool {
+        self.sign_ins().deliver(state, code)
+            || self.state.hub.sign_ins().deliver(state, code, named)
     }
 
     /// Make the server's callback address the one sign-ins send the browser
@@ -1008,19 +1059,45 @@ mod tests {
     #[test]
     fn awaiting_refuses_empty_and_oversized_codes() {
         let awaiting = Awaiting::default();
-        let _rx = awaiting.expect("s", false);
-        assert!(!awaiting.deliver("s", "", true));
-        assert!(!awaiting.deliver("", "c", true));
-        assert!(!awaiting.deliver("s", &"x".repeat(MAX_CODE + 1), true));
-        assert!(awaiting.deliver("s", "c", true));
+        let _rx = awaiting.expect("s", false, None);
+        assert!(!awaiting.deliver("s", "", Named::Unsaid, true));
+        assert!(!awaiting.deliver("", "c", Named::Unsaid, true));
+        assert!(!awaiting.deliver("s", &"x".repeat(MAX_CODE + 1), Named::Unsaid, true));
+        assert!(awaiting.deliver("s", "c", Named::Unsaid, true));
     }
 
     #[test]
     fn the_open_callback_never_answers_a_loopback_sign_in() {
         let awaiting = Awaiting::default();
-        let _rx = awaiting.expect("s", true);
-        assert!(!awaiting.deliver("s", "c", true));
-        assert!(awaiting.deliver("s", "c", false));
+        let _rx = awaiting.expect("s", true, None);
+        assert!(!awaiting.deliver("s", "c", Named::Unsaid, true));
+        assert!(awaiting.deliver("s", "c", Named::Unsaid, false));
+    }
+
+    #[test]
+    fn a_code_from_another_service_is_not_passed_on() {
+        let asked =
+            || Some(ExpectedIssuer { issuer: "https://good.example".into(), always_named: true });
+        let taken = |iss: Option<&str>| {
+            let awaiting = Awaiting::default();
+            let mut rx = awaiting.expect("s", true, asked());
+            let taken = awaiting.deliver("s", "c", Named::from_wire(iss), false);
+            assert_eq!(rx.try_recv().is_ok(), taken);
+            // Over either way: a refused answer is not tried again.
+            assert!(!awaiting.deliver(
+                "s",
+                "c",
+                Named::from_wire(Some("https://good.example")),
+                false
+            ));
+            taken
+        };
+        assert!(taken(Some("https://good.example")));
+        assert!(!taken(Some("https://evil.example")));
+        // It came without a name, from a service that always gives one.
+        assert!(!taken(Some("")));
+        // An app that does not pass the name on.
+        assert!(taken(None));
     }
 
     #[tokio::test]

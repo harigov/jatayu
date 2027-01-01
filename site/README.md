@@ -13,6 +13,7 @@ learn/index.html      the Learn page: eighteen short videos and the film
 privacy/index.html    the privacy policy
 terms/index.html      the terms
 watch/                the page the app plays a video in (see “The player”)
+oauth/client.json     who Jatayu is, for services people sign in to (see below)
 404.html              self-contained (served at any missing path)
 site.webmanifest      name, colors, icons
 favicon.ico           from ui/public
@@ -35,6 +36,15 @@ project page (`https://harigov.github.io/jatayu/`), or from any folder on
 disk. The link-preview tags (`og:image`, `og:url`, `twitter:image`) need
 absolute URLs; the workflow fills in the address Pages reports when it
 deploys.
+
+## Who Jatayu is
+
+`oauth/client.json` is Jatayu’s client ID at every service that reads one
+(`docs/plans/connections.md`, *The client document*). **Never move or rename
+it**: the sign-ins people have made name its address. Its `client_id` has to
+be that address to the letter. Services keep a copy for a while, so a change
+can take a day to be seen, and taking a return address out of it breaks
+whoever uses that one.
 
 ## How it looks
 

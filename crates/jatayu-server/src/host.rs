@@ -1024,8 +1024,8 @@ impl Host {
     /// A mail provider sent somebody back to the server's own callback with
     /// `state` and `code`: ask each person's service whether it began that
     /// sign-in. Only one did.
-    pub fn deliver_oauth(&self, state: &str, code: &str) -> bool {
-        self.runtimes().iter().any(|rt| rt.service.deliver_oauth(state, code))
+    pub fn deliver_oauth(&self, state: &str, code: &str, iss: Option<&str>) -> bool {
+        self.runtimes().iter().any(|rt| rt.service.deliver_oauth(state, code, iss))
     }
 
     /// Before a pairing code is spent: is `password` the password of the

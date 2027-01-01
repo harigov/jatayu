@@ -284,6 +284,7 @@ fn refuse_the_socket(transport: Transport) -> Result<(), Failure> {
 pub(super) struct OauthCallback {
     state: Option<String>,
     code: Option<String>,
+    iss: Option<String>,
 }
 
 /// `GET /v1/oauth/callback`: a mail provider sent somebody back here after
@@ -301,8 +302,12 @@ pub(super) async fn oauth_callback(
     Query(q): Query<OauthCallback>,
 ) -> Response {
     let taken = match (q.state.as_deref(), q.code.as_deref()) {
-        (Some(state), Some(code)) if state.len() <= 2048 && code.len() <= 4096 => {
-            server.host.deliver_oauth(state, code)
+        (Some(state), Some(code))
+            if state.len() <= 2048
+                && code.len() <= 4096
+                && q.iss.as_ref().is_none_or(|iss| iss.len() <= 2048) =>
+        {
+            server.host.deliver_oauth(state, code, q.iss.as_deref())
         }
         _ => false,
     };

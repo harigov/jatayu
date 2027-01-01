@@ -55,7 +55,8 @@ export const accountsApi = {
   }) => call('beginOauthSignIn', opts),
   /** Hand the server the code this device caught (or the person pasted).
    *  `delivered` is false when no sign-in is waiting under that `state`. */
-  deliverOauthCode: (state: string, code: string) => call('deliverOauthCode', { state, code }),
+  deliverOauthCode: (state: string, code: string, iss?: string) =>
+    call('deliverOauthCode', { state, code, iss }),
   /** Which providers the household server holds a client registration for. */
   householdRegistrations: () => call('householdRegistrations', {}),
   /**

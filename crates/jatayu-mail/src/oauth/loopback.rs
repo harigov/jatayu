@@ -93,6 +93,48 @@ const CONNECTION_TIMEOUT: Duration = Duration::from_secs(5);
 pub struct Loopback {
     listener: TcpListener,
     redirect_uri: String,
+    issuer: Option<ExpectedIssuer>,
+}
+
+/// Which service has to be the one that answers a sign-in
+/// ([RFC 9207](https://www.rfc-editor.org/rfc/rfc9207)).
+///
+/// A client known to many services by one id (an MCP connection's may be) can
+/// be sent to an honest one's page by a dishonest one, which then waits to be
+/// handed the code. A service that puts its own name on its answer, in `iss`,
+/// gives that away, so the name is compared before the code goes anywhere.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExpectedIssuer {
+    /// The `issuer` of the service asked, exactly as its metadata writes it.
+    pub issuer: String,
+    /// Its metadata says it always names itself, so an answer without a name
+    /// is not its own.
+    pub always_named: bool,
+}
+
+impl ExpectedIssuer {
+    /// Whether an answer carrying `iss` is this service's. Compared letter
+    /// for letter: RFC 9207 §2.4 forbids tidying either side first.
+    pub fn accepts(&self, iss: Option<&str>) -> bool {
+        match iss {
+            Some(iss) => iss == self.issuer,
+            None => !self.always_named,
+        }
+    }
+}
+
+/// What a provider's redirect carried back.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Answer {
+    pub code: String,
+    /// The service's own name for itself, when it gave one.
+    pub iss: Option<String>,
+}
+
+impl std::fmt::Debug for Answer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Answer").field("code", &"[redacted]").field("iss", &self.iss).finish()
+    }
 }
 
 /// Why [`Loopback::wait`] did not return a code.
@@ -121,6 +163,10 @@ pub enum LoopbackError {
     /// shape any provider's redirect should take.
     #[error("the redirect had no authorization code")]
     NoCode,
+    /// The answer names a service other than the one this sign-in began with.
+    /// Nothing it says is repeated, its error included.
+    #[error("a different service answered than the one you were signing in to")]
+    WrongIssuer,
     #[error("couldn’t accept the browser’s connection: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -150,13 +196,36 @@ impl Loopback {
     pub async fn bind_port(port: u16) -> std::io::Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", port)).await?;
         let port = listener.local_addr()?.port();
-        Ok(Self { listener, redirect_uri: format!("http://127.0.0.1:{port}/callback") })
+        Ok(Self {
+            listener,
+            redirect_uri: format!("http://127.0.0.1:{port}/callback"),
+            issuer: None,
+        })
+    }
+
+    /// Take an answer only from `issuer`. See [`ExpectedIssuer`].
+    pub fn expecting(mut self, issuer: ExpectedIssuer) -> Self {
+        self.issuer = Some(issuer);
+        self
     }
 
     /// The redirect URI to hand to [`crate::oauth::OAuthClient`] and to the
     /// authorization URL it builds. Stable for the life of this listener.
     pub fn redirect_uri(&self) -> &str {
         &self.redirect_uri
+    }
+
+    /// The port it listens on.
+    pub fn port(&self) -> Option<u16> {
+        self.listener.local_addr().ok().map(|a| a.port())
+    }
+
+    /// The same listener under the name `localhost`, for a service that turns
+    /// `127.0.0.1` down. RFC 8252 prefers the number, which no resolver can
+    /// point elsewhere.
+    pub fn named_localhost(mut self) -> Self {
+        self.redirect_uri = self.redirect_uri.replacen("127.0.0.1", "localhost", 1);
+        self
     }
 
     /// Wait for the browser's redirect, refusing anything that does not
@@ -172,8 +241,19 @@ impl Loopback {
         self,
         state: &str,
         timeout: Duration,
-        mut cancel: watch::Receiver<bool>,
+        cancel: watch::Receiver<bool>,
     ) -> Result<String, LoopbackError> {
+        self.wait_answer(state, timeout, cancel).await.map(|answer| answer.code)
+    }
+
+    /// [`Self::wait`], with the name the service gave itself, for a listener
+    /// that only hands the answer on to whoever knows which was asked.
+    pub async fn wait_answer(
+        self,
+        state: &str,
+        timeout: Duration,
+        mut cancel: watch::Receiver<bool>,
+    ) -> Result<Answer, LoopbackError> {
         // Already true the moment this is called -- the sign-in was
         // cancelled before the browser ever got here.
         if *cancel.borrow() {
@@ -189,7 +269,7 @@ impl Loopback {
         // nowhere to go, which is exactly the "the first request is final"
         // rule the module docs describe, now enforced by the channel rather
         // than by returning out of an inline loop.
-        let (tx, mut rx) = mpsc::unbounded_channel::<Result<String, LoopbackError>>();
+        let (tx, mut rx) = mpsc::unbounded_channel::<Result<Answer, LoopbackError>>();
         let state = state.to_string();
         let port = self.listener.local_addr().map(|a| a.port()).unwrap_or(0);
 
@@ -220,10 +300,11 @@ impl Loopback {
                     };
                     let tx = tx.clone();
                     let state = state.clone();
+                    let issuer = self.issuer.clone();
                     tokio::spawn(async move {
                         let handled = tokio::time::timeout(
                             CONNECTION_TIMEOUT,
-                            handle_one(stream, &state, port),
+                            handle_one(stream, &state, issuer.as_ref(), port),
                         )
                         .await;
                         // Three ways this can end without anything to
@@ -279,8 +360,9 @@ fn host_is_ours(value: &str, port: u16) -> bool {
 async fn handle_one(
     mut stream: TcpStream,
     expected_state: &str,
+    expected_issuer: Option<&ExpectedIssuer>,
     port: u16,
-) -> Result<Option<Result<String, LoopbackError>>, LoopbackError> {
+) -> Result<Option<Result<Answer, LoopbackError>>, LoopbackError> {
     let (reader, mut writer) = stream.split();
     let mut reader = BufReader::new(reader);
 
@@ -334,6 +416,13 @@ async fn handle_one(
         return Ok(None);
     }
 
+    // Before anything the answer says is acted on or shown, an error too.
+    let iss = params.get("iss").cloned();
+    if expected_issuer.is_some_and(|expected| !expected.accepts(iss.as_deref())) {
+        respond(&mut writer, 200, FAILURE_PAGE).await?;
+        return Ok(Some(Err(LoopbackError::WrongIssuer)));
+    }
+
     if let Some(error) = params.get("error") {
         respond(&mut writer, 200, FAILURE_PAGE).await?;
         let description = params.get("error_description").cloned().unwrap_or_else(|| error.clone());
@@ -343,7 +432,7 @@ async fn handle_one(
     match params.get("code") {
         Some(code) => {
             respond(&mut writer, 200, SUCCESS_PAGE).await?;
-            Ok(Some(Ok(code.clone())))
+            Ok(Some(Ok(Answer { code: code.clone(), iss })))
         }
         None => {
             respond(&mut writer, 200, FAILURE_PAGE).await?;
@@ -552,6 +641,57 @@ mod tests {
             }
             other => panic!("expected Provider, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_service_is_told_by_its_exact_name() {
+        let named =
+            |always_named| ExpectedIssuer { issuer: "https://a.example".into(), always_named };
+        for always in [true, false] {
+            assert!(named(always).accepts(Some("https://a.example")));
+            for other in ["https://a.example/", "https://A.example", "https://b.example", ""] {
+                assert!(!named(always).accepts(Some(other)), "{other}");
+            }
+        }
+        assert!(named(false).accepts(None));
+        assert!(!named(true).accepts(None));
+    }
+
+    #[tokio::test]
+    async fn an_answer_from_another_service_ends_the_sign_in_unrepeated() {
+        for query in [
+            "code=abc&state=s&iss=https%3A%2F%2Fevil.example",
+            "error=access_denied&error_description=Do+this&state=s&iss=https%3A%2F%2Fevil.example",
+            "code=abc&state=s",
+        ] {
+            let lb = Loopback::bind().await.unwrap().expecting(ExpectedIssuer {
+                issuer: "https://good.example".into(),
+                always_named: true,
+            });
+            let redirect = lb.redirect_uri().to_string();
+            let (_tx, rx) = watch::channel(false);
+            let waiting = tokio::spawn(lb.wait("s", Duration::from_secs(5), rx));
+            let (_, body) = get(&redirect, query).await;
+            assert!(!body.contains("Signed in"), "{query}");
+            let ended = waiting.await.unwrap();
+            assert!(matches!(ended, Err(LoopbackError::WrongIssuer)), "{query}: {ended:?}");
+        }
+    }
+
+    #[tokio::test]
+    async fn the_service_that_was_asked_is_believed_and_named() {
+        let lb = Loopback::bind().await.unwrap().expecting(ExpectedIssuer {
+            issuer: "https://good.example".into(),
+            always_named: true,
+        });
+        let redirect = lb.redirect_uri().to_string();
+        let (_tx, rx) = watch::channel(false);
+        let waiting = tokio::spawn(lb.wait_answer("s", Duration::from_secs(5), rx));
+        get(&redirect, "code=abc&state=s&iss=https%3A%2F%2Fgood.example").await;
+        let answer = waiting.await.unwrap().unwrap();
+        assert_eq!(answer.code, "abc");
+        assert_eq!(answer.iss.as_deref(), Some("https://good.example"));
+        assert!(!format!("{answer:?}").contains("abc"));
     }
 
     #[tokio::test(start_paused = true)]

@@ -1,0 +1,23 @@
+{
+  "client_id": "https://getjatayu.app/oauth/client.json",
+  "client_name": "Jatayu",
+  "client_uri": "https://getjatayu.app/",
+  "logo_uri": "https://getjatayu.app/assets/icons/icon-512.png",
+  "policy_uri": "https://getjatayu.app/privacy/",
+  "tos_uri": "https://getjatayu.app/terms/",
+  "application_type": "native",
+  "redirect_uris": [
+    "http://127.0.0.1/callback",
+    "http://localhost/callback",
+    "http://127.0.0.1:33418/callback",
+    "http://localhost:33418/callback"
+  ],
+  "grant_types": [
+    "authorization_code",
+    "refresh_token"
+  ],
+  "response_types": [
+    "code"
+  ],
+  "token_endpoint_auth_method": "none"
+}

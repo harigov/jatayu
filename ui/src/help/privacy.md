@@ -138,7 +138,7 @@ Every device is told when your password is reset from a browser. On a shared ser
 
 ## What reaches the Jatayu project
 
-Once a day the desktop app asks GitHub whether there’s a new version. Turn that off with **Look for new versions** in [Settings → General](settings:general). Watching one of Jatayu’s videos asks its website, on GitHub, for the file, as a browser does.
+Once a day the desktop app asks GitHub whether there’s a new version. Turn that off with **Look for new versions** in [Settings → General](settings:general). Watching one of Jatayu’s videos asks its website, on GitHub, for the file, as a browser does. When you sign in to a connection, that service may read a small page there that says who Jatayu is. It is the same page for everybody and says nothing about you.
 
 A notification for the phone app is encrypted so only your phone can read it, and Jatayu’s relay passes it to Apple or Google. The relay runs on Google Cloud, which may keep request logs with network addresses for up to 30 days. The relay itself writes none and cannot read a message. Notifications in a browser go through the browser maker’s own service, encrypted too. If you give an iPhone your own Apple key instead, Apple can read a notification’s text. The Android app uses Google’s code scanner and messaging, which may report their own use to Google.
 

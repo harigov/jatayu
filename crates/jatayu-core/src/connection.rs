@@ -4,7 +4,7 @@
 //! A connection is one signed-in server. Slack, Linear and Chrome differ only
 //! in what is written here -- a URL or a command, how it signs in, and the
 //! tools it lists -- so nothing in the tree knows any of them by name except
-//! the preset catalogue at the bottom, which only fills in a form.
+//! the preset catalogue (`connection/presets.rs`), which only fills in a form.
 //!
 //! Three things are kept, by three different hands:
 //!
@@ -203,6 +203,13 @@ impl Connection {
                     return Err(Error::Invalid(
                         "the address must start with https:// or http://".into(),
                     ));
+                }
+                // A preset's gap nobody filled, sent by an app that does not
+                // know of them.
+                if let Some(gap) = presets::gaps(url).next() {
+                    return Err(Error::Invalid(format!(
+                        "put your own in place of {{{gap}}} in the address"
+                    )));
                 }
                 // Plain HTTP only to this machine: a token sent in the clear
                 // anywhere else is a token given away.
@@ -619,226 +626,18 @@ pub fn search_tools(
 
 // ── Presets ──────────────────────────────────────────────────────────────
 
-/// A filled-in form for a service people commonly connect. Everything in it
-/// stays editable.
-#[derive(Debug, Clone, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Preset {
-    pub key: String,
-    pub name: String,
-    pub description: String,
-    pub transport: Transport,
-    pub auth: AuthMethod,
-    /// What the person has to supply before it works.
-    pub needs: Vec<PresetNeed>,
-    /// A sentence or two on setting it up, shown above the form.
-    pub help: String,
-    pub help_url: Option<String>,
-}
+mod presets;
 
-/// One thing a preset needs from the person.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PresetNeed {
-    pub kind: NeedKind,
-    /// The header or variable name, for `Header` and `Env`.
-    pub name: Option<String>,
-    pub label: String,
-    pub help: String,
-    pub optional: bool,
-}
+pub use presets::{
+    Category, LOCALHOST_BY_NAME, NeedKind, Place, Preset, PresetNeed, comes_back_to_localhost,
+    preset, presets,
+};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum NeedKind {
-    /// [`AuthMethod::OAuth::client_id`].
-    ClientId,
-    /// [`ConnectionSecret::client_secret`].
-    ClientSecret,
-    /// [`ConnectionSecret::bearer`].
-    Token,
-    /// A value in [`ConnectionSecret::headers`].
-    Header,
-    /// A value in [`ConnectionSecret::env`].
-    Env,
-}
-
-fn need(kind: NeedKind, label: &str, help: &str) -> PresetNeed {
-    PresetNeed { kind, name: None, label: label.into(), help: help.into(), optional: false }
-}
-
-fn http(url: &str) -> Transport {
-    Transport::Http { url: url.into(), headers: Vec::new() }
-}
-
-fn oauth(scopes: &[&str], redirect_port: Option<u16>) -> AuthMethod {
-    AuthMethod::OAuth {
-        client_id: None,
-        scopes: scopes.iter().map(|s| s.to_string()).collect(),
-        redirect_port,
-    }
-}
-
-/// The loopback port the Slack preset fixes, so the redirect address can be
-/// registered on the person's Slack app exactly.
-pub const SLACK_REDIRECT_PORT: u16 = 33418;
-
-/// Every preset, in the order the panel offers them.
-pub fn presets() -> Vec<Preset> {
-    vec![
-        Preset {
-            key: "slack".into(),
-            name: "Slack".into(),
-            description: "Search and read channels and messages, and send them.".into(),
-            transport: http("https://mcp.slack.com/mcp"),
-            auth: oauth(&[], Some(SLACK_REDIRECT_PORT)),
-            needs: vec![
-                need(
-                    NeedKind::ClientId,
-                    "Client ID",
-                    "From your Slack app’s Basic Information page.",
-                ),
-                need(NeedKind::ClientSecret, "Client secret", "From the same page."),
-            ],
-            help: format!(
-                "Slack’s server only signs in through an app of your own. Create one at \
-                 api.slack.com/apps, add http://127.0.0.1:{SLACK_REDIRECT_PORT}/callback as a \
-                 redirect URL under OAuth & Permissions, and paste its client ID and secret here."
-            ),
-            help_url: Some("https://docs.slack.dev/ai/slack-mcp-server/".into()),
-        },
-        Preset {
-            key: "google-drive".into(),
-            name: "Google Drive".into(),
-            description: "Find, read and organize files in Drive.".into(),
-            transport: http("https://drivemcp.googleapis.com/mcp/v1"),
-            auth: oauth(&["https://www.googleapis.com/auth/drive"], None),
-            needs: vec![
-                need(NeedKind::ClientId, "Client ID", "A Google OAuth client of type Desktop app."),
-                need(NeedKind::ClientSecret, "Client secret", "From the same client."),
-            ],
-            help: "Google Drive needs an OAuth client of your own. In a Google Cloud \
-                   project, enable the Drive API and the Drive MCP API \
-                   (drivemcp.googleapis.com), create an OAuth client of type Desktop app, and \
-                   paste its ID and secret here."
-                .into(),
-            help_url: Some(
-                "https://developers.google.com/workspace/drive/api/guides/configure-mcp-server"
-                    .into(),
-            ),
-        },
-        Preset {
-            key: "linear".into(),
-            name: "Linear".into(),
-            description: "Find, create and update issues, projects and comments.".into(),
-            transport: http("https://mcp.linear.app/mcp"),
-            auth: oauth(&[], None),
-            needs: Vec::new(),
-            help: "Signs in with your Linear account in the browser. Add it once per workspace."
-                .into(),
-            help_url: Some("https://linear.app/docs/mcp".into()),
-        },
-        Preset {
-            key: "github".into(),
-            name: "GitHub".into(),
-            description: "Repositories, issues, pull requests, code search and Actions.".into(),
-            transport: http("https://api.githubcopilot.com/mcp/"),
-            auth: AuthMethod::Bearer,
-            needs: vec![need(
-                NeedKind::Token,
-                "Personal access token",
-                "A fine-grained token with access to the repositories you want it to see.",
-            )],
-            help: "GitHub takes a personal access token. Create one under Settings → \
-                   Developer settings → Personal access tokens, with the repositories and \
-                   permissions you want Jatayu to have."
-                .into(),
-            help_url: Some("https://github.com/settings/personal-access-tokens/new".into()),
-        },
-        Preset {
-            key: "paseo".into(),
-            name: "Paseo".into(),
-            description: "Start, follow and message your coding agents.".into(),
-            transport: http("http://127.0.0.1:6767/mcp/agents"),
-            auth: AuthMethod::None,
-            needs: Vec::new(),
-            help: "Talks to the Paseo daemon on this computer. Paseo has to be running.".into(),
-            help_url: Some("https://paseo.sh".into()),
-        },
-        Preset {
-            key: "chrome".into(),
-            name: "Google Chrome".into(),
-            description: "Open pages, click, fill in forms and read the console in Chrome.".into(),
-            transport: Transport::Stdio {
-                command: "npx".into(),
-                args: vec![
-                    "-y".into(),
-                    "chrome-devtools-mcp@latest".into(),
-                    // The server reports nothing about its use, or the pages it
-                    // traces, to Google. See also `env_for_args`.
-                    "--no-usage-statistics".into(),
-                    "--no-performance-crux".into(),
-                ],
-                env: Vec::new(),
-                cwd: None,
-            },
-            auth: AuthMethod::None,
-            needs: Vec::new(),
-            help: "Needs Node.js. Opens its own Chrome window. Add --isolated to the arguments \
-                   for a temporary profile, or --headless for no window."
-                .into(),
-            help_url: Some("https://github.com/ChromeDevTools/chrome-devtools-mcp".into()),
-        },
-        Preset {
-            key: "datadog".into(),
-            name: "Datadog".into(),
-            description: "Logs, metrics, traces, monitors, incidents and dashboards.".into(),
-            transport: http("https://mcp.datadoghq.com/v1/mcp"),
-            auth: oauth(&[], None),
-            needs: Vec::new(),
-            help: "Signs in with your Datadog account in the browser. For a site other than US1, \
-                   change the address’s host (mcp.datadoghq.eu, mcp.us3.datadoghq.com, …); add \
-                   ?toolsets=… to choose which tools it offers."
-                .into(),
-            help_url: Some("https://docs.datadoghq.com/bits_ai/mcp_server/setup/".into()),
-        },
-        Preset {
-            key: "custom-http".into(),
-            name: "Other server (web address)".into(),
-            description: "Any MCP server reached over HTTPS.".into(),
-            transport: http(""),
-            auth: oauth(&[], None),
-            needs: Vec::new(),
-            help:
-                "Paste the server’s MCP address. Most sign in with OAuth in the browser; for one \
-                   that takes a token or an API key, choose Token or Headers instead."
-                    .into(),
-            help_url: None,
-        },
-        Preset {
-            key: "custom-stdio".into(),
-            name: "Other server (command)".into(),
-            description: "Any MCP server run as a program on this computer.".into(),
-            transport: Transport::Stdio {
-                command: String::new(),
-                args: Vec::new(),
-                env: Vec::new(),
-                cwd: None,
-            },
-            auth: AuthMethod::None,
-            needs: Vec::new(),
-            help: "The command and its arguments, exactly as the server’s instructions give them. \
-                   Put API keys in environment variables. They’re encrypted."
-                .into(),
-            help_url: None,
-        },
-    ]
-}
-
-/// The preset called `key`.
-pub fn preset(key: &str) -> Option<Preset> {
-    presets().into_iter().find(|p| p.key == key)
-}
+/// The loopback port a sign-in comes back to where the address has to be known
+/// beforehand: written down in an app the person makes at the service, or in
+/// the page that says what Jatayu is (`site/oauth/client.json`). Apps people
+/// have made already name it, so it never changes.
+pub const SIGN_IN_PORT: u16 = 33418;
 
 /// Variables a command is started with besides those its connection names,
 /// for a switch a server reads from nowhere else. The Chrome server looks for
@@ -967,8 +766,21 @@ pub fn is_loopback_host(host: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use serde_json::json;
+
+    use super::*;
+
+    fn http(url: &str) -> Transport {
+        Transport::Http { url: url.into(), headers: Vec::new() }
+    }
+
+    fn oauth(scopes: &[&str], redirect_port: Option<u16>) -> AuthMethod {
+        AuthMethod::OAuth {
+            client_id: None,
+            scopes: scopes.iter().map(|s| s.to_string()).collect(),
+            redirect_port,
+        }
+    }
 
     fn tool(name: &str, description: &str, read_only: Option<bool>) -> RemoteTool {
         RemoteTool {
@@ -1031,6 +843,16 @@ mod tests {
     }
 
     #[test]
+    fn a_gap_nobody_filled_is_asked_for_by_name() {
+        for url in ["https://{site}.example.com/mcp", "https://example.com/{site}/mcp"] {
+            let e = Connection::new("X", http(url), AuthMethod::None).validate().unwrap_err();
+            assert!(e.to_string().contains("{site}"), "{e}");
+        }
+        let theirs = http("https://example.com/mcp?config={\"a\":1}");
+        assert!(Connection::new("X", theirs, AuthMethod::None).validate().is_ok());
+    }
+
+    #[test]
     fn a_command_cannot_sign_in_with_oauth() {
         let c = Connection::new(
             "Chrome",
@@ -1038,15 +860,6 @@ mod tests {
             oauth(&[], None),
         );
         assert!(c.validate().is_err());
-    }
-
-    #[test]
-    fn every_preset_but_the_blank_ones_is_valid_as_it_stands() {
-        for preset in presets() {
-            let c = Connection::new(&preset.name, preset.transport.clone(), preset.auth.clone());
-            let blank = preset.key.starts_with("custom-");
-            assert_eq!(c.validate().is_ok(), !blank, "{}", preset.key);
-        }
     }
 
     #[test]

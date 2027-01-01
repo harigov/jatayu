@@ -23,6 +23,7 @@
 // inside the command, never at load, so this file cannot hold a test process
 // open.
 
+import catalogue from '../generated/presets.json'
 import { VaultError } from '../types'
 import type {
   BegunConnectionSignIn,
@@ -42,161 +43,13 @@ import type {
 const SIGN_IN_MS = 400
 /** `MAX_CONNECTIONS`. */
 const MAX_CONNECTIONS = 64
-/** The loopback port the Slack preset fixes. */
-const SLACK_REDIRECT_PORT = 33418
 
 // ── Presets: `connection::presets()` ─────────────────────────────────────
 
+/** The real catalogue, as `jatayu-core` writes it: `UPDATE_PRESETS=1 cargo
+ *  test --profile checked -p jatayu-core presets`. */
 function presets(): ConnectionPreset[] {
-  const http = (url: string) => ({ type: 'http' as const, url, headers: [] as string[] })
-  const oauth = (scopes: string[] = [], redirectPort: number | null = null) => ({
-    type: 'oAuth' as const,
-    clientId: null,
-    scopes,
-    redirectPort,
-  })
-  const need = (kind: 'clientId' | 'clientSecret' | 'token', label: string, help: string) => ({
-    kind,
-    name: null,
-    label,
-    help,
-    optional: false,
-  })
-  return [
-    {
-      key: 'slack',
-      name: 'Slack',
-      description: 'Search and read channels, threads and DMs; send messages.',
-      transport: http('https://mcp.slack.com/mcp'),
-      auth: oauth([], SLACK_REDIRECT_PORT),
-      needs: [
-        need('clientId', 'Client ID', 'From your Slack app’s Basic Information page.'),
-        need('clientSecret', 'Client secret', 'From the same page.'),
-      ],
-      help:
-        'Slack’s server only signs in through an app of your own. Create one at ' +
-        'api.slack.com/apps, add ' +
-        `http://127.0.0.1:${SLACK_REDIRECT_PORT}/callback as a redirect URL under OAuth & ` +
-        'Permissions, and paste its client ID and secret here.',
-      helpUrl: 'https://docs.slack.dev/ai/slack-mcp-server/',
-    },
-    {
-      key: 'google-drive',
-      name: 'Google Drive',
-      description: 'Find, read and organize files in Drive.',
-      transport: http('https://drivemcp.googleapis.com/mcp/v1'),
-      auth: oauth(['https://www.googleapis.com/auth/drive']),
-      needs: [
-        need('clientId', 'Client ID', 'A Google OAuth client of type Desktop app.'),
-        need('clientSecret', 'Client secret', 'From the same client.'),
-      ],
-      help:
-        'Google’s Drive server needs an OAuth client of your own. In a Google Cloud project, ' +
-        'enable the Drive API and the Drive MCP API (drivemcp.googleapis.com), create an OAuth ' +
-        'client of type Desktop app, and paste its ID and secret here.',
-      helpUrl: 'https://developers.google.com/workspace/drive/api/guides/configure-mcp-server',
-    },
-    {
-      key: 'linear',
-      name: 'Linear',
-      description: 'Find, create and update issues, projects and comments.',
-      transport: http('https://mcp.linear.app/mcp'),
-      auth: oauth(),
-      needs: [],
-      help: 'Signs in with your Linear account in the browser. Add it once per workspace.',
-      helpUrl: 'https://linear.app/docs/mcp',
-    },
-    {
-      key: 'github',
-      name: 'GitHub',
-      description: 'Repositories, issues, pull requests, code search and Actions.',
-      transport: http('https://api.githubcopilot.com/mcp/'),
-      auth: { type: 'bearer' },
-      needs: [
-        need(
-          'token',
-          'Personal access token',
-          'A fine-grained token with access to the repositories you want it to see.',
-        ),
-      ],
-      help:
-        'GitHub’s server takes a personal access token. Create one under Settings → Developer ' +
-        'settings → Personal access tokens, with the repositories and permissions you want the ' +
-        'assistant to have.',
-      helpUrl: 'https://github.com/settings/personal-access-tokens/new',
-    },
-    {
-      key: 'paseo',
-      name: 'Paseo',
-      description: 'Start, follow and message your coding agents.',
-      transport: http('http://127.0.0.1:6767/mcp/agents'),
-      auth: { type: 'none' },
-      needs: [],
-      help: 'Talks to the Paseo daemon on this computer. Paseo has to be running.',
-      helpUrl: 'https://paseo.sh',
-    },
-    {
-      key: 'chrome',
-      name: 'Google Chrome',
-      description: 'Open pages, click, fill in forms and read the console in Chrome.',
-      transport: {
-        type: 'stdio',
-        command: 'npx',
-        args: [
-          '-y',
-          'chrome-devtools-mcp@latest',
-          '--no-usage-statistics',
-          '--no-performance-crux',
-        ],
-        env: [],
-        cwd: null,
-      },
-      auth: { type: 'none' },
-      needs: [],
-      help:
-        'Runs Chrome DevTools’ MCP server with Node.js, which has to be installed. It opens a ' +
-        'Chrome window of its own; add --isolated to the arguments for a throwaway profile, or ' +
-        '--headless for no window.',
-      helpUrl: 'https://github.com/ChromeDevTools/chrome-devtools-mcp',
-    },
-    {
-      key: 'datadog',
-      name: 'Datadog',
-      description: 'Logs, metrics, traces, monitors, incidents and dashboards.',
-      transport: http('https://mcp.datadoghq.com/v1/mcp'),
-      auth: oauth(),
-      needs: [],
-      help:
-        'Signs in with your Datadog account in the browser. For a site other than US1, change ' +
-        'the address’s host (mcp.datadoghq.eu, mcp.us3.datadoghq.com, …); add ?toolsets=… to ' +
-        'choose which tools it offers.',
-      helpUrl: 'https://docs.datadoghq.com/bits_ai/mcp_server/setup/',
-    },
-    {
-      key: 'custom-http',
-      name: 'Other server (web address)',
-      description: 'Any MCP server reached over HTTPS.',
-      transport: http(''),
-      auth: oauth(),
-      needs: [],
-      help:
-        'Paste the server’s MCP address. Most sign in with OAuth in the browser; for one that ' +
-        'takes a token or an API key, choose Token or Headers instead.',
-      helpUrl: null,
-    },
-    {
-      key: 'custom-stdio',
-      name: 'Other server (command)',
-      description: 'Any MCP server run as a program on this computer.',
-      transport: { type: 'stdio', command: '', args: [], env: [], cwd: null },
-      auth: { type: 'none' },
-      needs: [],
-      help:
-        'The command and its arguments, exactly as the server’s instructions give them. API ' +
-        'keys go in environment variables, which are kept sealed.',
-      helpUrl: null,
-    },
-  ]
+  return JSON.parse(JSON.stringify(catalogue.presets)) as ConnectionPreset[]
 }
 
 // ── Canned servers ───────────────────────────────────────────────────────
@@ -576,7 +429,11 @@ function viewOf(e: Entry): ConnectionView {
 }
 
 function allView(m: MockConnections): ConnectionsView {
-  return { connections: m.entries.map(viewOf), presets: presets() }
+  return {
+    connections: m.entries.map(viewOf),
+    presets: presets(),
+    localhostOnly: catalogue.localhostOnly,
+  }
 }
 
 // ── Checks ───────────────────────────────────────────────────────────────

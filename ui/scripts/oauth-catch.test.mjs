@@ -11,10 +11,15 @@ globalThis.location = new URL('http://localhost/')
 // The app's shell, whose wait ends the way each case below says.
 let ends = async () => ({ state: 's', code: 'c' })
 const asked = []
+/** The ports asked for, and the ones something else is listening on. */
+const ports = []
+const taken = new Set()
 globalThis.__TAURI_INTERNALS__ = {
   transformCallback: () => 0,
-  invoke: async (cmd) => {
+  invoke: async (cmd, args) => {
     asked.push(cmd)
+    if (cmd === 'oauth_catch_begin') ports.push(args?.only ? `only ${args.port}` : args?.port)
+    if (cmd === 'oauth_catch_begin' && taken.has(args?.port)) throw new Error('in use')
     if (cmd === 'oauth_catch_begin') return { catchId: 'c1', redirect: 'http://127.0.0.1:1/cb' }
     if (cmd === 'oauth_catch_wait') return ends()
     return null
@@ -33,16 +38,24 @@ assert.equal(catchesHere(false, false), false)
 assert.deepEqual(parsePastedAddress('http://127.0.0.1:41234/callback?code=4%2Fabc&state=xyz'), {
   code: '4/abc',
   state: 'xyz',
+  iss: '',
 })
 assert.deepEqual(parsePastedAddress('  http://localhost:1/cb?state=s&code=c&scope=a+b \n'), {
   code: 'c',
   state: 's',
+  iss: '',
 })
 assert.deepEqual(parsePastedAddress('http://[::1]:9/cb?code=c&state=s#frag'), {
   code: 'c',
   state: 's',
+  iss: '',
 })
-assert.deepEqual(parsePastedAddress('?code=c&state=s'), { code: 'c', state: 's' })
+assert.deepEqual(parsePastedAddress('?code=c&state=s'), { code: 'c', state: 's', iss: '' })
+// Who answered goes along with the code, for the service to check.
+assert.equal(
+  parsePastedAddress('?code=c&state=s&iss=https%3A%2F%2Fa.example').iss,
+  'https://a.example',
+)
 
 const denied = parsePastedAddress(
   'http://127.0.0.1:1/cb?error=access_denied&error_description=User+said+no&state=s',
@@ -58,6 +71,8 @@ assert.ok('error' in parsePastedAddress('hello there'))
 // to a loopback address.
 const sent = (to) => `https://provider.example/authorize?redirect_uri=${encodeURIComponent(to)}`
 assert.ok(returnsToLoopback(sent('http://127.0.0.1:41234/callback')))
+assert.ok(returnsToLoopback(sent('http://localhost:41234/callback')))
+assert.ok(!returnsToLoopback(sent('http://localhost.evil.example/callback')))
 assert.ok(!returnsToLoopback(sent('https://vault.example/v1/oauth/callback')))
 assert.ok(!returnsToLoopback('https://provider.example/authorize'))
 assert.ok(!returnsToLoopback('not an address'))
@@ -88,6 +103,45 @@ for (const code of ['cancelled', 'timeout']) {
   await assert.rejects(delivering, (e) => e.code === 'cancelled')
   await new Promise((r) => setTimeout(r, 0))
   assert.ok(asked.includes('oauth_catch_cancel'))
+}
+
+// A service told one port gets that one, from whatever else is waiting there,
+// or the old way; never another. One that
+// was told none gets the usual port, and any when that is taken.
+{
+  ends = async () => ({ state: 's', code: 'c' })
+  const begin = async () => ({ url })
+  const tried = async (want) => {
+    ports.length = 0
+    const { catcher } = await beginCatching(true, begin, want)
+    return { ports: [...ports], caught: catcher !== null }
+  }
+  assert.deepEqual(await tried(), { ports: [undefined], caught: true })
+  assert.deepEqual(await tried({ port: 33418, only: true }), {
+    ports: ['only 33418'],
+    caught: true,
+  })
+  taken.add(33418)
+  assert.deepEqual(await tried({ port: 33418, only: true }), {
+    ports: ['only 33418'],
+    caught: false,
+  })
+  assert.deepEqual(await tried({ port: 33418, only: false }), {
+    ports: [33418, undefined],
+    caught: true,
+  })
+}
+
+// One that takes localhost only by name is told that name, for the same port.
+{
+  const told = []
+  const begin = async (redirect) => {
+    told.push(redirect)
+    return { url: `https://p.example/auth?redirect_uri=${encodeURIComponent(redirect ?? '')}` }
+  }
+  const { catcher } = await beginCatching(true, begin, { port: 1, only: true, byName: true })
+  assert.deepEqual(told, ['http://localhost:1/cb'])
+  assert.ok(catcher, 'and it is caught here')
 }
 
 await close()

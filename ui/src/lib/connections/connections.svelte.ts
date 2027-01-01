@@ -20,21 +20,23 @@
 // makes the wait reject with `cancelled`, which is the person's own doing
 // and so is not reported.
 
-import { api, hasShell, mobileShell } from '../api'
+import { api, hasShell, isWeb, mobileShell } from '../api'
 import { beginCatching, catchesHere, withDelivery, type Catcher } from '../accounts/oauth-catch'
 import { registerApply } from '../live-apply'
 import { openExternal } from '../shell/open-external'
 import { app, errorMessage, quietly } from '../state.svelte'
 import type {
   McpConnection,
+  ConnectionAuth,
   ConnectionId,
   ConnectionPreset,
   ConnectionSecretsPatch,
+  ConnectionTransport,
   ConnectionView,
   ConnectionsView,
   ToolPolicy,
 } from '../types'
-import type { ConnectionForm } from './connections'
+import { namesLocalhost, returnAddress, signInPort, type ConnectionForm } from './connections'
 
 /** What is in progress on one connection, for its buttons' spinners. */
 export type ConnectionBusy = 'saving' | 'checking' | 'signingIn' | 'removing'
@@ -109,6 +111,13 @@ class ConnectionsState {
 
   find(id: ConnectionId): ConnectionView | undefined {
     return this.connections.find((v) => v.connection.id === id)
+  }
+
+  /** Where a sign-in begun on this device comes back to, for an app made at
+   *  the service to be told; `null` when it need not be known beforehand. */
+  returnAddress(transport: ConnectionTransport, auth: ConnectionAuth): string | null {
+    const byName = namesLocalhost(this.view?.localhostOnly, transport)
+    return returnAddress(auth, this.view?.returnAddress, isWeb, byName)
   }
 
   /** Read the list and the presets. */
@@ -197,8 +206,10 @@ class ConnectionsState {
       // A client of a server catches the provider's answer on this device
       // and hands the code over; the server finishes it (`oauth-catch.ts`).
       const here = catchesHere(!!app.remote, mobileShell)
-      const { begun, catcher } = await beginCatching(here, (redirect) =>
-        api.beginConnectionSignIn(id, redirect),
+      const { begun, catcher } = await beginCatching(
+        here,
+        (redirect) => api.beginConnectionSignIn(id, redirect),
+        signInPort(this.find(id)?.connection, this.view?.localhostOnly),
       )
       // Pending before the browser opens, so a cancel is possible from the
       // moment the sign-in exists; the address is shown for copying only
