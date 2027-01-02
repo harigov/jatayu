@@ -26,7 +26,7 @@ RUN npm run build
 # 2. The server binary, with the local decision models and recognisers
 # (`decisions`: llama.cpp with its Vulkan backend). Keep this tag in step with
 # rust-toolchain.toml.
-FROM rust:1.99-trixie AS build
+FROM rust:1.101-trixie AS build
 RUN apt-get update \
  && apt-get install -y --no-install-recommends cmake pkg-config libdbus-1-dev libclang-dev \
  && rm -rf /var/lib/apt/lists/*
@@ -41,7 +41,7 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry \
  && install -D target/release/jatayu /out/jatayu
 
 # uv, for connections that start a Python program with `uvx`.
-FROM ghcr.io/astral-sh/uv:0.13 AS uv
+FROM ghcr.io/astral-sh/uv:0.14 AS uv
 
 # 3. What runs.
 FROM debian:trixie-slim
